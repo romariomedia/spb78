@@ -839,7 +839,7 @@ export default function App(): JSX.Element {
 
   const handleTabChange = (newTab: TabType) => {
     if (newTab === activeTab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-    const tabOrder: TabType[] = ['discover', 'trainings', 'leisure', 'chats', 'feed', 'profile'];
+    const tabOrder: TabType[] = ['feed', 'discover', 'trainings', 'leisure', 'profile', 'chats'];
     const oldIdx = tabOrder.indexOf(activeTab);
     const newIdx = tabOrder.indexOf(newTab);
     setDirection(newIdx > oldIdx ? 1 : -1);
@@ -861,7 +861,7 @@ export default function App(): JSX.Element {
     if (!account) return false;
     if (openChatId) { setOpenChatId(null); return true; }
     if (activeTab === 'profile' && profileSection !== 'overview') { setProfileSection('overview'); return true; }
-    if (activeTab !== 'discover') { handleTabChange('discover'); return true; }
+    if (activeTab !== 'feed') { handleTabChange('feed'); return true; }
     return false;
   }, !!openChatId || (activeTab === 'profile' && profileSection === 'edit'));
 
@@ -2101,6 +2101,11 @@ export default function App(): JSX.Element {
             <button type="button" onClick={()=>handleTabChange('chats')} aria-label={chatUnreadCount ? `Сообщения: ${chatUnreadCount} непрочитанных` : 'Сообщения'} className="relative p-2 text-slate-300 bg-slate-900 border border-slate-800 rounded-xl">
               <MessageCircle className="w-4 h-4" />
               {chatUnreadCount > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{chatUnreadCount > 99 ? '99+' : chatUnreadCount}</span>}
+            </button>
+            <button type="button" onClick={()=>handleTabChange('chats')} aria-label={chatUnreadCount ? `Сообщения: непрочитанных ${chatUnreadCount}` : 'Сообщения'} aria-pressed={activeTab==='chats'} className="relative min-h-10 min-w-10 flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-200">
+              <MessageCircle className="w-5 h-5" />
+              {chatUnreadCount>0 && <span className="absolute -top-1 -right-1 rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-slate-950">{chatUnreadCount>99?'99+':chatUnreadCount}</span>}
+              {!isPremium && <Lock className="absolute bottom-0 right-0 w-3 h-3 text-slate-400" />}
             </button>
             {/* Notification Inbox Icon */}
             <button
@@ -3810,6 +3815,7 @@ export default function App(): JSX.Element {
       {/* 3. Bottom Navigation Bar. Admin workspace owns the whole viewport. */}
       {!isAdminOpen && !isAdminAccessOpen && (
         <BottomNav
+          elite
           activeTab={activeTab}
           onChangeTab={handleTabChange}
           unreadCount={unreadNotifCount}
