@@ -220,7 +220,7 @@ export default function App(): JSX.Element {
   const freshAccountRef = useRef<{ account: AuthAccount; vkAvatar?: string } | null>(null);
 
   // App Core State
-  const [activeTab, setActiveTab] = useState<TabType>('discover');
+  const [activeTab, setActiveTab] = useState<TabType>('feed');
   const [leisureEventId, setLeisureEventId] = useState('');
   const [direction, setDirection] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -2098,6 +2098,10 @@ export default function App(): JSX.Element {
             {/* Install app: compact persistent entry point; auto prompt only when onboarding overlays are not active. */}
             <InstallApp autoPromptEnabled={!welcomeTrialShown && !isGuideOpen} />
 
+            <button type="button" onClick={()=>handleTabChange('chats')} aria-label={chatUnreadCount ? `Сообщения: ${chatUnreadCount} непрочитанных` : 'Сообщения'} className="relative p-2 text-slate-300 bg-slate-900 border border-slate-800 rounded-xl">
+              <MessageCircle className="w-4 h-4" />
+              {chatUnreadCount > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{chatUnreadCount > 99 ? '99+' : chatUnreadCount}</span>}
+            </button>
             {/* Notification Inbox Icon */}
             <button
               onClick={() => setIsNotifModalOpen(true)}
@@ -3811,6 +3815,7 @@ export default function App(): JSX.Element {
           unreadCount={unreadNotifCount}
           chatUnreadCount={chatUnreadCount}
           isPremium={isPremium}
+          elite
         />
       )}
 
