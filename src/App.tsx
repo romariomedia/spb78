@@ -2056,12 +2056,9 @@ export default function App(): JSX.Element {
         <span className="sb-header-line" aria-hidden />
         <div className="mx-auto flex w-full max-w-md items-center justify-between lg:max-w-5xl">
           <div className="flex items-center gap-2">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-emerald-500 to-emerald-400 flex items-center justify-center shadow-[0_0_15px_rgba(16,185,129,0.5)]">
-              <Zap className="w-5 h-5 text-slate-950 fill-slate-950" />
-            </div>
-            <div>
-              <h1 className="text-base font-black tracking-tight text-white leading-none flex items-center gap-1.5">
-                SportBuddy <span className="text-[10px] font-black tracking-wider uppercase bg-emerald-500 text-slate-950 px-1.5 py-0.5 rounded-md shadow">78</span>
+            <div className="min-w-0">
+              <h1 className="sb-elite-heading text-base text-white whitespace-nowrap">
+                SPORTBUDDY<span style={{color:'var(--sb-accent)'}}>78</span>
               </h1>
               <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium truncate max-w-[170px]">
                 <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
@@ -3105,6 +3102,12 @@ export default function App(): JSX.Element {
                     <button type="button" className="sb-elite-card min-h-12 flex items-center justify-center gap-2 px-2 text-sm font-bold" onClick={handleOpenCreateTraining}><Plus className="w-5 h-5 shrink-0" />Создать тренировку</button>
                   </div>
                 </section>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Быстрые разделы">
+                  <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
+                  <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>setIsPlacesOpen(true)}><MapPin className="w-5 h-5 shrink-0" />Площадки</button>
+                  {operations.featureFlags.datingEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('discover')}><Users className="w-5 h-5 shrink-0" />Люди</button>}
+                  {operations.featureFlags.activeLeisureEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('leisure')}><MapIcon className="w-5 h-5 shrink-0" />Отдых</button>}
+                </div>
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-lg font-black text-white tracking-tight">Лента сообщества</h2>
