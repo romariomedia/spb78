@@ -3111,12 +3111,26 @@ export default function App(): JSX.Element {
                     <button type="button" className="sb-elite-card min-h-12 flex items-center justify-center gap-2 px-2 text-sm font-bold" onClick={handleOpenCreateTraining}><Plus className="w-5 h-5 shrink-0" />Создать тренировку</button>
                   </div>
                 </section>
+                {currentUser && <section aria-label="Моя активность" className="space-y-2">
+                  <button type="button" className="w-full flex items-center justify-between px-1 text-left" onClick={()=>{setProfileSection('overview');handleTabChange('profile');}}>
+                    <h2 className="sb-elite-heading text-lg">Моя активность</h2>
+                    <span className="text-xs sb-elite-muted">Подробнее →</span>
+                  </button>
+                  <ProfileStatsSection user={currentUser} trainings={trainings} joinedTrainingIds={actualJoinedTrainingIds} />
+                </section>}
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Быстрые разделы">
                   <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
                   <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>setIsPlacesOpen(true)}><MapPin className="w-5 h-5 shrink-0" />Площадки</button>
                   {operations.featureFlags.datingEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('discover')}><Users className="w-5 h-5 shrink-0" />Люди</button>}
                   {operations.featureFlags.activeLeisureEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('leisure')}><MapIcon className="w-5 h-5 shrink-0" />Отдых</button>}
                 </div>
+                {currentUser && <section className="space-y-2" aria-label="Мои ближайшие тренировки">
+                  <div className="flex items-center justify-between">
+                    <h2 className="sb-elite-heading text-lg">Мои ближайшие тренировки</h2>
+                    <button type="button" className="text-xs sb-elite-muted min-h-10" onClick={()=>handleTabChange('trainings')}>Все →</button>
+                  </div>
+                  <UpcomingTrainings trainings={actualJoinedTrainings} joinedTrainingIds={actualJoinedTrainingIds} userId={CURRENT_USER_ID} onOpenTraining={setSelectedTraining} />
+                </section>}
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-lg font-black text-white tracking-tight">Лента сообщества</h2>
