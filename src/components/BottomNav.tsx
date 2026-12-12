@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Compass, Users, Dumbbell, Newspaper, User, Sparkles, MessageCircle } from 'lucide-react';
+import { Compass, Users, Dumbbell, Home, User, Sparkles, MessageCircle } from 'lucide-react';
 import { TabType } from '../lib/types';
 import { triggerHapticImpact } from '../services/native';
 
@@ -10,6 +10,7 @@ interface BottomNavProps {
   unreadCount?: number;
   chatUnreadCount?: number;
   isPremium?: boolean;
+  elite?: boolean;
 }
 
 interface NavItem {
@@ -26,14 +27,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onChangeTab,
   unreadCount = 0,
   chatUnreadCount = 0,
-  isPremium = false
+  isPremium = false,
+  elite = false
 }) => {
-  const navItems: NavItem[] = [
+  const navItems: NavItem[] = elite ? [
+    { id: 'feed', label: 'Главная', icon: Home, badge: unreadCount },
+    { id: 'discover', label: 'Люди', icon: Users, badge: 0 },
+    { id: 'trainings', label: 'Активность', icon: Dumbbell, badge: 0 },
+    { id: 'leisure', label: 'Город', icon: Compass, badge: 0 },
+    { id: 'profile', label: 'Профиль', icon: User, badge: 0 }
+  ] : [
     { id: 'discover', label: 'Знакомства', icon: Users, badge: 0 },
     { id: 'trainings', label: 'Тренировки', icon: Dumbbell, badge: 0 },
     { id: 'leisure', label: 'Отдых', icon: Compass, badge: 0 },
     { id: 'chats', label: 'Чаты', icon: MessageCircle, badge: isPremium ? chatUnreadCount : 0, locked: !isPremium },
-    { id: 'feed', label: 'Лента', icon: Newspaper, badge: unreadCount },
+    { id: 'feed', label: 'Лента', icon: Home, badge: unreadCount },
     { id: 'profile', label: 'Профиль', icon: User, badge: 0, special: true }
   ];
 
