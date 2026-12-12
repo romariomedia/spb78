@@ -586,3 +586,37 @@ button:disabled { cursor: not-allowed; }
   html { scroll-behavior: auto; }
   .sb-navigation *, .sb-main * { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+
+/* Elite Performance 2.0 — opt-in components; existing screens remain intact. */
+:root {
+  --sb-elite-radius: 16px;
+  --sb-elite-control: 48px;
+  --sb-elite-ink: #f5f7fa;
+  --sb-elite-muted: #b6c0c8;
+}
+.sb-elite-card {
+  border: 1px solid var(--sb-border);
+  border-radius: var(--sb-elite-radius);
+  background: linear-gradient(155deg, var(--sb-surface), var(--sb-surface-alt));
+  color: var(--sb-elite-ink);
+}
+.sb-elite-heading {
+  font-family: var(--sb-font-display);
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+}
+.sb-elite-action {
+  min-height: var(--sb-elite-control);
+  padding: 10px 16px;
+  border-radius: 12px;
+  background: var(--sb-accent);
+  color: #080c0e;
+  font-weight: 800;
+  touch-action: manipulation;
+}
+.sb-elite-action:disabled { opacity: .5; cursor: not-allowed; }
+.sb-elite-action:focus-visible { outline: 2px solid var(--sb-accent-soft); outline-offset: 3px; }
+.sb-elite-muted { color: var(--sb-elite-muted); }
