@@ -3101,12 +3101,12 @@ export default function App(): JSX.Element {
 
             {/* ==================== TAB 4: FEED (ЛЕНТА) ==================== */}
             {activeTab === 'feed' && (
-              <div className="space-y-4">
-                <section className="sb-elite-card overflow-hidden p-5 space-y-4" aria-label="SportBuddy78">
+              <div className="sb-elite-home">
+                <section className="sb-elite-card sb-elite-hero overflow-hidden space-y-4" aria-label="SportBuddy78">
                   <div className="flex items-center gap-2 text-sm sb-elite-muted"><MapPin className="w-4 h-4 text-emerald-400" /> Санкт-Петербург</div>
                   <h1 className="sb-elite-heading text-3xl uppercase">Твой город.<br />Твой спорт.<br /><span style={{color:'var(--sb-accent)'}}>Твои люди.</span></h1>
                   <p className="text-sm sb-elite-muted">Находи единомышленников, тренируйся и развивайся вместе с городом.</p>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="sb-elite-hero-actions grid grid-cols-2 gap-2">
                     <button type="button" className="sb-elite-action flex items-center justify-center gap-2 text-sm" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
                     <button type="button" className="sb-elite-card min-h-12 flex items-center justify-center gap-2 px-2 text-sm font-bold" onClick={handleOpenCreateTraining}><Plus className="w-5 h-5 shrink-0" />Создать тренировку</button>
                   </div>
@@ -3118,7 +3118,7 @@ export default function App(): JSX.Element {
                   </button>
                   <ProfileStatsSection user={currentUser} trainings={trainings} joinedTrainingIds={actualJoinedTrainingIds} />
                 </section>}
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Быстрые разделы">
+                <div className="sb-elite-shortcuts" aria-label="Быстрые разделы">
                   <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
                   <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>setIsPlacesOpen(true)}><MapPin className="w-5 h-5 shrink-0" />Площадки</button>
                   {operations.featureFlags.datingEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('discover')}><Users className="w-5 h-5 shrink-0" />Люди</button>}
