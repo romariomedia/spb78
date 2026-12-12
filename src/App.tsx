@@ -93,6 +93,9 @@ import { PartnerFeedSection } from './components/PartnerFeedSection';
 import { trainingShareCopy } from './services/shareLinks';
 import { EliteSplash } from './components/EliteSplash';
 import { EliteHeader } from './components/EliteHeader';
+import type { CityCategory } from './lib/cityCatalog';
+const CityHub=lazy(()=>import('./components/CityHub').then(module=>({default:module.CityHub})));
+const CityMassage=lazy(()=>import('./components/MassageSection').then(module=>({default:module.MassageSection})));
 import { EliteHome } from './components/EliteHome';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
@@ -230,6 +233,9 @@ export default function App(): JSX.Element {
   const [showHomeEvents, setShowHomeEvents] = useState(false);
   useEffect(()=>{if(activeTab==='feed'&&homeMode==='feed'&&showHomeEvents){const timer=window.setTimeout(()=>{document.getElementById('sb-home-events')?.scrollIntoView({block:'start',behavior:'smooth'});setShowHomeEvents(false);},400);return()=>window.clearTimeout(timer);}},[activeTab,homeMode,showHomeEvents]);
   const [leisureEventId, setLeisureEventId] = useState('');
+  const [citySection,setCitySection]=useState<'hub'|'trainers'|'recovery'|'leisure'|'rinks'>('hub');
+  const [cityTargetId,setCityTargetId]=useState('');
+  const [placesInitialId,setPlacesInitialId]=useState('');
   const [direction, setDirection] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isGuideOpen, setIsGuideOpen] = useState<boolean>(false);
@@ -301,6 +307,7 @@ export default function App(): JSX.Element {
   const [isMapSelectorOpen, setIsMapSelectorOpen] = useState(false);
   const [isPlacesOpen, setIsPlacesOpen] = useState(false);
   const [isVenuePickerOpen, setIsVenuePickerOpen] = useState(false);
+  useEffect(()=>{if(!isPlacesOpen&&!isVenuePickerOpen)setPlacesInitialId('');},[isPlacesOpen,isVenuePickerOpen]);
   const [selectedVenueForTraining, setSelectedVenueForTraining] = useState<SportVenue | null>(null);
   const [venueRentalConfirmed, setVenueRentalConfirmed] = useState(false);
 
@@ -721,7 +728,7 @@ export default function App(): JSX.Element {
   };
 
   const handleLogout = () => {
-    setRunView(null);setHomeMode('overview');
+    setRunView(null);setHomeMode('overview');setCitySection('hub');setCityTargetId('');setLeisureEventId('');
     ++directoryEpoch.current;
     directoryRequest.current = null;
     setProfilesNextCursor(null);
@@ -848,6 +855,7 @@ export default function App(): JSX.Element {
 
   const handleTabChange = (newTab: TabType) => {
     if (newTab === 'feed') setHomeMode('overview');
+    if (newTab === 'leisure') {setCitySection('hub');setCityTargetId('');setLeisureEventId('');}
     if (newTab === activeTab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const tabOrder: TabType[] = ['feed', 'discover', 'trainings', 'leisure', 'profile', 'chats'];
     const oldIdx = tabOrder.indexOf(activeTab);
@@ -871,6 +879,7 @@ export default function App(): JSX.Element {
     if (!account) return false;
     if (openChatId) { setOpenChatId(null); return true; }
     if (activeTab === 'profile' && profileSection !== 'overview') { setProfileSection('overview'); return true; }
+    if(activeTab==='leisure'&&citySection!=='hub'){setCitySection('hub');setCityTargetId('');setLeisureEventId('');return true;}
     if (activeTab !== 'feed') { handleTabChange('feed'); return true; }
     if(homeMode==='feed'){setHomeMode('overview');return true;}
     return false;
@@ -1081,7 +1090,7 @@ export default function App(): JSX.Element {
       setActiveTab('feed');setHomeMode('feed');
       void refreshEvents().then(events=>{const event=events.find(e=>e.id===id&&e.status==='published');if(event)setSelectedEvent(event);else notify('Событие больше недоступно','err');}).catch(()=>notify('Не удалось открыть событие','err'));
     }
-    else if(link.startsWith('#leisure=')){try{setLeisureEventId(decodeURIComponent(link.slice(9)));setActiveTab('leisure');}catch{/* malformed link */}}
+    else if(link.startsWith('#leisure=')){try{setLeisureEventId(decodeURIComponent(link.slice(9)));setCitySection('leisure');setCityTargetId('');setActiveTab('leisure');}catch{/* malformed link */}}
     else if(link==='#events'){setActiveTab('feed');setHomeMode('feed');setShowHomeEvents(true);}
     else if(link==='#notifications')setIsNotifModalOpen(true);
     setPendingNotificationLink('');
@@ -2044,10 +2053,31 @@ export default function App(): JSX.Element {
     return <EliteSplash />;
   }
 
+  const openCityTrainer = async (id:string) => {
+    const epoch=directoryEpoch.current,uid=CURRENT_USER_ID;
+    const user=id===currentUser?.id?currentUser:(await loadPublicProfilesByIds([id]))[0];
+    if(epoch!==directoryEpoch.current||uid!==CURRENT_USER_ID)return;
+    if(!user)throw new Error('Анкета недоступна');
+    setSelectedUserModal(user);
+  };
+  const openCityCategory = (category:CityCategory,id?:string) => {
+    if(['leisure','rinks','recovery'].includes(category)&&!operations.featureFlags.activeLeisureEnabled)return;
+    if(category==='places'){setPlacesInitialId(id||'');setIsPlacesOpen(true);return;}
+    if(category==='events'){
+      handleTabChange('feed');setHomeMode('feed');setShowHomeEvents(true);
+      if(id){const epoch=directoryEpoch.current,uid=CURRENT_USER_ID;void refreshEvents().then(events=>{if(epoch!==directoryEpoch.current||uid!==CURRENT_USER_ID)return;const event=events.find(e=>e.id===id&&e.status==='published'&&e.category==='spectator');if(event)setSelectedEvent(event);else notify('Событие больше недоступно','err');}).catch(()=>notify('Не удалось открыть событие','err'));}
+      return;
+    }
+    if(category==='trainers'&&id){void openCityTrainer(id).catch(()=>notify('Анкета тренера недоступна','err'));return;}
+    setCityTargetId(id||'');setLeisureEventId('');setCitySection(category);
+    window.scrollTo({top:0,behavior:'smooth'});
+  };
+  const backToCity=()=>{setCitySection('hub');setCityTargetId('');setLeisureEventId('');window.scrollTo({top:0,behavior:'smooth'});};
+
   const unreadNotifCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div className={`sb-app-shell ${activeTab==='feed'?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
+    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
@@ -2059,7 +2089,7 @@ export default function App(): JSX.Element {
         {loadError || loadWarning}
       </div>}
       {(operations.maintenanceMode||operations.error)&&<div role="status" className="mx-4 my-3 rounded-xl bg-amber-950 p-4 text-sm text-amber-100">{operations.maintenanceMode?operations.maintenanceMessage:operations.error}</div>}
-      {((activeTab==='discover'&&!operations.featureFlags.datingEnabled)||(activeTab==='leisure'&&!operations.featureFlags.activeLeisureEnabled)||(activeTab==='profile'&&profileSection==='passport'&&!operations.featureFlags.sportPassportEnabled))&&<div role="status" className="mx-4 my-3 rounded-xl bg-slate-900 p-4 text-slate-200">Раздел временно отключён. Другие разделы доступны через нижнее меню.</div>}
+      {((activeTab==='discover'&&!operations.featureFlags.datingEnabled)||(activeTab==='leisure'&&['leisure','rinks','recovery'].includes(citySection)&&!operations.featureFlags.activeLeisureEnabled)||(activeTab==='profile'&&profileSection==='passport'&&!operations.featureFlags.sportPassportEnabled))&&<div role="status" className="mx-4 my-3 rounded-xl bg-slate-900 p-4 text-slate-200">Раздел временно отключён. Другие разделы доступны через нижнее меню.</div>}
       <AppAnnouncements placement={activeTab} />
       {currentUser && (activeTab==='profile' || activeTab==='chats' || isComplaintOpen) && (socialIdentityLoading || socialIdentityError) &&
         <div role="status" className="mx-4 my-3 rounded-xl bg-slate-900 p-3 text-sm text-slate-300">
@@ -2439,13 +2469,7 @@ export default function App(): JSX.Element {
                 {trainingIdentityError && <div role="status" className="rounded-xl bg-slate-900 p-3 text-sm text-amber-200">
                   {trainingIdentityError} <button type="button" className="underline" onClick={()=>setTrainingIdentityRetry(value=>value+1)}>Повторить</button>
                 </div>}
-                <PersonalTrainers userId={CURRENT_USER_ID} onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={CURRENT_USER_ID} refreshKey={rankingRefreshKey} onSelectUser={async candidate=>{
-                  const epoch=directoryEpoch.current,uid=CURRENT_USER_ID;
-                  const user=candidate.id===currentUser?.id?currentUser:(await loadPublicProfilesByIds([candidate.id]))[0];
-                  if(epoch!==directoryEpoch.current||uid!==CURRENT_USER_ID)return;
-                  if(!user)throw new Error('Анкета недоступна');
-                  setSelectedUserModal(user);
-                }}/>
+                <PersonalTrainers userId={CURRENT_USER_ID} onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={CURRENT_USER_ID} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>
 
                 <TrainerBookings key={`trainer-out-${CURRENT_USER_ID}`} refreshKey={trainerRequestsVersion} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/>
                 {/* Community leaderboard */}
@@ -2555,11 +2579,19 @@ export default function App(): JSX.Element {
             )}
 
             {/* ==================== TAB 3: CHATS (ЧАТЫ) — PREMIUM ONLY ==================== */}
-            {activeTab === 'leisure' && operations.featureFlags.activeLeisureEnabled && currentUser && (
-              <Suspense fallback={<p className="p-8 text-slate-400">Загружаем активный отдых…</p>}>
-                <LeisureSection key={currentUser.id} user={currentUser} users={allUsers} isPremium={isPremium} initialEventId={leisureEventId}
-                  onOpenUser={setSelectedUserModal} onOpenTariff={() => {setProfileSection('tariff');handleTabChange('profile');}} />
-              </Suspense>
+            {activeTab === 'leisure' && currentUser && (
+              <div className="sb-city-container">
+                <div hidden={citySection!=='hub'}><Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем город…</p>}><CityHub leisureEnabled={operations.featureFlags.activeLeisureEnabled} onOpen={openCityCategory}/></Suspense></div>
+                {citySection!=='hub'&&<div className="sb-city-subsection">
+                  <button type="button" className="sb-elite-card sb-city-back" onClick={backToCity}><ChevronRight className="rotate-180" size={19}/> Город</button>
+                  {citySection==='trainers'&&<PersonalTrainers userId={CURRENT_USER_ID} initialOpen onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={`city-trainers-${CURRENT_USER_ID}`} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>}
+                  {citySection==='recovery'&&operations.featureFlags.activeLeisureEnabled&&<Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем восстановление…</p>}><CityMassage key={`city-massage-${cityTargetId}`} initialItemId={cityTargetId}/></Suspense>}
+                  {(citySection==='leisure'||citySection==='rinks')&&operations.featureFlags.activeLeisureEnabled&&<Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем активный отдых…</p>}>
+                    <LeisureSection key={currentUser.id+citySection+cityTargetId} user={currentUser} users={allUsers} isPremium={isPremium} initialEventId={leisureEventId} initialCategory={citySection==='rinks'?'rink':'destination'} initialDestinationId={cityTargetId}
+                      onOpenUser={setSelectedUserModal} onOpenTariff={()=>{setProfileSection('tariff');handleTabChange('profile');}}/>
+                  </Suspense>}
+                </div>}
+              </div>
             )}
 
             {activeTab === 'chats' && currentUser && (
@@ -3736,6 +3768,8 @@ export default function App(): JSX.Element {
         <PlacesSection
           isOpen={true}
           selectionMode={isVenuePickerOpen}
+          eliteMode
+          initialVenueId={isVenuePickerOpen?undefined:placesInitialId}
           onClose={() => { setIsPlacesOpen(false); setIsVenuePickerOpen(false); }}
           onCreateTraining={handleCreateTrainingFromVenue}
         />

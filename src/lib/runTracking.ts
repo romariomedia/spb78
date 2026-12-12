@@ -65,3 +65,31 @@ export function deletePersonalRun(userId:string,id:string):boolean {
   if(!userId)return false;
   try{localStorage.setItem(STORAGE_PREFIX+userId,JSON.stringify(readPersonalRuns(userId).filter(r=>r.id!==id)));return true;}catch{return false;}
 }
+
+export type PendingRun = {run:PersonalRun; phase:'paused'|'result'; updatedAt:number};
+const DRAFT_PREFIX='sb78_personal_run_draft_v1:';
+
+/** In-progress GPS data stays device-local and account-scoped, just like saved runs. */
+export function readPendingRun(userId:string):PendingRun|null {
+ if(!userId)return null;
+ try{
+  const raw=JSON.parse(localStorage.getItem(DRAFT_PREFIX+userId)||'null') as PendingRun|null;
+  const r=raw?.run;
+  if(!raw||!r||!['paused','result'].includes(raw.phase)||!Number.isFinite(raw.updatedAt)||typeof r.id!=='string'||!r.id||!Number.isFinite(r.endedAt)||!Number.isFinite(r.durationMs)||r.durationMs<0||!Number.isFinite(r.meters)||r.meters<0||!Array.isArray(r.points)||!r.points.length||r.points.length>MAX_POINTS||!r.points.every(validPoint))return null;
+  if(readPersonalRuns(userId).some(saved=>saved.id===r.id))return null;
+  return raw;
+ }catch{return null;}
+}
+export function savePendingRun(userId:string,draft:PendingRun):boolean {
+ if(!userId||!draft.run.points.length||draft.run.points.length>MAX_POINTS)return false;
+ try{localStorage.setItem(DRAFT_PREFIX+userId,JSON.stringify(draft));return true;}catch{return false;}
+}
+export function clearPendingRun(userId:string):boolean {
+ if(!userId)return false;
+ try{localStorage.removeItem(DRAFT_PREFIX+userId);return true;}catch{return false;}
+}
+export function formatRunPace(durationMs:number,meters:number):string|null {
+ if(!Number.isFinite(durationMs)||!Number.isFinite(meters)||durationMs<=0||meters<100)return null;
+ const total=Math.round(durationMs/meters); // milliseconds/metre equals seconds/kilometre
+ return `${Math.floor(total/60)}:${String(total%60).padStart(2,'0')}`;
+}

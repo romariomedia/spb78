@@ -1,18 +1,21 @@
-import {useEffect,useMemo,useState} from 'react';
+import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,MapPin,Sparkles} from 'lucide-react';
 import {loadMassage,MassageListing} from '../services/massage';
 import {Modal} from './Modal';
 import {trackBusinessEvent} from '../services/businessBilling';
-export function MassageSection(){
+export function MassageSection({initialItemId}:{initialItemId?:string}={}){
+ const openedInitial=useRef(false);
+ const [initialMissing,setInitialMissing]=useState(false);
  const [items,setItems]=useState<MassageListing[]>([]),[loading,setLoading]=useState(true),[error,setError]=useState('');
  const [revision,setRevision]=useState(0),[query,setQuery]=useState(''),[kind,setKind]=useState('all'),[selected,setSelected]=useState<MassageListing|null>(null);
  useEffect(()=>{const controller=new AbortController();let active=true;setLoading(true);setError('');
  const timer=setTimeout(()=>controller.abort(),15000);
- loadMassage(controller.signal).then(rows=>{if(active)setItems(rows);}).catch(()=>{if(active)setError('Не удалось загрузить объявления. Попробуйте ещё раз.');}).finally(()=>{clearTimeout(timer);if(active)setLoading(false);});
- return()=>{active=false;clearTimeout(timer);controller.abort();};},[revision]);
+ loadMassage(controller.signal).then(rows=>{if(active){setItems(rows);if(initialItemId&&!openedInitial.current){openedInitial.current=true;const item=rows.find(row=>row.id===initialItemId);if(item){void trackBusinessEvent('massage',item.id,'view','profile');setSelected(item);}else setInitialMissing(true);}}}).catch(()=>{if(active)setError('Не удалось загрузить объявления. Попробуйте ещё раз.');}).finally(()=>{clearTimeout(timer);if(active)setLoading(false);});
+ return()=>{active=false;clearTimeout(timer);controller.abort();};},[revision,initialItemId]);
  const filtered=useMemo(()=>items.filter(item=>(kind==='all'||item.providerType===kind)&&`${item.name} ${item.address} ${item.district} ${item.services}`.toLocaleLowerCase('ru').includes(query.trim().toLocaleLowerCase('ru'))),[items,kind,query]);
  return <section className="space-y-4">
   <div className="rounded-3xl border border-lime-300/20 bg-gradient-to-br from-lime-300/10 to-slate-900 p-5"><Sparkles className="text-lime-300 h-7 w-7"/><h3 className="mt-3 text-2xl font-black">Время для себя</h3><p className="mt-2 text-sm text-slate-300">Массажные салоны и частные специалисты. Выберите подходящую услугу и свяжитесь с исполнителем напрямую.</p></div>
+  {initialMissing&&<p role="status" className="sb-elite-card p-3 text-sm">Услуга больше недоступна. Выберите другой вариант.</p>}
   {loading?<p role="status" className="p-5 text-slate-400">Загружаем услуги…</p>:error?<div role="alert" className="rounded-2xl border border-rose-500/30 p-4"><p>{error}</p><button className="min-h-11 text-lime-300" onClick={()=>setRevision(v=>v+1)}>Повторить</button></div>:items.length===0?<div className="rounded-3xl border border-dashed border-slate-700 p-8 text-center"><h4 className="text-lg font-bold">Здесь появятся услуги массажа</h4><p className="mt-3 text-sm text-slate-400">Готовим раздел для салонов и частных специалистов. Скоро здесь можно будет выбрать услугу и записаться напрямую.</p></div>:<>
    <div className="flex flex-wrap gap-2">{[['all','Все'],['salon','Салоны'],['private','Специалисты']].map(([id,label])=><button key={id} aria-pressed={kind===id} onClick={()=>setKind(id!)} className={`min-h-11 rounded-xl border px-4 ${kind===id?'bg-lime-300 text-slate-950 border-lime-300':'border-slate-700 text-slate-300'}`}>{label}</button>)}</div>
    <input aria-label="Поиск услуг массажа" type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Название, услуга или район" className="w-full min-h-11 rounded-xl border border-slate-700 bg-slate-950 p-3"/>

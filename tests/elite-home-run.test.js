@@ -55,3 +55,16 @@ test('saved run deletion is scoped to the authenticated local history',async()=>
  assert.equal(savePersonalRun('a',run),true);assert.equal(savePersonalRun('b',run),true);
  assert.equal(deletePersonalRun('a','same'),true);assert.equal(readPersonalRuns('a').length,0);assert.equal(readPersonalRuns('b').length,1);
 });
+
+test('unfinished run recovery is device-local, account-scoped, and never contributes to weekly summary before save',async()=>{
+ const {savePendingRun,readPendingRun,clearPendingRun,savePersonalRun,getRunSummary}=await load('src/lib/runTracking.ts');
+ const v=new Map();globalThis.localStorage={getItem:k=>v.get(k)||null,setItem:(k,x)=>v.set(k,x),removeItem:k=>v.delete(k)};
+ const run={id:'draft',endedAt:Date.now(),durationMs:100000,meters:240,points:[origin],early:false};
+ assert.equal(savePendingRun('a',{run,phase:'paused',updatedAt:Date.now()}),true);assert.equal(readPendingRun('a').run.meters,240);assert.equal(readPendingRun('b'),null);assert.equal(getRunSummary('a',0).km,0);
+ assert.equal(savePendingRun('a',{run,phase:'result',updatedAt:Date.now()}),true);assert.equal(readPendingRun('a').phase,'result');
+ assert.equal(savePersonalRun('a',run),true);assert.equal(readPendingRun('a'),null);assert.equal(getRunSummary('a',0).km,.24);assert.equal(clearPendingRun('a'),true);
+});
+test('pace is derived from GPS distance and active duration, and is withheld for insufficient data',async()=>{
+ const {formatRunPace}=await load('src/lib/runTracking.ts');assert.equal(formatRunPace(30*60*1000,5000),'6:00');assert.equal(formatRunPace(305000,1000),'5:05');assert.equal(formatRunPace(1000,40),null);assert.equal(formatRunPace(0,500),null);
+ const {RUN_CARD_SIZES}=await load('src/lib/runCard.ts');assert.deepEqual(RUN_CARD_SIZES.landscape,{width:1600,height:900});assert.deepEqual(RUN_CARD_SIZES.story,{width:1080,height:1920});
+});

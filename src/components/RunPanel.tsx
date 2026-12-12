@@ -1,70 +1,154 @@
 import { useEffect, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
+import { App as CapacitorApp } from '@capacitor/app';
 import { Geolocation } from '@capacitor/geolocation';
-import { Footprints, MapPin, Pause, Play, Route, Square, ChevronRight, Trash2, Download } from 'lucide-react';
+import { Footprints, MapPin, Pause, Play, Route, Square, ChevronRight, Trash2, Download, Share2, Clock, Gauge } from 'lucide-react';
 import { Modal } from './Modal';
-import { acceptRunPoint, completedPersonalRoute, deletePersonalRun, formatRunTime, readPersonalRuns, savePersonalRun, type PersonalRun, type RunPoint } from '../lib/runTracking';
-
-import {makeRunCard,type RunCardBackground} from '../lib/runCard';
+import {
+  acceptRunPoint, clearPendingRun, completedPersonalRoute, deletePersonalRun, formatRunTime,
+  formatRunPace, readPendingRun, readPersonalRuns, savePendingRun, savePersonalRun,
+  type PersonalRun, type RunPoint, type PendingRun,
+} from '../lib/runTracking';
+import { makeRunCard, type RunCardBackground, type RunCardFormat } from '../lib/runCard';
 
 type Mode='ready'|'locating'|'running'|'paused'|'result';
 type Props={userId:string; initialView:'start'|'routes'; onClose:()=>void; onSaved:()=>void};
+const km=(meters:number)=> (meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 
-function Trace({points, target}: {points:RunPoint[]; target?:RunPoint[]}) {
-  const all=[...(target||[]),...points].filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng));
-  if (all.length<2) return <div className="sb-run-trace sb-run-trace-empty"><MapPin size={26}/><span>GPS-трек появится после начала движения</span></div>;
-  const center=all[0]!; const cos=Math.cos(center.lat*Math.PI/180);
-  const xs=all.map(p=>(p.lng-center.lng)*cos), ys=all.map(p=>p.lat-center.lat);
-  const minX=Math.min(...xs), maxX=Math.max(...xs), minY=Math.min(...ys), maxY=Math.max(...ys);
+function Trace({points,target}: {points:RunPoint[];target?:RunPoint[]}) {
+  const sample=(values:RunPoint[])=>values.length<=1200?values:Array.from({length:1200},(_,i)=>values[Math.round(i*(values.length-1)/1199)]!);
+  const drawnPoints=sample(points),drawnTarget=sample(target||[]);
+  const all=[...drawnTarget,...drawnPoints].filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lng));
+  if(all.length<2)return <div className="sb-run-trace sb-run-trace-empty"><MapPin size={26}/><span>GPS-трек появится после начала движения</span></div>;
+  const center=all[0]!;const cos=Math.cos(center.lat*Math.PI/180);
+  const xs=all.map(p=>(p.lng-center.lng)*cos),ys=all.map(p=>p.lat-center.lat);
+  const minX=Math.min(...xs),maxX=Math.max(...xs),minY=Math.min(...ys),maxY=Math.max(...ys);
   const scale=Math.min(284/Math.max(maxX-minX,.00005),144/Math.max(maxY-minY,.00005));
   const path=(ps:RunPoint[])=>ps.map((p,i)=>`${i===0||p.segment!==ps[i-1]?.segment?'M':'L'}${(160+((p.lng-center.lng)*cos-(maxX+minX)/2)*scale).toFixed(2)} ${(90-(p.lat-center.lat-(maxY+minY)/2)*scale).toFixed(2)}`).join(' ');
+  const last=points[points.length-1];
+  const lastX=last?160+((last.lng-center.lng)*cos-(maxX+minX)/2)*scale:0;
+  const lastY=last?90-(last.lat-center.lat-(maxY+minY)/2)*scale:0;
   return <svg viewBox="0 0 320 180" className="sb-run-trace" role="img" aria-label="Схема записанного GPS-трека, не навигационная карта">
-    {target?.length ? <path d={path(target)} fill="none" stroke="#a8b0ba" strokeWidth="3" strokeDasharray="4 6" strokeLinecap="round"/>:null}
-    <path d={path(points)} fill="none" stroke="var(--sb-elite-accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+    {drawnTarget.length?<path d={path(drawnTarget)} fill="none" stroke="#a8b0ba" strokeWidth="3" strokeDasharray="4 6" strokeLinecap="round"/>:null}
+    <path d={path(drawnPoints)} fill="none" stroke="var(--sb-elite-accent)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round"/>
+    {last&&<circle cx={lastX} cy={lastY} r="5" fill="var(--sb-elite-accent)" stroke="#fff" strokeWidth="1.5"/>}
   </svg>;
 }
 
-export function RunPanel({userId, initialView, onClose, onSaved}:Props) {
-  const [view,setView]=useState(initialView);
-  const [mode,setMode]=useState<Mode>('ready');
+function RunScore({meters,duration,finished=false}:{meters:number;duration:number;finished?:boolean}){
+  const pace=formatRunPace(duration,meters);
+  return <div className="sb-elite-card sb-run-score sb-run-score-grid">
+    {finished&&<h3 className="sb-elite-heading">SB<span>78</span> RUN</h3>}
+    <strong>{km(meters)}<small> км</small></strong>
+    <div className="sb-run-score-details">
+      <div><Clock size={15}/><strong>{formatRunTime(duration)}</strong><small>Время</small></div>
+      <div><Gauge size={15}/><strong>{pace||'—'}</strong><small>Темп, мин/км</small></div>
+    </div>
+  </div>;
+}
+export function RunPanel({userId,initialView,onClose,onSaved}:Props){
+  const [initialDraft]=useState(()=>readPendingRun(userId));
   const [history,setHistory]=useState(()=>readPersonalRuns(userId));
-  const [route,setRoute]=useState<PersonalRun>();
-  const [result,setResult]=useState<PersonalRun>();
+  const [view,setView]=useState(initialDraft?'start':initialView);
+  const [mode,setMode]=useState<Mode>(initialDraft?.phase||'ready');
+  const [route,setRoute]=useState<PersonalRun|undefined>(()=>history.find(r=>r.id===initialDraft?.run.routeId));
+  const [result,setResult]=useState<PersonalRun|undefined>(initialDraft?.phase==='result'?initialDraft.run:undefined);
+  const [restored,setRestored]=useState(Boolean(initialDraft));
   const [error,setError]=useState('');
+  const [draftError,setDraftError]=useState(false);
   const [saved,setSaved]=useState(false);
   const [cardBackground,setCardBackground]=useState<RunCardBackground>('city');
   const [cardPhoto,setCardPhoto]=useState<File>();
+  const [cardFormat,setCardFormat]=useState<RunCardFormat>('square');
+  const [cardPreview,setCardPreview]=useState<{url:string;blob:Blob}|null>(null);
+  const [previewLoading,setPreviewLoading]=useState(false);
+  const [previewError,setPreviewError]=useState('');
   const [creatingCard,setCreatingCard]=useState(false);
-  const [points,setPoints]=useState<RunPoint[]>([]);
-  const [meters,setMeters]=useState(0);
-  const [elapsed,setElapsed]=useState(0);
+  const [points,setPoints]=useState<RunPoint[]>(initialDraft?.run.points||[]);
+  const [meters,setMeters]=useState(initialDraft?.run.meters||0);
+  const [elapsed,setElapsed]=useState(initialDraft?.run.durationMs||0);
   const [lastAccuracy,setLastAccuracy]=useState<number>();
-  const pointsRef=useRef<RunPoint[]>([]), metersRef=useRef(0), elapsedRef=useRef(0), startedRef=useRef(0), segmentRef=useRef(0);
-  const generation=useRef(0), active=useRef(false), stopRef=useRef<(()=>void)|null>(null);
-  const modeRef=useRef<Mode>('ready');
+  const pointsRef=useRef(points),metersRef=useRef(meters),elapsedRef=useRef(elapsed);
+  const beganRef=useRef<number|null>(null);
+  const segmentRef=useRef(Math.max(0,...points.map(p=>p.segment||0)));
+  const runIdRef=useRef(initialDraft?.run.id||'');
+  const routeIdRef=useRef<string|undefined>(initialDraft?.run.routeId);
+  const draftWriteAt=useRef(0);
+  const generation=useRef(0),active=useRef(false),stopRef=useRef<(()=>void)|null>(null);
+  const modeRef=useRef<Mode>(mode);
+  const resultRef=useRef(result);resultRef.current=result;
+  const savedRef=useRef(saved);savedRef.current=saved;
+
   function changeMode(next:Mode){modeRef.current=next;setMode(next);}
+  function elapsedNow(){return elapsedRef.current+(beganRef.current===null?0:Math.max(0,performance.now()-beganRef.current));}
   function stop(){active.current=false;generation.current++;stopRef.current?.();stopRef.current=null;}
-  function hold(){if(startedRef.current){elapsedRef.current+=Date.now()-startedRef.current;startedRef.current=0;}setElapsed(elapsedRef.current);stop();changeMode('paused');}
-  useEffect(()=>()=>{active.current=false;generation.current++;stopRef.current?.();},[]);
-  useEffect(()=>{const id=setInterval(()=>{if(startedRef.current)setElapsed(elapsedRef.current+Date.now()-startedRef.current);},500); return ()=>clearInterval(id);},[]);
-  useEffect(()=>{const onHidden=()=>{if(document.hidden && (modeRef.current==='running'||modeRef.current==='locating')){hold();setError('Запись приостановлена: приложение было свёрнуто. Продолжите, когда будете готовы.');}};document.addEventListener('visibilitychange',onHidden);return()=>document.removeEventListener('visibilitychange',onHidden);},[]);
+  function makeSnapshot(early=false):PersonalRun{
+    if(!runIdRef.current)runIdRef.current=globalThis.crypto?.randomUUID?.()||String(Date.now());
+    return {id:runIdRef.current,endedAt:Date.now(),durationMs:Math.round(elapsedNow()),meters:metersRef.current,points:pointsRef.current,routeId:routeIdRef.current,early};
+  }
+  function persist(phase:PendingRun['phase']='paused',run?:PersonalRun){
+    if(!pointsRef.current.length)return true;
+    const ok=savePendingRun(userId,{phase,run:run||makeSnapshot(),updatedAt:Date.now()});
+    draftWriteAt.current=Date.now();setDraftError(!ok);return ok;
+  }
+  function hold(){
+    elapsedRef.current=elapsedNow();beganRef.current=null;setElapsed(elapsedRef.current);
+    stop();changeMode('paused');return persist();
+  }
+  useEffect(()=>{
+    const saveBeforeLeaving=()=>{
+      if(modeRef.current==='running'||modeRef.current==='locating')hold();
+      else if(modeRef.current==='result'&&!savedRef.current&&resultRef.current)persist('result',resultRef.current);
+    };
+    const suspend=()=>{if(modeRef.current==='running'||modeRef.current==='locating'){saveBeforeLeaving();setError('Запись приостановлена: приложение было свёрнуто. Продолжите, когда будете готовы.');}};
+    const hidden=()=>{if(document.hidden)suspend();};
+    let disposed=false;let nativeHandle: {remove:()=>Promise<void>}|undefined;
+    if(Capacitor.isNativePlatform())void CapacitorApp.addListener('pause',suspend).then(handle=>{if(disposed)void handle.remove();else nativeHandle=handle;}).catch(()=>{});
+    const timer=window.setInterval(()=>{
+      if(beganRef.current!==null){setElapsed(elapsedNow());if(pointsRef.current.length&&Date.now()-draftWriteAt.current>=5000)persist();}
+    },500);
+    document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',saveBeforeLeaving);
+    return ()=>{disposed=true;void nativeHandle?.remove().catch(()=>{});window.clearInterval(timer);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',saveBeforeLeaving);stop();};
+  },[userId]);
+
+  useEffect(()=>{
+    setCardPreview(null);setPreviewError('');setPreviewLoading(false);
+    if(mode!=='result'||!result||(cardBackground==='photo'&&!cardPhoto))return;
+    let active=true;let url:string|undefined;setPreviewLoading(true);
+    void makeRunCard(result,cardBackground,cardPhoto,cardFormat).then(blob=>{if(active){url=URL.createObjectURL(blob);setCardPreview({url,blob});}})
+      .catch(e=>{if(active)setPreviewError(e instanceof Error?e.message:'Не удалось подготовить предпросмотр');})
+      .finally(()=>{if(active)setPreviewLoading(false);});
+    return()=>{active=false;if(url)URL.revokeObjectURL(url);};
+  },[mode,result,cardBackground,cardPhoto,cardFormat]);
+
   async function start(){
-    stop(); setError('');setLastAccuracy(undefined);changeMode('locating');const token=generation.current;active.current=true;segmentRef.current++;
+    stop();setError('');setRestored(false);setLastAccuracy(undefined);changeMode('locating');
+    const token=generation.current;active.current=true;segmentRef.current++;
     const onPosition=(p:{coords:{latitude:number;longitude:number;accuracy:number};timestamp:number})=>{
       if(!active.current||token!==generation.current)return;
-      setLastAccuracy(p.coords.accuracy);
+      setLastAccuracy(Number.isFinite(p.coords.accuracy)?p.coords.accuracy:undefined);
       const accepted=acceptRunPoint(pointsRef.current,{lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,at:p.timestamp},segmentRef.current);
       if(!accepted)return;
-      segmentRef.current=accepted.point.segment??segmentRef.current;pointsRef.current=[...pointsRef.current,accepted.point];metersRef.current+=accepted.meters;setPoints(pointsRef.current);setMeters(metersRef.current);
-      setError('');if(!startedRef.current){startedRef.current=Date.now();changeMode('running');}
+      segmentRef.current=accepted.point.segment??segmentRef.current;
+      pointsRef.current=[...pointsRef.current,accepted.point];metersRef.current+=accepted.meters;
+      setPoints(pointsRef.current);setMeters(metersRef.current);setError('');
+      if(beganRef.current===null){beganRef.current=performance.now();changeMode('running');persist();}
+      else if(Date.now()-draftWriteAt.current>=5000)persist();
     };
-    const onError=(error?:unknown, fatal=false)=>{if(token!==generation.current)return;const code=(error as {code?:string|number})?.code;if(fatal||code===1||code==='OS-PLUG-GLOC-0003'){hold();setError('GPS недоступен. Проверьте разрешение на точное местоположение и повторите.');}else{setError('GPS-сигнал временно недоступен. Ожидаем новые координаты; неточные точки не учитываются.');}};
-    try {
+    const onError=(error?:unknown,fatal=false)=>{
+      if(token!==generation.current)return;
+      const code=(error as {code?:string|number})?.code;
+      if(fatal||code===1||code==='OS-PLUG-GLOC-0003'||code==='OS-PLUG-GLOC-0007'){
+        hold();setError('GPS недоступен. Проверьте разрешение на точное местоположение и повторите.');
+      }else setError('GPS-сигнал временно недоступен. Ожидаем новые координаты; неточные точки не учитываются.');
+    };
+    try{
       if(Capacitor.isNativePlatform()){
-        let p=await Geolocation.checkPermissions(); if(p.location!=='granted')p=await Geolocation.requestPermissions({permissions:['location']});
-        if(p.location!=='granted')throw {code:1}; if(token!==generation.current)return;
+        let permissions=await Geolocation.checkPermissions();
+        if(permissions.location!=='granted')permissions=await Geolocation.requestPermissions({permissions:['location']});
+        if(permissions.location!=='granted')throw {code:1};if(token!==generation.current)return;
         const id=await Geolocation.watchPosition({enableHighAccuracy:true,timeout:20000,maximumAge:0},(position,err)=>{if(position)onPosition(position);else if(err)onError(err);});
-        const cancel=()=>{void Geolocation.clearWatch({id}).catch(()=>{});}; if(token!==generation.current)cancel();else stopRef.current=cancel;
+        const cancel=()=>{void Geolocation.clearWatch({id}).catch(()=>{});};if(token!==generation.current)cancel();else stopRef.current=cancel;
       }else{
         if(!navigator.geolocation)throw new Error('GPS');
         const id=navigator.geolocation.watchPosition(onPosition,onError,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
@@ -72,25 +156,79 @@ export function RunPanel({userId, initialView, onClose, onSaved}:Props) {
       }
     }catch(error){onError(error,true);}
   }
-  function finish(early:boolean){
+  function chooseRoute(next?:PersonalRun){setRoute(next);routeIdRef.current=next?.id;setView('start');}
+  function finish(){
     hold();if(!pointsRef.current.length){setError('Нет надёжных данных GPS для сохранения. Можно начать заново.');return;}
-    const run:PersonalRun={id:globalThis.crypto?.randomUUID?.()||String(Date.now()),endedAt:Date.now(),durationMs:elapsedRef.current,meters:metersRef.current,points:pointsRef.current,routeId:route?.id,early:early&&Boolean(route&&!completedPersonalRoute(route,pointsRef.current,metersRef.current))};
-    setResult(run);changeMode('result');
+    const early=Boolean(routeIdRef.current&&(!route||!completedPersonalRoute(route,pointsRef.current,metersRef.current)));
+    const run=makeSnapshot(early);setResult(run);resultRef.current=run;changeMode('result');persist('result',run);
   }
-  function save(){if(!result||saved)return;if(savePersonalRun(userId,result)){setSaved(true);setHistory(readPersonalRuns(userId));onSaved();}else setError('Не удалось сохранить на устройстве. Освободите место и повторите.');}
-  function reset(){stop();setCardPhoto(undefined);setCardBackground('city');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;startedRef.current=0;setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setSaved(false);setError('');changeMode('ready');}
-  async function downloadCard(){if(!result||creatingCard)return;setCreatingCard(true);setError('');try{const blob=await makeRunCard(result,cardBackground,cardPhoto);const file=new File([blob],'SB78-run.png',{type:'image/png'});if(navigator.canShare?.({files:[file]})&&navigator.share){try{await navigator.share({files:[file],title:'SB78 RUN'});return;}catch(e){if((e as DOMException).name==='AbortError')return;}}const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=file.name;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),3000);}catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить карточку');}finally{setCreatingCard(false);}}
-  function removeRun(id:string){if(!window.confirm('Удалить личную пробежку и её GPS-трек с этого устройства?'))return;if(deletePersonalRun(userId,id)){setHistory(readPersonalRuns(userId));onSaved();}else setError('Не удалось удалить пробежку.');}
-  function close(){if(['locating','running','paused'].includes(modeRef.current) && !window.confirm('Закрыть без сохранения текущей пробежки?'))return;if(modeRef.current==='result'&&!saved&&!window.confirm('Закрыть без сохранения результата?'))return;stop();onClose();}
+  function save(){
+    if(!result||saved)return;
+    if(savePersonalRun(userId,result)){clearPendingRun(userId);setSaved(true);savedRef.current=true;setDraftError(false);setHistory(readPersonalRuns(userId));onSaved();}
+    else setError('Не удалось сохранить на устройстве. Освободите место и повторите.');
+  }
+  function reset(){
+    stop();setCardPhoto(undefined);setCardBackground('city');setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
+    setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setSaved(false);setError('');setDraftError(false);setRestored(false);setLastAccuracy(undefined);changeMode('ready');
+  }
+  function discard(){
+    if(!window.confirm('Удалить незавершённую пробежку и её GPS-данные с этого устройства?'))return;
+    if(clearPendingRun(userId)){reset();}else setError('Не удалось удалить черновик. Повторите попытку.');
+  }
+  function canShareCard(){
+    if(!cardPreview||!navigator.share||!navigator.canShare)return false;
+    try{return navigator.canShare({files:[new File([cardPreview.blob],'SB78-run.png',{type:'image/png'})]});}catch{return false;}
+  }
+  async function exportCard(share=false){
+    if(!cardPreview||creatingCard)return;setCreatingCard(true);setError('');
+    try{
+      const file=new File([cardPreview.blob],'SB78-run.png',{type:'image/png'});
+      if(share&&canShareCard()){
+        try{await navigator.share({files:[file],title:'SB78 RUN'});return;}catch(e){if((e as DOMException).name==='AbortError')return;}
+      }
+      const url=URL.createObjectURL(file);const a=document.createElement('a');a.href=url;a.download=file.name;document.body.appendChild(a);a.click();a.remove();window.setTimeout(()=>URL.revokeObjectURL(url),3000);
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось подготовить карточку');}finally{setCreatingCard(false);}
+  }
+  function removeRun(id:string){
+    if(!window.confirm('Удалить личную пробежку и её GPS-трек с этого устройства?'))return;
+    if(deletePersonalRun(userId,id)){setHistory(readPersonalRuns(userId));onSaved();}else setError('Не удалось удалить пробежку.');
+  }
+  function close(){
+    let ok=true;if(['locating','running','paused'].includes(modeRef.current))ok=hold();
+    else if(modeRef.current==='result'&&!saved&&result)ok=persist('result',result);
+    if(!ok&&!window.confirm('Черновик не удалось сохранить. Всё равно закрыть и потерять данные?'))return;
+    stop();onClose();
+  }
   return <Modal variant="elite" isOpen onClose={close} title="SB78 RUN" subtitle="Персональная беговая активность">
-    <div className="sb-run-panel">
-      {mode==='ready'&&<><div className="sb-elite-segments"><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>Пробежка</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button></div>
-        {view==='start'? <div className="sb-elite-card sb-run-intro"><Footprints size={36}/><h3 className="sb-elite-heading">{route?'Повторить маршрут':'Свободная пробежка'}</h3><p>Время и дистанция по GPS. Запись работает на открытом экране. Результаты сохраняются только на этом устройстве.</p>{route&&<><Trace points={[]} target={route.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>setRoute(undefined)}>Свободная пробежка</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play size={18}/> Начать запись GPS</button></div>:
-        <><p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. Это личные маршруты; публичного рейтинга пока нет.</p>{history.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={r.points.length<2||r.meters<=0} onClick={()=>{setRoute(r);setView('start');}}><Route size={24}/><span><strong>{(r.meters/1000).toLocaleString('ru-RU',{maximumFractionDigits:2})} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>removeRun(r.id)}><Trash2 size={18}/></button></div>)}{history.length===0&&<div className="sb-elite-card sb-run-intro"><Route size={32}/><p>Пока нет записанных пробежек.</p><button type="button" className="sb-elite-action" onClick={()=>setView('start')}>Первая пробежка</button></div>}</>}
+   <div className="sb-run-panel">
+    {restored&&<p role="status" className="sb-elite-card sb-run-draft-note">Восстановили незавершённую пробежку. GPS не включён — продолжите или сохраните результат.</p>}
+    {mode==='ready'&&<>
+      <div className="sb-elite-segments"><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>Пробежка</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button></div>
+      {view==='start'?<div className="sb-elite-card sb-run-intro"><Footprints size={36}/><h3 className="sb-elite-heading">{route?'Повторить маршрут':'Свободная пробежка'}</h3><p>Время, дистанция и средний темп по GPS. Запись работает на открытом экране, черновик и результаты остаются на этом устройстве.</p>{route&&<><Trace points={[]} target={route.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>chooseRoute()}>Свободная пробежка</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play size={18}/> Начать запись GPS</button></div>:<>
+        <p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. Это личные маршруты; публичного рейтинга пока нет.</p>
+        {history.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={r.points.length<2||r.meters<=0} onClick={()=>chooseRoute(r)}><Route size={24}/><span><strong>{km(r.meters)} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}{formatRunPace(r.durationMs,r.meters)?` · ${formatRunPace(r.durationMs,r.meters)} /км`:''}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>removeRun(r.id)}><Trash2 size={18}/></button></div>)}
+        {!history.length&&<div className="sb-elite-card sb-run-intro"><Route size={32}/><p>Пока нет записанных пробежек.</p><button type="button" className="sb-elite-action" onClick={()=>setView('start')}>Первая пробежка</button></div>}
       </>}
-      {['locating','running','paused'].includes(mode)&&<><p role="status" className="sb-run-status">{mode==='locating'?'Ищем надёжный GPS-сигнал…':mode==='paused'?'На паузе':'Идёт запись GPS'}{lastAccuracy!==undefined&&` · ±${Math.round(lastAccuracy)} м`}</p><div className="sb-elite-card sb-run-score"><strong>{(meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})}<small> км</small></strong><span>{formatRunTime(elapsed)}</span></div><Trace points={points} target={route?.points}/><div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={hold}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={()=>finish(Boolean(route))}><Square/>Завершить</button></div><p className="sb-elite-muted text-xs">Запись не работает в фоне; при сворачивании ставится на паузу.</p></>}
-      {mode==='result'&&result&&<><div className="sb-elite-card sb-run-score"><h3 className="sb-elite-heading">SB<span>78</span> RUN</h3><strong>{(result.meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})}<small> км</small></strong><span>{formatRunTime(result.durationMs)}</span></div><Trace points={result.points}/><p className="sb-elite-muted text-sm">Личная пробежка. Не участвует в рейтингах и не влияет на серверные медали.</p><button type="button" className="sb-elite-action" onClick={save} disabled={saved}>{saved?'Сохранено на устройстве':'Сохранить результат'}</button>{result.routeId&&<p className="sb-elite-muted text-sm">{result.early?'Маршрут завершён досрочно — только личный результат.':'Маршрут пройден по данным этого устройства.'}</p>}<div className="sb-elite-card sb-run-card-options"><label>Карточка результата<select value={cardBackground} onChange={e=>setCardBackground(e.target.value as RunCardBackground)}><option value="city">Фото города</option><option value="photo">Своя фотография</option><option value="transparent">Прозрачный фон</option></select></label>{cardBackground==='photo'&&<input type="file" accept="image/*" aria-label="Фотография для карточки" onChange={e=>setCardPhoto(e.target.files?.[0])}/>}<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void downloadCard()} disabled={creatingCard||(cardBackground==='photo'&&!cardPhoto)}><Download size={18}/>{creatingCard?'Подготавливаем…':'Поделиться или скачать'}</button><p className="sb-elite-muted text-xs">Координаты и точный маршрут в карточку не добавляются.</p></div>{saved&&<button type="button" className="sb-elite-card sb-run-history" onClick={reset}>Новая пробежка <ChevronRight/></button>}</>}
-      {error&&<p role="alert" className="sb-run-error">{error}</p>}
-    </div>
+    </>}
+    {['locating','running','paused'].includes(mode)&&<>
+      <p role="status" className="sb-run-status">{mode==='locating'?'Ищем надёжный GPS-сигнал…':mode==='paused'?'На паузе':'Идёт запись GPS'}{lastAccuracy!==undefined&&` · ±${Math.round(lastAccuracy)} м`}</p>
+      <RunScore meters={meters} duration={elapsed}/><Trace points={points} target={route?.points}/>
+      <div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={hold}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={finish}><Square/>Завершить</button></div>
+      <p className="sb-elite-muted text-xs">При сворачивании запись ставится на паузу, а черновик сохраняется на устройстве.</p>
+      {mode==='paused'&&<button type="button" className="sb-run-discard" onClick={discard}><Trash2 size={16}/> Удалить черновик</button>}
+    </>}
+    {mode==='result'&&result&&<>
+      <RunScore meters={result.meters} duration={result.durationMs} finished/><Trace points={result.points}/>
+      <p className="sb-elite-muted text-sm">Личная пробежка. Не участвует в рейтингах и не влияет на серверные медали.</p>
+      {result.routeId&&<p className="sb-elite-muted text-sm">{result.early?'Маршрут завершён досрочно — только личный результат.':'Маршрут пройден по данным этого устройства.'}</p>}
+      <button type="button" className="sb-elite-action" onClick={save} disabled={saved}>{saved?'Сохранено на устройстве':'Сохранить результат'}</button>
+      <div className="sb-elite-card sb-run-card-options"><label>Формат карточки<select aria-label="Формат карточки" value={cardFormat} onChange={e=>setCardFormat(e.target.value as RunCardFormat)}><option value="square">Квадрат · 1:1</option><option value="story">История · 9:16</option><option value="landscape">Горизонтальный · 16:9</option></select></label><label>Фон карточки<select aria-label="Фон карточки" value={cardBackground} onChange={e=>setCardBackground(e.target.value as RunCardBackground)}><option value="city">Фото города</option><option value="photo">Своя фотография</option><option value="transparent">Прозрачный фон</option></select></label>{cardBackground==='photo'&&<input type="file" accept="image/*" aria-label="Фотография для карточки" onChange={e=>setCardPhoto(e.target.files?.[0])}/>}
+        {previewLoading&&<p role="status" className="sb-elite-muted text-xs">Подготавливаем предпросмотр…</p>}{previewError&&<p role="alert" className="sb-elite-muted text-xs">{previewError}</p>}{cardPreview&&<div className="sb-run-card-preview"><img src={cardPreview.url} alt="Предпросмотр карточки пробежки"/></div>}
+        <div className="sb-run-card-actions"><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard()} disabled={creatingCard||previewLoading||!cardPreview}><Download size={18}/>Скачать PNG</button>{canShareCard()&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard(true)} disabled={creatingCard||previewLoading||!cardPreview}><Share2 size={18}/>Поделиться</button>}</div><p className="sb-elite-muted text-xs">Координаты и точный маршрут в карточку не добавляются.</p></div>
+      {saved?<button type="button" className="sb-elite-card sb-run-history" onClick={reset}>Новая пробежка <ChevronRight/></button>:<button type="button" className="sb-run-discard" onClick={discard}><Trash2 size={16}/> Удалить несохранённый результат</button>}
+    </>}
+    {draftError&&<p role="alert" className="sb-run-error">Не удалось записать черновик. Не закрывайте приложение, пока не сохраните результат.</p>}
+    {error&&<p role="alert" className="sb-run-error">{error}</p>}
+   </div>
   </Modal>;
 }
