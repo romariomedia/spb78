@@ -3,7 +3,6 @@ import {TrainerBookings} from './components/TrainerBookings';
 import { PersonalTrainerPanel } from './components/PersonalTrainerPanel';
 import { BusinessBillingPanel } from './components/BusinessBillingPanel';
 import { PersonalTrainers } from './components/PersonalTrainers';
-import { InstallApp } from './components/InstallApp';
 import OnboardingAssistant from './components/OnboardingAssistant';
 import {needsAuthScreen} from './services/guest';
 const GuestApp=lazy(()=>import('./components/GuestApp').then(module=>({default:module.GuestApp})));
@@ -26,8 +25,8 @@ import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspens
 import { motion, AnimatePresence, useMotionValue, useTransform, useReducedMotion } from 'framer-motion';
 import { 
   Users, Dumbbell, Newspaper, MapPin, Heart, X as CloseIcon, 
-  Filter, Plus, Share2, MessageCircle, Send, Zap, Crown, 
-  ChevronRight, Bell, WifiOff, RefreshCw, Sparkles, Search, CheckCheck, Reply, Trash2,
+  Filter, Plus, Share2, MessageCircle, Send, Crown,
+  ChevronRight, WifiOff, RefreshCw, Search, CheckCheck, Reply, Trash2,
   Map as MapIcon, SlidersHorizontal, CheckCircle2,
   Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut
 } from 'lucide-react';
@@ -92,6 +91,10 @@ import { TrainingCard } from './components/TrainingCard';
 import { PostCard } from './components/PostCard';
 import { PartnerFeedSection } from './components/PartnerFeedSection';
 import { trainingShareCopy } from './services/shareLinks';
+import { EliteSplash } from './components/EliteSplash';
+import { EliteHeader } from './components/EliteHeader';
+import { EliteHome } from './components/EliteHome';
+const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
 import { TrainingCalendar } from './components/TrainingCalendar';
 import { UpcomingTrainings } from './components/UpcomingTrainings';
@@ -221,6 +224,11 @@ export default function App(): JSX.Element {
 
   // App Core State
   const [activeTab, setActiveTab] = useState<TabType>('feed');
+  const [homeMode, setHomeMode] = useState<'overview'|'feed'>('overview');
+  const [runView, setRunView] = useState<'start'|'routes'|null>(null);
+  const [runRevision, setRunRevision] = useState(0);
+  const [showHomeEvents, setShowHomeEvents] = useState(false);
+  useEffect(()=>{if(activeTab==='feed'&&homeMode==='feed'&&showHomeEvents){const timer=window.setTimeout(()=>{document.getElementById('sb-home-events')?.scrollIntoView({block:'start',behavior:'smooth'});setShowHomeEvents(false);},400);return()=>window.clearTimeout(timer);}},[activeTab,homeMode,showHomeEvents]);
   const [leisureEventId, setLeisureEventId] = useState('');
   const [direction, setDirection] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
@@ -235,7 +243,7 @@ export default function App(): JSX.Element {
   const [trainings, setTrainings] = useState<Training[]>([]);
   const [feedPosts, setFeedPosts] = useState<FeedPost[]>([]);
   const {feedLoading, feedError, refreshFeed} = useDeferredFeed(
-    currentUser?.id ?? null, activeTab === 'feed' && !isRefreshing && !isLoading && !isOffline, setFeedPosts);
+    currentUser?.id ?? null, activeTab === 'feed' && homeMode==='feed' && !isRefreshing && !isLoading && !isOffline, setFeedPosts);
   const [userCoords, setUserCoords] = useState<Coords>(DEFAULT_COORDS);
   const [hasCurrentLocation, setHasCurrentLocation] = useState(false);
   const [userLocationLabel, setUserLocationLabel] = useState<string>('Определение локации...');
@@ -713,6 +721,7 @@ export default function App(): JSX.Element {
   };
 
   const handleLogout = () => {
+    setRunView(null);setHomeMode('overview');
     ++directoryEpoch.current;
     directoryRequest.current = null;
     setProfilesNextCursor(null);
@@ -838,6 +847,7 @@ export default function App(): JSX.Element {
   }, []);
 
   const handleTabChange = (newTab: TabType) => {
+    if (newTab === 'feed') setHomeMode('overview');
     if (newTab === activeTab) { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
     const tabOrder: TabType[] = ['feed', 'discover', 'trainings', 'leisure', 'profile', 'chats'];
     const oldIdx = tabOrder.indexOf(activeTab);
@@ -862,6 +872,7 @@ export default function App(): JSX.Element {
     if (openChatId) { setOpenChatId(null); return true; }
     if (activeTab === 'profile' && profileSection !== 'overview') { setProfileSection('overview'); return true; }
     if (activeTab !== 'feed') { handleTabChange('feed'); return true; }
+    if(homeMode==='feed'){setHomeMode('overview');return true;}
     return false;
   }, !!openChatId || (activeTab === 'profile' && profileSection === 'edit'));
 
@@ -1067,11 +1078,11 @@ export default function App(): JSX.Element {
     else if(link==='#profile-friends'){try{localStorage.setItem('sportbuddy_profile_friends_open_v1','1');}catch{/* UI preference only */}setFriendsNotificationVersion(v=>v+1);setProfileSection('overview');setActiveTab('profile');setTimeout(()=>document.getElementById('profile-friends')?.scrollIntoView({behavior:'smooth'}),100);}
     else if(link.startsWith('#event=')){
       let id;try{id=decodeURIComponent(link.slice(7));}catch{return;}
-      setActiveTab('feed');
+      setActiveTab('feed');setHomeMode('feed');
       void refreshEvents().then(events=>{const event=events.find(e=>e.id===id&&e.status==='published');if(event)setSelectedEvent(event);else notify('Событие больше недоступно','err');}).catch(()=>notify('Не удалось открыть событие','err'));
     }
     else if(link.startsWith('#leisure=')){try{setLeisureEventId(decodeURIComponent(link.slice(9)));setActiveTab('leisure');}catch{/* malformed link */}}
-    else if(link==='#events')setActiveTab('feed');
+    else if(link==='#events'){setActiveTab('feed');setHomeMode('feed');setShowHomeEvents(true);}
     else if(link==='#notifications')setIsNotifModalOpen(true);
     setPendingNotificationLink('');
   },[currentUser?.id,pendingNotificationLink,chatThreads,allChatThreads,trainings,chatCategory]);
@@ -1936,8 +1947,8 @@ export default function App(): JSX.Element {
   if (!account) {
     if (showAuth || authNotice) return <AuthScreen initialNotice={authNotice} onAuthenticated={handleAuthenticated}
       onBrowse={()=>{setShowAuth(false);setAuthNotice('');}} />;
-    return <Suspense fallback={<div role="status" className="min-h-screen bg-slate-950 p-8 text-lime-300">Открываем SportBuddy78…</div>}>
-      <GuestApp initialTab={guestTab} onSignIn={tab=>{setGuestTab(tab);setActiveTab(tab);setShowAuth(true);}} />
+    return <Suspense fallback={<EliteSplash />}>
+      <GuestApp initialTab={guestTab} onSignIn={tab=>{setGuestTab(tab);setActiveTab(tab);if(tab==='feed')setHomeMode('feed');setShowAuth(true);}} />
     </Suspense>;
   }
 
@@ -2030,99 +2041,20 @@ export default function App(): JSX.Element {
   }
 
   if (isLoading) {
-    return (
-      <div className="min-h-[100svh] bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
-        <motion.div
-          animate={{ rotate: 360, scale: [1, 1.15, 1] }}
-          transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-16 h-16 rounded-3xl bg-emerald-500/20 border-2 border-emerald-400 flex items-center justify-center shadow-[0_0_30px_rgba(16,185,129,0.4)] mb-4"
-        >
-          <Zap className="w-8 h-8 text-emerald-400" />
-        </motion.div>
-        <h2 className="text-xl font-extrabold text-slate-100 tracking-tight">SportBuddy</h2>
-        <p className="text-xs text-slate-400 mt-1">Находим твой спортивный Петербург…</p>
-      </div>
-    );
+    return <EliteSplash />;
   }
 
   const unreadNotifCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div className="sb-app-shell relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased">
+    <div className={`sb-app-shell ${activeTab==='feed'?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
-      <header className="sb-app-header sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 px-4 py-3 pt-safe transition-all">
-        <span className="sb-header-line" aria-hidden />
-        <div className="mx-auto flex w-full max-w-md items-center justify-between lg:max-w-5xl">
-          <div className="flex items-center gap-2">
-            <div className="min-w-0">
-              <h1 className="sb-elite-heading text-base text-white whitespace-nowrap">
-                SPORTBUDDY<span style={{color:'var(--sb-accent)'}}>78</span>
-              </h1>
-              <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium truncate max-w-[170px]">
-                <MapPin className="w-3 h-3 text-emerald-400 shrink-0" />
-                <span className="truncate">{userLocationLabel}</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {/* Offline Status badge */}
-            {isOffline && (
-              <span className="flex items-center gap-1 bg-amber-500/20 text-amber-400 border border-amber-500/40 text-[10px] px-2 py-1 rounded-xl font-bold animate-pulse">
-                <WifiOff className="w-3 h-3" /> Офлайн
-              </span>
-            )}
-
-            {/* Guide: что умеет проект — для новичков и по желанию */}
-            <button
-              onClick={() => { triggerHapticImpact('light'); setIsGuideOpen(true); }}
-              className="p-2 text-amber-300 hover:text-white bg-slate-900 border border-slate-800 rounded-xl transition active:scale-95"
-              aria-label="Возможности SportBuddy"
-              title="Что умеет SportBuddy"
-            >
-              <Sparkles className="w-4 h-4" />
-            </button>
-
-            {/* Sync Refresh Button */}
-            <button
-              onClick={fetchAllData}
-              disabled={isRefreshing}
-              className="p-2 text-slate-400 hover:text-white bg-slate-900 border border-slate-800 rounded-xl transition active:scale-95"
-              aria-label="Обновить данные"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin text-emerald-400' : ''}`} />
-            </button>
-
-            {/* Install app: compact persistent entry point; auto prompt only when onboarding overlays are not active. */}
-            <InstallApp autoPromptEnabled={!welcomeTrialShown && !isGuideOpen} />
-
-            <button type="button" onClick={()=>handleTabChange('chats')} aria-label={chatUnreadCount ? `Сообщения: ${chatUnreadCount} непрочитанных` : 'Сообщения'} className="relative p-2 text-slate-300 bg-slate-900 border border-slate-800 rounded-xl">
-              <MessageCircle className="w-4 h-4" />
-              {chatUnreadCount > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{chatUnreadCount > 99 ? '99+' : chatUnreadCount}</span>}
-            </button>
-            <button type="button" onClick={()=>handleTabChange('chats')} aria-label={chatUnreadCount ? `Сообщения: непрочитанных ${chatUnreadCount}` : 'Сообщения'} aria-pressed={activeTab==='chats'} className="relative min-h-10 min-w-10 flex items-center justify-center rounded-xl border border-slate-800 bg-slate-900 text-slate-200">
-              <MessageCircle className="w-5 h-5" />
-              {chatUnreadCount>0 && <span className="absolute -top-1 -right-1 rounded-full bg-emerald-500 px-1 text-[10px] font-bold text-slate-950">{chatUnreadCount>99?'99+':chatUnreadCount}</span>}
-              {!isPremium && <Lock className="absolute bottom-0 right-0 w-3 h-3 text-slate-400" />}
-            </button>
-            {/* Notification Inbox Icon */}
-            <button
-              onClick={() => setIsNotifModalOpen(true)}
-              className="relative p-2 text-slate-300 hover:text-white bg-slate-900 border border-slate-800 rounded-xl transition active:scale-95"
-              aria-label="Уведомления"
-            >
-              <Bell className="w-4 h-4" />
-              {unreadNotifCount > 0 && (
-                <span className="absolute -top-1 -right-1 bg-emerald-500 text-slate-950 font-black text-[9px] w-4 h-4 rounded-full flex items-center justify-center shadow">
-                  {unreadNotifCount}
-                </span>
-              )}
-            </button>
-          </div>
-        </div>
-      </header>
+      <EliteHeader currentUser={currentUser} userLocationLabel={userLocationLabel} isOffline={isOffline} isRefreshing={isRefreshing} isPremium={isPremium}
+        messagesActive={activeTab==='chats'} unreadNotifCount={unreadNotifCount} chatUnreadCount={chatUnreadCount} installAutoPrompt={!welcomeTrialShown&&!isGuideOpen}
+        onNotifications={()=>setIsNotifModalOpen(true)} onMessages={()=>handleTabChange('chats')}
+        onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onGuide={()=>{triggerHapticImpact('light');setIsGuideOpen(true);}} onRefresh={fetchAllData}/>
       {(loadError || loadWarning) && <div role="status" className="mx-4 my-2 rounded-xl bg-amber-500/15 p-3 text-sm text-amber-200">
         {loadError || loadWarning}
       </div>}
@@ -2430,6 +2362,7 @@ export default function App(): JSX.Element {
             {/* ==================== TAB 2: TRAININGS (ТРЕНИРОВКИ) ==================== */}
             {activeTab === 'trainings' && (
               <div className="space-y-4">
+                {currentUser&&<button type="button" className="sb-elite-card sb-run-entry" onClick={()=>setRunView('start')}><span className="sb-elite-heading">SB<span>78</span> RUN</span><span>Личная пробежка <ChevronRight size={17}/></span></button>}
                 {/* Header Actions & Filter */}
                 <div className="flex items-center justify-between gap-2">
                   <div>
@@ -3102,35 +3035,16 @@ export default function App(): JSX.Element {
             {/* ==================== TAB 4: FEED (ЛЕНТА) ==================== */}
             {activeTab === 'feed' && (
               <div className="sb-elite-home">
-                <section className="sb-elite-card sb-elite-hero overflow-hidden space-y-4" aria-label="SportBuddy78">
-                  <div className="flex items-center gap-2 text-sm sb-elite-muted"><MapPin className="w-4 h-4 text-emerald-400" /> Санкт-Петербург</div>
-                  <h1 className="sb-elite-heading text-3xl uppercase">Твой город.<br />Твой спорт.<br /><span style={{color:'var(--sb-accent)'}}>Твои люди.</span></h1>
-                  <p className="text-sm sb-elite-muted">Находи единомышленников, тренируйся и развивайся вместе с городом.</p>
-                  <div className="sb-elite-hero-actions grid grid-cols-2 gap-2">
-                    <button type="button" className="sb-elite-action flex items-center justify-center gap-2 text-sm" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
-                    <button type="button" className="sb-elite-card min-h-12 flex items-center justify-center gap-2 px-2 text-sm font-bold" onClick={handleOpenCreateTraining}><Plus className="w-5 h-5 shrink-0" />Создать тренировку</button>
-                  </div>
-                </section>
-                {currentUser && <section aria-label="Моя активность" className="space-y-2">
-                  <button type="button" className="w-full flex items-center justify-between px-1 text-left" onClick={()=>{setProfileSection('overview');handleTabChange('profile');}}>
-                    <h2 className="sb-elite-heading text-lg">Моя активность</h2>
-                    <span className="text-xs sb-elite-muted">Подробнее →</span>
-                  </button>
-                  <ProfileStatsSection user={currentUser} trainings={trainings} joinedTrainingIds={actualJoinedTrainingIds} />
-                </section>}
-                <div className="sb-elite-shortcuts" aria-label="Быстрые разделы">
-                  <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('trainings')}><Dumbbell className="w-5 h-5 shrink-0" />Тренировки</button>
-                  <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>setIsPlacesOpen(true)}><MapPin className="w-5 h-5 shrink-0" />Площадки</button>
-                  {operations.featureFlags.datingEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('discover')}><Users className="w-5 h-5 shrink-0" />Люди</button>}
-                  {operations.featureFlags.activeLeisureEnabled && <button type="button" className="sb-elite-card min-h-12 flex items-center gap-2 px-3 text-sm font-bold" onClick={()=>handleTabChange('leisure')}><MapIcon className="w-5 h-5 shrink-0" />Отдых</button>}
+                <div className="sb-elite-segments" aria-label="Разделы главной">
+                  <button type="button" aria-pressed={homeMode==='overview'} onClick={()=>setHomeMode('overview')}>Обзор</button>
+                  <button type="button" aria-pressed={homeMode==='feed'} onClick={()=>setHomeMode('feed')}>Лента</button>
                 </div>
-                {currentUser && <section className="space-y-2" aria-label="Мои ближайшие тренировки">
-                  <div className="flex items-center justify-between">
-                    <h2 className="sb-elite-heading text-lg">Мои ближайшие тренировки</h2>
-                    <button type="button" className="text-xs sb-elite-muted min-h-10" onClick={()=>handleTabChange('trainings')}>Все →</button>
-                  </div>
-                  <UpcomingTrainings trainings={actualJoinedTrainings} joinedTrainingIds={actualJoinedTrainingIds} userId={CURRENT_USER_ID} onOpenTraining={setSelectedTraining} />
-                </section>}
+                {homeMode==='overview'&&currentUser&&<EliteHome user={currentUser} trainings={trainings} joinedIds={actualJoinedTrainingIds} runRevision={runRevision}
+                  onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onCreate={handleOpenCreateTraining}
+                  onTrainings={()=>{setOnlyMyTrainings(false);setTrainingDistrictFilter('');setTrainingSportFilter('Все');setTrainingLevelFilter('all');setCalendarDay(null);handleTabChange('trainings');}}
+                  onPlaces={()=>setIsPlacesOpen(true)} onEvents={()=>{setHomeMode('feed');setShowHomeEvents(true);}}
+                  onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onTraining={setSelectedTraining}/>}
+                {homeMode==='feed'&&<div className="sb-elite-feed">
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="text-lg font-black text-white tracking-tight">Лента сообщества</h2>
@@ -3156,9 +3070,9 @@ export default function App(): JSX.Element {
 
                 {/* Спортивная афиша — медиа и поиск компании, не тренировки */}
                 {currentUser && (
-                  <CitySportsEvents currentUser={currentUser}
+                  <div id="sb-home-events"><CitySportsEvents currentUser={currentUser}
                     onOpenChat={(event)=>void openEventGroupChat(event)}
-                    refreshKey={eventsRefreshKey} />
+                    refreshKey={eventsRefreshKey} /></div>
                 )}
 
                 {currentUser && operations.featureFlags.storiesEnabled && <Stories key={currentUser.id} user={currentUser} canPublish={canPublishToFeed} onLocked={()=>{requirePublishingVerification();}}/>}
@@ -3250,6 +3164,7 @@ export default function App(): JSX.Element {
                   }}
                 />
 
+                </div>}
               </div>
             )}
 
@@ -3837,6 +3752,8 @@ export default function App(): JSX.Element {
           isPremium={isPremium}
         />
       )}
+
+      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">Загрузка SB78 RUN…</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
 
       {/* 4. MODALS */}
 
