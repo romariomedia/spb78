@@ -3835,7 +3835,6 @@ export default function App(): JSX.Element {
           unreadCount={unreadNotifCount}
           chatUnreadCount={chatUnreadCount}
           isPremium={isPremium}
-          elite
         />
       )}
 
