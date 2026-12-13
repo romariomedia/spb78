@@ -22,12 +22,12 @@ import { subscribeNotifications,restorePush,readNotifications } from './services
 import { trainingGenderError, trainingGenderLabel } from './lib/trainingEligibility';
 import { BetaNotice } from './components/BetaNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
-import { motion, AnimatePresence, useMotionValue, useTransform, useReducedMotion } from 'framer-motion';
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Users, Dumbbell, Newspaper, MapPin, Heart, X as CloseIcon, 
   Filter, Plus, Share2, MessageCircle, Send, Crown,
   ChevronRight, WifiOff, RefreshCw, Search, CheckCheck, Reply, Trash2,
-  Map as MapIcon, SlidersHorizontal, CheckCircle2,
+  CheckCircle2,
   Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut
 } from 'lucide-react';
 
@@ -72,7 +72,6 @@ import { PromoSection } from './components/PromoSection';
 const ProfileEditor = lazy(() => import('./components/ProfileEditor').then(module => ({ default: module.ProfileEditor })));
 const LegalSection = lazy(() => import('./components/LegalSection').then(module => ({ default: module.LegalSection })));
 const PricingSection = lazy(() => import('./components/PricingSection').then(module => ({ default: module.PricingSection })));
-import { LivePhoto } from './components/LivePhoto';
 import { Leaderboard } from './components/Leaderboard';
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { FriendsSection } from './components/FriendsSection';
@@ -81,7 +80,7 @@ import { RateOrganizerModal } from './components/RateOrganizerModal';
 import { CheckInPanel } from './components/CheckInPanel';
 import { GoalsSection } from './components/GoalsSection';
 import { buildArrivalNotification, getMyCheckIn } from './services/checkin';
-import { MATCH_SAFETY_REMINDER, UNSAFE_SUGGESTION_WARNING } from './legal/terms';
+import { UNSAFE_SUGGESTION_WARNING } from './legal/terms';
 import { MedalsSection } from './components/MedalsSection';
 import { ProfileSummary } from './components/ProfileSummary';
 import { SportPassportCard } from './components/SportPassportCard';
@@ -96,6 +95,7 @@ import { EliteHeader } from './components/EliteHeader';
 import type { CityCategory } from './lib/cityCatalog';
 const CityHub=lazy(()=>import('./components/CityHub').then(module=>({default:module.CityHub})));
 const CityMassage=lazy(()=>import('./components/MassageSection').then(module=>({default:module.MassageSection})));
+import { ElitePeopleNav, ElitePeopleControls, EliteCandidateCard, ElitePeopleEmpty, EliteMatches, EliteMatchContent, type PeopleSection } from './components/ElitePeople';
 import { EliteHome } from './components/EliteHome';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
@@ -256,6 +256,9 @@ export default function App(): JSX.Element {
 
   // Discovery Filter & View State
   const [discoverSportFilter, setDiscoverSportFilter] = useState<string>('Все');
+  const [peopleSection, setPeopleSection] = useState<PeopleSection>('search');
+  const [likePending, setLikePending] = useState(false);
+  const likeBusy = useRef(false);
   const [discoverViewMode, setDiscoverViewMode] = useState<'cards' | 'map' | 'nearby'>('cards');
   const [isLocating, setIsLocating] = useState(false);
   const [swipedIds, setSwipedIds] = useState<string[]>(() => {
@@ -611,7 +614,7 @@ export default function App(): JSX.Element {
   }, [profilesNextCursor, currentUser?.id, isRefreshing, isOffline]);
 
   // Feed authors travel with posts; leisure loads only opened meeting identities.
-  const needsFullDirectory = activeTab === 'discover' && discoverViewMode !== 'cards';
+  const needsFullDirectory = activeTab === 'discover' && peopleSection === 'search' && discoverViewMode !== 'cards';
   useEffect(() => {
     if (needsFullDirectory && !profilesError) void loadMoreProfiles(true);
   }, [needsFullDirectory, loadMoreProfiles, profilesError]);
@@ -682,10 +685,6 @@ export default function App(): JSX.Element {
   }, []);
 
   // Swipe Card gesture tracking
-  const dragX = useMotionValue(0);
-  const rotate = useTransform(dragX, [-200, 200], [-15, 15]);
-  const likeOpacity = useTransform(dragX, [20, 150], [0, 1]);
-  const skipOpacity = useTransform(dragX, [-150, -20], [1, 0]);
 
   // 1. Initial Load & Geolocation & Deep Links
 
@@ -1360,44 +1359,38 @@ export default function App(): JSX.Element {
   }, [trainings, currentUser]);
 
   // Handlers for Discovery Like/Skip
-  const handleLikeCandidate = async (targetUser: UserProfile) => {
-    triggerHapticImpact('medium');
-    setSwipedIds(prev => {
-      const next = [...prev, targetUser.id];
-      try {
-        const parsed = JSON.parse(localStorage.getItem('sportbuddy_swiped_ids_v1') || '{}');
-        parsed[targetUser.id] = Date.now();
-        localStorage.setItem('sportbuddy_swiped_ids_v1', JSON.stringify(parsed));
-      } catch {}
-      return next;
-    });
-    
-    const result = await toggleLikeProfile(targetUser.id);
-    if (result.error) {
-      notify(result.error, 'err');
-      return;
-    }
-    if (result.isMatch) {
-      launchMatchConfetti();
-      setMatchedUser(targetUser);
-      // Update local matches count
-      if (currentUser) {
-        setCurrentUser({ ...currentUser, matchIds: [...currentUser.matchIds, targetUser.id] });
-      }
-    }
+  const markCandidateSwiped = (targetUserId: string) => {
+    setSwipedIds(prev => prev.includes(targetUserId) ? prev : [...prev,targetUserId]);
+    try {
+      const parsed = JSON.parse(localStorage.getItem('sportbuddy_swiped_ids_v1') || '{}');
+      parsed[targetUserId] = Date.now();
+      localStorage.setItem('sportbuddy_swiped_ids_v1', JSON.stringify(parsed));
+    } catch {}
   };
-
+  const handleLikeCandidate = async (targetUser: UserProfile) => {
+    if (!currentUser || likeBusy.current) return false;
+    const uid=currentUser.id;
+    likeBusy.current=true;setLikePending(true);
+    triggerHapticImpact('medium');
+    try {
+      const result = await toggleLikeProfile(targetUser.id);
+      if (CURRENT_USER_ID!==uid) return false;
+      if (result.error) { notify(result.error, 'err'); return false; }
+      markCandidateSwiped(targetUser.id);
+      if (result.isMatch) {
+        if (result.isLiked && !currentUser.matchIds.includes(targetUser.id)) {
+          if (!reduceMotion) launchMatchConfetti();
+          setMatchedUser(targetUser);
+          notify('У вас новое совпадение', 'ok');
+        }
+        setCurrentUser(previous=>previous?.id===uid?{...previous,matchIds:[...new Set([...previous.matchIds,targetUser.id])]}:previous);
+      }
+      return true;
+    } finally {likeBusy.current=false;setLikePending(false);}
+  };
   const handleSkipCandidate = (targetUserId: string) => {
-    triggerHapticImpact('light');
-    setSwipedIds(prev => {
-      const next = [...prev, targetUserId];
-      try {
-        const parsed = JSON.parse(localStorage.getItem('sportbuddy_swiped_ids_v1') || '{}');
-        parsed[targetUserId] = Date.now();
-        localStorage.setItem('sportbuddy_swiped_ids_v1', JSON.stringify(parsed));
-      } catch {}
-      return next;
-    });
+    if(likeBusy.current)return;
+    triggerHapticImpact('light');markCandidateSwiped(targetUserId);
   };
 
   // Create new training submission
@@ -2077,7 +2070,7 @@ export default function App(): JSX.Element {
   const unreadNotifCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
+    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
@@ -2091,7 +2084,7 @@ export default function App(): JSX.Element {
       {(operations.maintenanceMode||operations.error)&&<div role="status" className="mx-4 my-3 rounded-xl bg-amber-950 p-4 text-sm text-amber-100">{operations.maintenanceMode?operations.maintenanceMessage:operations.error}</div>}
       {((activeTab==='discover'&&!operations.featureFlags.datingEnabled)||(activeTab==='leisure'&&['leisure','rinks','recovery'].includes(citySection)&&!operations.featureFlags.activeLeisureEnabled)||(activeTab==='profile'&&profileSection==='passport'&&!operations.featureFlags.sportPassportEnabled))&&<div role="status" className="mx-4 my-3 rounded-xl bg-slate-900 p-4 text-slate-200">Раздел временно отключён. Другие разделы доступны через нижнее меню.</div>}
       <AppAnnouncements placement={activeTab} />
-      {currentUser && (activeTab==='profile' || activeTab==='chats' || isComplaintOpen) && (socialIdentityLoading || socialIdentityError) &&
+      {currentUser && (activeTab==='profile' || activeTab==='chats' || activeTab==='discover' || isComplaintOpen) && (socialIdentityLoading || socialIdentityError) &&
         <div role="status" className="mx-4 my-3 rounded-xl bg-slate-900 p-3 text-sm text-slate-300">
           {socialIdentityLoading ? 'Загружаем имена и фотографии…' : socialIdentityError}
           {!socialIdentityLoading && <button type="button" disabled={isOffline || isRefreshing}
@@ -2143,59 +2136,12 @@ export default function App(): JSX.Element {
             {/* ==================== TAB 1: DISCOVER (ЗНАКОМСТВА) ==================== */}
 
             {activeTab === 'discover' && operations.featureFlags.datingEnabled && (
-              <div className="space-y-4">
-                {/* Mode Switcher & Filters Header */}
-                <div id="sb-discover-controls" className="flex flex-wrap gap-2 items-center justify-between bg-slate-900/80 p-3 rounded-2xl border border-slate-800">
-                  <div className="flex items-center gap-1 text-xs font-bold text-slate-200">
-                    <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                    <span>Спорт:</span>
-                  </div>
-
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5 flex-1 max-w-[240px]">
-                    {SPORT_FILTERS.map((s) => (
-                      <button
-                        key={s}
-                        onClick={() => setDiscoverSportFilter(s)}
-                        className={`text-xs px-2.5 py-1 rounded-xl whitespace-nowrap font-medium transition-all ${
-                          discoverSportFilter === s
-                            ? 'bg-emerald-500 text-slate-950 font-bold shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        }`}
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Toggle Cards / Map / Nearby radar */}
-                  <div className="flex bg-slate-950 p-1 rounded-xl border border-slate-800">
-                    <button
-                      onClick={() => setDiscoverViewMode('cards')}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
-                        discoverViewMode === 'cards' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-500'
-                      }`}
-                    >
-                      <Users className="w-3.5 h-3.5" /> Свайп
-                    </button>
-                    <button
-                      onClick={() => setDiscoverViewMode('map')}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
-                        discoverViewMode === 'map' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-500'
-                      }`}
-                    >
-                      <MapIcon className="w-3.5 h-3.5" /> Карта
-                    </button>
-                    <button
-                      onClick={() => { setDiscoverViewMode('nearby'); handleRefreshLocation(); }}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
-                        discoverViewMode === 'nearby' ? 'bg-slate-800 text-emerald-400 shadow' : 'text-slate-500'
-                      }`}
-                    >
-                      📡 Рядом
-                    </button>
-                  </div>
-                </div>
-
+              <div className="sb-people">
+                <ElitePeopleNav section={peopleSection} onChange={setPeopleSection} matchCount={currentUser?.matchIds.length||0} requestCount={currentUser?.friendRequestsReceived?.length||0}/>
+                {peopleSection==='matches' && currentUser && <EliteMatches user={currentUser} allUsers={allUsers} loading={socialIdentityLoading} onSearch={()=>setPeopleSection('search')} onOpen={setSelectedUserModal} onChat={goToChatWith} isPremium={isPremium}/>}
+                {peopleSection==='friends' && currentUser && <FriendsSection key={friendsNotificationVersion} elite user={currentUser} allUsers={allUsers} syncError={Object.values(friendSyncErrors).some(Boolean)} isPremium={isPremium} onUpdateUser={applyFriendUpdate} onOpenProfile={setSelectedUserModal} onOpenChat={goToFriendChat} onGoPremium={()=>{setProfileSection('tariff');handleTabChange('profile');}}/>}
+                {peopleSection==='search' && <>
+                <ElitePeopleControls sports={SPORT_FILTERS} sport={discoverSportFilter} mode={discoverViewMode} onSport={setDiscoverSportFilter} onMode={mode=>{setDiscoverViewMode(mode);if(mode==='nearby')handleRefreshLocation();}}/>
                 {/* Verification banner — unlocks the nearby radar */}
                 {currentUser && verification && !verification.isVerified && discoverViewMode !== 'nearby' && (
                   <VerificationCard user={currentUser} onStepAction={handleVerificationStep} />
@@ -2234,158 +2180,21 @@ export default function App(): JSX.Element {
                     </Suspense>
                   </div>
                 ) : (
-                  /* VIEW 2: SWIPE CARDS (TINDER-STYLE) */
-                  <div className="relative min-h-[460px] flex flex-col justify-between">
-                    {currentCandidate ? (
-                      <div className="relative w-full aspect-[4/5] rounded-3xl overflow-hidden border-2 border-slate-800 bg-slate-900 shadow-[0_10px_35px_rgba(0,0,0,0.7)] group">
-                        {/* Interactive Drag gesture for smooth native cards */}
-                        <motion.div
-                          key={currentCandidate.id}
-                          data-no-tab-swipe
-                          style={{ x: dragX, rotate, touchAction: 'pan-y' }}
-                          drag="x"
-                          dragConstraints={{ left: 0, right: 0 }}
-                          dragElastic={0.9}
-                          onDragEnd={(_, info) => {
-                            if (info.offset.x > 110) {
-                              handleLikeCandidate(currentCandidate);
-                            } else if (info.offset.x < -110) {
-                              handleSkipCandidate(currentCandidate.id);
-                            }
-                          }}
-                          className="w-full h-full relative cursor-grab active:cursor-grabbing"
-                        >
-                          {/* Living photo — animates only when a face/body is clearly visible */}
-                          <LivePhoto
-                            src={photoUrl(getDiscoveryPhoto(currentCandidate), 800)}
-                            alt={currentCandidate.name}
-                            className="w-full h-full filter brightness-95 contrast-105"
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/40 to-transparent opacity-95 pointer-events-none" />
-
-                          {/* Honest label: sample profile shown while the СПб community grows */}
-                          {currentCandidate.isDemo && (
-                            <span className="absolute top-4 left-4 z-10 text-[9px] font-black uppercase tracking-wider bg-slate-950/80 text-slate-300 border border-slate-600 px-2 py-1 rounded-lg backdrop-blur">
-                              Пример анкеты
-                            </span>
-                          )}
-
-                          {/* LIKE OVERLAY BADGE */}
-                          <motion.div
-                            style={{ opacity: likeOpacity }}
-                            className="absolute top-6 left-6 border-4 border-emerald-400 bg-emerald-500/30 text-emerald-300 font-black text-2xl px-4 py-1.5 rounded-2xl transform -rotate-12 shadow-[0_0_20px_rgba(16,185,129,0.8)] z-20 pointer-events-none"
-                          >
-                            СИМПАТИЯ 🏃‍♀️💚
-                          </motion.div>
-
-                          {/* SKIP OVERLAY BADGE */}
-                          <motion.div
-                            style={{ opacity: skipOpacity }}
-                            className="absolute top-6 right-6 border-4 border-rose-500 bg-rose-500/30 text-rose-300 font-black text-2xl px-4 py-1.5 rounded-2xl transform rotate-12 shadow-[0_0_20px_rgba(244,63,94,0.8)] z-20 pointer-events-none"
-                          >
-                            ПРОПУСТИТЬ ❌
-                          </motion.div>
-
-                          {/* Candidate Information Footer */}
-                          <div className="absolute bottom-0 left-0 right-0 p-5 z-10 space-y-2.5">
-                            <div className="flex items-end justify-between">
-                              <div>
-                                <h3 className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-                                  {currentCandidate.name}, <span className="text-emerald-400 font-normal">{currentCandidate.age}</span>
-                                </h3>
-                                <p className="text-xs text-slate-300 flex items-center gap-1 mt-0.5">
-                                  <MapPin className="w-3.5 h-3.5 text-emerald-400 shrink-0" /> 
-                                  {districtLabel(currentCandidate.districtId) || currentCandidate.locationName}{hasCurrentLocation && currentCandidate.hasUsedGeolocation && <span className="text-amber-400 font-bold"> • ~{calculateDistanceKm(userCoords.lat, userCoords.lng, currentCandidate.lat, currentCandidate.lng).toFixed(1)} км</span>}
-                                </p>
-                              </div>
-
-                              <div className="bg-slate-900/90 backdrop-blur-md border border-slate-700/80 px-2.5 py-1.5 rounded-xl text-center">
-                                <span className="text-amber-400 text-xs font-black">★ {currentCandidate.rating.toFixed(1)}</span>
-                                <p className="text-[9px] text-slate-400 font-medium">{currentCandidate.totalWorkouts} трен.</p>
-                              </div>
-                            </div>
-
-                            {/* Sports Tags */}
-                            <div className="flex flex-wrap gap-1.5">
-                              {currentCandidate.sports.map((s, idx) => (
-                                <span key={idx} className="text-xs font-semibold px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 shadow">
-                                  {s}
-                                </span>
-                              ))}
-                              {currentCandidate.subscriptionPlan === 'premium' && (
-                                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 flex items-center gap-1 shadow">
-                                  <Crown className="w-3.5 h-3.5 fill-slate-950" /> PRO
-                                </span>
-                              )}
-                            </div>
-
-                            <p className="text-xs text-slate-300 line-clamp-3 leading-relaxed bg-slate-900/60 backdrop-blur-md p-2.5 rounded-2xl border border-slate-800/80">
-                              "{currentCandidate.bio}"
-                            </p>
-
-                            {/* Click to open full details */}
-                            <button
-                              onClick={(e) => { e.stopPropagation(); setSelectedUserModal(currentCandidate); }}
-                              className="text-xs font-bold text-slate-400 hover:text-emerald-400 flex items-center gap-1 pt-1 underline"
-                            >
-                              Подробная анкета и достижения <ChevronRight className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </motion.div>
-
-                        {/* Floating Bottom Like/Skip Action Buttons */}
-                        <div className="absolute -bottom-0 left-0 right-0 p-4 flex justify-center items-center gap-6 bg-gradient-to-t from-slate-950 via-slate-950/80 to-transparent pt-8 z-20">
-                          <button
-                            onClick={() => handleSkipCandidate(currentCandidate.id)}
-                            className="w-14 h-14 rounded-full bg-slate-900 border-2 border-slate-700 hover:border-rose-500 text-rose-500 flex items-center justify-center shadow-xl transition-all active:scale-90"
-                            aria-label="Пропустить анкету"
-                          >
-                            <CloseIcon className="w-7 h-7 stroke-[3]" />
-                          </button>
-
-                          <button
-                            onClick={() => setSelectedUserModal(currentCandidate)}
-                            className="w-11 h-11 rounded-full bg-slate-800/90 border border-slate-600 text-slate-300 hover:text-white flex items-center justify-center shadow transition active:scale-95 text-xs font-mono"
-                            aria-label="Информация"
-                          >
-                            ℹ️
-                          </button>
-
-                          <button
-                            onClick={() => handleLikeCandidate(currentCandidate)}
-                            className="w-16 h-16 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 text-slate-950 flex items-center justify-center shadow-[0_0_25px_rgba(16,185,129,0.7)] hover:scale-105 transition-all active:scale-90 animate-like-pulse"
-                            aria-label="Симпатия"
-                          >
-                            <Heart className="w-8 h-8 fill-slate-950 stroke-none" />
-                          </button>
-                        </div>
-                      </div>
-                    ) : (
-                      /* ALL SWIPED COMPLETE EMPTY STATE */
-                      <div className="text-center py-16 px-4 bg-slate-900/60 rounded-3xl border border-slate-800 space-y-4 shadow-xl">
-                        <div className="w-16 h-16 rounded-3xl bg-emerald-500/20 border border-emerald-400 mx-auto flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(16,185,129,0.3)]">
-                          🎯
-                        </div>
-                        <h3 className="text-lg font-bold text-white">{publicProfilesStale ? 'Анкеты пока не загрузились' : profilesNextCursor ? 'Посмотрим следующие анкеты?' : 'Вы просмотрели всех кандидатов!'}</h3>
-                        <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                          {publicProfilesStale ? 'Не удалось получить список с сервера. Нажмите кнопку обновления вверху экрана.' : profilesNextCursor ? 'В этой подборке больше нет подходящих анкет. Загрузите следующую страницу с теми же фильтрами.' : 'Загляните позже или сбросьте фильтры, чтобы посмотреть анкеты снова.'}
-                        </p>
-                        <button
-                          disabled={profilesLoading || isRefreshing || (isOffline && !!profilesNextCursor)}
-                          onClick={() => {
-                            if (publicProfilesStale) { void fetchAllData(); return; }
-                            if (profilesNextCursor) { void loadMoreProfiles(); return; }
-                            triggerHapticImpact('light'); setSwipedIds([]);
-                            try { localStorage.removeItem('sportbuddy_swiped_ids_v1'); } catch {}
-                          }}
-                          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-6 py-3 rounded-2xl text-sm transition shadow-[0_4px_15px_rgba(16,185,129,0.4)] active:scale-95 inline-flex items-center gap-2"
-                        >
-                          <RefreshCw className="w-4 h-4" /> {profilesLoading ? 'Загружаем…' : publicProfilesStale ? 'Повторить загрузку' : profilesNextCursor ? 'Следующие анкеты' : 'Смотреть анкеты заново'}
-                        </button>
-                      </div>
-                    )}
+                  <div>
+                    {currentCandidate ? <EliteCandidateCard key={currentCandidate.id} user={currentCandidate}
+                      image={photoUrl(getDiscoveryPhoto(currentCandidate),800)}
+                      location={districtLabel(currentCandidate.districtId)||currentCandidate.locationName}
+                      distance={hasCurrentLocation&&currentCandidate.hasUsedGeolocation?calculateDistanceKm(userCoords.lat,userCoords.lng,currentCandidate.lat,currentCandidate.lng):undefined}
+                      busy={likePending} onLike={()=>void handleLikeCandidate(currentCandidate)} onSkip={()=>handleSkipCandidate(currentCandidate.id)} onOpen={()=>setSelectedUserModal(currentCandidate)}/>
+                    : <ElitePeopleEmpty
+                      title={publicProfilesStale?'Анкеты пока не загрузились':profilesNextCursor?'Посмотрим следующие анкеты?':'Вы просмотрели всех кандидатов!'}
+                      description={publicProfilesStale?'Не удалось получить список с сервера. Попробуйте снова.':profilesNextCursor?'В этой подборке больше нет подходящих анкет. Загрузите следующую страницу с теми же фильтрами.':'Загляните позже или сбросьте фильтры, чтобы посмотреть анкеты снова.'}
+                      disabled={profilesLoading||isRefreshing||(isOffline&&!!profilesNextCursor)}
+                      action={profilesLoading?'Загружаем…':publicProfilesStale?'Повторить загрузку':profilesNextCursor?'Следующие анкеты':'Смотреть анкеты заново'}
+                      onAction={()=>{if(publicProfilesStale){void fetchAllData();return;}if(profilesNextCursor){void loadMoreProfiles();return;}triggerHapticImpact('light');setSwipedIds([]);try{localStorage.removeItem('sportbuddy_swiped_ids_v1');}catch{}}}/>}
                   </div>
                 )}
+                </>}
               </div>
             )}
 
@@ -2616,7 +2425,7 @@ export default function App(): JSX.Element {
                       </div>
 
                       <div className="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800 text-left space-y-2 text-xs text-slate-300">
-                        <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Безлимитные сообщения всем мэтчам</p>
+                        <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Безлимитное общение после совпадения</p>
                         <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Договаривайтесь о забегах и Падел-кортах</p>
                         <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Публикации в ленте и SportBuddy BOX</p>
                       </div>
@@ -2705,7 +2514,7 @@ export default function App(): JSX.Element {
                           </button>
                         )}
                         <span className={`text-[10px] font-black px-2 py-1 rounded-lg border ${openChatIsTraining?'bg-cyan-500/15 text-cyan-300 border-cyan-500/30':openChatIsEvent?'bg-sky-500/15 text-sky-300 border-sky-500/30':'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'}`}>
-                          {openChatIsGroup ? (openChatThread.archivedAt?'АРХИВ 🏁':'ГРУППА 👥') : chatCategory === 'trainers' ? 'ТРЕНЕР · КЛИЕНТ' : chatCategory === 'friends' ? 'ДРУГ 👥' : 'МЭТЧ 🤝'}
+                          {openChatIsGroup ? (openChatThread.archivedAt?'АРХИВ 🏁':'ГРУППА 👥') : chatCategory === 'trainers' ? 'ТРЕНЕР · КЛИЕНТ' : chatCategory === 'friends' ? 'ДРУГ 👥' : 'СОВПАДЕНИЕ'}
                         </span>
                       </div>
                     </div>
@@ -2897,7 +2706,7 @@ export default function App(): JSX.Element {
                       <div>
                         <h2 className="text-lg font-black text-white tracking-tight">Чаты</h2>
                         <p className="text-xs text-slate-400">
-                          {chatCategory === 'trainers' ? 'Диалоги после одобрения записи' : chatCategory === 'matches' ? 'Общение с взаимными симпатиями' : chatCategory === 'friends' ? 'Общение с друзьями' : chatCategory === 'events' ? 'Компании на спортивные события' : 'Группы ваших тренировок'}
+                          {chatCategory === 'trainers' ? 'Диалоги после одобрения записи' : chatCategory === 'matches' ? 'Общение после совпадения' : chatCategory === 'friends' ? 'Общение с друзьями' : chatCategory === 'events' ? 'Компании на спортивные события' : 'Группы ваших тренировок'}
                         </p>
                       </div>
                       <span className="text-[10px] font-black bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 px-2.5 py-1 rounded-xl flex items-center gap-1 shadow">
@@ -2909,7 +2718,7 @@ export default function App(): JSX.Element {
                     <div className="bg-slate-900 border border-slate-800 p-1 rounded-2xl flex gap-1 overflow-x-auto">
                       {([
                         { id: 'trainers' as ChatCategory, label: 'Тренеры', icon: '✓', count: allChatThreads.filter(thread=>thread.trainerBookingApproved).length },
-                        { id: 'matches' as ChatCategory, label: 'Мэтчи', icon: '💚', count: currentUser.matchIds.length },
+                        { id: 'matches' as ChatCategory, label: 'Совпадения', icon: '💚', count: currentUser.matchIds.length },
                         { id: 'friends' as ChatCategory, label: 'Друзья', icon: '👥', count: friendsCount },
                         { id: 'trainings' as ChatCategory, label: 'Тренировки', icon: '🏃', count: allChatThreads.filter(thread=>thread.kind==='training').length },
                         { id: 'events' as ChatCategory, label: 'События', icon: '🎟️', count: allChatThreads.filter(thread=>thread.kind==='event').length }
@@ -3664,14 +3473,14 @@ export default function App(): JSX.Element {
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
                   Вход через VK ID подтвердил вашу личность — верификация пройдена автоматически.
                   {isBetaActive() ? 'Чаты и публикации открыты. SportBuddy BOX станет доступен с 1 января 2027 года.' : 'Чаты, публикации и SportBuddy BOX доступны по условиям Premium.'}
-                  На бесплатном тарифе доступны 5 взаимных мэтчей за 7 дней; Premium снимает это ограничение.
+                  На бесплатном тарифе доступны 5 совпадений за 7 дней; Premium снимает это ограничение.
                 </p>
               </>
             ) : (
               <>
                 <h3 className="sb-display text-base font-black text-white">{isBetaActive() ? 'Подтвердите профиль для публикаций' : 'Верификация открывает Premium'}</h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                  {isBetaActive() ? 'Premium уже открыт для всех до конца 2026 года. Добавьте личное фото и одно фото в портфолио, чтобы подтвердить профиль и публиковать в ленте. SportBuddy BOX откроется 1 января 2027 года.' : 'Добавьте личное фото и одно фото в портфолио — после проверки получите 30 дней Premium бесплатно: чаты, публикации и BOX по условиям программы. На бесплатном тарифе доступны 5 взаимных мэтчей за 7 дней; Premium снимает лимит.'}
+                  {isBetaActive() ? 'Premium уже открыт для всех до конца 2026 года. Добавьте личное фото и одно фото в портфолио, чтобы подтвердить профиль и публиковать в ленте. SportBuddy BOX откроется 1 января 2027 года.' : 'Добавьте личное фото и одно фото в портфолио — после проверки получите 30 дней Premium бесплатно: чаты, публикации и BOX по условиям программы. На бесплатном тарифе доступны 5 совпадений за 7 дней; Premium снимает лимит.'}
                 </p>
               </>
             )}
@@ -3791,67 +3600,15 @@ export default function App(): JSX.Element {
 
       {/* 4. MODALS */}
 
-      {/* MODAL 1: MATCH CELEBRATION (ВЗАИМНАЯ СИМПАТИЯ) */}
-      <Modal
-        isOpen={!!matchedUser}
-        onClose={() => setMatchedUser(null)}
-        title="Взаимная симпатия! 🎉💚"
-        subtitle="Новый спортивный напарник найден!"
-        footer={
-          <div className="flex gap-2 w-full">
-            <button
-              onClick={() => {
-                triggerHapticImpact('medium');
-                if (matchedUser) goToChatWith(matchedUser);
-              }}
-              className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-3 rounded-2xl text-sm transition shadow-[0_4px_15px_rgba(16,185,129,0.5)] active:scale-95 flex items-center justify-center gap-2"
-            >
-              <MessageCircle className="w-4 h-4" /> {isPremium ? 'Написать в чат' : 'Открыть чаты 🔒'}
-            </button>
-            <button
-              onClick={() => setMatchedUser(null)}
-              className="px-4 py-3 bg-slate-800 text-slate-300 hover:text-white rounded-2xl text-xs font-bold transition"
-            >
-              Позже
-            </button>
-          </div>
-        }
-      >
-        {matchedUser && (
-          <div className="text-center py-2 space-y-4">
-            <div className="flex items-center justify-center gap-4">
-              <AvatarImage src={avatarUrl(currentUser?.avatar, 160) || AVATAR_FALLBACK} alt="" width={80} height={80} decoding="async" className="w-20 h-20 rounded-full object-cover border-4 border-emerald-400 shadow-xl" />
-              <div className="w-12 h-12 rounded-full bg-emerald-500 text-slate-950 flex items-center justify-center font-black text-xl shadow-[0_0_20px_rgba(16,185,129,0.8)] z-10 animate-bounce">
-                🤝
-              </div>
-              <AvatarImage src={avatarUrl(matchedUser.avatar, 160) || AVATAR_FALLBACK} alt="" width={80} height={80} decoding="async" className="w-20 h-20 rounded-full object-cover border-4 border-emerald-400 shadow-xl" />
-            </div>
-            
-            <div>
-              <h3 className="text-xl font-extrabold text-white">{matchedUser.name} также ищет партнера для тренировок!</h3>
-              <p className="text-xs text-slate-300 mt-1">Общие дисциплины: <b className="text-emerald-400">{matchedUser.sports.join(', ')}</b></p>
-            </div>
-
-            {/* ⚠️ Platform rule: dating happens through sport only */}
-            <div className="bg-emerald-500/10 border border-emerald-500/40 rounded-2xl p-3.5 flex items-start gap-2.5 text-left">
-              <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-                <Dumbbell className="w-4 h-4 text-emerald-400" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-[11px] font-black text-emerald-300 flex items-center gap-1 mb-0.5">
-                  🏃‍♂️ Знакомства только на тренировках
-                </p>
-                <p className="text-[11px] text-slate-200 leading-relaxed">
-                  {MATCH_SAFETY_REMINDER}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-slate-400 bg-slate-950 p-3 rounded-2xl border border-slate-800">
-              💡 Совет SportBuddy СПб: Предложите совместный забег в {matchedUser.locationName.split(',')[0]}, матч в Падел на Крестовском или вечернюю велопрогулку вдоль Финского залива!
-            </p>
-          </div>
-        )}
+      {/* MODAL 1: MATCH CELEBRATION */}
+      <Modal variant="elite"
+        isOpen={!!matchedUser} onClose={()=>setMatchedUser(null)}
+        title="ВЫ НА ОДНОЙ ВОЛНЕ!" subtitle="Общие интересы. Новые знакомства"
+        footer={<div className="sb-match-actions">
+          <button type="button" className="sb-elite-action" onClick={()=>{triggerHapticImpact('medium');if(matchedUser)goToChatWith(matchedUser);}}>{isPremium?<MessageCircle size={18}/>:<Lock size={18}/>} Начать общение</button>
+          <button type="button" onClick={()=>setMatchedUser(null)}>Продолжить поиск</button>
+        </div>}>
+        {matchedUser&&<EliteMatchContent user={currentUser} match={matchedUser} isPremium={isPremium}/>}
       </Modal>
 
       {/* MODAL 2: USER PROFILE DETAILS */}
@@ -3859,18 +3616,19 @@ export default function App(): JSX.Element {
         isOpen={!!selectedUserModal}
         onClose={() => setSelectedUserModal(null)}
         title="Анкета спортсмена"
+        variant="elite"
         footer={
-          selectedUserModal && selectedUserModal.id !== CURRENT_USER_ID ? (
+          selectedUserModal && selectedUserModal.id !== CURRENT_USER_ID && !currentUser?.matchIds.includes(selectedUserModal.id) ? (
             <div className="flex gap-2 w-full">
               <button
-                onClick={() => { handleSkipCandidate(selectedUserModal.id); setSelectedUserModal(null); }}
+                disabled={likePending} onClick={() => { handleSkipCandidate(selectedUserModal.id); setSelectedUserModal(null); }}
                 className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-2xl text-xs transition"
               >
                 Пропустить
               </button>
               <button
-                onClick={() => { handleLikeCandidate(selectedUserModal); setSelectedUserModal(null); }}
-                className="flex-1 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black py-2.5 rounded-2xl text-xs transition shadow-[0_0_20px_rgba(16,185,129,0.5)] flex items-center justify-center gap-1"
+                onClick={() => { const target=selectedUserModal;void handleLikeCandidate(target).then(ok=>{if(ok)setSelectedUserModal(previous=>previous?.id===target.id?null:previous);}); }}
+                disabled={likePending} className="flex-1 sb-elite-action py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1"
               >
                 <Heart className="w-4 h-4 fill-slate-950 stroke-none" /> Симпатия
               </button>
@@ -4516,7 +4274,7 @@ export default function App(): JSX.Element {
       <Modal
         isOpen={isNotifModalOpen}
         onClose={() => setIsNotifModalOpen(false)}
-        title="Уведомления и мэтчи 🔔"
+        title="Уведомления и совпадения 🔔"
         subtitle="Ваши сообщения, друзья и спорт рядом"
       >
         <div className="space-y-3">

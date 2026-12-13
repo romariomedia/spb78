@@ -42,7 +42,7 @@ export function assertChatRelationship(me = {}, other = {}, companionId, uid, tr
   const friends = myFriends.includes(companionId) && otherFriends.includes(uid);
   const trainer = trustedThread.trainerBookingApproved === true && trustedThread.participantIds?.length === 2 && trustedThread.participantIds.includes(uid) && trustedThread.participantIds.includes(companionId);
   if (!matched && !friends && !trainer) {
-    throw Object.assign(new Error('Чат доступен после взаимного мэтча или дружбы'), { status: 403 });
+    throw Object.assign(new Error('Чат доступен после совпадения или дружбы'), { status: 403 });
   }
   return { matched, friends };
 }

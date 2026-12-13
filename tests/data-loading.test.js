@@ -170,7 +170,7 @@ test('failed identity read preserves cached friends and marks their section stal
   globalThis.__sbApiHook=async(path,body)=>{if(body.ids)throw new Error('offline');};
   const data=await repository.loadAppData();
   assert.ok(data.allUsers.some(user=>user.id==='u049'));
-  assert.match(data.loadWarning,/друзья и мэтчи/);
+  assert.match(data.loadWarning,/друзья и совпадения/);
   assert.equal(data.publicProfilesStale,false);
 });
 

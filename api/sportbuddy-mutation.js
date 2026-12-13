@@ -617,10 +617,10 @@ async function matchMutation(db, uid, targetUserId) {
     }
     const mutual = targetLiked.includes(uid);
     if (mutual && !myMatches.includes(targetUserId) && !premiumActive(me) && history.length >= freeMatchLimit) {
-      throw Object.assign(new Error(`Бесплатный тариф: максимум ${freeMatchLimit} взаимных мэтчей за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
+      throw Object.assign(new Error(`Бесплатный тариф: максимум ${freeMatchLimit} совпадений за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
     }
     if (mutual && !targetMatches.includes(uid) && !premiumActive(target) && targetHistory.length >= freeMatchLimit) {
-      throw Object.assign(new Error(`У второго участника исчерпан лимит мэтчей за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
+      throw Object.assign(new Error(`У второго участника исчерпан лимит совпадений за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
     }
     const nextLiked = [...liked, targetUserId];
     if (!mutual) {

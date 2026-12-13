@@ -697,7 +697,7 @@ export async function loadAppData({deferFeed = false}: {deferFeed?: boolean} = {
     profileMissing: profile.value.missing,
     publicProfilesStale: users.stale,
     publicProfilesNextCursor: users.value.nextCursor,
-    loadWarning: stale ? `Не удалось обновить: ${[profile.stale && 'профиль', users.stale && 'список атлетов', related.stale && 'друзья и мэтчи', trainings.stale && 'тренировки', feed.stale && 'лента', privateFields.stale && 'личные данные'].filter(Boolean).join(', ')}. Показаны сохранённые данные. Нажмите обновление сверху.` : undefined
+    loadWarning: stale ? `Не удалось обновить: ${[profile.stale && 'профиль', users.stale && 'список атлетов', related.stale && 'друзья и совпадения', trainings.stale && 'тренировки', feed.stale && 'лента', privateFields.stale && 'личные данные'].filter(Boolean).join(', ')}. Показаны сохранённые данные. Нажмите обновление сверху.` : undefined
   };
   // A failed read never creates or caches a fabricated replacement profile.
   if (!profile.value.missing) saveOfflineCache(result);

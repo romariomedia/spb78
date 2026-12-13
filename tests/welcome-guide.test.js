@@ -23,5 +23,5 @@ test('guide switches beta wording at Moscow midnight and never promises beta BOX
  assert.match(before.at(-1).points[1][1],/уже сейчас/);
  assert.match(after.at(-1).lead,/действующим сроком/);
  assert.doesNotMatch(JSON.stringify(after),/Premium открыт бесплатно/);
- assert.match(after[1].tip,/5 мэтчей за 7 дней/);
+ assert.match(after[1].tip,/5 совпадений за 7 дней/);
 });

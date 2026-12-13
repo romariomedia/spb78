@@ -12,7 +12,7 @@ export function ProfileSummary({user,friendsCount,isPremium,avatar,birthday,onUp
     {label:'Рейтинг',value:Number.isFinite(user.rating)?user.rating.toFixed(1):'0.0',icon:Star,accent:true},
     {label:'Тренировки',value:count(user.totalWorkouts),icon:Dumbbell},
     {label:'Друзья',value:count(friendsCount),icon:Users},
-    {label:'Мэтчи',value:count(Array.isArray(user.matchIds) ? user.matchIds.length : 0),icon:Heart}
+    {label:'Совпадения',value:count(Array.isArray(user.matchIds) ? user.matchIds.length : 0),icon:Heart}
   ];
   return <div className="sb-profile-summary">
     <div className="sb-profile-identity">

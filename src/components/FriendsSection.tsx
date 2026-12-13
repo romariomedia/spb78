@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { AvatarImage } from './AvatarImage';
 import { motion } from 'framer-motion';
-import { UserPlus, UserCheck, UserX, Crown, MessageCircle, Users2, Lock } from 'lucide-react';
+import { UserPlus, UserCheck, UserX, MessageCircle, Users2, Lock } from 'lucide-react';
 import { UserProfile } from '../lib/types';
 import {
   getFriends, acceptFriendRequest,
@@ -14,6 +14,7 @@ interface FriendsSectionProps {
   allUsers: UserProfile[];
   isPremium: boolean;
   syncError?: boolean;
+  elite?: boolean;
   onUpdateUser: (user: UserProfile) => void;
   onOpenProfile: (target: UserProfile) => void;
   onOpenChat: (target: UserProfile) => void;
@@ -21,7 +22,7 @@ interface FriendsSectionProps {
 }
 
 export const FriendsSection: React.FC<FriendsSectionProps> = ({
-  user, allUsers, isPremium, syncError, onUpdateUser, onOpenProfile, onOpenChat, onGoPremium
+  user, allUsers, isPremium, syncError, elite=false, onUpdateUser, onOpenProfile, onOpenChat, onGoPremium
 }) => {
   const friends = getFriends(user, allUsers);
   const requests = (user.friendRequestsReceived || []).map(id => allUsers.find(u => u.id === id) || {id, name: 'Спортсмен', avatar: '', sports: []});
@@ -39,7 +40,7 @@ export const FriendsSection: React.FC<FriendsSectionProps> = ({
 
   if (!isPremium) {
     return (
-      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3 shadow-xl text-center">
+      <div className={elite?"sb-elite-card rounded-3xl p-5 space-y-3 text-center":"bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3 shadow-xl text-center"}>
         <div className="w-14 h-14 rounded-3xl bg-amber-500/15 border border-amber-500/40 mx-auto flex items-center justify-center text-2xl">
           🔒
         </div>
@@ -52,7 +53,7 @@ export const FriendsSection: React.FC<FriendsSectionProps> = ({
           onClick={onGoPremium}
           className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black rounded-2xl text-xs transition active:scale-95 flex items-center justify-center gap-2"
         >
-          <Crown className="w-4 h-4 fill-slate-950" /> Открыть Premium
+          <Lock className="w-4 h-4" /> Открыть Premium
         </button>
       </div>
     );
@@ -60,9 +61,9 @@ export const FriendsSection: React.FC<FriendsSectionProps> = ({
 
   return (
     <CollapsibleCard
-      storageKey="sportbuddy_profile_friends_open_v1"
-      className="bg-slate-900 border border-slate-800"
-      defaultOpen={requests.length > 0}
+      storageKey={elite?"sportbuddy_people_friends_open_v1":"sportbuddy_profile_friends_open_v1"}
+      className={elite?"sb-elite-card sb-people-friends":"bg-slate-900 border border-slate-800"}
+      defaultOpen={elite || requests.length > 0}
       icon={
         <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center">
           <Users2 className="w-5 h-5 text-emerald-400" />
@@ -160,7 +161,7 @@ export const FriendsSection: React.FC<FriendsSectionProps> = ({
                 <h5 className="text-xs font-extrabold text-white truncate flex items-center gap-1">
                   {f.name}
                   {f.subscriptionPlan === 'premium' && (
-                    <Crown className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
+                    <span className="sb-people-premium-inline">PREMIUM</span>
                   )}
                 </h5>
                 <p className="text-[10px] text-slate-400 truncate">{f.locationName}</p>

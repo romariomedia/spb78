@@ -124,7 +124,7 @@ export const PromoSection: React.FC<PromoSectionProps> = ({ user, onUpdateUser }
 
         <div className="grid grid-cols-2 gap-2 text-[11px]">
           {[
-            { label: 'Чаты с мэтчами', on: active },
+            { label: 'Чаты после совпадения', on: active },
             { label: 'Посты в ленте', on: active },
             { label: beta ? 'BOX — с 01.01.2027' : 'SportBuddy BOX', on: active && !beta },
             { label: 'Знакомства и карта', on: true }
