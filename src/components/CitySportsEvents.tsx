@@ -12,6 +12,7 @@ interface Props {
   currentUser: UserProfile;
   refreshKey?: number;
   onOpenChat?: (event:OfficialEvent)=>void;
+  expandRequested?:boolean;
 }
 
 const filters:Array<{id:Filter;label:string}>=[
@@ -30,7 +31,7 @@ function when(event:OfficialEvent){
   return new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'}).format(ts);
 }
 
-export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenChat})=>{
+export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenChat,expandRequested=false})=>{
   const [events,setEvents]=useState<OfficialEvent[]>(()=>getUpcomingCityEvents(30));
   const [filter,setFilter]=useState<Filter>('all');
   const [days,setDays]=useState<7|30>(30);
@@ -38,7 +39,8 @@ export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenCha
   const [actionError,setActionError]=useState('');
   const [loadError,setLoadError]=useState(false);
   const [loaded,setLoaded]=useState(false);
-  const [expanded,setExpanded]=useState(true);
+  const [expanded,setExpanded]=useState(expandRequested);
+  useEffect(()=>{if(expandRequested)setExpanded(true);},[expandRequested]);
 
   useEffect(()=>{
     void refreshEvents().then(all=>{setEvents(filterUpcomingCityEvents(all,30));setLoadError(false);setLoaded(true);}).catch(()=>{setLoadError(true);setLoaded(true);});
@@ -66,12 +68,12 @@ export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenCha
     }finally{setBusy('');}
   };
 
-  return <section className="rounded-2xl border border-sky-500/25 bg-slate-900/80 p-3 shadow-lg space-y-2.5">
+  return <section className="sb-feed-events rounded-2xl border border-sky-500/25 bg-slate-900/80 p-3 shadow-lg space-y-2.5">
     <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}
       className="flex w-full items-center gap-2 text-left">
       <Ticket className="h-4 w-4 shrink-0 text-sky-400"/>
-      <span className="min-w-0 flex-1 text-sm font-black text-white">Спортивные события Петербурга</span>
-      <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300">{visible.length}</span>
+      <span className="sb-feed-events-title min-w-0 flex-1"><strong>Спортивная афиша</strong><small>Петербург · события и компания</small></span>
+      <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300" aria-label={loaded?"Событий: "+visible.length:"Обновление"}>{loaded?visible.length:"—"}</span>
       <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${expanded?'rotate-180':''}`}/>
     </button>
     {actionError&&<p role="alert" className="text-sm text-rose-300">{actionError}</p>}

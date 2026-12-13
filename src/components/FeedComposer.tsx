@@ -1,3 +1,4 @@
+import './EliteFeed.css';
 import {useEffect,useRef,useState} from 'react';
 import {ImagePlus,X,ChevronDown} from 'lucide-react';
 import {Modal} from './Modal';
@@ -38,8 +39,8 @@ export function FeedComposer({name,avatar,sports,onClose,onPublish}:{name:string
   }catch(e){if(alive.current)setError(controller.signal.aborted?'Загрузка отменена. Черновик сохранён в этом окне.':e instanceof Error?e.message:'Не удалось опубликовать. Попробуйте ещё раз.');}
   finally{lock.current=false;if(alive.current){setProgress(null);setPublishing(false);}}
  };
- return <Modal isOpen onClose={()=>{if(!lock.current)onClose();}} title="Новая запись" subtitle="Ваш момент. Ваш спорт.">
-  <div className="space-y-4">
+ return <Modal variant="elite" isOpen onClose={()=>{if(!lock.current)onClose();}} title="Новая запись" subtitle="Ваш момент. Ваш спорт.">
+  <div className="sb-feed-composer-modal space-y-4">
    <div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lime-300/15 text-lime-300">{avatar?<img src={avatar} alt="" className="h-full w-full object-cover"/>:name.slice(0,1)}</div><div><p className="text-sm font-bold text-white">{name}</p><p className="text-[11px] text-slate-400">Сообществу SportBuddy78</p></div></div>
    <textarea aria-label="Текст записи" placeholder="Что нового?" rows={3} maxLength={2000} value={text} disabled={busy} onChange={e=>setText(e.target.value)} className="min-h-24 w-full resize-y border-0 bg-transparent py-2 text-base text-white placeholder:text-slate-500 focus:outline-none"/>
    {file&&preview&&<div className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-950">

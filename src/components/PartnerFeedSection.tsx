@@ -31,7 +31,7 @@ export function PartnerFeedSection(){
 
   if(!visible||items.length===0)return null;
 
-  return <section className="rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/20 p-3.5 shadow-[0_0_28px_rgba(16,185,129,0.08)]">
+  return <section className="sb-feed-partners rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/20 p-3.5 shadow-[0_0_28px_rgba(16,185,129,0.08)]">
     <div className="mb-3 flex items-center justify-between gap-3">
       <div className="min-w-0">
         <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[.16em] text-emerald-400">

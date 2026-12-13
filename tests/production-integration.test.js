@@ -11,12 +11,11 @@ test('release candidate keeps both the live running API and new private GPS API'
  assert.ok(indexes.indexes.some(i=>i.collectionGroup==='runningBest'));
  assert.ok(indexes.fieldOverrides.some(i=>i.collectionGroup==='runTraceChunks'&&i.fieldPath==='payload'));
 });
-test('Elite activity keeps old history accessible without merging incompatible GPS formats',()=>{
+test('Elite activity hides the previous route UI and keeps RUN and BIKE',()=>{
  const app=read('src/App.tsx');
- assert.match(app,/Прежние пробежки и маршруты/);
- assert.match(app,/<RunningPanel[^>]+initialOpen/);
+ assert.doesNotMatch(app,/Прежние пробежки и маршруты|<RunningPanel|legacyRunOpen/);
  assert.match(app,/<RunPanel[^>]+initialActivity=/);
- assert.match(app,/legacyRunOpen&&currentUser&&!runView/);
+ assert.match(app,/onBike=\{\(\)=>setRunView\('bike'\)\}/);
 });
 test('native registrations preserve both recorder generations',()=>{
  const manifest=read('android/app/src/main/AndroidManifest.xml'),main=read('android/app/src/main/java/ru/sportbuddy/mobile/MainActivity.java');

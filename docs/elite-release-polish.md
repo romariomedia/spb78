@@ -1,0 +1,7 @@
+# Elite release polish — guide, feed and activity
+
+- The in-app guide is now a 12-chapter walkthrough with the actual Elite navigation and separate RUN/BIKE instructions. It uses original S78 artwork, the Elite wordmark, approved training photography, Exo 2/Manrope, theme tokens, keyboard focus, scrollable chapters and responsive footer. Existing users see the revised guide once; the header sparkle keeps it accessible.
+- The earlier running UI entry and modal are removed at the owner's request. The compatibility API and older Android recorder registrations remain for existing APK compatibility; no stored results are deleted. RUN and BIKE remain the only GPS entry points in Activity.
+- The community feed has an Elite photo header, a unified composer, stories, collapsible city events (deep link expands them), partner cards, a clear publications header and premium post/comment/action styling. Existing upload, publishing consent, likes, comments, sharing, feature gates, event links and virtualized rows are preserved.
+- The virtual assistant descriptions and destinations now use Elite navigation and explain RUN/BIKE.
+- Isolated local browser regression: all eight accents × four surfaces × four viewports for both feed and guide (256 cases), with no horizontal overflow or browser errors. Also exercised local publication, likes, comments, share callback, video action, guide navigation and modal close. Fixture data and intercepted requests only; no production user data or media uploaded.

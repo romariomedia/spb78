@@ -1,11 +1,12 @@
 import { useBackLayer } from '../hooks/useMobileNavigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, ChevronLeft, ChevronRight, X, Zap, Sparkles } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight, X, Sparkles, House, Users, Dumbbell, MapPin, Bike, Route, Compass, CalendarDays, MessagesSquare, Camera, ShieldCheck, Trophy, Landmark } from 'lucide-react';
 import { triggerHapticImpact, triggerHapticNotification } from '../services/native';
 import { guideChapters } from './welcomeGuideContent';
 import './WelcomeGuide.css';
 
-const GUIDE_SEEN_KEY='sportbuddy_welcome_guide_v2';
+const GUIDE_SEEN_KEY='sportbuddy_welcome_guide_v3';
+const icons={start:House,discover:Users,trainings:Dumbbell,run:Route,bike:Bike,leisure:Compass,venues:MapPin,events:CalendarDays,chats:MessagesSquare,feed:Camera,profile:ShieldCheck,rewards:Trophy};
 export function hasSeenWelcomeGuide():boolean {try{return localStorage.getItem(GUIDE_SEEN_KEY)==='1';}catch{return false;}}
 export function markWelcomeGuideSeen():void {try{localStorage.setItem(GUIDE_SEEN_KEY,'1');}catch{/* Optional device preference. */}}
 interface WelcomeGuideProps {isOpen:boolean;onClose:()=>void;userName?:string;onStart?:()=>void;initialSlide?:number}
@@ -41,12 +42,13 @@ export function WelcomeGuide({isOpen,onClose,userName,onStart,initialSlide=0}:We
  if(!isOpen)return null;
  const slide=slides[index]??slides[0]!;
  const last=index===slides.length-1;
+ const ChapterIcon=icons[slide.id as keyof typeof icons]||Landmark;
  const go=(value:number)=>{setIndex(Math.max(0,Math.min(value,slides.length-1)));triggerHapticImpact('light');};
  const finish=()=>{triggerHapticNotification('success');if(onStart)onStart();else onClose();};
  return <div className="sb-guide-overlay" onClick={e=>{if(e.target===e.currentTarget)close();}}>
   <div ref={dialog} className="sb-guide" role="dialog" aria-modal="true" aria-labelledby="sb-guide-title">
    <header className="sb-guide-header">
-    <div className="sb-guide-brand"><span className="sb-guide-bolt"><Zap size={22} fill="currentColor"/></span><div><strong>SportBuddy<span>78</span></strong><small>ТВОЙ ГИД ПО ПРОЕКТУ</small></div></div>
+    <div className="sb-guide-brand"><img src="/elite/s78-original.png" alt="" className="sb-guide-logo"/><div><strong>SPORTBUDDY<span>78</span></strong><small>ELITE PERFORMANCE / ГИД</small></div></div>
     <button ref={closeButton} onClick={close} className="sb-guide-close" aria-label="Закрыть инструкцию"><X size={21}/></button>
    </header>
    <nav className="sb-guide-chapters" aria-label="Разделы инструкции">
@@ -54,9 +56,11 @@ export function WelcomeGuide({isOpen,onClose,userName,onStart,initialSlide=0}:We
    </nav>
    <div className="sb-guide-body" ref={scroll}>
     <article key={slide.id} className="sb-guide-copy">
+     <div className="sb-guide-chapter-meta"><span><ChapterIcon size={17} aria-hidden="true"/>{slide.path}</span><b>{String(index+1).padStart(2,'0')}</b></div>
      <p className="sb-guide-kicker">{index===0&&userName?`Привет, ${userName.trim().split(/\s+/)[0]?.slice(0,24)}!`:slide.eyebrow}</p>
      <h2 id="sb-guide-title" aria-live="polite">{slide.title}<em>{slide.accent}</em></h2>
      <p className="sb-guide-lead">{slide.lead}</p>
+     {slide.id==='start'&&<div className="sb-guide-photo"><img src="/elite/training-card.webp" alt="" width={600} height={400}/><span>ТВОЙ SPORTBUDDY<b>78</b></span></div>}
      {slide.points.length > 0 && <ol className="sb-guide-steps">{slide.points.map(([title,detail],i)=><li key={title}><span className="sb-guide-number">0{i+1}</span><div><h3>{title}</h3><p>{detail}</p></div></li>)}</ol>}
      <aside className="sb-guide-tip"><Sparkles size={16} aria-hidden="true"/><p>{slide.tip}</p></aside>
     </article>
