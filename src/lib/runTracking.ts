@@ -1,7 +1,7 @@
 export type RunPoint = { lat: number; lng: number; accuracy: number; at: number; segment?: number };
 export type PersonalRun = { id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean };
 const STORAGE_PREFIX = 'sb78_personal_runs_v1:';
-const MAX_POINTS = 12000;
+export const MAX_RUN_POINTS = 12000;
 const MAX_RUNS = 30;
 const MAX_SAVED_POINTS = 800;
 
@@ -20,7 +20,7 @@ export function distanceMeters(a: Pick<RunPoint,'lat'|'lng'>, b: Pick<RunPoint,'
   return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
 }
 export function acceptRunPoint(points: readonly RunPoint[], point: RunPoint, segment: number): { point: RunPoint; meters: number } | null {
-  if (![point.lat,point.lng,point.accuracy,point.at].every(Number.isFinite) || Math.abs(point.lat)>90 || Math.abs(point.lng)>180 || point.accuracy<0 || point.accuracy>35 || points.length>=MAX_POINTS) return null;
+  if (![point.lat,point.lng,point.accuracy,point.at].every(Number.isFinite) || Math.abs(point.lat)>90 || Math.abs(point.lng)>180 || point.accuracy<0 || point.accuracy>35 || points.length>=MAX_RUN_POINTS) return null;
   const last = points[points.length-1];
   if (last && point.at<=last.at) return null;
   if (!last || last.segment!==segment) return {point:{...point,segment},meters:0};
@@ -35,7 +35,7 @@ export function readPersonalRuns(userId: string): PersonalRun[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_PREFIX+userId) || '[]');
     if (!Array.isArray(raw)) return [];
-    return raw.filter((r): r is PersonalRun => Boolean(r && typeof r.id==='string' && Number.isFinite(r.endedAt) && Number.isFinite(r.durationMs) && r.durationMs>=0 && Number.isFinite(r.meters) && r.meters>=0 && Array.isArray(r.points)&&r.points.length<=MAX_POINTS&&r.points.every(validPoint)));
+    return raw.filter((r): r is PersonalRun => Boolean(r && typeof r.id==='string' && Number.isFinite(r.endedAt) && Number.isFinite(r.durationMs) && r.durationMs>=0 && Number.isFinite(r.meters) && r.meters>=0 && Array.isArray(r.points)&&r.points.length<=MAX_RUN_POINTS&&r.points.every(validPoint)));
   } catch { return []; }
 }
 export function savePersonalRun(userId: string, run: PersonalRun): boolean {
@@ -75,13 +75,13 @@ export function readPendingRun(userId:string):PendingRun|null {
  try{
   const raw=JSON.parse(localStorage.getItem(DRAFT_PREFIX+userId)||'null') as PendingRun|null;
   const r=raw?.run;
-  if(!raw||!r||!['paused','result'].includes(raw.phase)||!Number.isFinite(raw.updatedAt)||typeof r.id!=='string'||!r.id||!Number.isFinite(r.endedAt)||!Number.isFinite(r.durationMs)||r.durationMs<0||!Number.isFinite(r.meters)||r.meters<0||!Array.isArray(r.points)||!r.points.length||r.points.length>MAX_POINTS||!r.points.every(validPoint))return null;
+  if(!raw||!r||!['paused','result'].includes(raw.phase)||!Number.isFinite(raw.updatedAt)||typeof r.id!=='string'||!r.id||!Number.isFinite(r.endedAt)||!Number.isFinite(r.durationMs)||r.durationMs<0||!Number.isFinite(r.meters)||r.meters<0||!Array.isArray(r.points)||!r.points.length||r.points.length>MAX_RUN_POINTS||!r.points.every(validPoint))return null;
   if(readPersonalRuns(userId).some(saved=>saved.id===r.id))return null;
   return raw;
  }catch{return null;}
 }
 export function savePendingRun(userId:string,draft:PendingRun):boolean {
- if(!userId||!draft.run.points.length||draft.run.points.length>MAX_POINTS)return false;
+ if(!userId||!draft.run.points.length||draft.run.points.length>MAX_RUN_POINTS)return false;
  try{localStorage.setItem(DRAFT_PREFIX+userId,JSON.stringify(draft));return true;}catch{return false;}
 }
 export function clearPendingRun(userId:string):boolean {
