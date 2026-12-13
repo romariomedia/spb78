@@ -12,8 +12,9 @@ export default async function handler(req,res) {
     if(!getApps().length)initializeApp({credential:cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY||'{}'))});
     const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
     if(!token)throw fail('Требуется вход',401);
-    const {uid}=await getAuth().verifyIdToken(token),db=getFirestore(),body=req.body||{};
-    await readUserStatus(db,uid);
+    const {uid}=await getAuth().verifyIdToken(token,true),db=getFirestore(),body=req.body||{};
+    const status=await readUserStatus(db,uid);
+    if(!status.exists)throw fail('Профиль не найден',404);
     const inbox=db.collection('notificationInboxes').doc(uid),settings=db.collection('notificationSettings').doc(uid);
     if(body.action==='list') {
       res.setHeader('Cache-Control','private, no-store');
