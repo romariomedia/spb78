@@ -11,7 +11,7 @@ async function load(file){
   }[a.path],loader:'js'}));
  }}]});return (await import('data:text/javascript;base64,'+Buffer.from(result.outputFiles[0].text).toString('base64'))).default;
 }
-const config=await load('api/admin-config.js'),moderation=await load('api/admin-moderation.js'),eventAdmin=await load('api/admin-mutate-event.js'),usersAdmin=await load('api/admin-users.js');
+const publicConfig=await load('api/app-config.js'),config=await load('api/admin-config.js'),moderation=await load('api/admin-moderation.js'),eventAdmin=await load('api/admin-mutate-event.js'),usersAdmin=await load('api/admin-users.js');
 function fixture(){
  const rows=new Map([['adminSessions/live',{email:'admin',expiresAt:{toMillis:()=>Date.now()+60000}}],['feed/p',{content:'visible'}]]);
  const faults={audit:false,reports:false,beforeTransaction:null};
@@ -27,7 +27,7 @@ function fixture(){
  }};
  const db={doc:ref,batch:writer,collection(name){return {doc:id=>ref(name+'/'+id),orderBy(){return this},limit(){return this},async get(){if(name==='reports'&&faults.reports)throw Error('reports unavailable');return {docs:[]};}}},async runTransaction(fn){faults.beforeTransaction?.();const tx=writer(),value=await fn(tx);await tx.commit();return value;}};
  globalThis.__integrityDb=db;
- return {rows,faults,async request(handler,body){const res={code:200,status(c){this.code=c;return this},json(v){this.body=v;return this}};await handler({method:'POST',body:{sessionId:'live',...body}},res);return res;}};
+ return {rows,faults,async request(handler,body,method='POST'){const res={code:200,setHeader(){},status(c){this.code=c;return this},json(v){this.body=v;return this}};await handler({method,body:{sessionId:'live',...body}},res);return res;}};
 }
 test('configuration keeps concurrent product change and writes matching audit atomically',async()=>{
  const f=fixture();
@@ -120,4 +120,34 @@ test('Founding Coach is private admin metadata with a three-month free-listing w
  assert.equal(removed.body.user.foundingCoach,false);
  assert.equal(f.rows.get('users/u').foundingCoach,undefined);
  assert.equal([...f.rows.keys()].filter(k=>k.startsWith('adminAuditLogs/')).length,2);
+});
+
+
+test('admin price edit is separately authorized, validated, audited and visible to app-config',async()=>{
+ const f=fixture();
+ f.rows.set('appConfig/main',{operationsVersion:1,product:{freeMatches:9},featureFlags:{datingEnabled:false}});
+ const defaults={monthlyRub:790,yearlyRub:5900},updated={monthlyRub:850,yearlyRub:6500};
+ assert.equal((await f.request(config,{operation:'savePremiumPricing',sessionId:'wrong',prices:updated,expectedPrices:defaults})).code,401);
+ assert.equal((await f.request(config,{operation:'savePremiumPricing',prices:updated,expectedPrices:defaults})).code,200);
+ const product=f.rows.get('appConfig/main').product;
+ assert.equal(product.freeMatches,9);assert.equal(product.premiumMonthlyRub,850);assert.equal(product.premiumYearlyRub,6500);
+ assert.equal(f.rows.get('appConfig/main').featureFlags.datingEnabled,false);
+ const audit=[...f.rows].find(([k])=>k.startsWith('adminAuditLogs/'))[1];
+ assert.equal(audit.action,'config.pricing.update');
+ const res=await f.request(publicConfig,{},'GET');assert.equal(res.code,200);assert.deepEqual(res.body.premiumPricing,updated);
+ for(const value of [0,-1,'850',1.5,100001,null]){
+  const invalid=await f.request(config,{operation:'savePremiumPricing',prices:{...updated,monthlyRub:value},expectedPrices:updated});
+  assert.equal(invalid.code,400);
+ }
+ assert.equal((await f.request(config,{operation:'savePremiumPricing',prices:defaults,expectedPrices:defaults})).code,409);
+ assert.equal(f.rows.get('appConfig/main').product.premiumMonthlyRub,850);
+});
+test('unrelated settings cannot change tariff and audit failure cannot commit price',async()=>{
+ const f=fixture(),defaults={monthlyRub:790,yearlyRub:5900},updated={monthlyRub:850,yearlyRub:6500};
+ await f.request(config,{operation:'savePremiumPricing',prices:updated,expectedPrices:defaults});
+ await f.request(config,{operation:'saveProductSettings',product:{freeMatches:7,premiumMonthlyRub:1,premiumYearlyRub:2}});
+ assert.equal(f.rows.get('appConfig/main').product.premiumMonthlyRub,850);assert.equal(f.rows.get('appConfig/main').product.freeMatches,7);
+ f.faults.audit=true;
+ assert.equal((await f.request(config,{operation:'savePremiumPricing',prices:defaults,expectedPrices:updated})).code,500);
+ assert.equal(f.rows.get('appConfig/main').product.premiumMonthlyRub,850);
 });

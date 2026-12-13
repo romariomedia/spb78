@@ -1,3 +1,4 @@
+import {DEFAULT_PREMIUM_PRICES,premiumPriceFields,premiumPricesFromProduct,validPremiumPrices} from '../shared/premium-pricing.js';
 import {androidUpdatePolicy} from '../shared/android-update.js';
 import { initializeApp, getApps, cert } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -22,6 +23,7 @@ export const DEFAULT_APP_CONFIG = {
   product: {
     freeMatches: 5,
     matchWindowDays: 7,
+    ...premiumPriceFields(DEFAULT_PREMIUM_PRICES),
     premiumFreeUntil: '2026-12-31',
     boxLaunchAt: '2027-01-01',
     minimumAndroidVersion: '',
@@ -48,7 +50,7 @@ function sanitizeFeatureFlags(value = {}, previous = {}) {
     boxEnabled:bool(value.boxEnabled)
   };
 }
-function sanitizeProduct(value = {}) {
+function sanitizeProduct(value = {}, previous = DEFAULT_APP_CONFIG.product) {
   const update = androidUpdatePolicy(value);
   if (String(value.minimumAndroidVersion || '').trim() && !update.minimumAndroidVersion)
     throw Object.assign(new Error('Укажите целый положительный version_code сборки Android.'), {status:400});
@@ -59,6 +61,8 @@ function sanitizeProduct(value = {}) {
   return {
     freeMatches:integer(value.freeMatches, 0, 100, DEFAULT_APP_CONFIG.product.freeMatches),
     matchWindowDays:integer(value.matchWindowDays, 1, 365, DEFAULT_APP_CONFIG.product.matchWindowDays),
+    premiumMonthlyRub:previous.premiumMonthlyRub,
+    premiumYearlyRub:previous.premiumYearlyRub,
     premiumFreeUntil:DEFAULT_APP_CONFIG.product.premiumFreeUntil,
     boxLaunchAt:DEFAULT_APP_CONFIG.product.boxLaunchAt,
     ...update,
@@ -85,7 +89,7 @@ export default async function handler(req,res) {
     const operation = String(body.operation || 'get');
     if (operation === 'get') return res.json({ config:current });
 
-    if(!['saveFeatureFlags','saveProductSettings'].includes(operation))return res.status(400).json({error:'Unknown operation.'});
+    if(!['saveFeatureFlags','saveProductSettings','savePremiumPricing'].includes(operation))return res.status(400).json({error:'Unknown operation.'});
     const next=await db.runTransaction(async batch=>{
     const fresh=await batch.get(ref);
     const current=mergeConfig(fresh.exists?fresh.data():{});
@@ -93,15 +97,23 @@ export default async function handler(req,res) {
     if (operation === 'saveFeatureFlags') {
       next = { ...current, featureFlags:sanitizeFeatureFlags(body.featureFlags || {}, current.featureFlags) };
     } else if (operation === 'saveProductSettings') {
-      next = { ...current, product:sanitizeProduct(body.product || {}) };
+      next = { ...current, product:sanitizeProduct(body.product || {}, current.product) };
+    } else if (operation === 'savePremiumPricing') {
+      const fields=premiumPriceFields(body.prices);
+      const previous=premiumPricesFromProduct(current.product);
+      const expected=body.expectedPrices;
+      if((previous&&(!validPremiumPrices(expected)||expected.monthlyRub!==previous.monthlyRub||expected.yearlyRub!==previous.yearlyRub))||
+         (!previous&&expected!==null))
+        throw Object.assign(new Error('Тарифы изменились. Обновите настройки и повторите.'),{status:409});
+      next={...current,product:{...current.product,...fields}};
     } else {
       return res.status(400).json({error:'Unknown operation.'});
     }
 
-    const after = { ...next, operationsVersion:1, updatedAt:new Date().toISOString(), updatedBy:String(session.email || 'admin') };
+    const after = { ...(fresh.exists?fresh.data():{}), ...next, operationsVersion:1, updatedAt:new Date().toISOString(), updatedBy:String(session.email || 'admin') };
     batch.set(ref,after,{merge:false});
     await writeAdminAudit(db, session, {
-      action:operation === 'saveFeatureFlags' ? 'config.flags.update' : 'config.product.update',
+      action:operation === 'saveFeatureFlags' ? 'config.flags.update' : operation==='savePremiumPricing'?'config.pricing.update':'config.product.update',
       entityType:'appConfig',
       entityId:'main',
       before:current,

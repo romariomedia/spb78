@@ -34,6 +34,8 @@ The central `appConfig/main` document now stores flags for Active Leisure, Datin
 ### Product settings
 The admin can edit the Free dating limit and rolling-window duration. These two values are already enforced by `/api/sportbuddy-mutation`, so changing them in Control Center does not require a deploy.
 
+**Premium pricing:** Control Center → Управление платформой → Настройки → Стоимость Premium. Enter month (30 days) and year (365 days), then press «Сохранить цены Premium». Initial defaults are 790 and 5 900 RUB. Future edits require no deployment. The client reloads prices on opening/focus and every 30 seconds while visible; payment creation checks the displayed quote against the current config in a transaction. Existing payment intents retain their original amount. A legacy client without a price quote must update before paid checkout. Audit action: config.pricing.update. The beta schedule is unchanged.
+
 The same config also stores the end of the free-Premium campaign, BOX launch date, minimum Android version, RuStore URL and maintenance metadata. These values are exposed through `GET /api/app-config` for progressive wiring into client surfaces without changing the storage contract.
 
 ### Safety

@@ -1,0 +1,11 @@
+export type PremiumPrices={monthlyRub:number;yearlyRub:number};
+export type PremiumPlan='monthly'|'yearly';
+export const DEFAULT_PREMIUM_PRICES:Readonly<PremiumPrices>;
+export const MAX_PREMIUM_PRICE_RUB:number;
+export function isPremiumPriceRub(value:unknown):value is number;
+export function isPremiumPlan(value:unknown):value is PremiumPlan;
+export function validPremiumPrices(value:unknown):value is PremiumPrices;
+export function premiumPricesFromProduct(product?:unknown):PremiumPrices|null;
+export function premiumPriceFields(prices:unknown):{premiumMonthlyRub:number;premiumYearlyRub:number};
+export function quotePremiumPrice(prices:unknown,plan:unknown):number|null;
+export function premiumAmountString(rubles:unknown):string|null;

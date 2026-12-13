@@ -1,6 +1,13 @@
 import { apiFetch } from './apiEndpoint';
 import { auth } from './firebaseAuth';
-export type PremiumPlan = 'monthly' | 'yearly';
+import {isPremiumPriceRub,premiumAmountString,validPremiumPrices,type PremiumPrices,type PremiumPlan} from '../../shared/premium-pricing.js';
+export type { PremiumPlan } from '../../shared/premium-pricing.js';
+export async function loadPremiumPricing():Promise<PremiumPrices>{
+ const response=await apiFetch('/api/app-config',{cache:'no-store',signal:AbortSignal.timeout(15000)});
+ const payload=await response.json().catch(()=>null);
+ if(!response.ok||!validPremiumPrices(payload?.premiumPricing))throw new Error('Не удалось загрузить актуальные тарифы.');
+ return payload.premiumPricing;
+}
 
 export interface PremiumPaymentResult {
   confirmationUrl: string;
@@ -24,10 +31,11 @@ function paymentError(status: number): string {
  * Creates a server-side YooKassa payment via the Vercel function
  * `api/create-payment.js` and returns only the redirect URL.
  */
-export async function createPremiumPayment(plan: PremiumPlan): Promise<PremiumPaymentResult> {
+export async function createPremiumPayment(plan:PremiumPlan,expectedPriceRub:number):Promise<PremiumPaymentResult> {
+  if(!isPremiumPriceRub(expectedPriceRub))throw Error('Сначала загрузите актуальную цену тарифа.');
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Сначала войдите в аккаунт.');
-  const storageKey = `sportbuddy_payment_request_${uid}_${plan}`;
+  const storageKey = `sportbuddy_payment_request_${uid}_${plan}_${expectedPriceRub}`;
   let pending = pendingRequests.get(storageKey);
   try {
     const stored = JSON.parse(sessionStorage.getItem(storageKey) || 'null') as { id: string; at: number } | null;
@@ -57,14 +65,16 @@ export async function createPremiumPayment(plan: PremiumPlan): Promise<PremiumPa
         'Content-Type': 'application/json',
         'Authorization': idToken ? `Bearer ${idToken}` : ''
       },
-      body: JSON.stringify({ plan, requestId }),
+      body: JSON.stringify({ plan, requestId, expectedPriceRub }),
       signal: controller.signal
     });
-    const payload = (await res.json().catch(() => null)) as Partial<PremiumPaymentResult> & { error?: string } | null;
+    const payload = (await res.json().catch(() => null)) as Partial<PremiumPaymentResult> & { error?: string; code?: string } | null;
     if (!res.ok || !payload?.confirmationUrl) {
       if ([400, 401, 404, 409].includes(res.status)) clearRequest();
-      throw Object.assign(new Error(payload?.error || paymentError(res.status)), { status: res.status });
+      throw Object.assign(new Error(payload?.error || paymentError(res.status)), { status: res.status, code:payload?.code });
     }
+    if(auth.currentUser?.uid!==uid)throw Error('Аккаунт изменился. Начните оплату заново.');
+    if(payload.amount!==premiumAmountString(expectedPriceRub)){clearRequest();throw Object.assign(Error('Цена изменилась. Подтвердите актуальный тариф заново.'),{status:409,code:'PRICE_CHANGED'});}
     clearRequest();
     return {
       confirmationUrl: payload.confirmationUrl,

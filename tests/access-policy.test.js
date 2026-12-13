@@ -14,6 +14,6 @@ test('open season ends at exactly Moscow midnight; stale plan cannot grant acces
 });
 test('normal prices resume from January 2027',t=>{
   t.mock.timers.enable({apis:['Date'],now:BETA_END});
-  assert.equal(getPlan('monthly').amount,'990.00');
-  assert.equal(getPlan('yearly').amount,'9900.00');
+  assert.equal(getPlan('monthly').amount,'790.00');
+  assert.equal(getPlan('yearly').amount,'5900.00');
 });

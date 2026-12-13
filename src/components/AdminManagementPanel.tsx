@@ -1,3 +1,4 @@
+import {MAX_PREMIUM_PRICE_RUB,validPremiumPrices,type PremiumPrices} from '../../shared/premium-pricing.js';
 import {AdminUserAccessEditor} from './AdminUserAccessEditor';
 import { useEffect,useRef,useState } from 'react';
 import {
@@ -6,7 +7,7 @@ import {
 } from 'lucide-react';
 import {
   AdminUserDetails,AdminUserRow,AppConfig,UserDeletionPreview,executeAdminUserDeletion,loadAdminUser,loadAdminUsers,loadAppConfig,
-  previewAdminUserDeletion,saveFeatureFlags,saveProductSettings,setAdminUserAnalyticsExcluded,setAdminUserFoundingCoach,setAdminUserSuspension
+  previewAdminUserDeletion,saveFeatureFlags,saveProductSettings,savePremiumPricing,setAdminUserAnalyticsExcluded,setAdminUserFoundingCoach,setAdminUserSuspension
 } from '../services/adminManagement';
 
 type View='users'|'flags'|'settings';
@@ -33,6 +34,11 @@ export function AdminManagementPanel(){
   const [appliedQuery,setAppliedQuery]=useState('');
   const requestVersion=useRef(0);
   const [config,setConfig]=useState<AppConfig|null>(null);
+  const [priceDraft,setPriceDraft]=useState({monthly:'',yearly:''});
+  const monthly=config?.product.premiumMonthlyRub,yearly=config?.product.premiumYearlyRub;
+  useEffect(()=>{if(monthly!==undefined&&yearly!==undefined)setPriceDraft({monthly:String(monthly??''),yearly:String(yearly??'')});},[monthly,yearly]);
+  const nextPrices:PremiumPrices={monthlyRub:Number(priceDraft.monthly),yearlyRub:Number(priceDraft.yearly)};
+  const validPrices=validPremiumPrices(nextPrices);
   const [selectedUser,setSelectedUser]=useState<AdminUserDetails|null>(null);
   const [suspensionReason,setSuspensionReason]=useState('');
   const [deletionPreview,setDeletionPreview]=useState<UserDeletionPreview|null>(null);
@@ -126,6 +132,18 @@ export function AdminManagementPanel(){
     setSaving('settings');setError('');setNotice('');
     try{setConfig(await saveProductSettings(config.product));setNotice('Настройки продукта сохранены.');}
     catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить настройки');}
+    finally{setSaving('');}
+  };
+
+  const savePrices=async()=>{
+    if(!config||!validPrices||saving)return;
+    const current={monthlyRub:config.product.premiumMonthlyRub,yearlyRub:config.product.premiumYearlyRub};
+    setSaving('prices');setError('');setNotice('');
+    try{
+      const updated=await savePremiumPricing(nextPrices,validPremiumPrices(current)?current:null);
+      setConfig(old=>old?{...old,product:{...old.product,premiumMonthlyRub:updated.product.premiumMonthlyRub,premiumYearlyRub:updated.product.premiumYearlyRub}}:updated);
+      setNotice('Цены Premium сохранены. Новые платежи используют обновлённые тарифы.');
+    }catch(e){setError(e instanceof Error?e.message:'Не удалось сохранить цены');}
     finally{setSaving('');}
   };
 
@@ -333,10 +351,25 @@ export function AdminManagementPanel(){
           </label>)}
         </div>
       </div>
-      <button onClick={()=>void saveFlags()} disabled={saving==='flags'} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>Сохранить Доступность функций</button>
+      <button onClick={()=>void saveFlags()} disabled={!!saving} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>Сохранить Доступность функций</button>
     </>}
 
     {view==='settings'&&config&&<>
+      <section className="rounded-2xl border border-emerald-500/30 bg-slate-950 p-4 space-y-3" aria-label="Стоимость Premium">
+        <div><h3 className="text-base font-black text-white">Стоимость Premium</h3><p className="mt-1 text-sm text-slate-400">Цены в рублях для новых оплат. После сохранения сразу применяются на сервере, без перезапуска или пересборки приложения.</p></div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <label className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-300">Месяц · 30 дней, ₽
+            <input type="number" min={1} max={MAX_PREMIUM_PRICE_RUB} step={1} inputMode="numeric" value={priceDraft.monthly} onChange={e=>setPriceDraft(old=>({...old,monthly:e.target.value}))} disabled={!!saving} className="mt-1 w-full bg-transparent text-lg font-black text-white outline-none"/>
+          </label>
+          <label className="rounded-xl border border-slate-700 bg-slate-900 p-3 text-sm text-slate-300">Год · 365 дней, ₽
+            <input type="number" min={1} max={MAX_PREMIUM_PRICE_RUB} step={1} inputMode="numeric" value={priceDraft.yearly} onChange={e=>setPriceDraft(old=>({...old,yearly:e.target.value}))} disabled={!!saving} className="mt-1 w-full bg-transparent text-lg font-black text-white outline-none"/>
+          </label>
+        </div>
+        {!validPrices&&<p role="alert" className="text-xs text-rose-300">Обе цены должны быть целыми числами от 1 до 100 000 ₽.</p>}
+        {validPrices&&nextPrices.monthlyRub*12>nextPrices.yearlyRub&&<p className="text-sm text-emerald-300">Экономия при покупке на год: {(nextPrices.monthlyRub*12-nextPrices.yearlyRub).toLocaleString('ru-RU')} ₽ по сравнению с 12 месячными оплатами.</p>}
+        <p className="text-xs text-slate-400">Бесплатный сезон и сроки подписок не меняются. Уже созданные платежи сохраняют первоначальную сумму.</p>
+        <button type="button" onClick={()=>void savePrices()} disabled={!!saving||!validPrices} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-sm font-black text-slate-950 disabled:opacity-50"><Save className="h-4 w-4"/>{saving==='prices'?'Сохраняем…':'Сохранить цены Premium'}</button>
+      </section>
       <p className="rounded-xl bg-amber-950/30 p-3 text-sm text-amber-200">Даты беты и BOX закреплены правилами проекта: 31.12.2026 и 01.01.2027. Они не изменяются этой формой. Управление обязательной версией Android пока не подключено.</p>
       <div className="grid grid-cols-2 gap-2">
         <label className="rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm text-slate-400">Бесплатных матчей
@@ -365,7 +398,7 @@ export function AdminManagementPanel(){
       <label className="block rounded-xl border border-slate-800 bg-slate-950 p-3 text-sm text-slate-400">Сообщение при технических работах
         <textarea rows={2} value={config.product.maintenanceMessage} onChange={e=>setConfig({...config,product:{...config.product,maintenanceMessage:e.target.value}})} className="mt-1 w-full resize-none bg-transparent text-xs font-semibold text-white outline-none"/>
       </label>
-      <button onClick={()=>void saveSettings()} disabled={saving==='settings'} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-slate-950 disabled:opacity-50"><Check className="h-4 w-4"/>Сохранить настройки</button>
+      <button onClick={()=>void saveSettings()} disabled={!!saving} className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 py-3 text-xs font-black text-slate-950 disabled:opacity-50"><Check className="h-4 w-4"/>Сохранить настройки</button>
     </>}
   </section>;
 }

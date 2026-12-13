@@ -1,3 +1,4 @@
+import type {PremiumPrices} from '../../shared/premium-pricing.js';
 import { apiFetch } from './apiEndpoint';
 import { getAdminSession } from './adminAuth';
 
@@ -64,6 +65,8 @@ export interface AppConfig {
   product:{
     freeMatches:number;
     matchWindowDays:number;
+    premiumMonthlyRub:number;
+    premiumYearlyRub:number;
     premiumFreeUntil:string;
     boxLaunchAt:string;
     minimumAndroidVersion:string;
@@ -129,4 +132,9 @@ export async function saveFeatureFlags(featureFlags:AppConfig['featureFlags']):P
 export async function saveProductSettings(product:AppConfig['product']):Promise<AppConfig>{
   const data=await post<{config:AppConfig}>('/api/admin-config',{operation:'saveProductSettings',product,requestId:crypto.randomUUID?.()||String(Date.now())});
   return data.config;
+}
+
+export async function savePremiumPricing(prices:PremiumPrices,expectedPrices:PremiumPrices|null):Promise<AppConfig>{
+ const data=await post<{config:AppConfig}>('/api/admin-config',{operation:'savePremiumPricing',prices,expectedPrices,requestId:crypto.randomUUID?.()||String(Date.now())});
+ return data.config;
 }
