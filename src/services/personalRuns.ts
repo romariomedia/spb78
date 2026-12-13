@@ -17,6 +17,8 @@ async function request<T>(uid:string,body:Record<string,unknown>):Promise<T>{
  }finally{clearTimeout(timer);}
 }
 export async function loadRunPage(uid:string,cursor?:RunCursor|null):Promise<RunPage>{const knownIds=readPersonalRuns(uid).filter(r=>r.serverSaved||r.syncState==='pending').slice(0,30).map(r=>r.id);return request(uid,{action:'list',knownIds,...(cursor?{cursor}:{})});}
+export type CourseRanking={available:boolean;entries:{rank:number;alias:string;elapsedMs:number;isMine:boolean}[]};
+export async function loadCourseRanking(uid:string,courseId:string,courseRevision:string):Promise<CourseRanking>{return request(uid,{action:'leaderboard',courseId,courseRevision});}
 export async function loadRunTrack(uid:string,id:string){return (await request<{run:ServerRun}>(uid,{action:'get',id})).run;}
 export type SyncResult={pending:number;error?:string;nextCursor:RunCursor|null;changed:boolean};
 const inFlight=new Map<string,Promise<SyncResult>>();
@@ -36,7 +38,7 @@ async function sync(uid:string):Promise<SyncResult>{
     if(op.kind==='delete'){
      await request(uid,{action:'delete',id:op.id});if(await completeRunOperation(op)){deletePersonalRun(uid,op.id);changed=true;}
     }else{
-     const {run}=await request<{run:ServerRun}>(uid,{action:'save',id:op.id,points:op.run.points,early:op.run.early,consentVersion:RUN_SYNC_CONSENT_VERSION});
+     const {run}=await request<{run:ServerRun}>(uid,{action:'save',id:op.id,points:op.run.points,early:op.run.early,consentVersion:RUN_SYNC_CONSENT_VERSION,...(op.run.courseId&&op.run.courseRevision?{courseId:op.run.courseId,courseRevision:op.run.courseRevision,...(op.run.rankingConsent?{rankingConsent:op.run.rankingConsent}:{})}:{})});
      if(await completeRunOperation(op)){const current=readPersonalRuns(uid);replacePersonalRuns(uid,mergeRunHistory(current,[run],[],[]));changed=true;}
     }
    }catch(e){

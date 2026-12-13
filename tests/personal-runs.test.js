@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {validateRunTrace,distanceMeters,MAX_RUN_POINTS} from '../server/run-policy.js';
 import {preparePersonalRun,splitRunTrace,nextRunRate,runAction,MAX_PERSONAL_RUNS} from '../server/personal-runs.js';
 import {createRunHandler} from '../api/personal-runs.js';
-import {RUN_SYNC_CONSENT_VERSION} from '../shared/run-limits.js';
+import {RUN_RANKING_CONSENT_VERSION,RUN_SYNC_CONSENT_VERSION} from '../shared/run-limits.js';
 
 const now=Date.UTC(2026,11,13,6);
 const point=(m,seconds,segment=1,accuracy=3)=>({lat:59.94+m/111195,lng:30.3,accuracy,at:now-3600000+seconds*1000,segment});
@@ -55,7 +55,7 @@ class FakeDb {
  }
 }
 class Doc {constructor(db,path){this.db=db;this.path=path;}collection(name){return new Collection(this.db,this.path+'/'+name);}get(){return Promise.resolve(this.db.snap(this.path));}}
-class Collection {constructor(db,path){this.db=db;this.path=path;this.max=Infinity;this.cursor=null;}doc(id){return new Doc(this.db,this.path+'/'+id);}orderBy(){return this;}limit(n){this.max=n;return this;}startAfter(endedAt,id){this.cursor={endedAt,id};return this;}async get(){const prefix=this.path+'/';let docs=[...this.db.store.keys()].filter(k=>k.startsWith(prefix)&&!k.slice(prefix.length).includes('/')).map(k=>this.db.snap(k));docs.sort((a,b)=>b.data().endedAt-a.data().endedAt||b.id.localeCompare(a.id));if(this.cursor)docs=docs.filter(d=>d.data().endedAt<this.cursor.endedAt||(d.data().endedAt===this.cursor.endedAt&&d.id.localeCompare(this.cursor.id)<0));return {docs:docs.slice(0,this.max)};}}
+class Collection {constructor(db,path){this.db=db;this.path=path;this.max=Infinity;this.cursor=null;this.order='endedAt';}doc(id){return new Doc(this.db,this.path+'/'+id);}orderBy(field){if(typeof field==='string')this.order=field;return this;}limit(n){this.max=n;return this;}startAfter(endedAt,id){this.cursor={endedAt,id};return this;}async get(){const prefix=this.path+'/';let docs=[...this.db.store.keys()].filter(k=>k.startsWith(prefix)&&!k.slice(prefix.length).includes('/')).map(k=>this.db.snap(k));docs.sort((a,b)=>this.order==='bestElapsedMs'?a.data().bestElapsedMs-b.data().bestElapsedMs||a.id.localeCompare(b.id):b.data().endedAt-a.data().endedAt||b.id.localeCompare(a.id));if(this.cursor)docs=docs.filter(d=>d.data().endedAt<this.cursor.endedAt||(d.data().endedAt===this.cursor.endedAt&&d.id.localeCompare(this.cursor.id)<0));return {docs:docs.slice(0,this.max)};}}
 const dbFor=()=>{const db=new FakeDb();db.put('users/a',{});db.put('users/b',{});return db;};
 test('server saves idempotently, rejects conflicting payloads, and isolates both history and trace by UID',async()=>{
  const db=dbFor();
@@ -95,4 +95,33 @@ test('API requires an authenticated non-revoked token and rejects body identity 
  assert.equal((await request('ok',{...body(),ownerId:'b'})).statusCode,400);
  const accepted=await request('ok',body());assert.equal(accepted.statusCode,200);assert.equal(accepted.headers['Cache-Control'],'private, no-store');
  assert.ok(db.store.has('runAccounts/a/runs/run-a'));assert.ok(!db.store.has('runAccounts/b/runs/run-a'));
+});
+
+const courseGeo=Array.from({length:21},(_,i)=>({lat:59.94+i*10/111195,lng:30.3}));
+const officialFixture={id:'test-course',revision:'v1',status:'verified',meters:200,geometry:courseGeo,images:[1,2,3].map(i=>({src:`/elite/test-${i}.webp`,alt:'fixture',kind:'illustration'})),measurement:{method:'field_survey',measuredAt:'2026-12-01',evidence:'synthetic test fixture only',pedestrianAccessConfirmed:true}};
+const lookup=id=>id===officialFixture.id?officialFixture:undefined;
+const officialTrace=(s=4)=>courseGeo.map((p,i)=>({...p,accuracy:3,segment:1,at:now-3600000+i*s*1000}));
+const courseBody=(id,points=officialTrace(),consent=true)=>({...body(id,points),courseId:officialFixture.id,courseRevision:officialFixture.revision,...(consent?{rankingConsent:RUN_RANKING_CONSENT_VERSION}:{})});
+const rankRequest={action:'leaderboard',courseId:'test-course',courseRevision:'v1'};
+const courseAction=(db,uid,payload)=>runAction(db,uid,payload,now,lookup);
+test('only complete canonical courses with explicit ranking consent enter the ranking; private run status stays separate',async()=>{
+ const db=dbFor();const privateRun=await courseAction(db,'a',courseBody('private',officialTrace(),false));assert.equal(privateRun.run.courseStatus,'passed');assert.equal(privateRun.run.rankingEligible,false);
+ const partial=await courseAction(db,'a',courseBody('partial',officialTrace().slice(0,-4)));assert.equal(partial.run.rankingEligible,false);
+ const early=await courseAction(db,'a',{...courseBody('early'),early:true});assert.equal(early.run.rankingEligible,false);
+ const unavailable=await runAction(db,'a',{...body('pending'),courseId:'park-300',courseRevision:'v1',rankingConsent:RUN_RANKING_CONSENT_VERSION},now);assert.equal(unavailable.run.courseStatus,'course_unavailable');assert.equal(unavailable.run.rankingEligible,false);
+ assert.deepEqual(await runAction(db,'b',{action:'leaderboard',courseId:'park-300',courseRevision:'v1'},now),{available:false,entries:[]});
+ assert.equal((await courseAction(db,'b',rankRequest)).entries.length,0);
+});
+test('ranking is idempotent, uses total time, one best per participant, hides private data and recomputes after delete',async()=>{
+ const db=dbFor();const first=await courseAction(db,'a',courseBody('slow',officialTrace(5)));assert.equal(first.run.rankingEligible,true);assert.equal(first.run.courseElapsedMs,100000);
+ assert.equal((await courseAction(db,'a',courseBody('slow',officialTrace(5)))).created,false);
+ const duplicate=await courseAction(db,'a',courseBody('duplicate',officialTrace(5)));assert.equal(duplicate.run.rankingEligible,false);assert.equal(duplicate.run.courseStatus,'duplicate');
+ const shifted=await courseAction(db,'a',courseBody('shifted',officialTrace(5).map(p=>({...p,at:p.at+30000,accuracy:4}))));assert.equal(shifted.run.courseStatus,'duplicate');
+ const fast=await courseAction(db,'a',courseBody('fast',officialTrace(4)));assert.equal(fast.run.rankingEligible,true);
+ await courseAction(db,'b',courseBody('other',officialTrace(6)));
+ const list=await courseAction(db,'b',rankRequest);assert.deepEqual(list.entries.map(e=>[e.rank,e.elapsedMs,e.isMine]),[[1,80000,false],[2,120000,true]]);
+ assert.ok(list.entries.every(e=>Object.keys(e).sort().join(',')==='alias,elapsedMs,isMine,rank'));
+ await courseAction(db,'a',{action:'delete',id:'fast'});assert.equal((await courseAction(db,'b',rankRequest)).entries[0].elapsedMs,100000);
+ await courseAction(db,'a',{action:'delete',id:'slow'});assert.equal((await courseAction(db,'b',rankRequest)).entries.length,1);
+ assert.ok(![...db.store.entries()].filter(([k])=>k.includes('runCourseRankings')).some(([,v])=>v.attempts?.some(a=>['fast','slow'].includes(a.id))));
 });

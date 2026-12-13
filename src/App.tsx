@@ -102,6 +102,7 @@ import { ElitePeopleNav, ElitePeopleControls, EliteCandidateCard, ElitePeopleEmp
 import { EliteActivityHeader, EliteActivityStats, EliteActivityScope, EliteActivityEmpty, EliteTrainingIntro } from './components/EliteActivity';
 import { selectActivityTrainings, trainingRegistration, trainingStatus, type ActivityScope, type ActivitySource, type ActivitySection } from './lib/eliteActivity';
 import { EliteHome } from './components/EliteHome';
+import type {VerifiedCourse} from '../shared/run-courses.js';
 import { syncPersonalRuns } from './services/personalRuns';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
@@ -1547,6 +1548,14 @@ export default function App(): JSX.Element {
     setSelectedVenueForTraining(null);
     setVenueRentalConfirmed(false);
     setIsCreateTrainingOpen(true);
+  };
+
+  const handleCreateTrainingFromCourse=(course:VerifiedCourse)=>{
+    setRunView(null);handleOpenCreateTraining();if(!isPremium)return;
+    const start=course.geometry[0];if(!start)return;
+    setNewTrSport('Бег');setNewTrTitle(`SB78 RUN — ${course.name}`);setNewTrAddress(course.name);setNewTrCity('Санкт-Петербург');setNewTrDistrict(course.district);
+    setNewTrCoords({lat:start.lat,lng:start.lng});setNewTrLocationSelected(true);
+    setNewTrDesc(`Совместная пробежка по трассе SB78 RUN, ${(course.meters/1000).toLocaleString('ru-RU')} км. Версия трассы: ${course.revision}.`);
   };
 
   // Join/leave stays server-authoritative; one request per training at a time.
@@ -3085,7 +3094,7 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">Загрузка SB78 RUN…</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
+      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">Загрузка SB78 RUN…</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
 
       {/* 4. MODALS */}
 

@@ -83,5 +83,5 @@
       ]
     }
   ],
-  "fieldOverrides": [{"collectionGroup":"runTraceChunks","fieldPath":"payload","indexes":[]}]
+  "fieldOverrides": [{"collectionGroup":"runTraceChunks","fieldPath":"payload","indexes":[]},{"collectionGroup":"courseRankParticipants","fieldPath":"attempts","indexes":[]}]
 }

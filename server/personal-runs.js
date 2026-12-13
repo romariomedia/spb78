@@ -1,7 +1,10 @@
 import {createHash} from 'node:crypto';
 import {cleanRunPoints,validateRunTrace} from './run-policy.js';
-import {RUN_SYNC_CONSENT_VERSION,MAX_RUN_POINTS} from '../shared/run-limits.js';
+import {RUN_RANKING_CONSENT_VERSION,RUN_SYNC_CONSENT_VERSION,MAX_RUN_POINTS} from '../shared/run-limits.js';
 import {assertUserActive,requireActiveUser} from './user-status.js';
+import {findRunCourse} from '../shared/run-courses.js';
+import {checkRequestedCourse} from './run-course-policy.js';
+import {leaderboardRef,addRankingAttempt,removeRankingAttempt,readCourseLeaderboard} from './run-leaderboard.js';
 import {FieldPath} from 'firebase-admin/firestore';
 
 export const RUN_CHUNK_POINTS=500;
@@ -18,7 +21,7 @@ const idOrFail=id=>{if(!safeId(id))throw fail('Некорректный иден
 const dataOf=s=>s.exists?s.data():null;
 const rootFor=(db,uid)=>db.collection('runAccounts').doc(uid);
 const refs=(db,uid,id)=>{const root=rootFor(db,uid);return {root,run:root.collection('runs').doc(id),deleted:root.collection('deletedRuns').doc(id),profile:db.collection('users').doc(uid)};};
-const summary=(id,v)=>({id,startedAt:v.startedAt,endedAt:v.endedAt,meters:v.meters,durationMs:v.activeMs,elapsedMs:v.elapsedMs,breaks:v.breaks,pointCount:v.pointCount,early:v.early===true,validation:'gps_plausibility',rankingEligible:false});
+const summary=(id,v)=>({id,startedAt:v.startedAt,endedAt:v.endedAt,meters:v.meters,durationMs:v.activeMs,elapsedMs:v.elapsedMs,breaks:v.breaks,pointCount:v.pointCount,early:v.early===true,validation:v.courseStatus==='passed'?'official_course_plausibility':'gps_plausibility',rankingEligible:v.rankingEligible===true,...(v.courseId?{courseId:v.courseId,courseRevision:v.courseRevision,courseStatus:v.courseStatus}:{}),...(v.courseStatus==='passed'?{courseElapsedMs:v.elapsedMs}:{})});
 export function splitRunTrace(points){
  const chunks=[];
  for(let i=0;i<points.length;i+=RUN_CHUNK_POINTS){
@@ -28,17 +31,27 @@ export function splitRunTrace(points){
  }
  return chunks;
 }
-export function preparePersonalRun(body,now=Date.now()){
+export function preparePersonalRun(body,now=Date.now(),lookup=findRunCourse){
  if(body?.consentVersion!==RUN_SYNC_CONSENT_VERSION)throw fail('Подтвердите сохранение GPS-треков в личной истории аккаунта',428,'RUN_CONSENT_REQUIRED');
  if(!body||typeof body!=='object'||Array.isArray(body))throw fail('Некорректный запрос');
- if(Object.keys(body).some(k=>!['action','id','points','early','consentVersion'].includes(k)))throw fail('Запрос содержит неподдерживаемые поля');
+ if(Object.keys(body).some(k=>!['action','id','points','early','consentVersion','courseId','courseRevision','rankingConsent'].includes(k)))throw fail('Запрос содержит неподдерживаемые поля');
  const id=idOrFail(body.id);
  if(typeof body.early!=='boolean')throw fail('Некорректный статус пробежки');
  const result=validateRunTrace(body.points,now);
  if(!result.ok)throw fail('GPS-трек не прошёл проверку: недостаточно достоверных данных',422,'RUN_TRACE_'+result.reason.toUpperCase());
  const points=cleanRunPoints(body.points,now),chunks=splitRunTrace(points);
- const hash=createHash('sha256').update(JSON.stringify({points,early:body.early})).digest('hex');
- return {id,chunks,record:{hash,startedAt:points[0].at,endedAt:points.at(-1).at,meters:Math.round(result.meters*100)/100,activeMs:result.activeMs,elapsedMs:result.elapsedMs,breaks:result.breaks,pointCount:points.length,chunkCount:chunks.length,early:body.early,validation:'gps_plausibility',consentVersion:RUN_SYNC_CONSENT_VERSION,createdAt:now}};
+ let courseFields={};
+ const specified=body.courseId!==undefined||body.courseRevision!==undefined||body.rankingConsent!==undefined;
+ if(specified){
+  if(!safeId(body.courseId)||!safeId(body.courseRevision))throw fail('Некорректный маршрут');
+  if(body.rankingConsent!==undefined&&body.rankingConsent!==RUN_RANKING_CONSENT_VERSION)throw fail('Подтвердите публикацию результата в рейтинге',428,'RUN_RANK_CONSENT_REQUIRED');
+  const checked=checkRequestedCourse(body.courseId,body.courseRevision,points,body.early,now,lookup);
+  courseFields={courseId:body.courseId,courseRevision:body.courseRevision,courseStatus:checked.ok?'passed':checked.reason,rankingEligible:checked.ok&&body.rankingConsent===RUN_RANKING_CONSENT_VERSION,...(body.rankingConsent?{rankingConsent:body.rankingConsent}:{})};
+ }
+ // Ignore absolute wall-clock shifts and reported accuracy in replay detection.
+ const traceHash=createHash('sha256').update(JSON.stringify(points.map(p=>[Math.round(p.lat*1e6),Math.round(p.lng*1e6),Math.round((p.at-points[0].at)/1000)]))).digest('hex');
+ const hash=createHash('sha256').update(JSON.stringify({points,early:body.early,...(specified?{courseId:body.courseId,courseRevision:body.courseRevision,rankingConsent:body.rankingConsent}:{})})).digest('hex');
+ return {id,chunks,traceHash,record:{hash,startedAt:points[0].at,endedAt:points.at(-1).at,meters:Math.round(result.meters*100)/100,activeMs:result.activeMs,elapsedMs:result.elapsedMs,breaks:result.breaks,pointCount:points.length,chunkCount:chunks.length,early:body.early,validation:'gps_plausibility',consentVersion:RUN_SYNC_CONSENT_VERSION,createdAt:now,...courseFields}};
 }
 export function nextRunRate(previous,kind,now){
  if(!['read','write'].includes(kind))throw fail('Некорректное действие');
@@ -56,10 +69,11 @@ export async function consumeRunRate(db,uid,kind,now=Date.now()){
  });
 }
 function assertProfile(snapshot){if(!snapshot.exists)throw fail('Профиль не найден',404);assertUserActive(snapshot.data());}
-export async function saveServerRun(db,uid,body,now=Date.now()){
- const prepared=preparePersonalRun(body,now),{id,chunks,record}=prepared;
+export async function saveServerRun(db,uid,body,now=Date.now(),lookup=findRunCourse){
+ const prepared=preparePersonalRun(body,now,lookup),{id,chunks,traceHash}=prepared;
  const {root,run,deleted,profile}=refs(db,uid,id);
  return db.runTransaction(async tx=>{
+  const record={...prepared.record};
   const [profileSnap,rootSnap,existing,tombstone]=await Promise.all([tx.get(profile),tx.get(root),tx.get(run),tx.get(deleted)]);
   assertProfile(profileSnap);
   if(tombstone.exists)throw fail('Пробежка была удалена',410,'RUN_DELETED');
@@ -71,6 +85,12 @@ export async function saveServerRun(db,uid,body,now=Date.now()){
   const account=dataOf(rootSnap)||{},count=Number(account.count)||0;
   if(count+(Number(account.tombstoneCount)||0)>=MAX_RUN_IDS)throw fail('Достигнут предел идентификаторов истории аккаунта',409,'RUN_ID_QUOTA');
   if(count>=MAX_PERSONAL_RUNS)throw fail('Хранилище пробежек заполнено. Удалите ненужные результаты.',409,'RUN_QUOTA');
+  if(record.rankingEligible){
+   const rankRef=leaderboardRef(db,uid,record.courseId,record.courseRevision),previous=await tx.get(rankRef);
+   const rank=addRankingAttempt(dataOf(previous),{uid,courseId:record.courseId,courseRevision:record.courseRevision,id,elapsedMs:record.elapsedMs,traceHash});
+   if(rank.duplicate){record.rankingEligible=false;record.courseStatus='duplicate';}
+   else tx.set(rankRef,rank.entry);
+  }
   tx.create(run,record);
   for(let i=0;i<chunks.length;i++)tx.create(run.collection('runTraceChunks').doc(String(i)),{payload:chunks[i]});
   tx.set(root,{count:count+1},{merge:true});
@@ -103,6 +123,10 @@ export async function deleteServerRun(db,uid,id,now=Date.now()){
   if(snap.exists){
    const v=snap.data();
    if(!Number.isInteger(v.chunkCount)||v.chunkCount<1||v.chunkCount>Math.ceil(MAX_RUN_POINTS/RUN_CHUNK_POINTS))throw fail('Повреждено хранилище пробежки',500,'RUN_STORAGE');
+   if(v.rankingEligible===true&&v.courseId&&v.courseRevision){
+    const rankRef=leaderboardRef(db,uid,v.courseId,v.courseRevision),rankSnap=await tx.get(rankRef);
+    if(rankSnap.exists){const next=removeRankingAttempt(rankSnap.data(),{uid,courseId:v.courseId,courseRevision:v.courseRevision,id});if(next)tx.set(rankRef,next);else tx.delete(rankRef);}
+   }
    for(let i=0;i<v.chunkCount;i++)tx.delete(run.collection('runTraceChunks').doc(String(i)));
    tx.delete(run);
   }
@@ -128,14 +152,15 @@ export async function listServerRuns(db,uid,body){
  const last=docs.at(-1);
  return {runs:docs.map(d=>summary(d.id,d.data())),deletedIds,nextCursor:snapshot.docs.length>PAGE_SIZE?{endedAt:last.data().endedAt,id:last.id}:null};
 }
-export async function runAction(db,uid,body,now=Date.now()){
+export async function runAction(db,uid,body,now=Date.now(),lookup=findRunCourse){
  if(!uid)throw fail('Требуется вход',401);
  await requireActiveUser(db,uid);
- if(!body||typeof body!=='object'||Array.isArray(body)||!['save','list','get','delete'].includes(body.action))throw fail('Неизвестное действие SB78 RUN');
+ if(!body||typeof body!=='object'||Array.isArray(body)||!['save','list','get','delete','leaderboard'].includes(body.action))throw fail('Неизвестное действие SB78 RUN');
  await consumeRunRate(db,uid,['save','delete'].includes(body.action)?'write':'read',now);
  if(Buffer.byteLength(JSON.stringify(body),'utf8')>MAX_RUN_BODY_BYTES)throw fail('Слишком большой GPS-трек',413,'RUN_BODY_LIMIT');
- if(body.action==='save')return saveServerRun(db,uid,body,now);
- if(Object.keys(body).some(k=>!({list:['action','cursor','knownIds'],get:['action','id'],delete:['action','id']}[body.action]||[]).includes(k)))throw fail('Запрос содержит неподдерживаемые поля');
+ if(body.action==='save')return saveServerRun(db,uid,body,now,lookup);
+ if(Object.keys(body).some(k=>!({list:['action','cursor','knownIds'],get:['action','id'],delete:['action','id'],leaderboard:['action','courseId','courseRevision']}[body.action]||[]).includes(k)))throw fail('Запрос содержит неподдерживаемые поля');
+ if(body.action==='leaderboard'){if(!safeId(body.courseId)||!safeId(body.courseRevision))throw fail('Некорректный маршрут');return readCourseLeaderboard(db,uid,body.courseId,body.courseRevision,lookup);}
  if(body.action==='list')return listServerRuns(db,uid,body);
  if(body.action==='get')return getServerRun(db,uid,body.id);
  return deleteServerRun(db,uid,body.id,now);
