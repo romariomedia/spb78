@@ -1,3 +1,4 @@
+import {AdminPartnerCommercial} from './PartnerCommercial';
 import {AdminBusinessAccounts,AdminCampaignReview} from './AdminPartnerBusiness';
 import { useEffect,useRef,useState } from 'react';
 import { Eye,EyeOff,Handshake,ImagePlus,Pencil,Plus,RefreshCw,Save,Trash2,Video,X } from 'lucide-react';
@@ -108,6 +109,7 @@ export function AdminPartnersPanel(){
       </button>
     </div>
 
+    <AdminPartnerCommercial/>
     <AdminBusinessAccounts onChanged={()=>refresh()}/>
     {error&&<p className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-[11px] text-rose-200">{error}</p>}
     {notice&&<p className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3 text-[11px] text-emerald-200">{notice}</p>}

@@ -1,3 +1,4 @@
+import {publicCommercialSettings,updateCommercialSettings,assertPilotPublication} from '../shared/partner-commercial.js';
 import {cert,getApps,initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
 import {getFirestore} from 'firebase-admin/firestore';
@@ -11,6 +12,11 @@ export default async function handler(req,res){
  try{
   const db=getFirestore(),body=req.body||{},session=await requireAdminSession(db,body.sessionId),op=body.operation;
   const accounts=db.collection('partnerBusinessAccounts'),partners=db.collection('partners');
+  const commercialRef=db.collection('partnerConfig').doc('commercial');
+  if(op==='getCommercial')return res.json({settings:publicCommercialSettings((await commercialRef.get()).data())});
+  if(['saveCommercial','startPilot'].includes(op)){
+   const settings=await db.runTransaction(async tx=>{const snap=await tx.get(commercialRef),before=snap.data()||{},after=updateCommercialSettings(before,body,op);tx.set(commercialRef,after);await writeAdminAudit(db,session,{action:'partner.business.'+op,entityType:'partnerConfig',entityId:'commercial',before,after},tx);return publicCommercialSettings(after);});return res.json({settings});
+  }
   if(op==='listAccounts')return res.json(await readAdminPage(accounts,body.cursor));
   if(op==='grant'||op==='setAccess'){
    let uid,email,name;
@@ -39,7 +45,8 @@ export default async function handler(req,res){
    const snap=await tx.get(ref),before=snap.data();if(!before?.businessOwnerId)throw fail('Кампания не найдена.',404);
    assertRevision(before,body.revision);
    if(op==='approve'&&(await tx.get(accounts.doc(before.businessOwnerId))).data()?.enabled!==true)throw fail('Доступ организации отключён.',409);
-   const value=reviewCampaign(before,op,body),after={...before,...value,revision:before.revision+1,updatedAt:new Date().toISOString(),updatedAtMs:Date.now()};
+   const pilot=op==='approve'?assertPilotPublication((await tx.get(commercialRef)).data(),before):{};
+   const value=reviewCampaign(before,op,body),after={...before,...value,...pilot,revision:before.revision+1,updatedAt:new Date().toISOString(),updatedAtMs:Date.now()};
    tx.set(ref,after);await writeAdminAudit(db,session,{action:'partner.business.'+op,entityType:'partner',entityId:id,before,after},tx);return after;
   });return res.json({campaign});
  }catch(e){const status=Number(e.status||500);if(status===500)console.error('[admin-partner-business]',e);return res.status(status).json({error:status===500?'Не удалось выполнить операцию.':e.message});}

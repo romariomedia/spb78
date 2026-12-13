@@ -1,3 +1,4 @@
+import {publicCommercialSettings} from '../shared/partner-commercial.js';
 import {createHash} from 'node:crypto';
 import {cert,getApps,initializeApp} from 'firebase-admin/app';
 import {getAuth} from 'firebase-admin/auth';
@@ -31,7 +32,7 @@ export default async function handler(req,res){
    const campaigns=await Promise.all(rows.docs.map(async doc=>({...publicCampaign(doc.data(),doc.id),metrics:(await db.collection('partnerBusinessMetrics').doc(doc.id).get()).data()||{views:0,clicks:0}})));
    campaigns.sort((a,b)=>String(b.updatedAt).localeCompare(String(a.updatedAt)));
    const config=await db.collection('partnerConfig').doc('main').get();
-   return res.json({enabled:true,name:account.name,campaigns,feedVisible:config.data()?.visible===true});
+   return res.json({enabled:true,name:account.name,campaigns,feedVisible:config.data()?.visible===true,commercial:publicCommercialSettings((await db.collection('partnerConfig').doc('commercial').get()).data())});
   }
   const id=body.id?campaignId(body.id):createHash('sha256').update(JSON.stringify([uid,campaignId(body.createId)])).digest('hex');
   if(!['save','submit','withdraw'].includes(op))throw fail('Неизвестная операция.');
@@ -44,6 +45,7 @@ export default async function handler(req,res){
    if(isNew&&(op==='withdraw'||Number(account.campaignCount||0)>=40))throw fail('Достигнут лимит кампаний или недопустимая операция.',409);
    const next=ownerTransition(item,op,body.partner,account),now=new Date().toISOString();
    const after={...item,...next,id,revision:item.revision+1,createdAt:item.createdAt||now,updatedAt:now,updatedAtMs:Date.now()};
+   if(op==='submit')tx.create(db.collection('partnerAdConfirmations').doc(id+'-'+after.revision),{campaignId:id,campaignRevision:after.revision,ownerUserId:uid,organizationName:account.name,rulesVersion:after.rulesVersion,acceptedAt:after.rulesAcceptedAt,campaignSnapshot:next,contentHash:createHash('sha256').update(JSON.stringify(next)).digest('hex')});
    if(isNew){tx.create(ref,after);tx.set(accountRef,{...account,campaignCount:Number(account.campaignCount||0)+1});}else tx.set(ref,after);
    return publicCampaign(after,id);
   });return res.json({campaign});

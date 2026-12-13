@@ -2,7 +2,7 @@ import { initializeApp,getApps,cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { readUserStatus } from '../server/user-status.js';
-import { partnerIsPublished } from '../server/partners.js';
+import { partnerIsPublished ,advertisingTargetUrl} from '../server/partners.js';
 
 if(!getApps().length){
   initializeApp({credential:cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY||'{}'))});
@@ -30,7 +30,7 @@ export default async function handler(req,res){
       .slice(0,20)
       .map(item=>({
         id:item.id,isBusinessCampaign:!!item.businessOwnerId,name:item.name,partnerLabel:item.partnerLabel||'Партнёр SportBuddy78',offerTitle:item.offerTitle,
-        description:item.description,promoCode:item.promoCode||'',ctaLabel:item.ctaLabel||'Подробнее',ctaUrl:item.ctaUrl||'',
+        description:item.description,promoCode:item.promoCode||'',ctaLabel:item.ctaLabel||'Подробнее',ctaUrl:advertisingTargetUrl(item),
         logoUrl:item.logoUrl||'',coverUrl:item.coverUrl||'',mediaUrl:item.mediaUrl||'',mediaType:item.mediaType||'none',
         startAt:item.startAt||'',endAt:item.endAt||'',priority:Number(item.priority||0),
         isAdvertising:item.isAdvertising!==false,

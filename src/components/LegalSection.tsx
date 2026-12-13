@@ -97,7 +97,7 @@ export const LegalSection: React.FC<LegalSectionProps> = ({ onReport, onAdminTri
                             {section.heading}
                           </h5>
                           {section.body.map((p, j) => (
-                            <p key={j} className="text-[11px] text-slate-300 leading-relaxed">
+                            <p key={j} className="break-words text-[11px] text-slate-300 leading-relaxed">
                               {p}
                             </p>
                           ))}

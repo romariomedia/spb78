@@ -7,9 +7,9 @@ export interface AdminPartner{
   startAt:string;endAt:string;priority:number;isActive:boolean;
   isAdvertising:boolean;advertiserName:string;advertiserInn:string;erid:string;ordName:string;
   adContractNumber:string;adContractDate:string;adExemptionReason:string;
-  createdAt?:string;updatedAt?:string;businessOwnerId?:string;reviewStatus?:string;reviewNote?:string;revision?:number;
+  createdAt?:string;updatedAt?:string;businessOwnerId?:string;reviewStatus?:string;reviewNote?:string;revision?:number;rulesVersion?:string;rulesAcceptedAt?:string;rulesAcceptedRevision?:number;moderationConfirmedAt?:string;
 }
-export type PartnerDraft=Omit<AdminPartner,'id'|'createdAt'|'updatedAt'|'businessOwnerId'|'reviewStatus'|'reviewNote'|'revision'>;
+export type PartnerDraft=Omit<AdminPartner,'id'|'createdAt'|'updatedAt'|'businessOwnerId'|'reviewStatus'|'reviewNote'|'revision'|'rulesVersion'|'rulesAcceptedAt'|'rulesAcceptedRevision'|'moderationConfirmedAt'>;
 
 async function post<T>(body:Record<string,unknown>):Promise<T>{return adminPost<T>('/api/admin-partners',body);}
 

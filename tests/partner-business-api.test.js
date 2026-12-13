@@ -1,3 +1,4 @@
+import {AD_RULES_VERSION} from '../shared/partner-ad-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -10,21 +11,23 @@ function fixture(){const rows=new Map(Object.entries({'users/club':{},'users/vis
  const request=async(handler,body={},token='club')=>{const res={code:200,status(n){this.code=n;return this},json(v){this.body=v;return this},setHeader(){}};await handler({method:handler===feed?'GET':'POST',body,headers:{authorization:token?'Bearer '+token:''}},res);return res;};
  return {rows,request};
 }
-const input={offerTitle:'Акция',description:'Условия для спортсменов',advertiserName:'ООО Фитнес',advertiserInn:'7801234567',coverUrl:'https://example.com/banner.jpg',ctaUrl:'https://example.com/action',endAt:'2099-01-01T00:00:00Z',isActive:true,erid:'fake'};
+const input={rulesAccepted:true,rulesVersion:AD_RULES_VERSION,offerTitle:'Акция',description:'Условия для спортсменов',advertiserName:'ООО Фитнес',advertiserInn:'7801234567',coverUrl:'https://example.com/banner.jpg',ctaUrl:'https://example.com/action',endAt:new Date(Date.now()+86400000).toISOString(),isActive:true,erid:'fake'};
 test('partner API lifecycle: grant, submit, moderate, publish, metric, revoke',async()=>{
  const {rows,request}=fixture();const command=(operation,payload={})=>request(admin,{operation,sessionId:'valid',...payload});
  assert.equal((await request(admin,{operation:'grant',email:'club@example.test',name:'Клуб'})).code,401);
  assert.equal((await request(owner,{operation:'list'})).body.enabled,false);
  assert.equal((await request(owner,{operation:'submit',createId:'client-create-1',partner:input})).code,403);
  assert.equal((await command('grant',{email:'club@example.test',name:'Клуб'})).code,200);
- let result=await request(owner,{operation:'submit',createId:'client-create-1',partner:input});assert.equal(result.code,200);const {id,revision}=result.body.campaign;
+ assert.equal((await command('startPilot',{revision:0})).code,200);assert.equal((await command('getCommercial')).body.settings.pilotActive,true);assert.equal((await request(owner,{operation:'list'})).body.commercial.paidEnabled,false);
+ assert.equal((await request(owner,{operation:'submit',createId:'missing-rules',partner:{...input,rulesAccepted:false}})).code,400);
+ let result=await request(owner,{operation:'submit',createId:'client-create-1',partner:input});assert.equal(result.code,200);const {id,revision}=result.body.campaign;assert.equal(rows.get('partnerAdConfirmations/'+id+'-'+revision).rulesVersion,AD_RULES_VERSION);assert.equal(rows.get('partnerAdConfirmations/'+id+'-'+revision).ownerUserId,'club');
  assert.equal(rows.get('partners/'+id).isActive,false);assert.equal((await request(feed)).body.partners.length,0);
  assert.equal((await request(owner,{operation:'submit',createId:'client-create-1',partner:input})).body.campaign.id,id);assert.equal(rows.get('partnerBusinessAccounts/club').campaignCount,1);
  assert.equal((await request(owner,{operation:'save',id,revision,partner:input},'visitor')).code,403);
  assert.equal((await request(legacy,{operation:'update',sessionId:'valid',id,partner:{isActive:true}})).code,409);
- assert.equal((await command('approve',{id,revision,erid:'',ordName:'ORD'})).code,400);
- assert.equal((await command('approve',{id,revision,erid:'valid-erid',ordName:'ORD'})).code,200);
- const published=(await request(feed)).body.partners;assert.equal(published.length,1);assert.equal(published[0].isBusinessCampaign,true);assert.equal(published[0].businessOwnerId,undefined);
+ assert.equal((await command('approve',{id,revision,erid:'',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true})).code,400);
+ assert.equal((await command('approve',{id,revision,erid:'validErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true})).code,200);
+ const published=(await request(feed)).body.partners;assert.equal(published.length,1);assert.equal(published[0].isBusinessCampaign,true);assert.equal(published[0].businessOwnerId,undefined);assert.equal(new URL(published[0].ctaUrl).searchParams.get('erid'),'validErid');assert.equal(published[0].rulesAcceptedAt,undefined);
  assert.equal((await request(owner,{operation:'metric',id,event:'view'},'club')).body.counted,false);
  assert.equal((await request(owner,{operation:'metric',id,event:'view'},'visitor')).body.counted,true);
  assert.equal((await request(owner,{operation:'metric',id,event:'view'},'visitor')).body.counted,false);

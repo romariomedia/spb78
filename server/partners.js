@@ -96,9 +96,14 @@ export function partnerAdComplianceReady(item={}){
     && clean(item.ordName,120).length>=2;
 }
 
+export function advertisingTargetUrl(item){
+  if(!item?.ctaUrl||!item.businessOwnerId||!item.erid)return item?.ctaUrl||'';
+  try{const url=new URL(item.ctaUrl);if(url.protocol!=='https:'||url.username||url.password)return '';url.searchParams.set('erid',item.erid);return url.toString();}catch{return '';}
+}
+
 export function partnerIsPublished(item,now=Date.now()){
   if(!item||item.isActive!==true)return false;
-  if(item.businessOwnerId&&item.reviewStatus!=='approved')return false;
+  if(item.businessOwnerId&&(item.reviewStatus!=='approved'||!item.rulesVersion||!item.rulesAcceptedAt||!item.moderationConfirmedAt))return false;
   if(!partnerAdComplianceReady(item))return false;
   if((item.startAt&&!Number.isFinite(Date.parse(item.startAt)))||(item.endAt&&!Number.isFinite(Date.parse(item.endAt))))return false;
   const start=Date.parse(item.startAt||'');
