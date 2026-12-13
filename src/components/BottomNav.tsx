@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Compass, Users, Dumbbell, Newspaper, User, Sparkles, MessageCircle } from 'lucide-react';
+import { Activity, MapPin, Compass, Users, Dumbbell, Home, User, Sparkles, MessageCircle } from 'lucide-react';
 import { TabType } from '../lib/types';
 import { triggerHapticImpact } from '../services/native';
 
@@ -10,6 +10,7 @@ interface BottomNavProps {
   unreadCount?: number;
   chatUnreadCount?: number;
   isPremium?: boolean;
+  elite?: boolean;
 }
 
 interface NavItem {
@@ -26,14 +27,21 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   onChangeTab,
   unreadCount = 0,
   chatUnreadCount = 0,
-  isPremium = false
+  isPremium = false,
+  elite = false
 }) => {
-  const navItems: NavItem[] = [
+  const navItems: NavItem[] = elite ? [
+    { id: 'feed', label: 'Главная', icon: Home, badge: 0 },
+    { id: 'discover', label: 'Люди', icon: Users, badge: 0 },
+    { id: 'trainings', label: 'Активность', icon: Activity, badge: 0 },
+    { id: 'leisure', label: 'Город', icon: MapPin, badge: 0 },
+    { id: 'profile', label: 'Профиль', icon: User, badge: 0 }
+  ] : [
     { id: 'discover', label: 'Знакомства', icon: Users, badge: 0 },
     { id: 'trainings', label: 'Тренировки', icon: Dumbbell, badge: 0 },
     { id: 'leisure', label: 'Отдых', icon: Compass, badge: 0 },
     { id: 'chats', label: 'Чаты', icon: MessageCircle, badge: isPremium ? chatUnreadCount : 0, locked: !isPremium },
-    { id: 'feed', label: 'Лента', icon: Newspaper, badge: unreadCount },
+    { id: 'feed', label: 'Лента', icon: Home, badge: unreadCount },
     { id: 'profile', label: 'Профиль', icon: User, badge: 0, special: true }
   ];
 
@@ -46,7 +54,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   };
 
   return (
-    <nav aria-label="Основная навигация" className="sb-navigation fixed bottom-0 left-0 right-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 pb-safe shadow-[0_-4px_25px_rgba(0,0,0,0.6)]">
+    <nav aria-label="Основная навигация" className={`${elite ? 'sb-elite-nav ' : ''}sb-navigation fixed bottom-0 left-0 right-0 z-50 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 pb-safe shadow-[0_-4px_25px_rgba(0,0,0,0.6)]`}>
       <div className="max-w-md mx-auto px-2 pt-2 pb-2 flex justify-around items-center relative">
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -64,7 +72,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               {isActive && (
                 <motion.div
                   layoutId="bottom-nav-indicator"
-                  className="absolute inset-0 bg-emerald-500/15 rounded-2xl border border-emerald-500/30 -z-10"
+                  className="sb-elite-nav-indicator absolute inset-0 bg-emerald-500/15 rounded-2xl border border-emerald-500/30 -z-10"
                   transition={{ type: "spring", stiffness: 350, damping: 25 }}
                 />
               )}

@@ -31,7 +31,7 @@ export function WelcomeGuideArtwork({ art }: { art: string }) {
     <button type="button" aria-pressed={statistics} onClick={()=>setStatistics(true)}>Статистика</button>
    </div>}
    <div className={'sb-guide-phone-window sb-guide-phone-window--'+art}>
-    <img key={file} src={'/guide/'+file+'.jpg'} alt={progress ? (statistics?'Пример статистики активности в профиле':'Пример коллекции медалей и цикла наград') : art==='chats'?'Раздел чатов: мэтчи, друзья и группы':'Спортивная лента с историями и публикациями'} width={948} height={2048} decoding="async"/>
+    <img key={file} src={'/guide/'+file+'.jpg'} alt={progress ? (statistics?'Пример статистики активности в профиле':'Пример коллекции медалей и цикла наград') : art==='chats'?'Раздел чатов: совпадения, друзья и группы':'Спортивная лента с историями и публикациями'} width={948} height={2048} decoding="async"/>
    </div>
    <p className="sb-guide-screen-caption">Реальный экран проекта{progress?' · пример личного прогресса':''}</p>
   </div>;

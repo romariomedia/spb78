@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
-import { Palette, Crown, Check, RotateCcw, Sparkles, Gauge, Zap } from 'lucide-react';
+import { Palette, Check, RotateCcw, Sparkles, Gauge, Zap } from 'lucide-react';
 import {
   ACCENT_THEMES, SURFACE_THEMES, ThemePreferences,
   ThemeId, SurfaceId, getAccentTheme, getSurfaceTheme
@@ -73,7 +73,7 @@ export const ThemeSection: React.FC<ThemeSectionProps> = ({
       badge={
         isPremium ? (
           <span className="text-[10px] font-black bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 px-2.5 py-1 rounded-xl flex items-center gap-1">
-            <Crown className="w-3 h-3 fill-slate-950" /> PRO
+            PREMIUM
           </span>
         ) : (
           <span className="text-[10px] font-black bg-slate-800 text-slate-400 px-2.5 py-1 rounded-xl border border-slate-700">

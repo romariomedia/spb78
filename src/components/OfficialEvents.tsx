@@ -12,10 +12,11 @@ interface OfficialEventsProps {
   isAdminUser: boolean;
   onOpenAdmin: () => void;
   refreshKey?: number;
+  elite?: boolean;
 }
 
 export const OfficialEvents: React.FC<OfficialEventsProps> = ({
-  currentUser, onOpenEvent, isAdminUser, onOpenAdmin, refreshKey
+  currentUser, onOpenEvent, isAdminUser, onOpenAdmin, refreshKey, elite=false
 }) => {
   const [filter, setFilter] = useState<'all' | 'mine'>('all');
   const [events, setEvents] = useState(() => getEvents().filter(event=>event.category!=='spectator'));
@@ -31,7 +32,8 @@ export const OfficialEvents: React.FC<OfficialEventsProps> = ({
     <div key={refreshKey}>
     <CollapsibleCard
       storageKey="sportbuddy_events_open_v1"
-      className="bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 border-2 border-emerald-500/40"
+      defaultOpen={!elite}
+      className={elite?"sb-elite-card sb-activity-events":"bg-gradient-to-br from-slate-900 via-slate-900 to-emerald-950/30 border-2 border-emerald-500/40"}
       icon={
         <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-[0_0_16px_rgba(16,185,129,0.4)]">
           <BadgeCheck className="w-5 h-5 text-slate-950" />

@@ -11,6 +11,7 @@ interface ModalProps {
   subtitle?: string;
   children: React.ReactNode;
   footer?: React.ReactNode;
+  variant?: 'elite';
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | 'admin';
 }
 
@@ -21,6 +22,7 @@ export const Modal: React.FC<ModalProps> = ({
   subtitle,
   children,
   footer,
+  variant,
   maxWidth = 'md'
 }) => {
   useBackLayer(isOpen, onClose);
@@ -75,7 +77,7 @@ export const Modal: React.FC<ModalProps> = ({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 15 }}
             transition={{ type: "spring", damping: 24, stiffness: 320 }}
-            className={`relative w-full ${maxWClasses} bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden z-10 flex flex-col ${isAdminLayout ? 'h-[100dvh] max-h-[100dvh] rounded-none sm:h-[calc(100dvh-16px)] sm:max-h-[calc(100dvh-16px)] sm:rounded-3xl lg:h-[calc(100dvh-24px)] lg:max-h-[calc(100dvh-24px)] lg:rounded-2xl' : 'rounded-3xl max-h-[94dvh]'}`}
+            className={`relative w-full ${variant==='elite'?'sb-elite-modal ':''}${maxWClasses} bg-slate-900 border border-slate-800 shadow-2xl overflow-hidden z-10 flex flex-col ${isAdminLayout ? 'h-[100dvh] max-h-[100dvh] rounded-none sm:h-[calc(100dvh-16px)] sm:max-h-[calc(100dvh-16px)] sm:rounded-3xl lg:h-[calc(100dvh-24px)] lg:max-h-[calc(100dvh-24px)] lg:rounded-2xl' : 'rounded-3xl max-h-[94dvh]'}`}
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}

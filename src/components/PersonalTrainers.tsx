@@ -8,8 +8,8 @@ import { loadPersonalTrainers } from '../services/sportIdVerification';
 import { AvatarImage } from './AvatarImage';
 import { districtLabel } from '../../shared/districts.js';
 import {trackBusinessEvent} from '../services/businessBilling';
-export function PersonalTrainers({onSelectUser,refreshKey,userId,onBooked}:{userId:string;onBooked:()=>void;onSelectUser:(user:UserProfile)=>Promise<void>;refreshKey?:number}){
-  const [open,setOpen]=useState(false),[items,setItems]=useState<UserProfile[]>([]),[cursor,setCursor]=useState<string|null>(null);
+export function PersonalTrainers({onSelectUser,refreshKey,userId,onBooked,initialOpen=false}:{initialOpen?:boolean;userId:string;onBooked:()=>void;onSelectUser:(user:UserProfile)=>Promise<void>;refreshKey?:number}){
+  const [open,setOpen]=useState(initialOpen),[items,setItems]=useState<UserProfile[]>([]),[cursor,setCursor]=useState<string|null>(null);
   const [level,setLevel]=useState<'all'|'start'|'pro'>('all');
   const [booking,setBooking]=useState<UserProfile|null>(null);
   const [selecting,setSelecting]=useState(false);

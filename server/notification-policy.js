@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 export const notificationId = value => createHash('sha256').update(value).digest('hex');
 export const DEFAULT_NOTIFICATION_SETTINGS = Object.freeze({messages:true,friends:true,trainings:true,events:true,quiet:false,quietStart:23,quietEnd:8,radiusKm:25});
 export function cleanSettings(input={}) {
+  if(!input||typeof input!=='object'||Array.isArray(input))input={};
   const p={...DEFAULT_NOTIFICATION_SETTINGS};
   for(const key of ['messages','friends','trainings','events','quiet']) if(typeof input[key]==='boolean')p[key]=input[key];
   for(const key of ['quietStart','quietEnd']) if(Number.isInteger(input[key])&&input[key]>=0&&input[key]<=23)p[key]=input[key];
@@ -14,8 +15,9 @@ export function isQuiet(settings,now=Date.now()) {
   return settings.quietStart<settings.quietEnd ? hour>=settings.quietStart&&hour<settings.quietEnd : hour>=settings.quietStart||hour<settings.quietEnd;
 }
 export function matchesTraining(user,t,radiusKm=25) {
-  if(!user || t.isCompleted || user.id===t.createdBy || (t.participantIds||[]).includes(user.id))return false;
-  if((t.participantIds||[]).length>=Number(t.participantsMax))return false;
+  if(!user || !t || user.isSuspended===true || t.isCompleted || t.cancelledAt || (t.isOfficial===true && t.officialStatus!=='published') || user.id===t.createdBy || (t.participantIds||[]).includes(user.id))return false;
+  const max=Number(t.participantsMax);
+  if(!Number.isInteger(max)||max<1||(t.participantIds||[]).length>=max)return false;
   const starts=Date.parse(`${t.dateKey}T${t.time}:00+03:00`);
   if(!Number.isFinite(starts)||starts<=Date.now())return false;
   if(t.participantGender&&t.participantGender!=='any'&&(user.genderSet===false||user.gender!==t.participantGender))return false;

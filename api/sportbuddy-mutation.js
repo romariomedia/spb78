@@ -1,3 +1,5 @@
+import {matchMutation} from '../server/match-service.js';
+import runningRoutes from '../shared/running-routes.json' with {type:'json'};
 import { withoutLegacyLoginAvatar } from '../server/avatar-policy.js';
 import { eventStart } from '../shared/event-time.js';
 import { publicProfile } from '../server/public-profile.js';
@@ -132,7 +134,7 @@ async function syncIdentity(db, uid, candidateName) {
 
 async function profileMutation(db, uid, updates) {
   updates = validateProfileInput(withoutLegacyLoginAvatar(updates));
-  const publicAllowed = new Set(['age','gender','genderSet','bio','sports','districtId','locationName','lat','lng','activeLooking','avatar','photoPortfolio','legalAcceptedAt','themeAccent','themeSurface','hasUsedGeolocation','lastSeenAt','lastGeoAt']);
+  const publicAllowed = new Set(['age','gender','genderSet','bio','trainingLevel','trainingTimes','sports','districtId','locationName','lat','lng','activeLooking','avatar','photoPortfolio','legalAcceptedAt','themeAccent','themeSurface','hasUsedGeolocation','lastSeenAt','lastGeoAt']);
   const privateAllowed = new Set(['phone','hidePhone','birthDate','hideBirthDate','deviceId']);
   const pub={}, priv={};
   for (const [k,v] of Object.entries(updates||{})) { if(publicAllowed.has(k)) pub[k]=v; if(privateAllowed.has(k)) priv[k]=v; }
@@ -343,7 +345,10 @@ async function chatMutation(db, uid, body) {
     if(!snap.exists) return {messages:[]};
     const thread=snap.data()||{};
     if(!cleanArray(thread.participantIds).includes(uid)) throw Object.assign(new Error('Нет доступа к чату'),{status:403});
-    if(!isGroupThread(thread)){
+    if(isGroupThread(thread)){
+      const entity=await db.collection(isTrainingThread(thread)?'trainings':'events').doc(String(isTrainingThread(thread)?thread.trainingId:thread.eventId)).get();
+      if(!entity.exists||!cleanArray(entity.data()?.participantIds).includes(uid))throw Object.assign(new Error('Нет доступа к чату'),{status:403});
+    }else{
       const otherId=cleanArray(thread.participantIds).find(id=>id!==uid);
       if(!otherId) throw Object.assign(new Error('Некорректный чат'),{status:400});
       const [meS,otherS]=await Promise.all([db.collection('users').doc(uid).get(),db.collection('users').doc(otherId).get()]);
@@ -485,6 +490,7 @@ async function chatMutation(db, uid, body) {
       if(!userS.exists) throw Object.assign(new Error('Профиль не найден'),{status:404});
       if(!premiumActive(userS.data()||{})) throw Object.assign(new Error('Переписка доступна только Premium'),{status:403});
 
+      const currentParticipants=cleanArray(groupEntity.participantIds);
       const now=Date.now();
       assertChatRateLimit(current,uid,now);
       const legacy=Array.isArray(current.recentMessages)?current.recentMessages:(Array.isArray(current.messages)?current.messages:[]);
@@ -507,16 +513,16 @@ async function chatMutation(db, uid, body) {
           }
         }
       }
-      const baseUnread=current.unreadCount&&typeof current.unreadCount==='object'?{...current.unreadCount}:Object.fromEntries(participants.map(id=>[id,0]));
-      for(const recipientId of participants){
+      const baseUnread=current.unreadCount&&typeof current.unreadCount==='object'?{...current.unreadCount}:Object.fromEntries(currentParticipants.map(id=>[id,0]));
+      for(const recipientId of currentParticipants){
         if(recipientId!==uid)baseUnread[recipientId]=Math.min(999,Number(baseUnread[recipientId]||0)+1);
       }
       baseUnread[uid]=Number(baseUnread[uid]||0);
       const recentMessages=buildRecentMessages(current,message);
-      const thread={...current,participantIds:cleanArray(groupEntity.participantIds),messages:recentMessages,recentMessages,lastMessage:message,lastMessageAt:ts,
+      const thread={...current,participantIds:currentParticipants,messages:recentMessages,recentMessages,lastMessage:message,lastMessageAt:ts,
         messageCount:Number(current.messageCount||legacy.length)+1,messageStorageVersion:2,unreadCount:baseUnread,
         typingAt:{...(current.typingAt||{}),[uid]:0},lastSenderAt:{...(current.lastSenderAt||{}),[uid]:now}};
-      const recipients=participants.filter(id=>id!==uid);
+      const recipients=currentParticipants.filter(id=>id!==uid);
       if(recipients.length)enqueueNotification(tx,db,{id:message.id,actorId:uid,recipients,category:'messages',kind:'message',title:`Чат: ${String(groupEntity.title||'Группа SportBuddy78').slice(0,80)}`,message:isEventThread(current)?'Новое сообщение в группе события.':'Новое сообщение в группе тренировки.',link:'#chat='+encodeURIComponent(chatId)});
       tx.set(messageRef,message);tx.set(chatRef,thread,{merge:true});
       return {message,thread};
@@ -594,48 +600,6 @@ async function chatMutation(db, uid, body) {
   });
 }
 
-async function matchMutation(db, uid, targetUserId) {
-  if (!targetUserId || targetUserId === uid) throw Object.assign(new Error('Некорректный пользователь'), { status: 400 });
-  const configSnap = await db.collection('appConfig').doc('main').get().catch(() => null);
-  const product = configSnap?.exists ? (configSnap.data()?.product || {}) : {};
-  const freeMatchLimit = Number.isInteger(Number(product.freeMatches)) && Number(product.freeMatches) >= 0 && Number(product.freeMatches) <= 100 ? Number(product.freeMatches) : 5;
-  const matchWindowDays = Number.isInteger(Number(product.matchWindowDays)) && Number(product.matchWindowDays) >= 1 && Number(product.matchWindowDays) <= 365 ? Number(product.matchWindowDays) : 7;
-  const meRef = db.collection('users').doc(uid), targetRef = db.collection('users').doc(targetUserId);
-  return db.runTransaction(async tx => {
-    const meSnap = await tx.get(meRef); const targetSnap = await tx.get(targetRef);
-    if (!meSnap.exists || !targetSnap.exists) throw Object.assign(new Error('Пользователь не найден'), { status: 404 });
-    const me = meSnap.data(), target = targetSnap.data();
-    const liked = cleanArray(me.likedUserIds), targetLiked = cleanArray(target.likedUserIds);
-    const myMatches = cleanArray(me.matchIds), targetMatches = cleanArray(target.matchIds);
-    const now = Date.now(), cutoff = now - matchWindowDays * 24 * 60 * 60 * 1000;
-    const history = (Array.isArray(me.matchHistory) ? me.matchHistory : []).filter(x => x && typeof x.userId === 'string' && Number(x.at) > cutoff);
-    const targetHistory = (Array.isArray(target.matchHistory) ? target.matchHistory : []).filter(x => x && typeof x.userId === 'string' && Number(x.at) > cutoff);
-    if (liked.includes(targetUserId)) {
-      const nextLiked = liked.filter(id => id !== targetUserId);
-      tx.update(meRef, { likedUserIds: nextLiked, matchHistory: history });
-      return { isLiked: false, isMatch: myMatches.includes(targetUserId), matchIds: myMatches, likedUserIds: nextLiked };
-    }
-    const mutual = targetLiked.includes(uid);
-    if (mutual && !myMatches.includes(targetUserId) && !premiumActive(me) && history.length >= freeMatchLimit) {
-      throw Object.assign(new Error(`Бесплатный тариф: максимум ${freeMatchLimit} взаимных мэтчей за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
-    }
-    if (mutual && !targetMatches.includes(uid) && !premiumActive(target) && targetHistory.length >= freeMatchLimit) {
-      throw Object.assign(new Error(`У второго участника исчерпан лимит мэтчей за ${matchWindowDays} дней`), { status: 409, code: 'MATCH_LIMIT' });
-    }
-    const nextLiked = [...liked, targetUserId];
-    if (!mutual) {
-      tx.update(meRef, { likedUserIds: nextLiked, matchHistory: history });
-      return { isLiked: true, isMatch: false, matchIds: myMatches, likedUserIds: nextLiked };
-    }
-    const nextMyMatches = myMatches.includes(targetUserId) ? myMatches : [...myMatches, targetUserId];
-    const nextTargetMatches = targetMatches.includes(uid) ? targetMatches : [...targetMatches, uid];
-    const nextHistory = history.some(x => x.userId === targetUserId) ? history : [...history, { userId: targetUserId, at: now }];
-    const nextTargetHistory = targetHistory.some(x => x.userId === uid) ? targetHistory : [...targetHistory, { userId: uid, at: now }];
-    tx.update(meRef, { likedUserIds: nextLiked, matchIds: nextMyMatches, matchHistory: nextHistory });
-    tx.update(targetRef, { matchIds: nextTargetMatches, matchHistory: nextTargetHistory });
-    return { isLiked: true, isMatch: true, matchIds: nextMyMatches, likedUserIds: nextLiked };
-  });
-}
 
 async function trainingMutation(db, uid, body) {
   if (body.operation === 'createTraining') {
@@ -658,7 +622,9 @@ async function trainingMutation(db, uid, body) {
     const venueRentalConfirmed = data.venueRentalConfirmed === true;
     if (venueId && !venueRentalConfirmed) throw Object.assign(new Error('Подтвердите условия посещения выбранной площадки'), { status: 400 });
     const districtId = data.districtId === undefined ? '' : validateDistrictId(data.districtId);
-    const training = { id, districtId, participantGender, title:data.title.trim(), sport:String(data.sport || ''), dateKey, time,
+    const runningRoute = data.runningRouteId ? runningRoutes.find(r=>r.id===data.runningRouteId) : null;
+    if(data.runningRouteId && (!runningRoute || data.sport!=='Бег'))throw Object.assign(new Error('Некорректный беговой маршрут'),{status:400});
+    const training = { ...(runningRoute?{runningRouteId:runningRoute.id,runningRouteVersion:runningRoute.version}:{}), id, districtId, participantGender, title:data.title.trim(), sport:String(data.sport || ''), dateKey, time,
       dateLabel:String(data.dateLabel || dateKey), locationName:String(data.locationName || ''), address:String(data.address || ''),
       lat, lng, level:['amateur','semi-pro','pro'].includes(data.level)?data.level:'amateur', participantsMax:max,
       description:String(data.description || '').slice(0,2000),
@@ -718,7 +684,8 @@ async function trainingMutation(db, uid, body) {
     const groupRef=db.collection('chats').doc(trainingChatId(trainingId));
     const groupSnap=await tx.get(groupRef);
     if(body.operation==='setTrainingMembership' && body.joined===joined)return {joined,participantIds:participants};
-    if (t.isCompleted) throw Object.assign(new Error('Тренировка уже завершена'),{status:409});
+    if (t.isCompleted || t.officialStatus==='completed') throw Object.assign(new Error('Тренировка уже завершена'),{status:409});
+    if (t.cancelledAt || t.officialStatus==='cancelled') throw Object.assign(new Error('Тренировка отменена'),{status:409});
     if (joined) {
       if (t.createdBy === uid) throw Object.assign(new Error('Организатор не может выйти из собственной тренировки'), { status: 409 });
       const next = participants.filter(id => id !== uid);
@@ -726,7 +693,10 @@ async function trainingMutation(db, uid, body) {
       if(groupSnap.exists)tx.update(groupRef,{participantIds:next,updatedAt:new Date().toISOString()});
       return {joined:false,participantIds:next};
     }
-    const startsAt=Date.parse(`${t.dateKey}T${t.time}:00+03:00`);
+    const dateKey=String(t.dateKey||''), time=String(t.time||'');
+    const parsedDate=new Date(`${dateKey}T00:00:00Z`);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!Number.isFinite(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==dateKey||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Object.assign(new Error('Некорректная дата или время тренировки'),{status:409});
+    const startsAt=Date.parse(`${dateKey}T${time}:00+03:00`);
     if(!Number.isFinite(startsAt)||startsAt<=Date.now())throw Object.assign(new Error('Запись на начавшуюся тренировку закрыта'),{status:409});
     const userSnap=await tx.get(db.collection('users').doc(uid));
     const user=userSnap.exists?userSnap.data():null;
@@ -745,7 +715,8 @@ async function trainingMutation(db, uid, body) {
       if (!user?.gender || user.genderSet === false) throw Object.assign(new Error('Укажите пол в профиле для записи'), { status: 403 });
       if (user.gender !== t.participantGender) throw Object.assign(new Error(t.participantGender === 'female' ? 'На эту тренировку могут записаться только женщины' : 'На эту тренировку могут записаться только мужчины'), { status: 403 });
     }
-    if (participants.length >= Number(t.participantsMax)) throw Object.assign(new Error('Все места уже заняты'), { status: 409 });
+    const max=Number(t.participantsMax);
+    if (!Number.isInteger(max)||max<1||participants.length>=max) throw Object.assign(new Error('Все места уже заняты'), { status: 409 });
     const next = [...participants, uid];
     if(t.isOfficial!==true)enqueueNotification(tx,db,{id:`training-join:${trainingId}:${uid}:${randomUUID()}`,actorId:uid,recipients:[t.createdBy],category:'trainings',kind:'training_join',title:'Новый участник тренировки',message:String(t.title||'К вашей тренировке присоединились.'),link:'#training='+encodeURIComponent(trainingId)});
     tx.update(ref,{participantIds:next});
@@ -899,7 +870,7 @@ export default async function handler(req,res) {
     switch(body.action) {
       case 'bootstrapProfile': result = await bootstrapProfile(db, decoded.uid, body.profile, decoded); break;
       case 'syncIdentity': result = await syncIdentity(db, decoded.uid, body.candidateName); break;
-      case 'match': result = await matchMutation(db, decoded.uid, String(body.targetUserId || '')); break;
+      case 'match': result = await matchMutation(db, decoded.uid, String(body.targetUserId || ''), body.operation || 'like'); break;
       case 'training': result = await trainingMutation(db, decoded.uid, body); break;
       case 'workoutCredit': result = await workoutCredit(db, decoded.uid, body); break;
       case 'myPromos': {

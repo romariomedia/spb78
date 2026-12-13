@@ -21,7 +21,8 @@ test('city spectator block is only in feed, deep links follow its location',()=>
  const block=app.indexOf('<CitySportsEvents');
  assert.ok(block>feed);
  assert.equal((app.match(/<CitySportsEvents/g)||[]).length,1);
- assert.ok(app.includes("else if(link==='#events')setActiveTab('feed')"));
+ assert.ok(app.includes("else if(link==='#events'){setActiveTab('feed');setHomeMode('feed');setShowHomeEvents(true);}"));
+ assert.ok(app.includes('id="sb-home-events"'));
 });
 test('calendar reports read failure instead of silent catch',()=>{
  assert.ok(calendar.includes('setLoadError(true)'));

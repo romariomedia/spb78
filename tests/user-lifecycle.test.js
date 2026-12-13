@@ -38,7 +38,7 @@ test('admin, verified or active account cannot be deleted',()=>{
 test('financial social moderation content and media records are hard blockers',()=>{
   for(const [key,value] of [
     ['payments',1],['chats',1],['reportsReceived',1],['feed',1],['ratingsGiven',1],
-    ['trainingsJoined',1],['promoCodes',1]
+    ['trainingsJoined',1],['promoCodes',1],['personalRuns',1],['runningResults',1],['runningBest',1]
   ]){
     const counts=emptyCounts();counts[key]=value;
     const result=evaluateDeletionSafety({

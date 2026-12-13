@@ -87,7 +87,7 @@ async function request(f,uid,body,authorized=true){
   await notificationHandler({method:'POST',headers:authorized?{authorization:'Bearer test'}:{},body},res);return res;
 }
 test('notification API rejects anonymous callers and ignores forged inbox owner',async()=>{
-  const f=fixture({'notificationInboxes/a':{entries:[{id:'a1',read:false}]},'notificationInboxes/b':{entries:[{id:'b1',read:false}]}});
+  const f=fixture({'users/a':{},'notificationInboxes/a':{entries:[{id:'a1',read:false}]},'notificationInboxes/b':{entries:[{id:'b1',read:false}]}});
   assert.equal((await request(f,'a',{action:'read',ids:['a1']},false)).statusCode,401);
   assert.equal((await request(f,'a',{action:'read',ownerId:'b',ids:['b1']})).statusCode,200);
   assert.equal(f.rows.get('notificationInboxes/b').entries[0].read,false);
@@ -95,7 +95,7 @@ test('notification API rejects anonymous callers and ignores forged inbox owner'
 });
 test('notification API cannot unregister another account device and rate limits self tests',async()=>{
   const {notificationId}=await import('../server/notification-policy.js');const token='a-device-token-long-enough';
-  const f=fixture({['pushDevices/'+notificationId(token)]:{uid:'b',token}});
+  const f=fixture({'users/a':{},['pushDevices/'+notificationId(token)]:{uid:'b',token}});
   await request(f,'a',{action:'unregister',token});assert.equal(f.rows.has('pushDevices/'+notificationId(token)),true);
   assert.equal((await request(f,'a',{action:'test',ownerId:'b'})).statusCode,200);
   const job=[...f.rows].find(([key])=>key.startsWith('notificationOutbox/'))[1];assert.deepEqual(job.recipients,['a']);
@@ -177,4 +177,39 @@ test('trainer request push is suppressed after cancellation or replacement and d
  }
  const f=fixture({'users/b':{},'trainerBookings/r':request,'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
  await deliverNotification(f.db,f.messaging,j,'b');assert.equal(f.sends.length,1);assert.equal(f.rows.get('notificationInboxes/b').entries[0].link,'#trainer-requests');
+});
+
+ test('notification API denies missing and suspended profiles',async()=>{
+  assert.equal((await request(fixture(),'a',{action:'test'})).statusCode,404);
+  assert.equal((await request(fixture({'users/a':{isSuspended:true}}),'a',{action:'test'})).statusCode,403);
+ });
+
+test('invalid response from old device binding cannot delete a newly registered account',async()=>{
+ const f=fixture({'users/b':{},'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
+ const changed={uid:'c',token:'token',updatedAt:Date.now()+1};
+ await deliverNotification(f.db,{send:async()=>{f.rows.set('pushDevices/d',changed);throw Object.assign(Error(),{code:'messaging/registration-token-not-registered'});}},job(),'b');
+ assert.deepEqual(f.rows.get('pushDevices/d'),changed);
+});
+test('queued training message is not delivered after membership is removed',async()=>{
+ const f=fixture({'users/b':{},'trainings/tr_1':{participantIds:['a']},'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
+ const j={...job(),link:'#chat=training_tr_1'};
+ await deliverNotification(f.db,f.messaging,j,'b');
+ assert.equal(f.rows.has('notificationInboxes/b'),false);assert.equal(f.sends.length,0);
+ f.rows.set('trainings/tr_1',{participantIds:['a','b']});
+ await deliverNotification(f.db,f.messaging,j,'b');assert.equal(f.sends.length,1);
+});
+test('suspended account cannot register but may remove its own existing push binding',async()=>{
+ const {notificationId}=await import('../server/notification-policy.js');const token='a-device-token-long-enough';
+ const key='pushDevices/'+notificationId(token),f=fixture({'users/a':{isSuspended:true},[key]:{uid:'a',token}});
+ assert.equal((await request(f,'a',{action:'register',token})).statusCode,403);
+ assert.equal((await request(f,'a',{action:'unregister',token})).statusCode,200);assert.equal(f.rows.has(key),false);
+});
+
+test('match notifications honor preferences and reject removed, replaced or blocked relationships',async()=>{
+ const base={'users/a':{matchIds:['b']},'users/b':{matchIds:['a']},'matchPairs/chat_a__b':{active:true,version:'v1'}};
+ const match={...job(),category:'friends',kind:'match',entityId:'chat_a__b',requestVersion:'v1'};
+ for(const patch of [{'matchPairs/chat_a__b':{active:false}},{'matchPairs/chat_a__b':{active:true,version:'v2'}},{'users/a':{matchIds:['b'],blockedUserIds:['b']}},{'users/b':{matchIds:[]}},{'notificationSettings/b':{friends:false}}]){
+  const f=fixture({...base,...patch});await deliverNotification(f.db,f.messaging,match,'b');assert.equal(f.rows.has('notificationInboxes/b'),false);assert.equal(f.sends.length,0);
+ }
+ const f=fixture(base);await deliverNotification(f.db,f.messaging,match,'b');assert.ok(f.rows.has('notificationInboxes/b'));
 });

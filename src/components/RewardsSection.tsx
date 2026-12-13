@@ -1,348 +1,45 @@
 import { isBetaActive } from '../lib/release';
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
-import { 
-  Crown, CheckCircle2, ShieldCheck,
-  MapPin, Trophy, Tag
-} from 'lucide-react';
-import { UserProfile } from '../lib/types';
-import { 
-  SPORTBUDDY_BOX_TIERS, openSportBuddyBox
-} from '../services/rewards';
-import { CollapsibleCard } from './CollapsibleCard';
-import { launchMatchConfetti } from '../services/native';
-
-interface RewardsSectionProps {
-  boxEnabled?:boolean;
-  user: UserProfile;
-  onUpdateUser: (newUser: UserProfile) => void;
-  onOpenModal: (title: string, subtitle: string, content: React.ReactNode) => void;
+import React, { useRef,useState } from 'react';
+import { useReducedMotion } from 'framer-motion';
+import { Gift, ShieldCheck, MapPin, Package, ChevronRight, Lock } from 'lucide-react';
+import type {UserProfile,RewardItem} from '../lib/types';
+import {SPORTBUDDY_BOX_TIERS,openSportBuddyBox} from '../services/rewards';
+import {isPremiumActive} from '../services/promo';
+import {boxTierState} from '../lib/eliteProfile';
+import {BoxExamples,RewardArtwork} from './EliteProfile';
+import {CollapsibleCard} from './CollapsibleCard';
+import {launchMatchConfetti} from '../services/native';
+interface Props{boxEnabled?:boolean;user:UserProfile;onUpdateUser:(u:UserProfile)=>void;onOpenModal:(title:string,subtitle:string,content:React.ReactNode)=>void;openReward?:typeof openSportBuddyBox}
+const rewardName=(r:RewardItem)=>r.category==='ticket'?'Спортивный билет':r.category==='gear'?'Экипировка':r.category==='premium'?'Партнёрская награда':'Купон';
+const artwork=(r:RewardItem)=>r.category==='ticket'?'tickets':r.category==='gear'?'gear':r.category==='premium'?'certificate':'discount';
+function RewardDetails({item}:{item:RewardItem}){return <div className="sb-reward-details"><RewardArtwork kind={artwork(item)}/><h3>{item.title}</h3><p>{item.description}</p><div className="sb-elite-card"><MapPin size={17}/>{item.location}</div><div className="sb-elite-card sb-reward-code"><small>Код получения</small><strong>{item.code}</strong></div></div>;}
+export function RewardsSection({user,boxEnabled=true,onUpdateUser,onOpenModal,openReward=openSportBuddyBox}:Props){
+ const [opening,setOpening]=useState<number|null>(null),lock=useRef(false),reduced=useReducedMotion();
+ const claimed=user.claimedBoxTiers||[],inventory=user.rewardItems||[],workouts=Number.isFinite(user.totalWorkouts)?Math.max(0,Math.floor(user.totalWorkouts)):0,beta=isBetaActive(),premium=isPremiumActive(user);
+ const next=SPORTBUDDY_BOX_TIERS.find(t=>!claimed.includes(t.requiredWorkouts));
+ const target=next?.requiredWorkouts||28,percent=Math.min(100,Math.round(workouts/target*100));
+ const open=async(index:number)=>{
+   const tier=SPORTBUDDY_BOX_TIERS[index];if(!tier||lock.current||!boxTierState(tier.requiredWorkouts,workouts,claimed,premium,isBetaActive(),boxEnabled,false).canOpen)return;
+   lock.current=true;setOpening(index);
+   try{const result=await openReward(user,index);
+     if(result.error){onOpenModal('SportBuddy78 BOX','Статус награды',<p className="sb-box-note">{result.error}</p>);return;}
+     onUpdateUser(result.updatedUser);if(!reduced)launchMatchConfetti();
+     onOpenModal('НАГРАДА BOX',`Результат за ${tier.requiredWorkouts} тренировок`,<><RewardDetails item={result.wonItem}/>{result.promo&&<div className="sb-elite-card sb-reward-code p-3"><small>Промокод на {result.promo.days} дней Premium</small><strong>{result.promo.code}</strong></div>}</>);
+   }finally{lock.current=false;setOpening(null);}
+ };
+ return <div className="sb-box-section">
+   <section className="sb-elite-card sb-box-hero"><div className="sb-box-hero-copy"><span>КЛУБНАЯ ПРОГРАММА</span><h2 className="sb-elite-heading">SPORTBUDDY<span>78</span><small>BOX</small></h2><p>Тренировки, прогресс и возможность получить награду.</p><b>{beta?'С 1 января 2027':!boxEnabled?'Временно недоступно':premium?'Premium':'Требуется Premium'}</b></div><RewardArtwork branded kind="box"/></section>
+   {beta&&<p className="sb-elite-card sb-box-note">Во время тестирования BOX не выдаются. Прогресс тренировок сохраняется к запуску 1 января 2027 года.</p>}
+   {!boxEnabled&&!beta&&<p className="sb-elite-card sb-box-note">Программа временно недоступна. Ваш прогресс сохранён.</p>}
+   <section className="sb-elite-card sb-box-progress"><div className="sb-profile-section-head"><div><span>ПОДТВЕРЖДЁННЫЕ ТРЕНИРОВКИ</span><h2 className="sb-elite-heading">ПУТЬ К BOX</h2></div><strong>{workouts}</strong></div>
+     <div className="sb-profile-level-meter" role="progressbar" aria-label="Прогресс BOX" aria-valuemin={0} aria-valuemax={target} aria-valuenow={Math.min(workouts,target)}><span style={{width:percent+'%'}}/></div>
+     <p className="sb-box-note">{next?workouts>=target?'Порог тренировок достигнут. Действуют условия доступа.':`До следующего BOX: ${target-workouts} тренировок`:'Все три BOX уже получены'}</p>
+     <div className="sb-box-tiers">{SPORTBUDDY_BOX_TIERS.map((tier,index)=>{const state=boxTierState(tier.requiredWorkouts,workouts,claimed,premium,beta,boxEnabled,opening!==null);return <article key={tier.requiredWorkouts} className={state.obtained?'is-obtained':''}><span className="sb-box-tier-num">BOX 0{index+1}</span><strong>{tier.requiredWorkouts}</strong><small>тренировок</small><small className="sb-box-tier-progress">{state.obtained?'Получено':state.remaining?'Осталось '+state.remaining:'Порог достигнут'}</small><button type="button" className={state.canOpen?'sb-elite-action':'sb-profile-outline'} disabled={!state.canOpen} onClick={()=>void open(index)}>{state.canOpen?<Gift size={16}/>:state.obtained?null:<Lock size={13}/>} {opening===index?'Открываем…':state.label}</button></article>})}</div>
+     <p className="sb-box-note sb-box-shield"><ShieldCheck size={18}/> В прогресс BOX засчитываются только подтверждённые сервером тренировки — не более одной в сутки.</p>
+   </section>
+   <BoxExamples/>
+   <CollapsibleCard storageKey="sportbuddy_profile_inventory_open_v1" className="sb-elite-card sb-box-inventory" defaultOpen={false} icon={<span className="sb-profile-panel-icon"><Package size={22}/></span>} title="Мои полученные награды" subtitle="Билеты, ваучеры и подарки" collapsedSummary={inventory.length?`Получено: ${inventory.length}`:'Пока нет наград'} badge={<b>{inventory.length}</b>}>
+     {inventory.length?inventory.map(item=><button type="button" key={item.id} className="sb-elite-card sb-box-inventory-row" onClick={()=>onOpenModal(item.title,'Полученная награда',<RewardDetails item={item}/>)}><RewardArtwork kind={artwork(item)}/><span><small>{rewardName(item)} · {item.dateEarned}</small><strong>{item.title}</strong><small>{item.location}</small></span><ChevronRight size={18}/></button>):<p className="sb-box-note">Пока нет полученных наград. Здесь появятся только фактически выданные BOX.</p>}
+   </CollapsibleCard>
+ </div>;
 }
-
-const RewardsSectionInner: React.FC<RewardsSectionProps> = ({
-  user,
-  boxEnabled=true,
-  onUpdateUser,
-  onOpenModal
-}) => {
-  const [openingBoxIdx, setOpeningBoxIdx] = useState<number | null>(null);
-
-  const claimedTiers = user.claimedBoxTiers || [];
-  const inventory = user.rewardItems || [];
-
-  // Handle opening a SportBuddy BOX (7, 14, 28 workouts)
-  const handleOpenBox = async (tierIdx: number) => {
-    if (!boxEnabled || openingBoxIdx !== null) return;
-    setOpeningBoxIdx(tierIdx);
-    try {
-      const result = await openSportBuddyBox(user, tierIdx);
-      if (result.error) {
-        onOpenModal(
-          'Уведомление SportBuddy BOX',
-          'Статус разблокировки',
-          <div className="space-y-3 text-center py-2">
-            <div className="w-16 h-16 rounded-3xl bg-slate-800 border border-slate-700 text-amber-400 flex items-center justify-center text-3xl mx-auto">
-              🔒
-            </div>
-            <p className="text-sm text-slate-200 font-semibold">{result.error}</p>
-            <p className="text-xs text-slate-400 bg-slate-950 p-3 rounded-xl border border-slate-800">
-              💡 Тренируйтесь регулярно, приглашайте напарников и открывайте Секретные Боксы со спортивным инвентарем и билетами на топовые спортивные события Санкт-Петербурга!
-            </p>
-          </div>
-        );
-        return;
-      }
-
-      onUpdateUser(result.updatedUser);
-      launchMatchConfetti();
-      const won = result.wonItem;
-
-      onOpenModal(
-        '🎉 ПРИЗ SPORTBUDDY BOX РАЗБЛОКИРОВАН!',
-        `Награда за ${SPORTBUDDY_BOX_TIERS[tierIdx]?.requiredWorkouts} тренировок в Санкт-Петербурге`,
-        <div className="space-y-4 py-2">
-          <div className="bg-gradient-to-b from-amber-500/20 via-slate-950 to-slate-950 p-4 rounded-3xl border border-amber-500/50 text-center shadow-xl relative overflow-hidden">
-            <span className="text-5xl inline-block mb-2 animate-bounce">{won.icon}</span>
-            <span className="inline-block text-[10px] font-black uppercase px-2.5 py-0.5 rounded bg-emerald-500 text-slate-950 mb-1.5 shadow">
-              {won.category === 'ticket' ? '🎟 Билет на мероприятие СПб' : won.category === 'gear' ? '🏋️‍♂️ Спортивный инвентарь' : '🎁 Бонус СПб'}
-            </span>
-            <h3 className="text-base font-black text-white leading-tight">{won.title}</h3>
-            <p className="text-xs text-slate-300 mt-2 leading-relaxed bg-slate-900/80 p-2.5 rounded-2xl border border-slate-800">
-              {won.description}
-            </p>
-            <div className="flex items-center justify-between mt-3 pt-3 border-t border-slate-800/80 text-xs">
-              <span className="flex items-center gap-1 text-emerald-400 font-semibold">
-                <MapPin className="w-3.5 h-3.5" /> {won.location}
-              </span>
-              <span className="bg-slate-900 px-2.5 py-1 rounded-xl text-amber-400 font-mono font-black border border-slate-700">
-                Код: {won.code}
-              </span>
-            </div>
-          </div>
-          {result.promo && (
-            <div className="bg-gradient-to-b from-emerald-950/50 to-slate-950 p-4 rounded-2xl border-2 border-emerald-500/60 text-center space-y-1.5">
-              <p className="text-[10px] font-black uppercase tracking-wider text-emerald-400">
-                🎟 Бонус бокса: промокод на +{result.promo.days} дней Premium
-              </p>
-              <p className="text-lg font-mono font-black tracking-widest text-white">{result.promo.code}</p>
-              <p className="text-[10px] text-slate-400">Активируйте его в разделе «Промокод» в профиле</p>
-            </div>
-          )}
-
-          <p className="text-xs text-slate-400 text-center">
-            ✅ Приз добавлен в ваш раздел «Мой спортивный инвентарь и билеты СПб» ниже!
-          </p>
-        </div>
-      );
-    } finally {
-      setOpeningBoxIdx(null);
-    }
-  };
-
-  // Calculate overall milestone target for motivational bar
-  const beta = isBetaActive();
-  const currentWorkouts = user.totalWorkouts || 0;
-  const nextTier = SPORTBUDDY_BOX_TIERS.find(t => currentWorkouts < t.requiredWorkouts) || SPORTBUDDY_BOX_TIERS[SPORTBUDDY_BOX_TIERS.length - 1];
-  const targetWorkouts = nextTier?.requiredWorkouts || 28;
-  const progressPerc = Math.min(100, Math.round((currentWorkouts / targetWorkouts) * 100));
-
-  return (
-    <div className="space-y-6">
-      {/* 2. SECTION: PREMIUM WORKOUT REWARDS (SPORTBUDDY BOX) */}
-      <CollapsibleCard
-        storageKey="sportbuddy_profile_boxes_open_v1"
-        className="bg-slate-900 border border-slate-800"
-        defaultOpen={false}
-        icon={
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-500 flex items-center justify-center shadow-[0_0_16px_rgba(16,185,129,0.35)]">
-            <Trophy className="w-5 h-5 text-slate-950" />
-          </div>
-        }
-        title="SportBuddy BOX"
-        subtitle={beta ? "Откроется 1 января 2027 · прогресс сохраняется" : "Призы за тренировки — 7 / 14 / 28"}
-        collapsedSummary={`${currentWorkouts} тренировок • открыто ${(user.claimedBoxTiers || []).length} из 3`}
-        badge={
-          <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-lg border border-emerald-500/40">
-            {(user.claimedBoxTiers || []).length}/3
-          </span>
-        }
-      >
-      <div className="space-y-5 relative">
-        {beta && <p className="rounded-xl bg-emerald-500/10 p-3 text-xs text-emerald-200">Во время тестирования BOX не выдаются. Копите тренировки — их прогресс сохранится к запуску 1 января 2027 года.</p>}
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                Эксклюзив для Premium
-              </span>
-              {user.subscriptionPlan === 'premium' ? (
-                <span className="text-[10px] font-bold bg-amber-500 text-slate-950 px-2 py-0.5 rounded-full flex items-center gap-0.5">
-                  <Crown className="w-3 h-3 fill-slate-950" /> PRO активен
-                </span>
-              ) : (
-                <span className="text-[10px] font-bold bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full">
-                  🔒 Требуется Premium
-                </span>
-              )}
-            </div>
-            <h3 className="text-base font-black text-white tracking-tight flex items-center gap-1.5 mt-1.5">
-              🎁 Призовые SportBuddy BOX
-            </h3>
-            <p className="text-xs text-slate-300 mt-0.5 leading-snug">
-              Тренируйтесь с напарниками и получайте <b>Секретные Боксы со спортивным инвентарем и билетами</b> на топовые матчи и марафоны в <b>Санкт-Петербурге</b>!
-            </p>
-          </div>
-
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-2xl shadow-[0_0_20px_rgba(16,185,129,0.4)] shrink-0">
-            📦
-          </div>
-        </div>
-
-        {/* Motivational Roadmap Progress Scale (Шкала мотивации до призов) */}
-        <div className="bg-slate-950 p-4 rounded-3xl border border-slate-800/90 space-y-4">
-          <div>
-            <div className="flex justify-between items-center text-xs font-black mb-2">
-              <span className="text-slate-200 flex items-center gap-1">
-                <Trophy className="w-4 h-4 text-amber-400" /> Шкала мотивации: <b>{currentWorkouts} тренировок</b>
-              </span>
-              <span className="text-emerald-400 font-bold">{progressPerc}% до {nextTier ? nextTier.boxName : 'Элиты'}</span>
-            </div>
-            
-            {/* Visual Milestone Bar */}
-            <div className="relative w-full h-4 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80">
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${progressPerc}%` }}
-                transition={{ duration: 0.8 }}
-                className="h-full bg-gradient-to-r from-emerald-500 via-teal-400 to-amber-400 rounded-full shadow-[0_0_15px_rgba(16,185,129,0.7)]"
-              />
-            </div>
-          </div>
-
-          {/* 3 Milestone Tier Cards (7, 14, 28) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {SPORTBUDDY_BOX_TIERS.map((tier, idx) => {
-              const isUnlocked = currentWorkouts >= tier.requiredWorkouts;
-              const isAlreadyClaimed = claimedTiers.includes(tier.requiredWorkouts);
-              const isOpening = openingBoxIdx === idx;
-              const workoutsNeeded = Math.max(0, tier.requiredWorkouts - currentWorkouts);
-
-              return (
-                <div
-                  key={tier.requiredWorkouts}
-                  className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between relative overflow-hidden ${
-                    isAlreadyClaimed
-                      ? 'bg-slate-900/40 border-slate-800/80 text-slate-400'
-                      : isUnlocked
-                      ? 'bg-gradient-to-b from-emerald-950/40 via-slate-900 to-slate-900 border-emerald-500/80 shadow-[0_0_20px_rgba(16,185,129,0.2)]'
-                      : 'bg-slate-900/80 border-slate-800/80 text-slate-300'
-                  }`}
-                >
-                  {isAlreadyClaimed && (
-                    <div className="absolute top-2 right-2 bg-emerald-500 text-slate-950 font-black text-[9px] px-2 py-0.5 rounded-md">
-                      ПОЛУЧЕНО ✓
-                    </div>
-                  )}
-                  {isUnlocked && !isAlreadyClaimed && (
-                    <div className="absolute top-2 right-2 bg-amber-400 text-slate-950 font-black text-[9px] px-2 py-0.5 rounded-md animate-pulse">
-                      ДОСТУПНО!
-                    </div>
-                  )}
-
-                  <div className="space-y-1.5 mb-3">
-                    <div className="flex items-center gap-1 text-xs font-black text-white">
-                      <span>{tier.badge}</span>
-                    </div>
-                    <h4 className="text-sm font-extrabold text-emerald-400">{tier.boxName}</h4>
-                    
-                    {/* Preview of St. Petersburg prizes inside */}
-                    <div className="text-[11px] text-slate-300 space-y-1 bg-slate-950/80 p-2 rounded-xl border border-slate-800/60">
-                      <p className="font-semibold text-slate-400 text-[10px]">🎁 Внутри случайная награда СПб:</p>
-                      {tier.possibleRewards.map((r, rIdx) => (
-                        <p key={rIdx} className="truncate text-[11px] flex items-center gap-1 text-slate-200">
-                          <span>{r.icon}</span> <span>{r.title}</span>
-                        </p>
-                      ))}
-                    </div>
-                  </div>
-
-                  {/* Button to open or status */}
-                  <button
-                    onClick={() => handleOpenBox(idx)}
-                    disabled={!boxEnabled || beta || isAlreadyClaimed || !isUnlocked || isOpening}
-                    className={`w-full py-2.5 px-3 rounded-xl text-xs font-black transition shadow flex items-center justify-center gap-1.5 ${
-                      isAlreadyClaimed
-                        ? 'bg-slate-800 text-slate-500 border border-slate-700 cursor-default'
-                        : isUnlocked
-                        ? 'bg-gradient-to-r from-emerald-500 to-emerald-400 text-slate-950 hover:from-emerald-400 hover:to-emerald-300 shadow-[0_0_15px_rgba(16,185,129,0.5)] active:scale-95'
-                        : 'bg-slate-800/90 text-slate-400 border border-slate-700/80 cursor-not-allowed'
-                    }`}
-                  >
-                    {beta ? <span>С 1 января 2027</span> : isAlreadyClaimed ? (
-                      <span className="flex items-center gap-1"><CheckCircle2 className="w-4 h-4" /> Открыто</span>
-                    ) : isUnlocked ? (
-                      <span className="flex items-center gap-1">🎁 ОТКРЫТЬ БОКС</span>
-                    ) : (
-                      <span>Осталось {workoutsNeeded} трен.</span>
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Anti-fraud rule explanation */}
-          <div className="flex items-start gap-2 pt-2 border-t border-slate-800">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0 mt-0.5" />
-            <p className="text-[10px] text-slate-400 leading-relaxed">
-              В прогресс боксов засчитывается <b className="text-emerald-400">одна тренировка в сутки</b>.
-              Отметка о прибытии по GPS подтверждает участие автоматически — фиктивные
-              занятия не влияют на награды.
-            </p>
-          </div>
-        </div>
-      </div>
-      </CollapsibleCard>
-
-      {/* 3. SECTION: MY INVENTORY OF ST. PETERSBURG REWARDS (МОЙ ИНВЕНТАРЬ И БИЛЕТЫ СПБ) */}
-      <CollapsibleCard
-        storageKey="sportbuddy_profile_inventory_open_v1"
-        className="bg-slate-900 border border-slate-800"
-        defaultOpen={false}
-        icon={<span className="w-11 h-11 rounded-2xl bg-slate-950 border border-slate-700 flex items-center justify-center text-2xl">🎒</span>}
-        title="Мой инвентарь и билеты СПб"
-        subtitle={`Выигранные подарки из SportBuddy BOX (${inventory.length} шт.)`}
-        collapsedSummary={inventory.length > 0 ? `${inventory.length} призов получено` : 'Призов пока нет'}
-        badge={
-          <span className="text-[10px] font-black bg-amber-500/20 text-amber-300 px-2 py-1 rounded-lg border border-amber-500/40">
-            {inventory.length}
-          </span>
-        }
-      >
-        {inventory.length === 0 ? (
-          <div className="bg-slate-950 p-8 rounded-2xl border border-slate-800/80 text-center text-slate-500 space-y-2">
-            <Tag className="w-8 h-8 mx-auto opacity-50 text-slate-600" />
-            <p className="text-xs font-medium">У вас пока нет разблокированных призов в Санкт-Петербурге.</p>
-            <p className="text-[11px]">Участвуйте в тренировках, откройте SportBuddy BOX 1 за 7 тренировок и заберите первый приз!</p>
-          </div>
-        ) : (
-          <div className="space-y-3 max-h-80 overflow-y-auto pr-1 no-scrollbar">
-            {inventory.map((item) => (
-              <div
-                key={item.id}
-                onClick={() => {
-                  onOpenModal(
-                    `Билет / Ваучер: ${item.title}`,
-                    `Действует в Санкт-Петербурге`,
-                    <div className="text-center space-y-3 py-2">
-                      <div className="text-5xl">{item.icon}</div>
-                      <h4 className="text-base font-black text-white">{item.title}</h4>
-                      <p className="text-xs text-slate-300 bg-slate-950 p-3 rounded-2xl border border-slate-800">
-                        {item.description}
-                      </p>
-                      <div className="bg-emerald-500/10 border border-emerald-500/30 p-3 rounded-2xl text-xs">
-                        <p className="text-emerald-400 font-bold mb-1">📍 Место проведения / получения:</p>
-                        <p className="text-white font-semibold">{item.location}</p>
-                        <div className="mt-3 bg-slate-950 py-2 px-4 rounded-xl inline-block border border-emerald-500">
-                          <span className="text-xs text-slate-400 block font-mono">ШТРИХ-КОД ПОЛУЧЕНИЯ</span>
-                          <span className="text-lg font-mono font-black text-amber-400 tracking-wider">{item.code}</span>
-                        </div>
-                      </div>
-                    </div>
-                  );
-                }}
-                className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 hover:border-emerald-500/50 transition cursor-pointer flex items-center gap-3 shadow group"
-              >
-                <div className="w-12 h-12 rounded-xl bg-slate-900 border border-slate-800 flex items-center justify-center text-2xl shrink-0 group-hover:scale-105 transition">
-                  {item.icon}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-slate-800 text-emerald-400 border border-slate-700 shrink-0">
-                      {item.category === 'ticket' ? '🎟 Билет СПб' : item.category === 'gear' ? '🏋️‍♂️ Инвентарь' : '🏷 Купон'}
-                    </span>
-                    <span className="text-[10px] text-slate-500 truncate">Получено: {item.dateEarned}</span>
-                  </div>
-                  <h4 className="font-extrabold text-xs text-white truncate mt-1 group-hover:text-emerald-400 transition">
-                    {item.title}
-                  </h4>
-                  <p className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5 truncate">
-                    <MapPin className="w-3 h-3 text-emerald-400 shrink-0" /> {item.location}
-                  </p>
-                </div>
-                <div className="text-right shrink-0">
-                  <span className="text-xs font-mono font-black text-amber-400 bg-slate-900 px-2 py-1 rounded-lg border border-slate-800 block">
-                    {item.code}
-                  </span>
-                  <span className="text-[10px] text-emerald-400 font-semibold underline block mt-1">Открыть →</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </CollapsibleCard>
-    </div>
-  );
-};
-
-export const RewardsSection = RewardsSectionInner;

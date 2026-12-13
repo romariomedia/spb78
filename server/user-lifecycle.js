@@ -18,7 +18,8 @@ export function evaluateDeletionSafety({email='',user={},counts={},authDisabled=
   if(Number(counts.chats||0)>0||Number(counts.friendships||0)>0||Number(counts.friendRequestsFrom||0)>0||Number(counts.friendRequestsTo||0)>0)blockers.push('Есть социальные связи или чаты.');
   if(Number(counts.feed||0)>0||Number(counts.trainingsOwned||0)>0||Number(counts.leisureOwned||0)>0||Number(counts.stories||0)>0)blockers.push('Есть созданный пользователем контент.');
   if(Number(counts.trainingsJoined||0)>0||Number(counts.leisureJoined||0)>0||Number(counts.checkins||0)>0)blockers.push('Есть участие в тренировках или активном отдыхе.');
-  if(Number(counts.goals||0)>0||Number(counts.workoutCredits||0)>0||Number(counts.promoCodes||0)>0)blockers.push('Есть прогресс, цели или промокоды.');
+  if(Number(counts.personalRuns||0)>0)blockers.push('Есть личные GPS-пробежки — требуется отдельная очистка спортивной истории.');
+  if(Number(counts.goals||0)>0||Number(counts.workoutCredits||0)>0||Number(counts.runningResults||0)>0||Number(counts.runningBest||0)>0||Number(counts.promoCodes||0)>0)blockers.push('Есть прогресс, цели или промокоды.');
   if(Number(counts.trainerBookingsAsTrainer||0)>0||Number(counts.trainerBookingsAsClient||0)>0)blockers.push('Есть заявки к персональному тренеру.');
   if(Number(counts.sportVerificationRequests||0)>0||Number(counts.sportVerifiedClaims||0)>0)blockers.push('Есть заявки или подтверждения Спортивного ID.');
   if(String(user.avatar||'').trim()||Array.isArray(user.photoPortfolio)&&user.photoPortfolio.length>0)blockers.push('Есть пользовательские фото — требуется отдельная очистка медиахранилища.');
@@ -46,6 +47,7 @@ export async function buildUserDeletionPlan(db,auth,userId,{now=Date.now()}={}){
   const email=String(priv.email||authUser?.email||'').trim().toLowerCase();
 
   const queries={
+    personalRuns:db.collection('runAccounts').doc(userId).collection('runs'),
     goals:db.collection('goals').where('ownerId','==',userId),
     checkins:db.collection('checkins').where('userId','==',userId),
     feed:db.collection('feed').where('authorId','==',userId),
@@ -60,6 +62,8 @@ export async function buildUserDeletionPlan(db,auth,userId,{now=Date.now()}={}){
     stories:db.collection('stories').where('authorId','==',userId),
     ratingsGiven:db.collection('ratings').where('reviewerId','==',userId),
     ratingsReceived:db.collection('ratings').where('targetUserId','==',userId),
+    runningResults:db.collection('runningResults').where('userId','==',userId),
+    runningBest:db.collection('runningBest').where('userId','==',userId),
     workoutCredits:db.collection('workoutCredits').where('userId','==',userId),
     promoCodes:db.collection('promoCodes').where('ownerId','==',userId),
     pushDevices:db.collection('pushDevices').where('uid','==',userId),
@@ -93,9 +97,14 @@ async function docs(query){return (await query.get()).docs;}
 export async function executeSafeUserDeletion(db,auth,plan){
   if(!plan.safeToDelete)throw Object.assign(new Error('План удаления содержит блокирующие факторы.'),{status:409});
   const uid=plan.userId;
+  const runRoot=db.collection('runAccounts').doc(uid);
+  if(await countQuery(db.collection('runningResults').where('userId','==',uid))||await countQuery(db.collection('runningBest').where('userId','==',uid)))throw Object.assign(new Error('Есть прежние результаты пробежек.'),{status:409});
+  if(await countQuery(runRoot.collection('runs')))throw Object.assign(new Error('Есть личные GPS-пробежки.'),{status:409});
+  // Active runs are a hard blocker; remove only empty account metadata/tombstones.
+  await db.recursiveDelete(runRoot);
   const [
     goals,checkins,feed,chats,trainingsOwned,trainingsJoined,friendFrom,friendTo,friendships,
-    leisureOwned,leisureJoined,stories,workouts,promos,pushDevices
+    leisureOwned,leisureJoined,stories,workouts,promos,pushDevices,runningResults,runningBest
   ]=await Promise.all([
     docs(db.collection('goals').where('ownerId','==',uid)),
     docs(db.collection('checkins').where('userId','==',uid)),
@@ -111,11 +120,13 @@ export async function executeSafeUserDeletion(db,auth,plan){
     docs(db.collection('stories').where('authorId','==',uid)),
     docs(db.collection('workoutCredits').where('userId','==',uid)),
     docs(db.collection('promoCodes').where('ownerId','==',uid)),
-    docs(db.collection('pushDevices').where('uid','==',uid))
+    docs(db.collection('pushDevices').where('uid','==',uid)),
+    docs(db.collection('runningResults').where('userId','==',uid)),
+    docs(db.collection('runningBest').where('userId','==',uid))
   ]);
 
   const deleteMap=new Map();
-  for(const d of [...goals,...checkins,...feed,...chats,...trainingsOwned,...friendFrom,...friendTo,...friendships,...leisureOwned,...stories,...workouts,...promos,...pushDevices])deleteMap.set(d.ref.path,d.ref);
+  for(const d of [...goals,...checkins,...feed,...chats,...trainingsOwned,...friendFrom,...friendTo,...friendships,...leisureOwned,...stories,...workouts,...promos,...pushDevices,...runningResults,...runningBest])deleteMap.set(d.ref.path,d.ref);
 
   const writer=db.bulkWriter();
   for(const ref of deleteMap.values())writer.delete(ref);

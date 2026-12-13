@@ -2,7 +2,7 @@ import { getApps,initializeApp,cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { cleanSettings,notificationId,enqueueNotification } from '../server/notification-policy.js';
-import { readUserStatus } from '../server/user-status.js';
+import { readUserStatus,assertUserActive } from '../server/user-status.js';
 const streams=new Set();
 export const stopNotificationStreams=()=>{for(const close of streams)close();};
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
@@ -12,8 +12,24 @@ export default async function handler(req,res) {
     if(!getApps().length)initializeApp({credential:cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_KEY||'{}'))});
     const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'');
     if(!token)throw fail('Требуется вход',401);
-    const {uid}=await getAuth().verifyIdToken(token),db=getFirestore(),body=req.body||{};
-    await readUserStatus(db,uid);
+    const {uid}=await getAuth().verifyIdToken(token,true),db=getFirestore(),body=req.body||{};
+    if(body.action==='register'||body.action==='unregister') {
+      const pushToken=String(body.token||'');
+      if(pushToken.length<20||pushToken.length>4096)throw fail('Некорректная регистрация устройства');
+      const ref=db.collection('pushDevices').doc(notificationId(pushToken));
+      if(body.action==='register') {
+        if(body.platform!==undefined&&!['android','web'].includes(body.platform))throw fail('Некорректная платформа');
+        await db.runTransaction(async tx=>{
+          const user=await tx.get(db.collection('users').doc(uid));
+          if(!user.exists)throw fail('Профиль не найден',404);
+          assertUserActive(user.data());
+          tx.set(ref,{uid,token:pushToken,platform:body.platform==='android'?'android':'web',updatedAt:Date.now()});
+        });
+      }else await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.data()?.uid===uid)tx.delete(ref);});
+      return res.json({ok:true});
+    }
+    const status=await readUserStatus(db,uid);
+    if(!status.exists)throw fail('Профиль не найден',404);
     const inbox=db.collection('notificationInboxes').doc(uid),settings=db.collection('notificationSettings').doc(uid);
     if(body.action==='list') {
       res.setHeader('Cache-Control','private, no-store');
@@ -48,17 +64,6 @@ export default async function handler(req,res) {
     if(body.action==='read') {
       const ids=Array.isArray(body.ids)?body.ids.filter(x=>typeof x==='string').slice(0,100):[];
       await db.runTransaction(async tx=>{const s=await tx.get(inbox);if(s.exists)tx.update(inbox,{entries:(s.data().entries||[]).map(n=>ids.includes(n.id)?{...n,read:true}:n)});});
-      return res.json({ok:true});
-    }
-    if(body.action==='register'||body.action==='unregister') {
-      const pushToken=String(body.token||'');
-      if(pushToken.length<20||pushToken.length>4096)throw fail('Некорректная регистрация устройства');
-      const ref=db.collection('pushDevices').doc(notificationId(pushToken));
-      if(body.action==='register') {
-        if(!(await db.collection('users').doc(uid).get()).exists)throw fail('Профиль не найден',404);
-        if(body.platform!==undefined&&!['android','web'].includes(body.platform))throw fail('Некорректная платформа');
-        await ref.set({uid,token:pushToken,platform:body.platform==='android'?'android':'web',updatedAt:Date.now()});
-      }else await db.runTransaction(async tx=>{const s=await tx.get(ref);if(s.data()?.uid===uid)tx.delete(ref);});
       return res.json({ok:true});
     }
     throw fail('Неизвестное действие');

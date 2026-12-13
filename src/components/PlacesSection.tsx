@@ -20,6 +20,8 @@ interface PlacesSectionProps {
   isOpen: boolean;
   selectionMode?: boolean;
   guestMode?: boolean;
+  initialVenueId?: string;
+  eliteMode?: boolean;
   onClose: () => void;
   onCreateTraining: (venue: SportVenue) => void;
 }
@@ -177,7 +179,7 @@ const VenueGallery: React.FC<{ venue: SportVenue }> = ({ venue }) => {
 };
 
 
-export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false }) => {
+export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false }) => {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -193,21 +195,22 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
   const [showOnlyReady, setShowOnlyReady] = useState(false);
   const [catalog, setCatalog] = useState<SportVenue[]>(getCachedVenues);
   const [catalogLoading, setCatalogLoading] = useState(false);
+  const [initialMissing,setInitialMissing]=useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     let cancelled = false;
-    setCatalogLoading(true);
+    setCatalogLoading(true);setInitialMissing(false);
     void refreshVenues(false)
-      .then(items => { if (!cancelled) setCatalog(items); })
+      .then(items => { if (!cancelled) { setCatalog(items); if(initialVenueId&&!selectionMode){ const venue=items.find(v=>v.id===initialVenueId); if(venue){ void trackBusinessEvent('venue',venue.id,'view','profile');setSelected(venue); } else setInitialMissing(true); } } })
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => {
       cancelled = true;
       document.body.style.overflow = previousOverflow;
     };
-  }, [isOpen]);
+  }, [isOpen,initialVenueId,selectionMode]);
 
   useEffect(() => {
     if (!isOpen) { setSelected(null); setNetwork(null); }
@@ -241,7 +244,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
   return (
     <div ref={scrollRoot} onClickCapture={event=>{
       if(guestMode && (event.target as HTMLElement).closest('a[href]')) {event.preventDefault();event.stopPropagation();if(selected)onCreateTraining(selected);}
-    }} className="fixed inset-0 z-[80] bg-slate-950 text-white overflow-y-auto overscroll-contain [padding-bottom:env(safe-area-inset-bottom)]">
+    }} className={`${eliteMode?'sb-elite-catalog ':''}fixed inset-0 z-[80] bg-slate-950 text-white overflow-y-auto overscroll-contain [padding-bottom:env(safe-area-inset-bottom)]`}>
       <div className="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur-xl [padding-top:env(safe-area-inset-top)]">
         <div className="mx-auto max-w-3xl px-4 py-2.5 flex items-center gap-3">
           <button
@@ -413,6 +416,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
         </div>
       ) : (
         <div className="mx-auto max-w-3xl px-4 py-4 pb-28 space-y-4">
+        {initialMissing&&<p role="status" className="sb-elite-card mb-3 p-3 text-sm">Площадка больше недоступна. Выберите другой объект из актуального каталога.</p>}
           <section className="rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/15 via-slate-900 to-slate-950 p-4">
             <div className="flex gap-3 items-start">
               <div className="w-11 h-11 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">

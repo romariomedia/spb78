@@ -183,7 +183,7 @@ export function AdminManagementPanel(){
           <div className="rounded-xl bg-slate-900 p-2.5"><span className="text-slate-500">Тренировки</span><p className="mt-0.5 font-black text-white">{selectedUser.totalWorkouts}</p></div>
           <div className="rounded-xl bg-slate-900 p-2.5"><span className="text-slate-500">Медали / серия</span><p className="mt-0.5 font-black text-white">{selectedUser.totalDailyMedals} / {selectedUser.dailyMedalStreak}</p></div>
           <div className="rounded-xl bg-slate-900 p-2.5"><span className="text-slate-500">Друзья</span><p className="mt-0.5 font-black text-white">{selectedUser.friendsCount}</p></div>
-          <div className="rounded-xl bg-slate-900 p-2.5"><span className="text-slate-500">Мэтчи</span><p className="mt-0.5 font-black text-white">{selectedUser.matchesCount}</p></div>
+          <div className="rounded-xl bg-slate-900 p-2.5"><span className="text-slate-500">Совпадения</span><p className="mt-0.5 font-black text-white">{selectedUser.matchesCount}</p></div>
         </div>
 
         <div className="mt-3 rounded-xl border border-slate-800 bg-slate-900 p-3">

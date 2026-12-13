@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Search, UserPlus, UserCheck, Crown, Trophy, X } from 'lucide-react';
+import { Search, UserPlus, UserCheck, Lock, Trophy, X } from 'lucide-react';
 import { UserProfile } from '../lib/types';
 import { updateProfile } from '../services/repository';
 import { triggerHapticNotification, triggerHapticImpact } from '../services/native';
@@ -115,7 +115,7 @@ export const UserSearchModal: React.FC<UserSearchModalProps> = ({
         {/* Premium напоминание */}
         {!isPremium && (
           <div className="p-3 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs font-bold text-amber-300 flex items-center gap-2">
-            <Crown className="w-3.5 h-3.5" />
+            <Lock className="w-3.5 h-3.5" />
             Только для Premium пользователей
           </div>
         )}

@@ -22,10 +22,10 @@ test('same authors and reordered friends have a stable key; new request changes 
  assert.deepEqual(JSON.parse(socialIdentityKey({id:'other'},[group],null)),[]);
 });
 const chats=await bundle('src/services/chats.ts',[{name:'fake',setup(b){
- b.onResolve({filter:/^(firebase\/firestore|\.\/repository|\.\/serverApi|\.\.\/lib\/firebase)$/},a=>({path:a.path,namespace:'fake'}));
+ b.onResolve({filter:/^(firebase\/firestore|\.\/repository|\.\/serverApi|\.\/firebaseAuth|\.\.\/lib\/firebase)$/},a=>({path:a.path,namespace:'fake'}));
  b.onLoad({filter:/.*/,namespace:'fake'},a=>({loader:'js',contents:{
  'firebase/firestore':'export const collection=()=>{},onSnapshot=()=>()=>{},query=()=>{},where=()=>{};',
- './repository':"export const CURRENT_USER_ID='me';",'./serverApi':'export const callServer=async()=>{};','../lib/firebase':'export const db={};'
+ './firebaseAuth':"export const auth={currentUser:{uid:'me'}};",'./repository':"export const CURRENT_USER_ID='me';",'./serverApi':'export const callServer=async()=>{};','../lib/firebase':'export const db={};'
  }[a.path]}));
 }}]);
 test('friends and matches remain listed without display profiles, with storage disabled',()=>{

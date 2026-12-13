@@ -147,8 +147,11 @@ service cloud.firestore {
     match /goals/{goalId} {
       allow create: if isSignedIn()
         && request.resource.data.ownerId == request.auth.uid;
-      allow read, update, delete: if isSignedIn()
+      allow read, delete: if isSignedIn()
         && resource.data.ownerId == request.auth.uid;
+      allow update: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId;
     }
 
     match /promoCodes/{code} {
@@ -160,6 +163,10 @@ service cloud.firestore {
       allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
       allow create, update, delete: if false;
     }
+
+    // Personal GPS history is server-only, even for its owner.
+    match /runAccounts/{uid}/{document=**} { allow read, write: if false; }
+    match /runCourseRankings/{course}/{document=**} { allow read, write: if false; }
 
     /* ------------------------- default: deny --------------------------- */
 

@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Radar, Crown, BadgeCheck, MapPin, RefreshCw, Lock, Wifi, Clock
+  Radar, BadgeCheck, MapPin, RefreshCw, Lock, Wifi, Clock
 } from 'lucide-react';
 import { UserProfile, PresenceStatus, NEARBY_RADIUS_KM } from '../lib/types';
 import { Coords } from '../services/geolocation';
@@ -195,7 +195,7 @@ export const NearbyRadar: React.FC<NearbyRadarProps> = ({
                   {user.name}, {user.age}
                   {user.isVerified && <BadgeCheck className="w-3 h-3 text-emerald-400 shrink-0" />}
                   {user.subscriptionPlan === 'premium' && (
-                    <Crown className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0" />
+                    <span className="sb-profile-elite-badge">PREMIUM</span>
                   )}
                 </h4>
                 <p className={`text-[10px] truncate flex items-center gap-1 ${

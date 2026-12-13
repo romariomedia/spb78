@@ -37,3 +37,41 @@ export function mergeChatReadResult(thread,uid,result){
     unreadCount:current?{...thread.unreadCount,[uid]:Math.max(0,Number(result.unreadCount||0))}:thread.unreadCount
   };
 }
+
+/** A delayed send response must not overwrite newer realtime metadata or tombstones. */
+export function mergeChatSendResult(cached, incoming, message,uid){
+  if(!cached)return incoming;
+  if(uid)return mergeRealtimeChatThread(cached,{...incoming,messages:mergeChatHistoryResult(incoming.messages||incoming.recentMessages||[],[message],uid,Number(incoming.readAt?.[uid]||0))},uid);
+  const newer=Number(cached.lastMessageAt||0)>=Number(incoming.lastMessageAt||0);
+  const messages=new Map();
+  for(const item of [...(incoming.messages||incoming.recentMessages||[]),message,...(cached.messages||[])]){
+    if(!item?.id)continue;
+    const previous=messages.get(item.id);
+    if(!previous?.deletedAt||item.deletedAt)messages.set(item.id,item);
+  }
+  return {...(newer?incoming:cached),...(newer?cached:incoming),messages:[...messages.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-200)};
+}
+
+/** Merge delayed message pages without losing live messages, local read flags or deletion tombstones. */
+export function mergeChatHistoryResult(cached=[],incoming=[],uid='',readAt=0){
+ const messages=new Map();
+ for(const item of [...cached,...incoming]){
+  if(!item?.id)continue;const previous=messages.get(item.id);
+  const chosen=previous?.deletedAt&&!item.deletedAt?previous:item;
+  const read=(!!uid&&chosen.senderId===uid)||Number(chosen.timestamp)<=readAt||previous?.read===true||item.read===true;
+  messages.set(item.id,read||uid||'read' in chosen?{...chosen,read:!!read}:chosen);
+ }
+ return [...messages.values()].sort((a,b)=>Number(a.timestamp)-Number(b.timestamp)||a.id.localeCompare(b.id)).slice(-200);
+}
+export function mergeRealtimeChatThread(cached,incoming,uid){
+ if(!cached)return {...incoming,messages:mergeChatHistoryResult([],incoming.messages||[],uid,Number(incoming.readAt?.[uid]||0))};
+ const readAt={...cached.readAt,...incoming.readAt};for(const id of Object.keys(cached.readAt||{}))readAt[id]=Math.max(Number(cached.readAt[id]||0),Number(readAt[id]||0));
+ const cachedNewer=Number(cached.lastMessageAt||0)>Number(incoming.lastMessageAt||0),staleRead=Number(cached.readAt?.[uid]||0)>Number(incoming.readAt?.[uid]||0);
+ const latest=cachedNewer?cached:incoming;
+ const messages=mergeChatHistoryResult(cached.messages||[],incoming.messages||[],uid,Number(readAt[uid]||0));
+ const last=messages.find(m=>m.id===latest.lastMessage?.id)||latest.lastMessage;
+ return {...cached,...incoming,lastMessage:last,lastMessageAt:Math.max(Number(cached.lastMessageAt||0),Number(incoming.lastMessageAt||0)),readAt,
+  unreadCount:cachedNewer||staleRead?{...incoming.unreadCount,[uid]:cached.unreadCount?.[uid]??incoming.unreadCount?.[uid]}:incoming.unreadCount,messages};
+}
+/** A realtime revocation cannot be undone by a late send response. */
+export function canApplyGroupResponse(cached,revoked){return !revoked&&!!cached;}

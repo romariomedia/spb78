@@ -1,7 +1,7 @@
 import { AvatarImage } from './AvatarImage';
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Trophy, TrendingUp, Users as UsersIcon } from 'lucide-react';
+import { Trophy, TrendingUp, Users as UsersIcon, Dumbbell, Medal, Gift } from 'lucide-react';
 import { LeaderboardMetric } from '../lib/types';
 import { MEDAL_TIERS } from '../lib/medals';
 import {
@@ -15,8 +15,9 @@ interface LeaderboardProps {
   onConfigureVisibility: () => void;
   refreshKey: number;
   onSelectUser: (id: string) => Promise<void>;
+  loadPage?: typeof loadLeaderboard;
 }
-const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey, onSelectUser, onConfigureVisibility}) => {
+const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey, onSelectUser, onConfigureVisibility, loadPage=loadLeaderboard}) => {
   const [metric, setMetric] = useState<LeaderboardMetric>('workouts');
   const [expanded, setExpanded] = useState(false);
   const [result, setResult] = useState<{owner:string; page:RankingPage} | null>(null);
@@ -32,7 +33,7 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
     busy.current = true;
     setLoading(true); setError(''); setExpanded(false); setResult(null);
     setSelectionError(''); setSelecting(false);
-    loadLeaderboard(metric).then(page => {
+    loadPage(metric).then(page => {
       if (generation.current === epoch) setResult({owner:currentUserId,page});
     }).catch(() => {
       if (generation.current === epoch) setError('Рейтинг не загрузился. Проверьте соединение и повторите попытку.');
@@ -40,14 +41,14 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
       if (generation.current === epoch) {setLoading(false); busy.current=false;}
     });
     return () => {++generation.current;};
-  }, [currentUserId, metric, retry, refreshKey]);
+  }, [currentUserId, metric, retry, refreshKey, loadPage]);
   const page = result?.owner === currentUserId && result.page.metric === metric ? result.page : null;
   async function loadNext() {
     if (!page || page.nextOffset === null || busy.current) return;
     const epoch = generation.current;
     busy.current=true; setLoading(true); setError('');
     try {
-      const next = await loadLeaderboard(metric,page.nextOffset,page.version);
+      const next = await loadPage(metric,page.nextOffset,page.version);
       if (generation.current !== epoch) return;
       setResult({owner:currentUserId,page:{...next,entries:[...page.entries,...next.entries]}});
     } catch {
@@ -65,7 +66,7 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
     } finally {if(generation.current===epoch)setSelecting(false);}
   }
   const config = LEADERBOARD_METRICS.find(m=>m.id===metric)!;
-  if (!page) return <div role="status" className="rounded-2xl border border-slate-800 bg-slate-900 p-4 text-sm text-slate-300">
+  if (!page) return <div role="status" className="sb-elite-card rounded-2xl p-4 text-sm text-slate-300">
     <p>{loading ? 'Загружаем таблицу лидеров…' : error || 'Рейтинг пока недоступен.'}</p>
     {!loading && <button type="button" onClick={()=>setRetry(value=>value+1)} className="mt-3 rounded-xl bg-lime-300 px-4 py-2 font-bold text-slate-950">Повторить</button>}
   </div>;
@@ -75,10 +76,10 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
   return (
     <CollapsibleCard
       storageKey="sportbuddy_leaderboard_open_v1"
-      className="bg-slate-900 border border-slate-800"
+      className="sb-elite-card sb-activity-ranking"
       icon={
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-500 to-yellow-400 flex items-center justify-center shadow-[0_0_16px_rgba(245,158,11,0.35)]">
-          <Trophy className="w-5 h-5 text-slate-950" />
+        <div className="sb-activity-rank-icon">
+          <Trophy size={21}/>
         </div>
       }
       title="Таблица лидеров СПб"
@@ -102,15 +103,15 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
         {page.needsPublicConsent && <button type="button" onClick={onConfigureVisibility} className="mt-3 rounded-xl bg-lime-300 px-4 py-2 font-bold text-slate-950">Настроить публичность профиля</button>}
       </div>}
       {/* Totals for visible ranking participants only */}
-      <div className="grid grid-cols-4 gap-1.5">
+      <div className="sb-activity-ranking-stats">
         {[
-          { icon: '👥', value: stats.athletes, label: 'в рейтинге' },
-          { icon: '🏋️', value: stats.workouts, label: 'трен.' },
-          { icon: '🥇', value: stats.medals, label: 'медалей' },
-          { icon: '🎁', value: stats.boxes, label: 'боксов' }
+          { Icon: UsersIcon, value: stats.athletes, label: 'в рейтинге' },
+          { Icon: Dumbbell, value: stats.workouts, label: 'трен.' },
+          { Icon: Medal, value: stats.medals, label: 'медалей' },
+          { Icon: Gift, value: stats.boxes, label: 'боксов' }
         ].map((s) => (
-          <div key={s.label} className="bg-slate-950 border border-slate-800 rounded-xl p-2 text-center">
-            <span className="text-sm block leading-none">{s.icon}</span>
+          <div key={s.label} className="sb-activity-ranking-stat">
+            <s.Icon size={19} aria-hidden/>
             <span className="block text-xs font-black text-white mt-1">{s.value}</span>
             <span className="text-[9px] text-slate-500">{s.label}</span>
           </div>
@@ -118,16 +119,12 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
       </div>
 
       {/* Metric switcher */}
-      <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+      <div className="sb-activity-chips">
         {LEADERBOARD_METRICS.map((m) => (
           <button
             key={m.id}
+            aria-pressed={metric===m.id}
             onClick={() => { triggerHapticImpact('light'); setMetric(m.id); }}
-            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold whitespace-nowrap transition ${
-              metric === m.id
-                ? 'bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                : 'bg-slate-950 text-slate-400 border border-slate-800 hover:bg-slate-800'
-            }`}
           >
             {m.icon} {m.shortLabel}
           </button>
@@ -146,7 +143,7 @@ const LeaderboardInner: React.FC<LeaderboardProps> = ({currentUserId, refreshKey
               layout
               disabled={selecting}
               onClick={() => { triggerHapticImpact('light'); void selectUser(entry.user.id); }}
-              className={`sb-hover-lift relative w-full overflow-hidden text-left p-2.5 rounded-2xl border transition active:scale-[0.99] flex items-center gap-2.5 ${
+              className={`sb-activity-ranking-row relative w-full overflow-hidden text-left p-2.5 rounded-2xl border transition active:scale-[0.99] flex items-center gap-2.5 ${
                 entry.user.id === currentUserId
                   ? 'bg-emerald-500/10 border-emerald-500/60'
                   : isTop3

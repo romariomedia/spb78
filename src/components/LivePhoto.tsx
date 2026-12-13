@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { motion, useReducedMotion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
 import { analyzePhoto, PhotoAnalysis } from '../services/vision';
 
@@ -31,7 +31,8 @@ const LivePhotoInner: React.FC<LivePhotoProps> = ({ src, alt, className = '', sh
     };
   }, [src]);
 
-  const motionMode = analysis?.motion ?? 'static';
+  const reducedMotion=useReducedMotion();
+  const motionMode = reducedMotion ? 'static' : analysis?.motion ?? 'static';
   const isAlive = motionMode !== 'static';
   const originX = `${((analysis?.focusX ?? 0.5) * 100).toFixed(0)}%`;
   const originY = `${((analysis?.focusY ?? 0.45) * 100).toFixed(0)}%`;
