@@ -1,9 +1,15 @@
 export type RunPoint = { lat: number; lng: number; accuracy: number; at: number; segment?: number };
-export type PersonalRun = { id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean; serverSaved?: boolean; syncState?: 'pending'|'synced'|'local-only'; courseId?:string; courseRevision?:string; courseStatus?:string; rankingConsent?:string; rankingEligible?:boolean; courseElapsedMs?:number };
+export type PersonalRun = { activity?:GpsActivity; energyWeightKg?:number; id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean; serverSaved?: boolean; syncState?: 'pending'|'synced'|'local-only'; courseId?:string; courseRevision?:string; courseStatus?:string; rankingConsent?:string; rankingEligible?:boolean; courseElapsedMs?:number };
 const STORAGE_PREFIX = 'sb78_personal_runs_v1:';
-import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_SPEED,MAX_RUN_GAP_MS} from '../../shared/run-limits.js';
+import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_GAP_MS,isGpsActivity,gpsSpeedLimit,type GpsActivity} from '../../shared/run-limits.js';
 export {MAX_RUN_POINTS};
-const MAX_RUNS = 30;
+export type {GpsActivity};
+export function gpsActivityOf(run:{activity?:GpsActivity}):GpsActivity{return run.activity==='bike'?'bike':'run';}
+const MAX_RUNS_PER_ACTIVITY = 30;
+export const MAX_LOCAL_GPS_HISTORY=MAX_RUNS_PER_ACTIVITY*2;
+export function limitPersonalHistory(runs:PersonalRun[]):PersonalRun[]{
+ const counts={run:0,bike:0};return [...new Map(runs.map(r=>[r.id,r])).values()].sort((a,b)=>b.endedAt-a.endedAt).filter(r=>counts[gpsActivityOf(r)]++<MAX_RUNS_PER_ACTIVITY);
+}
 const MAX_SAVED_POINTS = 800;
 
 function validPoint(p: unknown): p is RunPoint {
@@ -20,7 +26,7 @@ export function distanceMeters(a: Pick<RunPoint,'lat'|'lng'>, b: Pick<RunPoint,'
   const h = Math.sin(dLat/2)**2 + Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(dLng/2)**2;
   return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
 }
-export function acceptRunPoint(points: readonly RunPoint[], point: RunPoint, segment: number): { point: RunPoint; meters: number } | null {
+export function acceptRunPoint(points: readonly RunPoint[], point: RunPoint, segment: number,activity:GpsActivity='run'): { point: RunPoint; meters: number } | null {
   if (![point.lat,point.lng,point.accuracy,point.at].every(Number.isFinite) || Math.abs(point.lat)>90 || Math.abs(point.lng)>180 || point.accuracy<0 || point.accuracy>MAX_RUN_ACCURACY || points.length>=MAX_RUN_POINTS) return null;
   const last = points[points.length-1];
   if(points[0]&&point.at-points[0].at>MAX_RUN_MS)return null;
@@ -29,7 +35,7 @@ export function acceptRunPoint(points: readonly RunPoint[], point: RunPoint, seg
   const meters = distanceMeters(last,point), seconds=(point.at-last.at)/1000;
   // Ignore stationary GPS noise and impossible jumps. A long gap is a new segment, not distance.
   if (seconds>MAX_RUN_GAP_MS/1000) return {point:{...point,segment:segment+1},meters:0};
-  if (meters<Math.max(4,(last.accuracy+point.accuracy)/3) || meters/seconds>MAX_RUN_SPEED) return null;
+  if (meters<Math.max(4,(last.accuracy+point.accuracy)/3) || meters/seconds>gpsSpeedLimit(activity)) return null;
   return {point:{...point,segment},meters};
 }
 export function readPersonalRuns(userId: string): PersonalRun[] {
@@ -37,19 +43,19 @@ export function readPersonalRuns(userId: string): PersonalRun[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(STORAGE_PREFIX+userId) || '[]');
     if (!Array.isArray(raw)) return [];
-    return raw.filter((r): r is PersonalRun => Boolean(r && typeof r.id==='string' && Number.isFinite(r.endedAt) && Number.isFinite(r.durationMs) && r.durationMs>=0 && Number.isFinite(r.meters) && r.meters>=0 && Array.isArray(r.points)&&r.points.length<=MAX_RUN_POINTS&&r.points.every(validPoint)));
+    return limitPersonalHistory(raw.filter((r): r is PersonalRun => Boolean(r && (r.activity===undefined||isGpsActivity(r.activity)) && typeof r.id==='string' && Number.isFinite(r.endedAt) && Number.isFinite(r.durationMs) && r.durationMs>=0 && Number.isFinite(r.meters) && r.meters>=0 && Array.isArray(r.points)&&r.points.length<=MAX_RUN_POINTS&&r.points.every(validPoint))));
   } catch { return []; }
 }
 export function replacePersonalRuns(userId:string,runs:PersonalRun[]):boolean {
  if(!userId)return false;
- try{const unique=[...new Map(runs.map(r=>[r.id,r])).values()].sort((a,b)=>b.endedAt-a.endedAt).slice(0,MAX_RUNS);
+ try{const unique=limitPersonalHistory(runs);
  localStorage.setItem(STORAGE_PREFIX+userId,JSON.stringify(unique.map(r=>({...r,points:savedPoints(r.points)}))));return true;}catch{return false;}
 }
 export function savePersonalRun(userId:string,run:PersonalRun):boolean {
  return replacePersonalRuns(userId,[...readPersonalRuns(userId).filter(r=>r.id!==run.id),run]);
 }
-export function getRunSummary(userId: string, since: number) {
-  const runs=readPersonalRuns(userId).filter(r=>r.endedAt>=since&&r.endedAt<=Date.now());
+export function getRunSummary(userId: string, since: number,activity:GpsActivity='run') {
+  const runs=readPersonalRuns(userId).filter(r=>gpsActivityOf(r)===activity&&r.endedAt>=since&&r.endedAt<=Date.now());
   return {km:runs.reduce((sum,r)=>sum+r.meters,0)/1000,count:runs.length};
 }
 export function formatRunTime(ms: number): string {
@@ -80,7 +86,7 @@ export function readPendingRun(userId:string):PendingRun|null {
  try{
   const raw=JSON.parse(localStorage.getItem(DRAFT_PREFIX+userId)||'null') as PendingRun|null;
   const r=raw?.run;
-  if(!raw||!r||!['paused','result'].includes(raw.phase)||!Number.isFinite(raw.updatedAt)||typeof r.id!=='string'||!r.id||!Number.isFinite(r.endedAt)||!Number.isFinite(r.durationMs)||r.durationMs<0||!Number.isFinite(r.meters)||r.meters<0||!Array.isArray(r.points)||!r.points.length||r.points.length>MAX_RUN_POINTS||!r.points.every(validPoint))return null;
+  if(!raw||!r||(r.activity!==undefined&&!isGpsActivity(r.activity))||!['paused','result'].includes(raw.phase)||!Number.isFinite(raw.updatedAt)||typeof r.id!=='string'||!r.id||!Number.isFinite(r.endedAt)||!Number.isFinite(r.durationMs)||r.durationMs<0||!Number.isFinite(r.meters)||r.meters<0||!Array.isArray(r.points)||!r.points.length||r.points.length>MAX_RUN_POINTS||!r.points.every(validPoint))return null;
   if(readPersonalRuns(userId).some(saved=>saved.id===r.id))return null;
   return raw;
  }catch{return null;}

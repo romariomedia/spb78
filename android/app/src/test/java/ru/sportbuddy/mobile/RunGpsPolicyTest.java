@@ -30,4 +30,11 @@ public class RunGpsPolicyTest {
         assertEquals(3,RunGpsPolicy.segment(now,lat,lng,5,1,now+1000,lat+.01,lng,5,3));
         assertEquals(4,RunGpsPolicy.segment(0,0,0,0,0,now,lat,lng,5,4));
     }
+    @Test public void cyclingUsesSeparateSpeedBound(){
+        double fast=lat+60d/111195d;
+        assertEquals(-1,RunGpsPolicy.segment(now,lat,lng,3,1,now+4000,fast,lng,3,1,"run"));
+        assertEquals(1,RunGpsPolicy.segment(now,lat,lng,3,1,now+4000,fast,lng,3,1,"bike"));
+        assertEquals(-1,RunGpsPolicy.segment(now,lat,lng,3,1,now+4000,lat+100d/111195d,lng,3,1,"bike"));
+        assertEquals(-1,RunGpsPolicy.segment(now,lat,lng,3,1,now+4000,fast,lng,3,1,"car"));
+    }
 }

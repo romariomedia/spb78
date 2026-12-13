@@ -16,3 +16,8 @@ test('server tombstones and pending device deletions suppress stale list respons
  assert.deepEqual(mergeRunHistory([local,old],[remote,{...remote,id:'b'}],['a'],['b']),[old]);
  assert.deepEqual(mergeRunHistory([local],[],[],[]),[local]);
 });
+
+test('bike sync retains its activity and local estimation weight without transmitting weight as server metadata',()=>{
+ const localBike={...local,activity:'bike',energyWeightKg:70};const merged=mergeRunHistory([localBike],[{...remote,activity:'bike'}],[],[]);assert.equal(merged[0].activity,'bike');assert.equal(merged[0].energyWeightKg,70);
+ const remoteOnly=mergeRunHistory([],[{...remote,id:'b',activity:'bike'}],[],[]);assert.equal(remoteOnly[0].activity,'bike');assert.equal(remoteOnly[0].energyWeightKg,undefined);
+});

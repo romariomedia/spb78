@@ -91,7 +91,7 @@ public final class RunGpsService extends Service implements LocationListener {
         Intent pause=new Intent(this,RunGpsService.class).setAction(PAUSE).putExtra("uid",uid).putExtra("id",id);
         PendingIntent pauseAction=PendingIntent.getService(this,781,pause,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Intent open=getPackageManager().getLaunchIntentForPackage(getPackageName());
-        NotificationCompat.Builder n=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_stat_sportbuddy).setContentTitle("SB78 RUN · GPS-запись").setContentText(noticeWeak?"Надёжный GPS временно недоступен. Ожидаем сигнал.":"Пробежка записывается. Нажмите «Пауза», чтобы остановить GPS.").setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_LOW).addAction(0,"Пауза",pauseAction);
+        NotificationCompat.Builder n=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_stat_sportbuddy).setContentTitle((session!=null&&"bike".equals(session.activity)?"SB78 BIKE":"SB78 RUN")+" · GPS-запись").setContentText(noticeWeak?"Надёжный GPS временно недоступен. Ожидаем сигнал.":"GPS-активность записывается. Нажмите «Пауза», чтобы остановить GPS.").setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_LOW).addAction(0,"Пауза",pauseAction);
         if(open!=null)n.setContentIntent(PendingIntent.getActivity(this,782,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));return n.build();
     }
     private long elapsed(){return Math.min(RunGpsStore.MAX_RUN_MS,baseElapsed+(firstFixClock<0?0:Math.max(0,SystemClock.elapsedRealtime()-firstFixClock)));}
@@ -101,7 +101,7 @@ public final class RunGpsService extends Service implements LocationListener {
         if(!RunGpsPolicy.valid(lat,lng,accuracy,at,now))return;
         lastSignalClock=SystemClock.elapsedRealtime();
         long first=session.firstAt>0?session.firstAt:at;if(at-first>RunGpsStore.MAX_RUN_MS){finish("duration_limit");return;}
-        int seg=RunGpsPolicy.segment(last==null?0:last.at,last==null?0:last.lat,last==null?0:last.lng,last==null?0:last.accuracy,last==null?0:last.segment,at,lat,lng,accuracy,session.segment);
+        int seg=RunGpsPolicy.segment(last==null?0:last.at,last==null?0:last.lat,last==null?0:last.lng,last==null?0:last.accuracy,last==null?0:last.segment,at,lat,lng,accuracy,session.segment,session.activity);
         if(seg<0)return;if(seg>RunGpsStore.MAX_POINTS){finish("point_limit");return;}
         if(firstFixClock<0)firstFixClock=SystemClock.elapsedRealtime();RunGpsStore.Fix fix=new RunGpsStore.Fix(at,lat,lng,accuracy,seg);
         try{if(!store.append(session.uid,session.id,session.token,fix,elapsed())){finish("point_limit");return;}last=fix;session=store.session(session.uid);if(session.count>=RunGpsStore.MAX_POINTS)finish("point_limit");}catch(Exception e){finish("storage_error");}

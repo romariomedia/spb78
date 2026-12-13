@@ -18,3 +18,9 @@ test('Android background tracking stays a non-exported location service without 
  assert.match(manifest,/android\.permission\.FOREGROUND_SERVICE_LOCATION/);assert.match(manifest,/android\.permission\.POST_NOTIFICATIONS/);assert.doesNotMatch(manifest,/ACCESS_BACKGROUND_LOCATION/);
  const activity=await fs.readFile('android/app/src/main/java/ru/sportbuddy/mobile/MainActivity.java','utf8');assert.ok(activity.indexOf('registerPlugin(RunGpsPlugin.class)')>=0&&activity.indexOf('registerPlugin(RunGpsPlugin.class)')<activity.indexOf('super.onCreate(savedInstanceState)'));
 });
+
+test('native cycling replay applies the wider bike bound without changing ordinary runs',()=>{
+ const points=[p(0,1000),p(60,5000),p(120,9000)];const snapshot={points,elapsedMs:8000,segment:1};
+ const run=mergeNativeRunPoints([],0,0,0,snapshot);const bike=mergeNativeRunPoints([],0,0,0,snapshot,'bike');
+ assert.equal(run.points.length,1);assert.equal(bike.points.length,3);assert.ok(bike.meters>119&&bike.meters<121);
+});

@@ -1463,3 +1463,19 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-run-segments button { font-size:12px;padding-inline:3px;line-height:1.2; }
 .sb-run-map-privacy { display:grid;gap:8px;border:1px solid var(--sb-elite-border);border-radius:12px;padding:10px;background:var(--sb-elite-surface-low); }
 .sb-run-map-privacy button { justify-content:center;text-align:center;white-space:normal; }
+.sb-gps-activity-switch button { display:flex;align-items:center;justify-content:center;gap:6px;min-height:42px; }
+.sb-run-score-details>div:first-child { border-right:0; }
+.sb-run-score-details>div:nth-child(odd) { border-right:1px solid var(--sb-elite-border); }
+.sb-run-score-details>div strong { font-size:clamp(17px,4.8vw,23px);white-space:nowrap; }
+.sb-run-score-details>div small { line-height:1.2; }
+.sb-run-score-bike>div:last-child { grid-column:1/-1;border-right:0;border-top:1px solid var(--sb-elite-border);padding-top:9px; }
+.sb-gps-energy input { width:100%; }
+.sb-activity-run-actions .sb-activity-bike-action { grid-column:1/-1; }
+.sb-activity-bike-action>span { display:grid;gap:3px; }
+.sb-activity-bike-action>span strong { font-weight:850; }
+.sb-activity-bike-action>span small { color:var(--sb-elite-muted);font-size:11px;font-weight:600; }
+.sb-activity-bike-summary { display:flex;align-items:center;gap:10px;padding:10px;border:1px solid var(--sb-elite-border);border-radius:11px;background:var(--sb-elite-surface-low); }
+.sb-activity-bike-summary>svg { color:var(--sb-elite-accent);flex:none; }
+.sb-activity-bike-summary>span { display:grid;gap:3px;flex:1;min-width:0; }
+.sb-activity-bike-summary>span strong { font-size:16px;font-variant-numeric:tabular-nums; }
+.sb-activity-bike-summary>span small { font-size:10px;color:var(--sb-elite-muted); }

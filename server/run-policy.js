@@ -1,4 +1,4 @@
-import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_SPEED,MAX_RUN_GAP_MS} from '../shared/run-limits.js';
+import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_GAP_MS,gpsSpeedLimit,isGpsActivity} from '../shared/run-limits.js';
 export {MAX_RUN_POINTS};
 export function distanceMeters(a,b){
  const rad=Math.PI/180;
@@ -16,7 +16,8 @@ export function cleanRunPoints(points,now=Date.now()){
  return result;
 }
 // Untrusted GPS: plausibility only, never proof of physical presence or eligibility for rewards.
-export function validateRunTrace(points,now=Date.now()){
+export function validateRunTrace(points,now=Date.now(),activity='run'){
+ if(!isGpsActivity(activity))return {ok:false,reason:'activity'};
  if(!Array.isArray(points)||points.length<2||points.length>MAX_RUN_POINTS)return {ok:false,reason:'point_count'};
  const clean=cleanRunPoints(points,now);
  if(!clean)return {ok:false,reason:'invalid_point'};
@@ -28,7 +29,7 @@ export function validateRunTrace(points,now=Date.now()){
   if(dt<=0||p.segment<prev.segment)return {ok:false,reason:'point_order'};
   if(p.segment!==prev.segment||dt>MAX_RUN_GAP_MS){breaks++;anchor=p;continue;}
   const d=distanceMeters(prev,p);
-  if(d/(dt/1000)>MAX_RUN_SPEED)return {ok:false,reason:'speed'};
+  if(d/(dt/1000)>gpsSpeedLimit(activity))return {ok:false,reason:'speed'};
   activeMs+=dt;
   // Do not accumulate a cloud of stationary fixes. A displacement must
   // exceed both reported uncertainty radii (and at least 4 m) from the

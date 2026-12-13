@@ -236,7 +236,7 @@ export default function App(): JSX.Element {
   // App Core State
   const [activeTab, setActiveTab] = useState<TabType>('feed');
   const [homeMode, setHomeMode] = useState<'overview'|'feed'>('overview');
-  const [runView, setRunView] = useState<'start'|'routes'|null>(null);
+  const [runView, setRunView] = useState<'start'|'routes'|'bike'|null>(null);
   const [runRevision, setRunRevision] = useState(0);
   const [creditSync,setCreditSync]=useState<{owner:string;status:'loading'|'ready'|'stale'}|null>(null);
   const [showHomeEvents, setShowHomeEvents] = useState(false);
@@ -2270,7 +2270,7 @@ export default function App(): JSX.Element {
             {activeTab === 'trainings' && (
               <div className="sb-activity">
                 <EliteActivityHeader section={activitySection} onChange={setActivitySection} isPremium={isPremium}
-                  onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onCreate={handleOpenCreateTraining}
+                  onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onBike={()=>setRunView('bike')} onCreate={handleOpenCreateTraining}
                   onPlaces={()=>{triggerHapticImpact('light');setIsPlacesOpen(true);}}/>
                 {currentUser&&activitySection!=='ranking'&&<EliteActivityStats user={currentUser} runRevision={runRevision} creditsStatus={isOffline?'stale':creditSync?.owner===currentUser.id?creditSync.status:'loading'} expanded={activitySection==='personal'}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}}/>}
@@ -3098,7 +3098,7 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">Загрузка SB78 RUN…</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
+      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">{runView==='bike'?'Загрузка SB78 BIKE…':'Загрузка SB78 RUN…'}</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView==='routes'?'routes':'start'} initialActivity={runView==='bike'?'bike':'run'} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
 
       {/* 4. MODALS */}
 

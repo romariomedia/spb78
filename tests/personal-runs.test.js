@@ -125,3 +125,20 @@ test('ranking is idempotent, uses total time, one best per participant, hides pr
  await courseAction(db,'a',{action:'delete',id:'slow'});assert.equal((await courseAction(db,'b',rankRequest)).entries.length,1);
  assert.ok(![...db.store.entries()].filter(([k])=>k.includes('runCourseRankings')).some(([,v])=>v.attempts?.some(a=>['fast','slow'].includes(a.id))));
 });
+
+test('bike tracks use their own speed bound and identity; no run ranking or client kcal/weight fields',async()=>{
+ const db=dbFor();const cycling=[point(0,0),point(60,4),point(120,8)];
+ assert.equal(validateRunTrace(cycling,now).reason,'speed');assert.equal(validateRunTrace(cycling,now,'bike').ok,true);assert.equal(validateRunTrace([point(0,0),point(100,4)],now,'bike').reason,'speed');
+ const result=await runAction(db,'a',{...body('cycle',cycling),activity:'bike'},now);assert.equal(result.run.activity,'bike');assert.equal(result.run.rankingEligible,false);
+ assert.equal((await runAction(db,'a',{...body('cycle',cycling),activity:'bike'},now)).created,false);
+ assert.equal((await runAction(db,'a',{action:'get',id:'cycle'},now)).run.activity,'bike');
+ await assert.rejects(runAction(db,'a',{...body('cycle',valid),activity:'run'},now),e=>e.code==='RUN_CONFLICT');
+ await assert.rejects(runAction(db,'a',{...body('bad',cycling),activity:'bike',courseId:'test-course',courseRevision:'v1',rankingConsent:RUN_RANKING_CONSENT_VERSION},now),e=>e.status===400);
+ for(const payload of [{activity:'car'},{activity:null},{energyWeightKg:70},{calories:500},{averageSpeed:99}])assert.throws(()=>preparePersonalRun({...body(),...payload},now),e=>e.status===400);
+ const legacy=await runAction(db,'a',body('legacy'),now);assert.equal(legacy.run.activity,'run');assert.equal((await runAction(db,'a',{...body('legacy'),activity:'run'},now)).created,false);
+});
+
+test('server accepts up to sixty cache IDs across both activity types and rejects larger batches',async()=>{
+ const db=dbFor();const knownIds=Array.from({length:60},(_,i)=>`known-${i}`);const result=await runAction(db,'a',{action:'list',knownIds},now);assert.deepEqual(result.deletedIds,[]);
+ await assert.rejects(runAction(db,'a',{action:'list',knownIds:[...knownIds,'overflow']},now),e=>e.status===400);
+});

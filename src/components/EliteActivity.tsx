@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, CalendarDays, CalendarPlus, Check, ChevronRight, Dumbbell, Flag, Footprints, Lock, MapPin, Medal, Route, Users } from 'lucide-react';
+import { Activity, Bike, ArrowRight, CalendarDays, CalendarPlus, Check, ChevronRight, Dumbbell, Flag, Footprints, Lock, MapPin, Medal, Route, Users } from 'lucide-react';
 import type { Training, UserProfile } from '../lib/types';
 import type { ActivityScope, ActivitySection, ActivitySource } from '../lib/eliteActivity';
 import { getCredits } from '../services/workoutLog';
@@ -7,8 +7,8 @@ import { activityDateText, activityIllustration, activityLevelLabel, trainingSta
 import { trainingGenderLabel } from '../lib/trainingEligibility';
 import { districtLabel } from '../../shared/districts.js';
 
-export function EliteActivityHeader({section,onChange,onRun,onRoutes,onCreate,onPlaces,isPremium}:{
- section:ActivitySection;onChange:(value:ActivitySection)=>void;onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onPlaces:()=>void;isPremium:boolean;
+export function EliteActivityHeader({section,onChange,onRun,onRoutes,onBike,onCreate,onPlaces,isPremium}:{
+ section:ActivitySection;onChange:(value:ActivitySection)=>void;onRun:()=>void;onRoutes:()=>void;onBike?:()=>void;onCreate:()=>void;onPlaces:()=>void;isPremium:boolean;
 }){
  return <header className="sb-activity-header">
    <div className="sb-activity-kicker"><span/> SPORTBUDDY<span>78</span> / PERFORMANCE</div>
@@ -25,6 +25,7 @@ export function EliteActivityHeader({section,onChange,onRun,onRoutes,onCreate,on
    <div className="sb-activity-run-actions">
      <button type="button" className="sb-elite-action" onClick={onRun}><Footprints size={20}/>Начать пробежку<ChevronRight size={17}/></button>
      <button type="button" className="sb-elite-card" onClick={onRoutes}><Route size={20}/>Маршруты<ChevronRight size={17}/></button>
+     {onBike&&<button type="button" className="sb-elite-card sb-activity-bike-action" onClick={onBike}><Bike size={21}/><span><strong>SB78 BIKE</strong><small>Начать велопрогулку</small></span><ChevronRight size={17}/></button>}
    </div>
    <div className="sb-activity-secondary">
      <button type="button" className="sb-elite-card" onClick={onCreate}>{isPremium?<CalendarPlus size={19}/>:<Lock size={19}/>}<span>Создать тренировку{!isPremium&&<small>Premium</small>}</span><ChevronRight size={15}/></button>
@@ -40,12 +41,13 @@ export function EliteActivityStats({user,runRevision,onProfile,expanded=false,cr
  const cachedCredits=getCredits(user.id);
  const credits=cachedCredits.filter(credit=>credit.timestamp>=since&&credit.timestamp<=now);
  const verifiedValue=creditsStatus==='ready'||cachedCredits.length?String(credits.length):creditsStatus==='loading'?'…':'—';
- const runs=getRunSummary(user.id,since);
+ const runs=getRunSummary(user.id,since),bikes=getRunSummary(user.id,since,'bike');
  const stats=[{label:'Подтверждённые тренировки',value:verifiedValue,unit:'',Icon:Dumbbell},{label:'Дистанция SB78 RUN',value:runs.km.toLocaleString('ru-RU',{maximumFractionDigits:1}),unit:'км',Icon:Footprints},{label:'Личные пробежки',value:String(runs.count),unit:'',Icon:Activity}];
  return <section className="sb-elite-card sb-activity-stats" aria-label="Моя спортивная статистика">
    <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">МОЯ АКТИВНОСТЬ</h2><p>За последние 7 дней</p></div><button type="button" onClick={onProfile} aria-label="Открыть профиль и достижения">Профиль <ChevronRight size={17}/></button></div>
    <div className="sb-activity-metric-grid">{stats.map(({label,value,unit,Icon})=><div key={label} className="sb-activity-metric"><Icon size={20} aria-hidden/><strong>{value} {unit&&<small>{unit}</small>}</strong><span>{label}</span></div>)}</div>
-   <p className="sb-activity-data-note">SB78 RUN: личная история с устройства и аккаунта. Подтверждённые тренировки учитываются отдельно. {creditsStatus==='loading'?'Обновляем подтверждения…':creditsStatus==='stale'?'Не удалось обновить подтверждения.':''}</p>
+   <div className="sb-activity-bike-summary"><Bike size={20}/><span><strong>{bikes.km.toLocaleString('ru-RU',{maximumFractionDigits:1})} км</strong><small>Дистанция SB78 BIKE</small></span><span><strong>{bikes.count}</strong><small>Велопрогулки</small></span></div>
+   <p className="sb-activity-data-note">SB78 RUN и BIKE: раздельная личная история с устройства и аккаунта. Подтверждённые тренировки учитываются отдельно. {creditsStatus==='loading'?'Обновляем подтверждения…':creditsStatus==='stale'?'Не удалось обновить подтверждения.':''}</p>
    {expanded&&<div className="sb-activity-achievements"><div><Medal size={22}/><span><strong>{Number.isFinite(user.totalDailyMedals)?user.totalDailyMedals:'—'}</strong><small>Медали</small></span></div><div><Flag size={22}/><span><strong>{Number.isFinite(user.totalWorkouts)?user.totalWorkouts:'—'}</strong><small>Тренировок всего</small></span></div><button type="button" onClick={onProfile}>Мои достижения <ArrowRight size={16}/></button></div>}
  </section>;
 }

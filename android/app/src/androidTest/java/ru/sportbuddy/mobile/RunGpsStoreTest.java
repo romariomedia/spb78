@@ -30,4 +30,15 @@ public class RunGpsStoreTest {
             store.pause(a,id,"second","paused",7000);assertTrue(store.clear(a,id));assertFalse(store.snapshot(a,0,0).getBoolean("exists"));assertTrue(store.snapshot(b,0,0).getBoolean("exists"));
         }finally{for(String uid:new String[]{a,b}){RunGpsStore.Session s=store.session(uid);if(s!=null){store.pause(uid,s.id,s.token,"test_cleanup",s.elapsed);store.clear(uid,s.id);}}}
     }
+    @Test public void rideModeIsPersistedAndCannotChangeOnResume() throws Exception {
+        Context c=InstrumentationRegistry.getInstrumentation().getTargetContext();RunGpsStore store=RunGpsStore.get(c);
+        String uid="ride-test-"+UUID.randomUUID(),id="ride";long t=System.currentTimeMillis();
+        try{
+            store.prepare(uid,id,"bike-token",1,t,0,null,null,null,"bike");assertTrue(store.activate(uid,id,"bike-token"));
+            store.append(uid,id,"bike-token",new RunGpsStore.Fix(t,59.94,30.3,5,1),0);store.pause(uid,id,"bike-token","paused",5000);
+            assertEquals("bike",store.snapshot(uid,0,0).getString("activity"));
+            try{store.prepare(uid,id,"run-token",2,t,5000,null,null,null,"run");fail("Mode change must be rejected");}catch(IllegalStateException expected){}
+            store.prepare(uid,id,"bike-resume",2,t,5000,null,null,null,"bike");assertEquals("bike",store.session(uid).activity);
+        }finally{RunGpsStore.Session s=store.session(uid);if(s!=null){store.pause(uid,s.id,s.token,"test_cleanup",s.elapsed);store.clear(uid,s.id);}}
+    }
 }

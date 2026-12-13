@@ -5,3 +5,7 @@ export const MAX_RUN_SPEED:number;
 export const MAX_RUN_GAP_MS:number;
 export const RUN_SYNC_CONSENT_VERSION:string;
 export const RUN_RANKING_CONSENT_VERSION:string;
+export type GpsActivity='run'|'bike';
+export const MAX_BIKE_SPEED:number;
+export function isGpsActivity(value:unknown):value is GpsActivity;
+export function gpsSpeedLimit(activity?:GpsActivity):number;

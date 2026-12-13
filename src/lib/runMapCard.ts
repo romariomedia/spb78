@@ -1,5 +1,6 @@
 import {planRunMap,tileUrl,DEFAULT_RUN_TILE_URL,DEFAULT_RUN_ATTRIBUTION,type RunMapPlan} from './runMapGeometry';
-import {formatRunPace,formatRunTime,type PersonalRun} from './runTracking';
+import {gpsActivityOf,type PersonalRun} from './runTracking';
+import {gpsBrand,gpsCardMetrics} from './gpsActivityMetrics';
 import type {RunCardFormat} from './runCard';
 
 const NEON='#c5ff38',INK='#f4f7f5',MUTED='#aebbb6',TILE=256;
@@ -27,7 +28,7 @@ async function mapTiles(plan:RunMapPlan,signal?:AbortSignal){
 }
 function font(ctx:CanvasRenderingContext2D,size:number,weight=800,family='SB Manrope'){ctx.font=`${weight} ${Math.round(size)}px "${family}",Arial`;}
 function text(ctx:CanvasRenderingContext2D,value:string,x:number,y:number,size:number,color=INK,weight=800,maxWidth?:number){font(ctx,size,weight);ctx.fillStyle=color;ctx.textAlign='left';if(maxWidth)ctx.fillText(value,x,y,maxWidth);else ctx.fillText(value,x,y);}
-function brand(ctx:CanvasRenderingContext2D,x:number,y:number,size:number){ctx.font=`italic 900 ${size}px "SB Exo 2",Arial`;ctx.textAlign='left';ctx.fillStyle=INK;ctx.fillText('SB',x,y);const sb=ctx.measureText('SB').width;ctx.fillStyle=NEON;ctx.fillText('78',x+sb,y);ctx.fillStyle=INK;ctx.fillText(' RUN',x+sb+ctx.measureText('78').width,y);}
+function brand(ctx:CanvasRenderingContext2D,x:number,y:number,size:number,variant:string){ctx.font=`italic 900 ${size}px "SB Exo 2",Arial`;ctx.textAlign='left';ctx.fillStyle=INK;ctx.fillText('SB',x,y);const sb=ctx.measureText('SB').width;ctx.fillStyle=NEON;ctx.fillText('78',x+sb,y);ctx.fillStyle=INK;ctx.fillText(' '+variant,x+sb+ctx.measureText('78').width,y);}
 function panelLine(ctx:CanvasRenderingContext2D,plan:RunMapPlan,map:Frame){
  const sx=map.w/plan.width,sy=map.h/plan.height,scale=Math.max(1,map.w/900);
  const px=(x:number)=>map.x+x*sx,py=(y:number)=>map.y+y*sy;
@@ -66,25 +67,26 @@ function metric(ctx:CanvasRenderingContext2D,label:string,value:string,x:number,
 /** Brand-first layouts with a dedicated map viewport, not a screenshot of an interactive widget. */
 export async function drawRunMapCard(ctx:CanvasRenderingContext2D,run:PersonalRun,format:RunCardFormat,schematic:boolean,signal?:AbortSignal){
  const w=ctx.canvas.width,h=ctx.canvas.height,m=Math.round(w*.06),scale=w/1080,map=mapFrame(format,w,h);
- await Promise.all([document.fonts.load('italic 900 88px "SB Exo 2"','SB78 RUN'),document.fonts.load('800 36px "SB Manrope"','МАРШРУТ')]);checkAbort(signal);
+ const activity=gpsActivityOf(run),variant=gpsBrand(activity),activityTitle=activity==='bike'?'ЛИЧНАЯ ВЕЛОПРОГУЛКА':'ЛИЧНАЯ ПРОБЕЖКА';
+ await Promise.all([document.fonts.load('italic 900 88px "SB Exo 2"',`SB78 ${variant}`),document.fonts.load('800 36px "SB Manrope"','МАРШРУТ')]);checkAbort(signal);
  const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#14201f');bg.addColorStop(.45,'#0b1214');bg.addColorStop(1,'#080c0e');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);
- const distance=(run.meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});const time=formatRunTime(run.durationMs),pace=formatRunPace(run.durationMs,run.meters)||'—';
+ const distance=(run.meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});const metrics=gpsCardMetrics(run);
  await paintMap(ctx,run,map,schematic,signal);checkAbort(signal);
  ctx.textBaseline='alphabetic';
  if(format==='landscape'){
-  const left=map.x-m-35;brand(ctx,m,Math.round(h*.17),Math.round(w*.06));text(ctx,'ЛИЧНАЯ ПРОБЕЖКА',m,Math.round(h*.235),25*scale,MUTED,800,left);
+  const left=map.x-m-35;brand(ctx,m,Math.round(h*.17),Math.round(w*.057),variant);text(ctx,activityTitle,m,Math.round(h*.235),25*scale,MUTED,800,left);
   ctx.fillStyle=NEON;ctx.fillRect(m,Math.round(h*.285),82*scale,6*scale);
   text(ctx,'ДИСТАНЦИЯ',m,Math.round(h*.365),22*scale,NEON,800,left);text(ctx,distance,m,Math.round(h*.51),96*scale,INK,900,left-65);
   const dw=Math.min(left-65,ctx.measureText(distance).width);text(ctx,'КМ',m+dw+10,Math.round(h*.51),26*scale,NEON,800,left-dw-5);
-  metric(ctx,'ВРЕМЯ',time,m,Math.round(h*.615),left,scale);metric(ctx,'ТЕМП · МИН/КМ',pace,m,Math.round(h*.775),left,scale);
+  const mw=(left-15)/2;for(let i=0;i<metrics.length;i++){const item=metrics[i]!;metric(ctx,item.label,item.value,m+(i%2)*(mw+15),Math.round(h*.615)+Math.floor(i/2)*Math.round(h*.145),mw,Math.min(scale,1.18));}
   text(ctx,new Date(run.endedAt).toLocaleDateString('ru-RU'),m,Math.round(h*.94),19*scale,MUTED,700,left);ctx.textAlign='right';font(ctx,18*scale,800);ctx.fillStyle=INK;ctx.fillText('SPORTBUDDY78',map.x+map.w,h-Math.round(h*.025));
  }else{
-  const story=format==='story';brand(ctx,m,Math.round(h*(story?.073:.105)),Math.round(w*.078));
-  const eyebrow='ЛИЧНАЯ ПРОБЕЖКА';ctx.textAlign='right';font(ctx,22*scale,800);ctx.fillStyle=MUTED;ctx.fillText(eyebrow,w-m,Math.round(h*(story?.073:.105)),w*.39);
+  const story=format==='story';brand(ctx,m,Math.round(h*(story?.073:.105)),Math.round(w*.078),variant);
+  const eyebrow=activityTitle;ctx.textAlign='right';font(ctx,22*scale,800);ctx.fillStyle=MUTED;ctx.fillText(eyebrow,w-m,Math.round(h*(story?.073:.105)),w*.39);
   const statTop=map.y+map.h+(story?53:38)*scale;
   ctx.fillStyle=NEON;ctx.fillRect(m,statTop-16*scale,100*scale,6*scale);
-  if(story){text(ctx,'ДИСТАНЦИЯ',m,statTop+46*scale,25*scale,NEON);text(ctx,distance,m,statTop+178*scale,139*scale,INK,900,w-m*2-90);const dw=Math.min(w-m*2-90,ctx.measureText(distance).width);text(ctx,'КМ',Math.min(w-m-48,m+dw+16),statTop+178*scale,31*scale,NEON);const y=statTop+248*scale;metric(ctx,'ВРЕМЯ',time,m,y,w*.43,1.1*scale);metric(ctx,'ТЕМП · МИН/КМ',pace,w*.53,y,w*.41,1.1*scale);}
-  else{const valueY=statTop+111*scale; text(ctx,'ДИСТАНЦИЯ',m,statTop+28*scale,21*scale,NEON);text(ctx,distance,m,valueY,85*scale,INK,900,w*.44);const dw=Math.min(w*.44,ctx.measureText(distance).width);text(ctx,'КМ',Math.min(w*.52,m+dw+10),valueY,24*scale,NEON);metric(ctx,'ВРЕМЯ',time,w*.55,statTop+28*scale,w*.38,scale);metric(ctx,'ТЕМП · МИН/КМ',pace,w*.55,statTop+120*scale,w*.38,scale);}
+  if(story){text(ctx,'ДИСТАНЦИЯ',m,statTop+46*scale,25*scale,NEON);text(ctx,distance,m,statTop+178*scale,139*scale,INK,900,w-m*2-90);const dw=Math.min(w-m*2-90,ctx.measureText(distance).width);text(ctx,'КМ',Math.min(w-m-48,m+dw+16),statTop+178*scale,31*scale,NEON);const y=statTop+248*scale;for(let i=0;i<metrics.length;i++){const item=metrics[i]!;metric(ctx,item.label,item.value,i%2?w*.53:m,y+Math.floor(i/2)*103*scale,w*.41,1.04*scale);}}
+  else{const valueY=statTop+111*scale; text(ctx,'ДИСТАНЦИЯ',m,statTop+28*scale,21*scale,NEON);text(ctx,distance,m,valueY,85*scale,INK,900,w*.31);const dw=Math.min(w*.31,ctx.measureText(distance).width);text(ctx,'КМ',Math.min(w*.405,m+dw+10),valueY,24*scale,NEON);const startX=w*.45,col=(w-m-startX-12)/2;for(let i=0;i<metrics.length;i++){const item=metrics[i]!;metric(ctx,item.label,item.value,startX+(i%2)*(col+12),statTop+28*scale+Math.floor(i/2)*96*scale,col,.88*scale);}}
   const footer=h-Math.round(w*.039);ctx.strokeStyle='#ffffff38';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(m,footer-42*scale);ctx.lineTo(w-m,footer-42*scale);ctx.stroke();text(ctx,new Date(run.endedAt).toLocaleDateString('ru-RU'),m,footer,21*scale,MUTED,700);font(ctx,21*scale,800);ctx.fillStyle=INK;ctx.textAlign='right';ctx.fillText('SPORTBUDDY78',w-m,footer);
  }
 }

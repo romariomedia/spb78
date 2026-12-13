@@ -23,7 +23,9 @@ final class RunGpsStore {
     private RunGpsStore(Context context) {
         db = SQLiteDatabase.openOrCreateDatabase(new File(context.getNoBackupFilesDir(), "sb78-run-v1.db"), null);
         try(Cursor pragma=db.rawQuery("PRAGMA secure_delete=ON",null)){pragma.moveToFirst();}
-        db.execSQL("CREATE TABLE IF NOT EXISTS sessions (uid TEXT PRIMARY KEY, run_id TEXT NOT NULL, token TEXT NOT NULL, segment INTEGER NOT NULL, first_at INTEGER NOT NULL, elapsed INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, route_id TEXT, course_id TEXT, revision TEXT, count INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS sessions (uid TEXT PRIMARY KEY, run_id TEXT NOT NULL, token TEXT NOT NULL, segment INTEGER NOT NULL, first_at INTEGER NOT NULL, elapsed INTEGER NOT NULL, state TEXT NOT NULL, reason TEXT NOT NULL, route_id TEXT, course_id TEXT, revision TEXT, count INTEGER NOT NULL, activity TEXT NOT NULL DEFAULT 'run')");
+        boolean hasActivity=false;try(Cursor columns=db.rawQuery("PRAGMA table_info(sessions)",null)){while(columns.moveToNext())if("activity".equals(columns.getString(columns.getColumnIndexOrThrow("name"))))hasActivity=true;}
+        if(!hasActivity)db.execSQL("ALTER TABLE sessions ADD COLUMN activity TEXT NOT NULL DEFAULT 'run'");
         db.execSQL("CREATE TABLE IF NOT EXISTS points (uid TEXT NOT NULL, run_id TEXT NOT NULL, at INTEGER NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, accuracy REAL NOT NULL, segment INTEGER NOT NULL, PRIMARY KEY(uid,run_id,at))");
     }
     static boolean validOwner(String uid) { return uid != null && !uid.isEmpty() && uid.length() <= 128 && !uid.contains("/"); }
@@ -31,12 +33,12 @@ final class RunGpsStore {
     static String optionalId(String id) { return validId(id) ? id : null; }
     private static String[] args(String... values) { return values; }
     static final class Session {
-        final String uid, id, token, state, reason, routeId, courseId, revision;
+        final String uid, id, token, state, reason, routeId, courseId, revision, activity;
         final int segment, count;
         final long firstAt, elapsed;
         Session(Cursor c) {
             uid=c.getString(0); id=c.getString(1);token=c.getString(2);segment=c.getInt(3);firstAt=c.getLong(4);elapsed=c.getLong(5);
-            state=c.getString(6);reason=c.getString(7);routeId=c.getString(8);courseId=c.getString(9);revision=c.getString(10);count=c.getInt(11);
+            state=c.getString(6);reason=c.getString(7);routeId=c.getString(8);courseId=c.getString(9);revision=c.getString(10);count=c.getInt(11);activity=c.getString(12);
         }
     }
     static final class Fix {
@@ -46,14 +48,18 @@ final class RunGpsStore {
     }
     synchronized Session session(String uid) {
         if (!validOwner(uid)) return null;
-        try(Cursor c=db.rawQuery("SELECT uid,run_id,token,segment,first_at,elapsed,state,reason,route_id,course_id,revision,count FROM sessions WHERE uid=?",args(uid))){return c.moveToFirst()?new Session(c):null;}
+        try(Cursor c=db.rawQuery("SELECT uid,run_id,token,segment,first_at,elapsed,state,reason,route_id,course_id,revision,count,activity FROM sessions WHERE uid=?",args(uid))){return c.moveToFirst()?new Session(c):null;}
     }
     synchronized Session prepare(String uid,String id,String token,int segment,long firstAt,long elapsed,String routeId,String courseId,String revision) {
+        return prepare(uid,id,token,segment,firstAt,elapsed,routeId,courseId,revision,"run");
+    }
+    synchronized Session prepare(String uid,String id,String token,int segment,long firstAt,long elapsed,String routeId,String courseId,String revision,String activity) {
+        if(!RunGpsPolicy.validActivity(activity)||("bike".equals(activity)&&(courseId!=null||revision!=null)))throw new IllegalArgumentException("Invalid GPS activity");
         if(!validOwner(uid)||!validId(id)||!validId(token)||segment<0||segment>MAX_POINTS||elapsed<0||elapsed>MAX_RUN_MS||firstAt<0||firstAt>System.currentTimeMillis()+30000)throw new IllegalArgumentException("Invalid run session");
         Session old=session(uid);
-        if(old!=null&&(!old.id.equals(id)||!old.state.equals("paused")))throw new IllegalStateException("Unfinished run exists");
+        if(old!=null&&(!old.id.equals(id)||!old.state.equals("paused")||!old.activity.equals(activity)))throw new IllegalStateException("Unfinished run exists");
         if(old!=null&&old.count>=MAX_POINTS)throw new IllegalStateException("Run limit reached");
-        ContentValues values=new ContentValues();values.put("uid",uid);values.put("run_id",id);values.put("token",token);
+        ContentValues values=new ContentValues();values.put("uid",uid);values.put("run_id",id);values.put("token",token);values.put("activity",activity);
         int nextSegment=old==null?segment:Math.max(segment,old.segment+1);
         if(nextSegment>MAX_POINTS)throw new IllegalStateException("Run segment limit reached");
         values.put("segment",nextSegment);values.put("first_at",old!=null&&old.firstAt>0?old.firstAt:firstAt);values.put("elapsed",Math.max(elapsed,old==null?0:old.elapsed));
@@ -92,7 +98,7 @@ final class RunGpsStore {
         try(Cursor c=db.rawQuery("SELECT at,lat,lng,accuracy,segment FROM points WHERE uid=? AND run_id=? AND at>? ORDER BY at LIMIT 12000",args(uid,s.id,Long.toString(after)))){
             while(c.moveToNext())points.put(new Fix(c.getLong(0),c.getDouble(1),c.getDouble(2),c.getDouble(3),c.getInt(4)).json());
         }
-        return new JSONObject().put("exists",true).put("runId",s.id).put("state",s.state).put("reason",s.reason).put("segment",s.segment).put("firstAt",s.firstAt).put("elapsedMs",Math.min(MAX_RUN_MS,Math.max(s.elapsed,liveElapsed))).put("count",s.count).put("routeId",s.routeId).put("courseId",s.courseId).put("courseRevision",s.revision).put("points",points);
+        return new JSONObject().put("exists",true).put("runId",s.id).put("activity",s.activity).put("state",s.state).put("reason",s.reason).put("segment",s.segment).put("firstAt",s.firstAt).put("elapsedMs",Math.min(MAX_RUN_MS,Math.max(s.elapsed,liveElapsed))).put("count",s.count).put("routeId",s.routeId).put("courseId",s.courseId).put("courseRevision",s.revision).put("points",points);
     }
     synchronized boolean clear(String uid,String id) {
         Session s=session(uid);if(s==null)return true;if(!s.id.equals(id)||!s.state.equals("paused"))return false;

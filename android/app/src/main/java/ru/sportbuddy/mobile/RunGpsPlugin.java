@@ -27,6 +27,7 @@ public final class RunGpsPlugin extends Plugin {
         s=store().session(uid);JSObject snapshot=JSObject.fromJSONObject(store().snapshot(uid,after,s==null?0:RunGpsService.liveElapsed(uid,s.id)));
         if(s!=null)snapshot.put("signalWeak",RunGpsService.weakSignal(uid,s.id));call.resolve(snapshot);
     }catch(Exception e){call.reject("Не удалось прочитать GPS-черновик", "RUN_NATIVE_STORAGE");}}
+    @PluginMethod public void capabilities(PluginCall call){call.resolve(new JSObject().put("bike",true));}
     @PluginMethod public void enableNotification(PluginCall call){onMain(call,()->{
         RunGpsService.ensureChannel(getContext());
         if(Build.VERSION.SDK_INT>=33&&getPermissionState("notifications")!=PermissionState.GRANTED){requestPermissionForAlias("notifications",call,"notificationPermissionCallback");return;}
@@ -40,7 +41,7 @@ public final class RunGpsPlugin extends Plugin {
         RunGpsService.stopOther(getContext(),uid);
         RunGpsStore.Session existing=store().session(uid);
         if(existing!=null&&!existing.state.equals("paused")&&!RunGpsService.isRunning(uid,existing.id)&&!RunGpsService.isPending(uid,existing.id,existing.token))store().pause(uid,existing.id,existing.token,"interrupted",existing.elapsed);
-        RunGpsStore.Session s=store().prepare(uid,id,UUID.randomUUID().toString(),call.getInt("segment",0),call.getData().optLong("firstAt",0L),call.getData().optLong("elapsedMs",0L),call.getString("routeId"),call.getString("courseId"),call.getString("courseRevision"));
+        RunGpsStore.Session s=store().prepare(uid,id,UUID.randomUUID().toString(),call.getInt("segment",0),call.getData().optLong("firstAt",0L),call.getData().optLong("elapsedMs",0L),call.getString("routeId"),call.getString("courseId"),call.getString("courseRevision"),call.getString("activity","run"));
         RunGpsService.requestStart(getContext(),s);call.resolve(new JSObject().put("accepted",true));
     });}
     @PluginMethod public void snapshot(PluginCall call){onMain(call,()->resolveSnapshot(call,owner(call),Math.max(0,call.getData().optLong("after",0L))));}
