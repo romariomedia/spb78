@@ -183,3 +183,24 @@ test('trainer request push is suppressed after cancellation or replacement and d
   assert.equal((await request(fixture(),'a',{action:'test'})).statusCode,404);
   assert.equal((await request(fixture({'users/a':{isSuspended:true}}),'a',{action:'test'})).statusCode,403);
  });
+
+test('invalid response from old device binding cannot delete a newly registered account',async()=>{
+ const f=fixture({'users/b':{},'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
+ const changed={uid:'c',token:'token',updatedAt:Date.now()+1};
+ await deliverNotification(f.db,{send:async()=>{f.rows.set('pushDevices/d',changed);throw Object.assign(Error(),{code:'messaging/registration-token-not-registered'});}},job(),'b');
+ assert.deepEqual(f.rows.get('pushDevices/d'),changed);
+});
+test('queued training message is not delivered after membership is removed',async()=>{
+ const f=fixture({'users/b':{},'trainings/tr_1':{participantIds:['a']},'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
+ const j={...job(),link:'#chat=training_tr_1'};
+ await deliverNotification(f.db,f.messaging,j,'b');
+ assert.equal(f.rows.has('notificationInboxes/b'),false);assert.equal(f.sends.length,0);
+ f.rows.set('trainings/tr_1',{participantIds:['a','b']});
+ await deliverNotification(f.db,f.messaging,j,'b');assert.equal(f.sends.length,1);
+});
+test('suspended account cannot register but may remove its own existing push binding',async()=>{
+ const {notificationId}=await import('../server/notification-policy.js');const token='a-device-token-long-enough';
+ const key='pushDevices/'+notificationId(token),f=fixture({'users/a':{isSuspended:true},[key]:{uid:'a',token}});
+ assert.equal((await request(f,'a',{action:'register',token})).statusCode,403);
+ assert.equal((await request(f,'a',{action:'unregister',token})).statusCode,200);assert.equal(f.rows.has(key),false);
+});

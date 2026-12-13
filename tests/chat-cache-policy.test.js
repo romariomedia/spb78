@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeChatReadResult,mergeChatSendResult,pruneUnavailableGroupThreads} from '../shared/chat-cache-policy.js';
+import {mergeChatReadResult,mergeChatSendResult,pruneUnavailableGroupThreads,mergeChatHistoryResult,mergeRealtimeChatThread,canApplyGroupResponse} from '../shared/chat-cache-policy.js';
 
 test('removed training chat is deleted from local cache while direct chat stays',()=>{
   const source={
@@ -66,4 +66,23 @@ test('fresh send retains older cached history and deduplicates messages',()=>{
  const merged=mergeChatSendResult({lastMessageAt:100,messages:[old]},incoming,sent);
  assert.deepEqual(merged.messages,[old,sent]);assert.equal(merged.lastMessage.id,'b');
  assert.deepEqual(mergeChatSendResult(undefined,incoming,sent),incoming);
+});
+
+test('delayed history preserves live messages, read flags and tombstones',()=>{
+ const old={id:'a',senderId:'other',timestamp:100,text:'old'};
+ const deleted={id:'b',senderId:'other',timestamp:200,text:'deleted',deletedAt:300,read:true};
+ const latest={id:'c',senderId:'other',timestamp:400,text:'new'};
+ const merged=mergeChatHistoryResult([deleted,latest],[old,{...deleted,text:'stale',deletedAt:undefined,read:false}],'me',200);
+ assert.deepEqual(merged,[{...old,read:true},deleted,{...latest,read:false}]);
+});
+
+test('stale realtime thread cannot regress local read boundary or newest message',()=>{
+ const latest={id:'b',senderId:'other',timestamp:400,read:true};
+ const old={id:'a',senderId:'other',timestamp:100};
+ const cached={messages:[latest],lastMessage:latest,lastMessageAt:400,readAt:{me:400},unreadCount:{me:0}};
+ const incoming={messages:[old],lastMessage:old,lastMessageAt:100,readAt:{me:50},unreadCount:{me:1}};
+ const result=mergeRealtimeChatThread(cached,incoming,'me');
+ assert.equal(result.lastMessage.id,'b');assert.equal(result.readAt.me,400);assert.equal(result.unreadCount.me,0);
+ assert.deepEqual(result.messages,[{...old,read:true},latest]);
+ assert.equal(canApplyGroupResponse(undefined,false),false);assert.equal(canApplyGroupResponse(cached,true),false);
 });

@@ -43,12 +43,13 @@ test('server-confirmed messages deduplicate by id, keep newer last message and n
 
 test('late send and delete results never write an earlier chat into another account cache',async()=>{
  const mocks={name:'chat-account-fixtures',setup(b){
-   b.onResolve({filter:/^(firebase\/firestore|\.\/serverApi|\.\.\/lib\/firebase|\.\/repository)$/},args=>({path:args.path,namespace:'chat-account'}));
+   b.onResolve({filter:/^(firebase\/firestore|\.\/serverApi|\.\/firebaseAuth|\.\.\/lib\/firebase|\.\/repository)$/},args=>({path:args.path,namespace:'chat-account'}));
    b.onLoad({filter:/.*/,namespace:'chat-account'},args=>({loader:'js',contents:({
      'firebase/firestore':'export const collection=()=>{},onSnapshot=()=>{},query=()=>{},where=()=>{};',
      './serverApi':'export const callServer=(...args)=>globalThis.__chatRequest(...args);',
      '../lib/firebase':'export const db={};',
-     './repository':'export let CURRENT_USER_ID="a";globalThis.__switchChatAccount=id=>{CURRENT_USER_ID=id;};'
+     './firebaseAuth':'export const auth={get currentUser(){return {uid:globalThis.__chatUid||"a"}}};',
+     './repository':'export let CURRENT_USER_ID="a";globalThis.__switchChatAccount=id=>{CURRENT_USER_ID=id;globalThis.__chatUid=id;};'
    })[args.path]}));
  }};
  const bundled=await build({entryPoints:['src/services/chats.ts'],bundle:true,write:false,format:'esm',platform:'node',plugins:[mocks]});

@@ -1,3 +1,4 @@
+import {mergeChatHistoryResult} from '../../shared/chat-cache-policy.js';
 import type {AppNotification,ChatCategory,ChatMessage,ChatThread,Training,UserProfile} from './types';
 import {SPORTBUDDY_PUBLIC_URL,trainingShareCopy} from '../../shared/share-links.js';
 
@@ -66,9 +67,10 @@ export function visibleNotifications(items:readonly AppNotification[],unreadOnly
 
 /** Keep only the server-confirmed message and preserve newer live history. */
 export function appendConfirmedMessage(thread:ChatThread,message:ChatMessage):ChatThread{
- const messages=[...new Map([...(thread.messages||[]),message].map(m=>[m.id,m])).values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-200);
+ const messages=mergeChatHistoryResult(thread.messages||[],[message]);
+ const confirmed=messages.find(m=>m.id===message.id)||message;
  if(message.timestamp<Number(thread.lastMessageAt||0))return {...thread,messages};
- return {...thread,messages,lastMessage:message,lastMessageAt:message.timestamp};
+ return {...thread,messages,lastMessage:confirmed,lastMessageAt:message.timestamp};
 }
 
 /** The card is the accessible link; do not repeat the exact canonical URL as raw text. */

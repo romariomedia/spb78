@@ -11,8 +11,7 @@ export const isAndroidPush=()=>Capacitor.isNativePlatform()&&Capacitor.getPlatfo
 export function nativePushToken(){try{return localStorage.getItem(KEY)||'';}catch{return '';}}
 function remember(token:string){try{if(token)localStorage.setItem(KEY,token);else localStorage.removeItem(KEY);}catch{/* no storage */}}
 function serialized<T>(task:()=>Promise<T>):Promise<T>{const result=queue.then(task,task);queue=result.catch(()=>{});return result;}
-async function bindToken(token:string,user:NonNullable<typeof auth.currentUser>,action:'register'|'unregister'){
- const authorization=await user.getIdToken();
+async function bindToken(token:string,authorization:string,action:'register'|'unregister'){
  const response=await apiFetch('/api/notifications',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+authorization},body:JSON.stringify({action,token,platform:'android'}),signal:AbortSignal.timeout(15000)});
  if(!response.ok)throw Error('Не удалось подключить уведомления к аккаунту. Повторите позже.');
 }
@@ -41,17 +40,20 @@ export function enableNativePush(prompt=true){
   await PushNotifications.createChannel({id:'sportbuddy',name:'SportBuddy78',description:'Сообщения, друзья, тренировки и события',importance:4,visibility:0});
   const token=await obtainToken();
   if(expected!==generation||auth.currentUser?.uid!==user.uid)return;
-  await bindToken(token,user,'register');
-  if(expected!==generation||auth.currentUser?.uid!==user.uid){await bindToken(token,user,'unregister');return;}
+  const authorization=await user.getIdToken();
+  if(expected!==generation||auth.currentUser?.uid!==user.uid)return;
+  await bindToken(token,authorization,'register');
+  if(expected!==generation||auth.currentUser?.uid!==user.uid){await bindToken(token,authorization,'unregister');return;}
   remember(token);
  });
 }
 export function disableNativePush(){
  generation++;
- const token=nativePushToken(),user=auth.currentUser;remember('');
+ const token=nativePushToken(),user=auth.currentUser,authorization=token&&user?user.getIdToken():undefined;remember('');
+ void authorization?.catch(()=>undefined);
  return serialized(async()=>{
   // Delete the FCM token even if the server is unreachable.
-  try{if(token&&user)await bindToken(token,user,'unregister');}
+  try{if(token&&authorization)await bindToken(token,await authorization,'unregister');}
   finally{try{await PushNotifications.removeAllDeliveredNotifications();}finally{await PushNotifications.unregister();}}
  });
 }

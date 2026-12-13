@@ -343,7 +343,10 @@ async function chatMutation(db, uid, body) {
     if(!snap.exists) return {messages:[]};
     const thread=snap.data()||{};
     if(!cleanArray(thread.participantIds).includes(uid)) throw Object.assign(new Error('Нет доступа к чату'),{status:403});
-    if(!isGroupThread(thread)){
+    if(isGroupThread(thread)){
+      const entity=await db.collection(isTrainingThread(thread)?'trainings':'events').doc(String(isTrainingThread(thread)?thread.trainingId:thread.eventId)).get();
+      if(!entity.exists||!cleanArray(entity.data()?.participantIds).includes(uid))throw Object.assign(new Error('Нет доступа к чату'),{status:403});
+    }else{
       const otherId=cleanArray(thread.participantIds).find(id=>id!==uid);
       if(!otherId) throw Object.assign(new Error('Некорректный чат'),{status:400});
       const [meS,otherS]=await Promise.all([db.collection('users').doc(uid).get(),db.collection('users').doc(otherId).get()]);
@@ -485,6 +488,7 @@ async function chatMutation(db, uid, body) {
       if(!userS.exists) throw Object.assign(new Error('Профиль не найден'),{status:404});
       if(!premiumActive(userS.data()||{})) throw Object.assign(new Error('Переписка доступна только Premium'),{status:403});
 
+      const currentParticipants=cleanArray(groupEntity.participantIds);
       const now=Date.now();
       assertChatRateLimit(current,uid,now);
       const legacy=Array.isArray(current.recentMessages)?current.recentMessages:(Array.isArray(current.messages)?current.messages:[]);
@@ -507,16 +511,16 @@ async function chatMutation(db, uid, body) {
           }
         }
       }
-      const baseUnread=current.unreadCount&&typeof current.unreadCount==='object'?{...current.unreadCount}:Object.fromEntries(participants.map(id=>[id,0]));
-      for(const recipientId of participants){
+      const baseUnread=current.unreadCount&&typeof current.unreadCount==='object'?{...current.unreadCount}:Object.fromEntries(currentParticipants.map(id=>[id,0]));
+      for(const recipientId of currentParticipants){
         if(recipientId!==uid)baseUnread[recipientId]=Math.min(999,Number(baseUnread[recipientId]||0)+1);
       }
       baseUnread[uid]=Number(baseUnread[uid]||0);
       const recentMessages=buildRecentMessages(current,message);
-      const thread={...current,participantIds:cleanArray(groupEntity.participantIds),messages:recentMessages,recentMessages,lastMessage:message,lastMessageAt:ts,
+      const thread={...current,participantIds:currentParticipants,messages:recentMessages,recentMessages,lastMessage:message,lastMessageAt:ts,
         messageCount:Number(current.messageCount||legacy.length)+1,messageStorageVersion:2,unreadCount:baseUnread,
         typingAt:{...(current.typingAt||{}),[uid]:0},lastSenderAt:{...(current.lastSenderAt||{}),[uid]:now}};
-      const recipients=participants.filter(id=>id!==uid);
+      const recipients=currentParticipants.filter(id=>id!==uid);
       if(recipients.length)enqueueNotification(tx,db,{id:message.id,actorId:uid,recipients,category:'messages',kind:'message',title:`Чат: ${String(groupEntity.title||'Группа SportBuddy78').slice(0,80)}`,message:isEventThread(current)?'Новое сообщение в группе события.':'Новое сообщение в группе тренировки.',link:'#chat='+encodeURIComponent(chatId)});
       tx.set(messageRef,message);tx.set(chatRef,thread,{merge:true});
       return {message,thread};

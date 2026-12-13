@@ -1,10 +1,14 @@
 import { collection, onSnapshot, query, where, Unsubscribe } from 'firebase/firestore';
+import {auth} from './firebaseAuth';
 import { callServer } from './serverApi';
 import { db } from '../lib/firebase';
 import { ChatMessage, ChatThread, UserProfile } from '../lib/types';
 import { CURRENT_USER_ID } from './repository';
-import { mergeChatReadResult, mergeChatSendResult, pruneUnavailableGroupThreads } from '../../shared/chat-cache-policy.js';
+import { mergeChatReadResult, mergeChatSendResult, pruneUnavailableGroupThreads, mergeChatHistoryResult, mergeRealtimeChatThread, canApplyGroupResponse, isGroupChatThread } from '../../shared/chat-cache-policy.js';
 
+const revokedGroups=new Map<string,Set<string>>();
+export function isRevokedChat(uid:string,id:string){return revokedGroups.get(uid)?.has(id)===true;}
+function isCurrent(uid:string){return CURRENT_USER_ID===uid&&auth.currentUser?.uid===uid;}
 const CHATS_STORAGE_KEY = 'sportbuddy_chats_spb_v2';
 const storageKey = (userId = CURRENT_USER_ID) => `${CHATS_STORAGE_KEY}:${userId || 'anonymous'}`;
 export function buildChatId(userA: string, userB: string): string {
@@ -22,8 +26,9 @@ function readAllThreads(userId = CURRENT_USER_ID): Record<string, ChatThread> {
 
 /** Preserve live conversations when localStorage is unavailable or identities refresh. */
 export function mergeKnownChatThreads(userId: string, cached: ChatThread[], live: ChatThread[]): ChatThread[] {
-  return [...new Map([...cached,...live].filter(thread=>thread.participantIds?.includes(userId))
-    .map(thread=>[thread.id,thread])).values()].sort((a,b)=>b.lastMessageAt-a.lastMessageAt);
+  const merged=new Map<string,ChatThread>();
+  for(const thread of [...cached,...live])if(thread.participantIds?.includes(userId)&&!isRevokedChat(userId,thread.id))merged.set(thread.id,mergeRealtimeChatThread(merged.get(thread.id),thread,userId));
+  return [...merged.values()].sort((a,b)=>b.lastMessageAt-a.lastMessageAt);
 }
 export function chatThreadsForCategory(user: UserProfile, category: 'matches'|'friends'|'trainings'|'events'|'trainers', threads: ChatThread[]): ChatThread[] {
   const ids=category==='friends' ? user.friendIds || [] : user.matchIds || [];
@@ -61,6 +66,7 @@ function writeAllThreads(threads: Record<string, ChatThread>, userId = CURRENT_U
 }
 
 export function clearChatCache(userId: string): void {
+  revokedGroups.delete(userId);
   try { localStorage.removeItem(storageKey(userId)); } catch { /* storage unavailable */ }
 }
 
@@ -167,9 +173,16 @@ export function subscribeChatThreads(
     query(collection(db, 'chats'), where('participantIds', 'array-contains', currentUser.id)),
     {includeMetadataChanges:true},
     (snapshot) => {
+      if(!isCurrent(currentUser.id))return;
       const liveIds=snapshot.docs.map(chatDoc=>chatDoc.id);
       const removedIds=snapshot.docChanges().filter(change=>change.type==='removed').map(change=>change.doc.id);
-      const stored = pruneUnavailableGroupThreads(readAllThreads(currentUser.id),{
+      const previous=readAllThreads(currentUser.id);
+      if(!snapshot.metadata.fromCache){const revoked=revokedGroups.get(currentUser.id)||new Set<string>();const live=new Set(liveIds);
+        for(const [id,thread] of Object.entries(previous))if(isGroupChatThread(thread)&&!live.has(id))revoked.add(id);
+        for(const id of removedIds)if(id.startsWith('training_')||id.startsWith('event_')||isGroupChatThread(previous[id]))revoked.add(id);
+        for(const id of liveIds)revoked.delete(id);revokedGroups.set(currentUser.id,revoked);
+      }
+      const stored = pruneUnavailableGroupThreads(previous,{
         liveIds,
         removedIds,
         authoritative:snapshot.metadata.fromCache===false
@@ -180,20 +193,9 @@ export function subscribeChatThreads(
         const companionId = isGroup ? '' : (data.participantIds.find((id) => id !== currentUser.id) || '');
         if (!isGroup && !companionId) return;
         const sourceMessages = data.recentMessages || data.messages || [];
-        const merged=new Map<string,ChatMessage>();
-        for(const message of stored[chatDoc.id]?.messages||[])merged.set(message.id,message);
-        for(const message of sourceMessages)merged.set(message.id,{
-          ...message,
-          read: message.senderId === currentUser.id || message.timestamp <= (data.readAt?.[currentUser.id] ?? 0),
-          createdAt: formatTimeLabel(message.timestamp)
-        });
-        stored[chatDoc.id] = {
-          ...stored[chatDoc.id],
-          ...data,
-          id: chatDoc.id,
-          companionId,
-          messages:[...merged.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-200)
-        };
+        if(isRevokedChat(currentUser.id,chatDoc.id))return;
+        const incoming={...data,id:chatDoc.id,companionId,messages:sourceMessages.map(message=>({...message,read:message.senderId===currentUser.id||message.timestamp<=Number(data.readAt?.[currentUser.id]||0),createdAt:formatTimeLabel(message.timestamp)}))} as ChatThread;
+        stored[chatDoc.id]=mergeRealtimeChatThread(stored[chatDoc.id],incoming,currentUser.id);
       });
       writeAllThreads(stored,currentUser.id);
 
@@ -215,7 +217,8 @@ export function subscribeChatThreads(
 
 
 export async function loadChatHistory(chatId: string, userId: string): Promise<ChatMessage[]> {
-  const data=await callServer<{messages:ChatMessage[]}>('/api/sportbuddy-mutation',{action:'chat',operation:'history',chatId});
+  const data=await callServer<{messages:ChatMessage[]}>('/api/sportbuddy-mutation',{action:'chat',operation:'history',chatId},userId);
+  if(!isCurrent(userId)||isRevokedChat(userId,chatId))throw Error('Доступ к чату изменился');
   const threads=readAllThreads(userId);
   const cached=threads[chatId];
   const readAt=Number(cached?.readAt?.[userId]||0);
@@ -224,11 +227,12 @@ export async function loadChatHistory(chatId: string, userId: string): Promise<C
     read:message.senderId===userId||message.timestamp<=readAt,
     createdAt:formatTimeLabel(message.timestamp)
   })).sort((a,b)=>a.timestamp-b.timestamp).slice(-200);
+  const merged=mergeChatHistoryResult(cached?.messages||[],messages,userId,readAt);
   if(cached){
-    threads[chatId]={...cached,messages};
+    threads[chatId]={...cached,messages:merged};
     writeAllThreads(threads,userId);
   }
-  return messages;
+  return merged;
 }
 
 export async function ensureTrainingGroupChat(trainingId:string):Promise<{chatId:string;archived:boolean}>{
@@ -243,10 +247,11 @@ export async function sendGroupMessage(chatId:string,text:string,replyToMessageI
   const uid=CURRENT_USER_ID;
   const result=await callServer<{message:ChatMessage;thread:ChatThread}>('/api/sportbuddy-mutation',{
     action:'chat',operation:'sendGroup',chatId,text,...(replyToMessageId?{replyToMessageId}:{})
-  });
-  if(CURRENT_USER_ID!==uid)return result.message;
+  },uid);
+  if(!isCurrent(uid)||isRevokedChat(uid,chatId))return result.message;
   const threads=readAllThreads(uid);
-  threads[chatId]=mergeChatSendResult(threads[chatId],result.thread,result.message);
+  if(!canApplyGroupResponse(threads[chatId],isRevokedChat(uid,chatId)))return result.message;
+  threads[chatId]=mergeChatSendResult(threads[chatId],result.thread,result.message,uid);
   writeAllThreads(threads,uid);
   return result.message;
 }
@@ -257,9 +262,9 @@ export async function sendChatMessage(chatId: string, companionId: string, text:
   const uid=CURRENT_USER_ID;
   const result = await callServer<{message:ChatMessage;thread:ChatThread}>('/api/sportbuddy-mutation', {
     action:'chat', chatId, companionId, text, ...(replyToMessageId?{replyToMessageId}:{})
-  });
-  if(CURRENT_USER_ID!==uid)return result.message;
-  const threads=readAllThreads(uid); threads[chatId]=mergeChatSendResult(threads[chatId],{...result.thread,companionId},result.message); writeAllThreads(threads,uid); return result.message;
+  },uid);
+  if(!isCurrent(uid))return result.message;
+  const threads=readAllThreads(uid); threads[chatId]=mergeChatSendResult(threads[chatId],{...result.thread,companionId},result.message,uid); writeAllThreads(threads,uid); return result.message;
 }
 
 export async function setChatTyping(chatId:string, active:boolean):Promise<void>{
@@ -268,8 +273,8 @@ export async function setChatTyping(chatId:string, active:boolean):Promise<void>
 
 export async function deleteChatMessage(chatId:string,messageId:string):Promise<ChatMessage>{
   const uid=CURRENT_USER_ID;
-  const result=await callServer<{message:ChatMessage}>('/api/sportbuddy-mutation',{action:'chat',operation:'deleteMessage',chatId,messageId});
-  if(CURRENT_USER_ID!==uid)return result.message;
+  const result=await callServer<{message:ChatMessage}>('/api/sportbuddy-mutation',{action:'chat',operation:'deleteMessage',chatId,messageId},uid);
+  if(!isCurrent(uid)||isRevokedChat(uid,chatId))return result.message;
   const threads=readAllThreads(uid),thread=threads[chatId];
   if(thread){
     thread.messages=thread.messages.map(message=>message.id===messageId?result.message:message);
@@ -285,8 +290,8 @@ export async function markThreadAsRead(chatId: string): Promise<void> {
   if (!thread || !thread.participantIds.includes(uid)) return;
   const result = await callServer<{readAt:number;unreadCount:number;lastMessageAt:number}>('/api/sportbuddy-mutation', {
     action:'chat', operation:'read', chatId, throughTimestamp:thread.lastMessageAt
-  });
-  if (CURRENT_USER_ID !== uid) return;
+  },uid);
+  if (!isCurrent(uid)||isRevokedChat(uid,chatId)) return;
   const threads=readAllThreads(uid), latest=threads[chatId];
   if (!latest) return;
   threads[chatId]=mergeChatReadResult(latest,uid,result);

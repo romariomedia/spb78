@@ -1,3 +1,4 @@
+import {mergeChatHistoryResult} from '../shared/chat-cache-policy.js';
 import {TrainerLevelBadge} from './components/TrainerLevelBadge';
 import {TrainerBookings} from './components/TrainerBookings';
 import { PersonalTrainerPanel } from './components/PersonalTrainerPanel';
@@ -38,7 +39,7 @@ import {
 } from './lib/types';
 import {
   loadChatThreads, loadCachedChatThreads, mergeKnownChatThreads, chatThreadsForCategory, sendChatMessage, sendTrainingGroupMessage, ensureTrainingGroupChat, ensureEventGroupChat, markThreadAsRead, deleteChatMessage, setChatTyping,
-  buildChatId, clearChatCache, removeChatFromCache, loadChatHistory, subscribeChatThreads
+  buildChatId, clearChatCache, removeChatFromCache, loadChatHistory, subscribeChatThreads, isRevokedChat
 } from './services/chats';
 import { 
   loadAppData, loadPublicProfilePage, loadPublicProfilesByIds, createTraining, toggleJoinTraining, toggleLikeProfile,
@@ -353,7 +354,7 @@ export default function App(): JSX.Element {
   const [openChatId, setOpenChatId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
   const chatDrafts=useRef(new Map<string,string>());
-  const chatSendBusy=useRef(false);
+  const chatSendBusy=useRef<symbol|null>(null);
   const chatContext=useRef<{uid:string;id:string|null;category:ChatCategory}>({uid:'',id:null,category:'matches'});
   chatContext.current={uid:currentUser?.id||'',id:openChatId,category:chatCategory};
   const [chatSearch, setChatSearch] = useState('');
@@ -780,6 +781,7 @@ export default function App(): JSX.Element {
     setAllUsers([]);
     setTrainings([]);
     setFeedPosts([]);
+    chatSendBusy.current=null;setChatSending(false);
     setChatThreads([]);
     setAllChatThreads([]);
     setLocalNotifications(import.meta.env.DEV ? generateDemoNotifications() : []);
@@ -967,9 +969,10 @@ export default function App(): JSX.Element {
     let cancelled=false;
     void loadChatHistory(openChatId,currentUser.id)
       .then(messages=>{
-        if(cancelled)return;
+        if(cancelled||chatContext.current.uid!==currentUser.id||isRevokedChat(currentUser.id,openChatId))return;
         setChatMessagesOffline(false);
-        setChatThreads(previous=>previous.map(item=>item.id===openChatId?{...item,messages}:item));
+        const patch=(item:ChatThread)=>item.id===openChatId?{...item,messages:mergeChatHistoryResult(item.messages,messages,currentUser.id,Number(item.readAt?.[currentUser.id]||0))}:item;
+        setChatThreads(previous=>previous.map(patch));setAllChatThreads(previous=>previous.map(patch));
       })
       .catch(()=>{if(!cancelled)setChatMessagesOffline(true);});
     return ()=>{cancelled=true;};
@@ -1175,21 +1178,21 @@ export default function App(): JSX.Element {
     const uid=currentUser.id,id=openChatThread.id,category=chatCategory,key=uid+':'+id;
     if(CURRENT_USER_ID!==uid||chatCategoryFor(currentUser,openChatThread)===null)return;
     const text=chatDraft.trim(),replyTarget=chatReplyTarget;
-    chatSendBusy.current=true;setChatSending(true);triggerHapticImpact('light');
+    const sendToken=Symbol(key);chatSendBusy.current=sendToken;setChatSending(true);triggerHapticImpact('light');
     updateChatDraft('');setChatReplyTarget(null);
     void setChatTyping(id,false).catch(()=>undefined);
     const sending=openChatIsGroup?sendTrainingGroupMessage(id,text,replyTarget?.id):sendChatMessage(id,openChatCompanion!.id,text,replyTarget?.id);
     void sending.then(message=>{
-      if(chatContext.current.uid!==uid||CURRENT_USER_ID!==uid)return;
+      if(chatSendBusy.current!==sendToken||chatContext.current.uid!==uid||CURRENT_USER_ID!==uid||isRevokedChat(uid,id))return;
       const patch=(thread:ChatThread)=>thread.id===id?appendConfirmedMessage(thread,message):thread;
       setAllChatThreads(previous=>previous.map(patch));
       if(chatContext.current.category===category)setChatThreads(previous=>previous.map(patch));
     }).catch(error=>{
-      if(chatContext.current.uid!==uid)return;
+      if(chatSendBusy.current!==sendToken||chatContext.current.uid!==uid||isRevokedChat(uid,id))return;
       chatDrafts.current.set(key,text);
       if(chatContext.current.id===id){setChatDraft(text);setChatReplyTarget(replyTarget);}
       notify(error instanceof Error?error.message:'Не удалось отправить сообщение','err');
-    }).finally(()=>{chatSendBusy.current=false;setChatSending(false);});
+    }).finally(()=>{if(chatSendBusy.current===sendToken){chatSendBusy.current=null;if(chatContext.current.uid===uid)setChatSending(false);}});
   };
 
   const openTrainingGroupChat=async(training:Training)=>{
@@ -1445,7 +1448,10 @@ export default function App(): JSX.Element {
   // Create new training submission
   const handleSubmitTraining = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTrTitle.trim() || !currentUser) return;
+    if (!currentUser) return;
+    if (newTrTitle.trim().length<2||newTrTitle.length>120) {notify('Название тренировки: от 2 до 120 символов','err');return;}
+    if (!Number.isInteger(newTrMax)||newTrMax<2||newTrMax>100) {notify('Количество мест: целое число от 2 до 100','err');return;}
+    if (newTrDesc.length>2000) {notify('Описание: не более 2000 символов','err');return;}
     if (!getDistrict(newTrDistrict)) { notify('Выберите район места встречи', 'err'); return; }
     if (!newTrLocationSelected) { notify('Выберите место встречи на карте', 'err'); return; }
     if (selectedVenueForTraining && !venueRentalConfirmed) {
@@ -1477,7 +1483,7 @@ export default function App(): JSX.Element {
         lat: newTrCoords.lat,
         lng: newTrCoords.lng,
         level: newTrLevel,
-        participantsMax: Number(newTrMax) || 10,
+        participantsMax: newTrMax,
         participantGender: newTrGender,
         description: newTrDesc,
         ...(selectedVenueForTraining ? {
@@ -3283,6 +3289,7 @@ export default function App(): JSX.Element {
               placeholder={newTrSport === 'Походы'
                 ? 'Например: Поход к Линдуловской роще'
                 : 'Например: Утренняя интервальная беговая'}
+              maxLength={120}
               value={newTrTitle}
               onChange={e => setNewTrTitle(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
@@ -3366,7 +3373,8 @@ export default function App(): JSX.Element {
               <input
                 type="number"
                 min={2}
-                max={50}
+                max={100}
+                step={1}
                 value={newTrMax}
                 onChange={e => setNewTrMax(Number(e.target.value))}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2.5 text-slate-100 font-mono font-bold"
@@ -3405,6 +3413,7 @@ export default function App(): JSX.Element {
               placeholder={newTrSport === 'Походы'
                 ? 'Куда идём, примерная дистанция, продолжительность, что взять с собой и где встречаемся...'
                 : 'Что берем с собой, как находим друг друга, темп пробежки...'}
+              maxLength={2000}
               value={newTrDesc}
               onChange={e => setNewTrDesc(e.target.value)}
               className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"

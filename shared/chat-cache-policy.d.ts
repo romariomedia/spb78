@@ -20,5 +20,8 @@ export function mergeChatReadResult<T extends {messages:any[];readAt?:Record<str
 ):T;
 
 export function mergeChatSendResult<T extends {messages:any[];lastMessageAt:number}>(
-  cached:T|undefined,incoming:T,message:T['messages'][number]
+  cached:T|undefined,incoming:T,message:T['messages'][number],uid?:string
 ):T;
+export function mergeChatHistoryResult<T extends {id:string;timestamp:number;senderId?:string;read?:boolean;deletedAt?:unknown}>(cached:T[],incoming:T[],uid?:string,readAt?:number):T[];
+export function mergeRealtimeChatThread<T extends {messages:any[];lastMessageAt:number;readAt?:Record<string,number>;unreadCount?:Record<string,number>}>(cached:T|undefined,incoming:T,uid:string):T;
+export function canApplyGroupResponse(cached:unknown,revoked:boolean):boolean;

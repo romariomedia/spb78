@@ -5,6 +5,16 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { cleanSettings,isQuiet,matchesTraining,mergeInbox } from './notification-policy.js';
 import { matchesAdminPushAudience } from './admin-push.js';
 
+function sameBinding(a,b){return !!a&&!!b&&a.uid===b.uid&&a.token===b.token&&a.updatedAt===b.updatedAt;}
+async function deleteDeviceIfCurrent(db,ref,expected){
+  await db.runTransaction(async tx=>{const snap=await tx.get(ref);if(sameBinding(snap.data(),expected))tx.delete(ref);});
+}
+async function activeMessageGroup(db,job,uid){
+  const match=job.kind==='message'&&/^#chat=(training_|event_)([a-zA-Z0-9_-]+)$/.exec(job.link||'');
+  if(!match)return true;
+  const group=await db.collection(match[1]==='training_'?'trainings':'events').doc(match[2]).get();
+  return group.exists&&Array.isArray(group.data()?.participantIds)&&group.data().participantIds.includes(uid);
+}
 export async function deliverNotification(db,messaging,job,uid,pushEnabled=true) {
   if(uid===job.actorId)return;
   const [userSnap,prefSnap]=await Promise.all([db.collection('users').doc(uid).get(),db.collection('notificationSettings').doc(uid).get()]);
@@ -12,6 +22,7 @@ export async function deliverNotification(db,messaging,job,uid,pushEnabled=true)
   const user={...userSnap.data(),id:uid},prefs=cleanSettings(prefSnap.data());
   if(user.isSuspended===true)return;
   if((user.blockedUserIds||[]).includes(job.actorId)||(job.kind!=='push_test'&&!prefs[job.category]))return;
+  if(!await activeMessageGroup(db,job,uid))return;
   // A queued request may have been cancelled, accepted or replaced before delivery.
   if(job.kind==='friend_request') {
     const latest=await db.collection('friendRequests').doc(job.entityId || `${job.actorId}__${uid}`).get();
@@ -53,11 +64,14 @@ export async function deliverNotification(db,messaging,job,uid,pushEnabled=true)
   if(pushEnabled && (job.kind==='push_test'||!isQuiet(prefs))) {
     const devices=await db.collection('pushDevices').where('uid','==',uid).limit(20).get();
     for(const device of devices.docs) {
-      if(device.data().updatedAt<Date.now()-90*86400000){await device.ref.delete();continue;}
+      const expected=device.data();
+      if(expected.updatedAt<Date.now()-90*86400000){await deleteDeviceIfCurrent(db,device.ref,expected);continue;}
+      const [current,latestUser]=await Promise.all([device.ref.get(),db.collection('users').doc(uid).get()]);
+      if(!sameBinding(current.data(),expected)||!latestUser.exists||latestUser.data()?.isSuspended===true||(latestUser.data()?.blockedUserIds||[]).includes(job.actorId)||!await activeMessageGroup(db,job,uid))continue;
       try {
-        await messaging.send(notificationPayload(device.data(),job,uid));
+        await messaging.send(notificationPayload(expected,job,uid));
       }catch(e){
-        if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(e.code))await device.ref.delete();
+        if(['messaging/registration-token-not-registered','messaging/invalid-registration-token'].includes(e.code))await deleteDeviceIfCurrent(db,device.ref,expected);
         else throw e;
       }
     }
