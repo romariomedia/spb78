@@ -122,6 +122,7 @@ export function RunPanel({userId,initialView,onClose,onSaved}:Props){
   },[mode,result,cardBackground,cardPhoto,cardFormat]);
 
   async function start(){
+    if(pointsRef.current.length>=12000){setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');return;}
     stop();setError('');setRestored(false);setLastAccuracy(undefined);changeMode('locating');
     const token=generation.current;active.current=true;segmentRef.current++;
     const onPosition=(p:{coords:{latitude:number;longitude:number;accuracy:number};timestamp:number})=>{
@@ -134,6 +135,7 @@ export function RunPanel({userId,initialView,onClose,onSaved}:Props){
       setPoints(pointsRef.current);setMeters(metersRef.current);setError('');
       if(beganRef.current===null){beganRef.current=performance.now();changeMode('running');persist();}
       else if(Date.now()-draftWriteAt.current>=5000)persist();
+      if(pointsRef.current.length>=12000){hold();setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');}
     };
     const onError=(error?:unknown,fatal=false)=>{
       if(token!==generation.current)return;
