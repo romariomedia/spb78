@@ -18,3 +18,7 @@ export function pruneUnavailableGroupThreads<T extends CachedChatLike>(
 export function mergeChatReadResult<T extends {messages:any[];readAt?:Record<string,number>;unreadCount?:Record<string,number>;lastMessageAt:number}>(
   thread:T,uid:string,result:{readAt:number;unreadCount:number;lastMessageAt?:number}
 ):T;
+
+export function mergeChatSendResult<T extends {messages:any[];lastMessageAt:number}>(
+  cached:T|undefined,incoming:T,message:T['messages'][number]
+):T;
