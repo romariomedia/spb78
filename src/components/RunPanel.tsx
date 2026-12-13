@@ -161,7 +161,7 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
         setError('Не удалось подтвердить фоновую запись. Остановите её через уведомление Android или попробуйте «Пауза».');return;
       }
       applyNativeSnapshot(snapshot);
-      if(snapshot.state==='recording'){setBackgroundActive(true);if(pointsRef.current.length)changeMode('running');setError('');}
+      if(snapshot.state==='recording'){setBackgroundActive(true);if(pointsRef.current.length)changeMode('running');setError(snapshot.signalWeak?'Надёжный GPS-сигнал временно недоступен. Ожидаем новые координаты, разрыв не увеличивает дистанцию.':'');}
       else if(snapshot.state==='paused'){
         nativeSession.current=null;stopRef.current=null;setBackgroundActive(false);hold();if(snapshot.reason==='start_failed')screenOnly.current=true;setError(nativePauseMessage(snapshot.reason));
       }
@@ -280,6 +280,7 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
           try{allowBackground=(await nativeRunGps.enableNotification()).granted;}catch{/* Older/native permission failures fall back to screen-only. */}
           if(token!==generation.current)return;
           permissionPrompt.current=false;if(document.hidden){hold();setError('Откройте приложение и повторите запуск GPS.');return;}
+          if(!allowBackground)screenOnly.current=true;
           if(allowBackground){
             if(!runIdRef.current)runIdRef.current=globalThis.crypto?.randomUUID?.()||String(Date.now());
             const runId=runIdRef.current,current={id:runId,generation:token,requestedAt:Date.now()};

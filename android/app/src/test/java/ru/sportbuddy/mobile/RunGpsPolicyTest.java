@@ -19,6 +19,12 @@ public class RunGpsPolicyTest {
         assertEquals(-1,RunGpsPolicy.segment(now,lat,lng,5,1,now,lat+.0001,lng,5,1));
         assertEquals(1,RunGpsPolicy.segment(now,lat,lng,5,1,now+4000,lat+.0001,lng,5,1));
     }
+    @Test public void signalHealthDistinguishesStartupAndStationaryValidFixes(){
+        assertFalse(RunGpsPolicy.signalWeak(15000,0,-1));
+        assertTrue(RunGpsPolicy.signalWeak(22000,0,-1));
+        assertFalse(RunGpsPolicy.signalWeak(50000,0,49000));
+        assertTrue(RunGpsPolicy.signalWeak(70000,0,49000));
+    }
     @Test public void resumedOrDiscontinuousFixesStartNewSegments(){
         assertEquals(2,RunGpsPolicy.segment(now,lat,lng,5,1,now+61000,lat+.01,lng,5,1));
         assertEquals(3,RunGpsPolicy.segment(now,lat,lng,5,1,now+1000,lat+.01,lng,5,3));

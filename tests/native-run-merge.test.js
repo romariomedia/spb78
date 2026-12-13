@@ -11,3 +11,10 @@ test('native recovery rejects invalid fixes, does not bridge a long gap or regre
  const merged=mergeNativeRunPoints([p(0,1000,2)],0,0,2,{points:[p(1,2000,1),p(20,3000,2,99),p(200,90000,2),p(210,94000,2)],elapsedMs:100000,segment:2});
  assert.equal(merged.points.length,3);assert.deepEqual(merged.points.map(x=>x.segment),[2,3,3]);assert.ok(merged.meters>9.8&&merged.meters<10.2);
 });
+
+test('Android background tracking stays a non-exported location service without background-location permission',async()=>{
+ const fs=await import('node:fs/promises');const manifest=await fs.readFile('android/app/src/main/AndroidManifest.xml','utf8');
+ assert.match(manifest,/android:name="\.RunGpsService"\s+android:exported="false"\s+android:foregroundServiceType="location"/);
+ assert.match(manifest,/android\.permission\.FOREGROUND_SERVICE_LOCATION/);assert.match(manifest,/android\.permission\.POST_NOTIFICATIONS/);assert.doesNotMatch(manifest,/ACCESS_BACKGROUND_LOCATION/);
+ const activity=await fs.readFile('android/app/src/main/java/ru/sportbuddy/mobile/MainActivity.java','utf8');assert.ok(activity.indexOf('registerPlugin(RunGpsPlugin.class)')>=0&&activity.indexOf('registerPlugin(RunGpsPlugin.class)')<activity.indexOf('super.onCreate(savedInstanceState)'));
+});

@@ -1,7 +1,7 @@
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import type {RunPoint} from '../lib/runTracking';
 
-export type NativeRunSnapshot={exists:false}|{exists:true;runId:string;state:'starting'|'recording'|'paused';reason:string;segment:number;firstAt:number;elapsedMs:number;count:number;routeId?:string;courseId?:string;courseRevision?:string;points:RunPoint[]};
+export type NativeRunSnapshot={exists:false}|{exists:true;runId:string;state:'starting'|'recording'|'paused';reason:string;segment:number;firstAt:number;elapsedMs:number;count:number;signalWeak?:boolean;routeId?:string;courseId?:string;courseRevision?:string;points:RunPoint[]};
 export type NativeRunStart={uid:string;runId:string;segment:number;firstAt:number;elapsedMs:number;routeId?:string;courseId?:string;courseRevision?:string};
 interface NativeRunGpsPlugin {
  enableNotification():Promise<{granted:boolean}>;
@@ -20,7 +20,7 @@ export function nativePauseMessage(reason:string){switch(reason){
  case 'duration_limit':return 'Достигнут предел продолжительности 24 часа. Завершите пробежку.';
  case 'point_limit':return 'Достигнут предел GPS-точек. Завершите и сохраните пробежку.';
  case 'storage_error':return 'Не удалось дописать GPS на устройство. Сохранённые точки восстановлены.';
- case 'start_failed':return 'Фоновая запись не запустилась. Проверьте GPS и разрешения.';
+ case 'start_failed':return 'Фоновая запись не запустилась. Можно продолжить на открытом экране.';
  case 'app_closed':case 'interrupted':case 'start_cancelled':return 'Запись была остановлена Android. Сохранённый трек можно продолжить.';
  case 'account_changed':return 'GPS остановлен при смене аккаунта.';
  default:return '';

@@ -31,12 +31,13 @@ public final class RunGpsService extends Service implements LocationListener {
     private static volatile String pendingToken, pendingUid, pendingId;
     private RunGpsStore store;private volatile RunGpsStore.Session session;private RunGpsStore.Fix last;
     private LocationManager location;private volatile boolean recording=false;private boolean finished=false;
-    private volatile long baseElapsed,firstFixClock=-1;private long serviceStartClock;private int lastStartId;
+    private volatile long baseElapsed,firstFixClock=-1;private long serviceStartClock,lastSignalClock=-1;private int lastStartId;private boolean noticeWeak=false;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final Runnable health=new Runnable(){@Override public void run(){
         if(!recording)return;
         if(!canRecord(RunGpsService.this)){finish("permission_or_provider");return;}
         if(elapsed()>=RunGpsStore.MAX_RUN_MS||SystemClock.elapsedRealtime()-serviceStartClock>=RunGpsStore.MAX_RUN_MS||(session.firstAt>0&&System.currentTimeMillis()-session.firstAt>=RunGpsStore.MAX_RUN_MS)){finish("duration_limit");return;}
+        boolean weak=signalWeak();if(weak!=noticeWeak){noticeWeak=weak;try{NotificationManagerCompat.from(RunGpsService.this).notify(NOTICE,notification(session.uid,session.id));}catch(Exception ignored){/* Recording permission is checked separately. */}}
         try{if(session!=null&&firstFixClock>=0)store.checkpoint(session.uid,session.id,session.token,elapsed());}catch(Exception e){finish("storage_error");return;}
         handler.postDelayed(this,5000);
     }};
@@ -51,6 +52,8 @@ public final class RunGpsService extends Service implements LocationListener {
     private static void clearPending(){pendingToken=null;pendingUid=null;pendingId=null;}
     static boolean isPending(String uid,String id,String token){return token.equals(pendingToken)&&uid.equals(pendingUid)&&id.equals(pendingId);}
     static boolean isRunning(String uid,String id){RunGpsService service=instance;return service!=null&&service.recording&&service.session!=null&&uid.equals(service.session.uid)&&id.equals(service.session.id);}
+    static boolean weakSignal(String uid,String id){RunGpsService service=instance;return isRunning(uid,id)&&service!=null&&service.signalWeak();}
+    private boolean signalWeak(){return RunGpsPolicy.signalWeak(SystemClock.elapsedRealtime(),serviceStartClock,lastSignalClock);}
     static long liveElapsed(String uid,String id){RunGpsService service=instance;return isRunning(uid,id)&&service!=null?service.elapsed():0;}
     /** Must be called on the main thread; cancelling a pending token prevents a delayed START. */
     static void stopFor(Context c,String uid,String id,String reason){
@@ -71,7 +74,7 @@ public final class RunGpsService extends Service implements LocationListener {
         if(!START.equals(i.getAction())||uid==null||id==null||token==null||!isPending(uid,id,token)){if(!recording)stopSelf(startId);return START_NOT_STICKY;}
         // The bridge never starts a second run while the previous session is recording.
         clearPending();session=store.session(uid);if(session==null||!session.id.equals(id)||!session.token.equals(token)){stopSelf(startId);return START_NOT_STICKY;}
-        finished=false;baseElapsed=session.elapsed;firstFixClock=-1;
+        finished=false;baseElapsed=session.elapsed;firstFixClock=-1;lastSignalClock=-1;noticeWeak=false;serviceStartClock=SystemClock.elapsedRealtime();
         try{
             if(!canRecord(this))throw new SecurityException("Location or notification permission unavailable");
             Notification n=notification(uid,id);
@@ -79,7 +82,7 @@ public final class RunGpsService extends Service implements LocationListener {
             if(!store.activate(uid,id,token)){finish("start_cancelled");return START_NOT_STICKY;}
             baseElapsed=session.elapsed;last=store.lastFix(uid,id);serviceStartClock=SystemClock.elapsedRealtime();firstFixClock=-1;finished=false;recording=true;
             location=getSystemService(LocationManager.class);
-            location.requestLocationUpdates(LocationManager.GPS_PROVIDER,2000L,2f,this,Looper.getMainLooper());
+            location.requestLocationUpdates(LocationManager.GPS_PROVIDER,2000L,0f,this,Looper.getMainLooper());
             handler.postDelayed(health,5000);
         }catch(Exception e){finish("start_failed");}
         return START_NOT_STICKY;
@@ -88,7 +91,7 @@ public final class RunGpsService extends Service implements LocationListener {
         Intent pause=new Intent(this,RunGpsService.class).setAction(PAUSE).putExtra("uid",uid).putExtra("id",id);
         PendingIntent pauseAction=PendingIntent.getService(this,781,pause,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
         Intent open=getPackageManager().getLaunchIntentForPackage(getPackageName());
-        NotificationCompat.Builder n=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_stat_sportbuddy).setContentTitle("SB78 RUN · GPS-запись").setContentText("Пробежка записывается. Нажмите «Пауза», чтобы остановить GPS.").setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_LOW).addAction(0,"Пауза",pauseAction);
+        NotificationCompat.Builder n=new NotificationCompat.Builder(this,CHANNEL).setSmallIcon(R.drawable.ic_stat_sportbuddy).setContentTitle("SB78 RUN · GPS-запись").setContentText(noticeWeak?"Надёжный GPS временно недоступен. Ожидаем сигнал.":"Пробежка записывается. Нажмите «Пауза», чтобы остановить GPS.").setOngoing(true).setOnlyAlertOnce(true).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPriority(NotificationCompat.PRIORITY_LOW).addAction(0,"Пауза",pauseAction);
         if(open!=null)n.setContentIntent(PendingIntent.getActivity(this,782,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE));return n.build();
     }
     private long elapsed(){return Math.min(RunGpsStore.MAX_RUN_MS,baseElapsed+(firstFixClock<0?0:Math.max(0,SystemClock.elapsedRealtime()-firstFixClock)));}
@@ -96,6 +99,7 @@ public final class RunGpsService extends Service implements LocationListener {
         if(!recording||session==null)return;
         long at=p.getTime(),now=System.currentTimeMillis();double lat=p.getLatitude(),lng=p.getLongitude(),accuracy=p.hasAccuracy()?p.getAccuracy():Double.NaN;
         if(!RunGpsPolicy.valid(lat,lng,accuracy,at,now))return;
+        lastSignalClock=SystemClock.elapsedRealtime();
         long first=session.firstAt>0?session.firstAt:at;if(at-first>RunGpsStore.MAX_RUN_MS){finish("duration_limit");return;}
         int seg=RunGpsPolicy.segment(last==null?0:last.at,last==null?0:last.lat,last==null?0:last.lng,last==null?0:last.accuracy,last==null?0:last.segment,at,lat,lng,accuracy,session.segment);
         if(seg<0)return;if(seg>RunGpsStore.MAX_POINTS){finish("point_limit");return;}

@@ -24,7 +24,8 @@ public final class RunGpsPlugin extends Plugin {
     private void resolveSnapshot(PluginCall call,String uid,long after){try{
         RunGpsStore.Session s=store().session(uid);
         if(s!=null&&!s.state.equals("paused")&&!RunGpsService.isRunning(uid,s.id)&&!RunGpsService.isPending(uid,s.id,s.token))store().pause(uid,s.id,s.token,"interrupted",s.elapsed);
-        s=store().session(uid);call.resolve(JSObject.fromJSONObject(store().snapshot(uid,after,s==null?0:RunGpsService.liveElapsed(uid,s.id))));
+        s=store().session(uid);JSObject snapshot=JSObject.fromJSONObject(store().snapshot(uid,after,s==null?0:RunGpsService.liveElapsed(uid,s.id)));
+        if(s!=null)snapshot.put("signalWeak",RunGpsService.weakSignal(uid,s.id));call.resolve(snapshot);
     }catch(Exception e){call.reject("Не удалось прочитать GPS-черновик", "RUN_NATIVE_STORAGE");}}
     @PluginMethod public void enableNotification(PluginCall call){onMain(call,()->{
         RunGpsService.ensureChannel(getContext());
