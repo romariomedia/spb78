@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeChatReadResult,pruneUnavailableGroupThreads} from '../shared/chat-cache-policy.js';
+import {mergeChatReadResult,mergeChatSendResult,pruneUnavailableGroupThreads} from '../shared/chat-cache-policy.js';
 
 test('removed training chat is deleted from local cache while direct chat stays',()=>{
   const source={
@@ -47,4 +47,23 @@ test('late read responses preserve newer messages and read boundaries',()=>{
  assert.equal(result.readAt.me,300);assert.equal(result.unreadCount.me,0);
  const fresh=mergeChatReadResult(thread,'me',{readAt:300,unreadCount:0,lastMessageAt:300});
  assert.equal(fresh.unreadCount.me,0);assert.equal(fresh.messages[0].read,true);
+});
+
+test('delayed send preserves newer realtime messages, unread metadata and deletion',()=>{
+ const sent={id:'a',timestamp:100,text:'sent'};
+ const deleted={...sent,text:'Сообщение удалено',deletedAt:150};
+ const latest={id:'b',timestamp:200,text:'reply'};
+ const cached={lastMessageAt:200,lastMessage:latest,unreadCount:{me:1},messages:[deleted,latest]};
+ const incoming={lastMessageAt:100,lastMessage:sent,unreadCount:{me:0},messages:[sent]};
+ const merged=mergeChatSendResult(cached,incoming,sent);
+ assert.deepEqual(merged.messages,[deleted,latest]);
+ assert.equal(merged.lastMessage.id,'b');assert.equal(merged.unreadCount.me,1);
+ assert.deepEqual(cached.messages,[deleted,latest]);
+});
+test('fresh send retains older cached history and deduplicates messages',()=>{
+ const old={id:'a',timestamp:100,text:'old'},sent={id:'b',timestamp:200,text:'new'};
+ const incoming={lastMessageAt:200,lastMessage:sent,messages:[sent]};
+ const merged=mergeChatSendResult({lastMessageAt:100,messages:[old]},incoming,sent);
+ assert.deepEqual(merged.messages,[old,sent]);assert.equal(merged.lastMessage.id,'b');
+ assert.deepEqual(mergeChatSendResult(undefined,incoming,sent),incoming);
 });
