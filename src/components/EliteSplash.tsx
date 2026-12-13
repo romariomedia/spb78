@@ -3,6 +3,6 @@ export function EliteSplash(){
     <img src="/elite/s78-original.png" alt="Оригинальная эмблема S78" width={512} height={512} />
     <h1 className="sb-elite-wordmark">SPORTBUDDY<span>78</span></h1>
     <p>Культ спорта и здоровых отношений</p>
-    <small>Открываем твой спортивный Петербург…</small>
+    <small>Открываем твою спортивную экосистему…</small>
   </div>;
 }

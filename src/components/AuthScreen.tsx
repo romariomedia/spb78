@@ -1,3 +1,4 @@
+import {EntryBrand} from './EntryBrand';
 import { InstallApp } from './InstallApp';
 import { Modal } from './Modal';
 import { LegalSection } from './LegalSection';
@@ -9,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as VKID from '@vkid/sdk';
 import { motion } from 'framer-motion';
 import {
-  AlertCircle, Dumbbell, Landmark, MapPin, MoveRight,
+  AlertCircle, ArrowLeft, Activity, Users, Route,
   Mail, Lock, User as UserIcon, Eye, EyeOff, ChevronDown
 } from 'lucide-react';
 import type { AuthAccount } from '../lib/types';
@@ -38,48 +39,23 @@ const VK_APP_ID = VKID_WEB_APP_ID;
 const VK_REDIRECT_URL = isNativeApp ? VKID_ANDROID_REDIRECT_URL : VKID_WEB_REDIRECT_URL;
 const VK_PENDING_CALLBACK_KEY = 'sportbuddy_vk_pending_callback';
 
-/** Pre-computed white-night particles — deterministic, no re-randomisation. */
-const AUTH_PARTICLES = [
-  { id: 1, left: 8,  bottom: 12, size: 3, duration: 11, delay: 0,   color: 'rgba(110, 231, 183, 0.55)' },
-  { id: 2, left: 22, bottom: 4,  size: 2, duration: 13, delay: 1.5, color: 'rgba(56, 189, 248, 0.45)' },
-  { id: 3, left: 38, bottom: 18, size: 4, duration: 10, delay: 0.8, color: 'rgba(110, 231, 183, 0.4)' },
-  { id: 4, left: 55, bottom: 6,  size: 2, duration: 12, delay: 2.2, color: 'rgba(251, 191, 36, 0.4)' },
-  { id: 5, left: 70, bottom: 14, size: 3, duration: 11, delay: 1.1, color: 'rgba(110, 231, 183, 0.5)' },
-  { id: 6, left: 84, bottom: 8,  size: 2, duration: 14, delay: 0.4, color: 'rgba(56, 189, 248, 0.4)' },
-  { id: 7, left: 48, bottom: 2,  size: 3, duration: 12, delay: 3,   color: 'rgba(110, 231, 183, 0.45)' },
-  { id: 8, left: 15, bottom: 26, size: 2, duration: 13, delay: 2.6, color: 'rgba(251, 191, 36, 0.35)' }
-];
-
 interface Props {
   /** `vkAvatar` передаётся, когда вход выполнен через VK ID */
   onAuthenticated: (account: AuthAccount, isNewAccount: boolean, vkAvatar?: string) => void;
   /** Shown after a security-triggered logout, e.g. missed verification deadline. */
   initialNotice?: string;
   onBrowse?: () => void;
+  initialMode?: 'login' | 'register';
 }
 
-/** Official SportBuddy78 brand mark. */
-function BrandMark() {
-  return (
-    <div className="relative flex h-[72px] w-[72px] items-center justify-center overflow-hidden rounded-[26px] border border-emerald-300/50 bg-black shadow-[0_0_34px_rgba(16,185,129,0.3)]">
-      <img
-        src="/sportbuddy78-logo.png.png"
-        alt="SportBuddy78"
-        className="h-full w-full object-cover"
-        draggable={false}
-      />
-    </div>
-  );
-}
-
-export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Props) {
+export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse, initialMode='login' }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice);
   const [vkBusy, setVkBusy] = useState(false);
 
   // E-mail + password flow (Firebase Auth) alongside VK ID.
   const [showEmail] = useState(true);
-  const [isRegister, setIsRegister] = useState(true);
+  const [isRegister, setIsRegister] = useState(initialMode==='register');
   const [showSocial, setShowSocial] = useState(false);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -96,7 +72,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
   const oAuthContainerRef = useRef<HTMLDivElement>(null);
   const termsAcceptedRef = useRef(false);
   const personalDataAcceptedRef = useRef(false);
-  const registrationModeRef = useRef(true);
+  const registrationModeRef = useRef(initialMode==='register');
   const vkInFlight = useRef(false);
 
   const currentVkFlow = (): VkAuthFlowContext => ({
@@ -354,8 +330,8 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
           await recordRegistrationLegalAcceptance('email');
         } catch (consentError) {
           clearLocalAuthSession();
-          setIsRegister(false);
-          setError((consentError instanceof Error ? consentError.message : 'Не удалось зафиксировать юридические согласия.') + ' Аккаунт уже создан — войдите через вкладку «Уже есть аккаунт» после восстановления соединения.');
+          setIsRegister(false);registrationModeRef.current=false;
+          setError((consentError instanceof Error ? consentError.message : 'Не удалось зафиксировать юридические согласия.') + ' Аккаунт уже создан — войдите через вкладку «Войти» после восстановления соединения.');
           return;
         }
       }
@@ -381,102 +357,25 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
   };
 
   return (
-    <div className="sb-auth-shell relative min-h-screen overflow-hidden px-5 pt-safe pb-safe text-slate-100">
-      {onBrowse&&<button type="button" onClick={onBrowse} className="relative z-20 mt-4 min-h-11 rounded-xl border border-slate-600 bg-slate-900/70 px-4 text-sm text-lime-200">← Посмотреть без регистрации</button>}
-      <div className="sb-auth-grid pointer-events-none absolute inset-0 opacity-80" />
-      <div className="sb-auth-aurora pointer-events-none absolute -top-24 left-1/2 h-[440px] w-[440px] -translate-x-1/2 rounded-full" />
-
-      {/* White-night sparks drifting upward */}
-      <div className="pointer-events-none absolute inset-0" aria-hidden>
-        {AUTH_PARTICLES.map((p) => (
-          <span
-            key={p.id}
-            className="sb-particle"
-            style={{
-              left: `${p.left}%`,
-              bottom: `${p.bottom}%`,
-              width: p.size,
-              height: p.size,
-              animationDuration: `${p.duration}s`,
-              animationDelay: `${p.delay}s`,
-              background: p.color
-            }}
-          />
-        ))}
-      </div>
-
-      <main className="relative z-10 mx-auto flex min-h-[100svh] w-full max-w-[1040px] flex-col justify-between py-6 sm:py-10 lg:grid lg:grid-cols-[1.1fr_0.9fr] lg:items-center lg:gap-14">
-        <div className="relative z-10 w-full lg:col-span-2"><InstallApp /></div>
-        {/* Brand / welcome composition */}
-        <section className="mx-auto w-full max-w-[520px] pt-5 text-center lg:mx-0 lg:pt-0 lg:text-left">
-          <motion.div
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: 'easeOut' }}
-            className="mb-6 flex items-center justify-center gap-3 lg:justify-start"
-          >
-            <BrandMark />
-            <div className="text-left">
-              <p className="sb-brand-wordmark text-[29px] font-extrabold leading-none text-white sm:text-[34px]">
-                SportBuddy<span className="text-emerald-400">78</span>
-              </p>
-              <p className="mt-1 flex items-center gap-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500">
-                <Landmark className="h-3 w-3 text-emerald-400" /> Санкт-Петербург
-              </p>
+    <div className="sb-entry-shell sb-entry-auth min-h-[100dvh] pt-safe pb-safe">
+      <header className="sb-entry-header">
+        <EntryBrand/>
+        {onBrowse&&<button type="button" onClick={onBrowse} aria-label="Посмотреть без регистрации" className="sb-entry-secondary sb-entry-browse"><ArrowLeft size={17} aria-hidden="true"/> <span>Без аккаунта</span></button>}
+      </header>
+      <main className="sb-entry-auth-main">
+        <section className="sb-entry-auth-intro" aria-label="SportBuddy78 — спортивная экосистема">
+          <div className="sb-entry-photo sb-entry-auth-photo">
+            <img src="/elite/entry-auth-team.webp" alt="" width={1200} height={675} fetchPriority="high" decoding="async" draggable={false}/>
+            <div className="sb-entry-photo-shade"/>
+            <div className="sb-entry-photo-copy">
+              <span className="sb-entry-eyebrow">ELITE PERFORMANCE 2.0</span>
+              <h1>СПОРТ ОБЪЕДИНЯЕТ.<br/><em>ДВИГАЙСЯ ВМЕСТЕ.</em></h1>
             </div>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.12, duration: 0.65, ease: 'easeOut' }}
-          >
-            <p className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-emerald-300">
-              <Dumbbell className="h-3 w-3" /> ТВОЙ ГОРОД · ТВОЙ ТЕМП
-            </p>
-            <h1 className="sb-brand-wordmark text-[31px] font-bold leading-[1.16] text-white sm:text-[40px] lg:text-[46px]">
-              Культ спорта
-              <span className="sb-auth-greeting mt-1 block bg-gradient-to-r from-emerald-300 via-emerald-400 to-sky-300 bg-clip-text text-transparent">
-                и здоровых отношений
-              </span>
-            </h1>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.55, duration: 0.65 }}
-              className="mx-auto mt-4 max-w-[380px] text-sm leading-relaxed text-slate-400 lg:mx-0"
-            >
-              Находите людей своего темпа, встречайтесь на тренировках и открывайте город через движение.
-            </motion.p>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.34, duration: 0.55 }}
-            className="mx-auto mt-6 flex max-w-[420px] items-center justify-center gap-2 text-[11px] text-slate-400 lg:mx-0 lg:justify-start"
-          >
-            <span className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
-              <MapPin className="h-3 w-3 text-emerald-400" /> Крестовский
-            </span>
-            <MoveRight className="h-3 w-3 text-emerald-400/60" />
-            <span className="flex items-center gap-1 rounded-xl border border-slate-800 bg-slate-950/60 px-2.5 py-1.5">
-              <MapPin className="h-3 w-3 text-sky-400" /> Новая Голландия
-            </span>
-          </motion.div>
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.42, duration: 0.65, ease: 'easeOut' }}
-            className="mt-6 overflow-hidden rounded-[28px] border border-emerald-400/20 bg-slate-950 shadow-[0_24px_70px_rgba(0,0,0,0.45)]"
-          >
-            <img
-              src="/sportbuddy78-hero.png.png"
-              alt="SportBuddy78 — найди своих, двигайся вместе"
-              className="block aspect-video w-full object-cover"
-              draggable={false}
-            />
-          </motion.div>
+          </div>
+          <p className="sb-entry-intro-description">Найди людей своего темпа, тренируйся, открывай новые маршруты и развивайся в сообществе.</p>
+          <div className="sb-entry-pill-row" aria-label="Возможности">
+            <span><Users size={16}/> Люди</span><span><Activity size={16}/> Активность</span><span><Route size={16}/> Маршруты</span>
+          </div>
         </section>
 
         {/* Authentication panel */}
@@ -484,60 +383,56 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
           initial={isNativeApp ? false : { opacity: 0, y: 22, scale: 0.985 }}
           animate={isNativeApp ? undefined : { opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 0.2, type: 'spring', stiffness: 180, damping: 22 }}
-          className={`sb-auth-card mx-auto mt-8 w-full max-w-[410px] rounded-[30px] border border-slate-700/70 p-5 sm:p-6 lg:mt-0 lg:mx-0 ${isNativeApp ? 'sb-auth-card-native' : 'backdrop-blur-xl'}`}
+          className={`sb-entry-form ${isNativeApp ? 'sb-entry-form-native' : ''}`}
         >
-          <div className="mb-5 flex items-start justify-between gap-3">
+          <div className="sb-entry-form-heading">
             <div>
               <p className="text-[10px] font-black uppercase tracking-[0.18em] text-emerald-400">
-                {isRegister ? 'Новый аккаунт' : 'Вход в SportBuddy78'}
+                {isRegister ? 'НОВЫЙ АККАУНТ' : 'ВХОД В АККАУНТ'}
               </p>
               <h2 className="mt-1 text-xl font-black tracking-tight text-white">
-                {isRegister ? 'Начните со спорта' : 'С возвращением'}
+                {isRegister ? 'Создай свой профиль' : 'С возвращением'}
               </h2>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
                 {isRegister
-                  ? 'Регистрация по e-mail — основной и самый стабильный способ создать профиль.'
-                  : 'Войдите по e-mail и продолжайте с того места, где остановились.'}
+                  ? 'Один аккаунт для тренировок, общения и спортивного прогресса.'
+                  : 'Продолжай с того места, где остановился.'}
               </p>
             </div>
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-amber-400/40 bg-amber-400/10 text-sm">78</span>
+            <span className="sb-entry-form-icon"><Activity size={23} aria-hidden="true"/></span>
           </div>
 
-          <div className="mb-4 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] px-3.5 py-2.5">
-            <p className="text-[11px] font-bold leading-relaxed text-amber-200">
+          <div className="sb-entry-trial">
+            <p className="text-xs font-bold leading-relaxed">
               {isBetaActive() ? 'Premium бесплатно всем до 31 декабря 2026' : `${TRIAL_DAYS} дней Premium в подарок новым участникам`}
             </p>
           </div>
 
           {error && (
-            <p className="mb-3 flex items-start gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
+            <p role="alert" className="mb-3 flex items-start gap-2 rounded-2xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-300">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {error}
             </p>
           )}
           {notice && (
-            <p className="mb-3 flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/[0.08] p-3 text-xs leading-relaxed text-amber-100">
+            <p role="status" className="mb-3 flex items-start gap-2 rounded-2xl border border-amber-400/40 bg-amber-400/[0.08] p-3 text-xs leading-relaxed text-amber-100">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" /> {notice}
             </p>
           )}
 
-          <div className="mb-4 grid grid-cols-2 gap-1 rounded-2xl border border-slate-800 bg-slate-950/70 p-1">
+          <div className="sb-entry-mode-switch">
             <button
               type="button"
               onClick={() => { setIsRegister(true); registrationModeRef.current = true; setError(''); setRecoverySent(false); }}
-              className={`rounded-xl px-3 py-2.5 text-[11px] font-black transition ${isRegister
-                ? 'bg-emerald-500 text-slate-950 shadow-[0_0_16px_rgba(16,185,129,0.32)]'
-                : 'text-slate-500 hover:text-slate-300'}`}
+              aria-pressed={isRegister} className="sb-entry-mode"
             >
               Создать аккаунт
             </button>
             <button
               type="button"
               onClick={() => { setIsRegister(false); registrationModeRef.current = false; setError(''); setRecoverySent(false); }}
-              className={`rounded-xl px-3 py-2.5 text-[11px] font-black transition ${!isRegister
-                ? 'bg-slate-800 text-white'
-                : 'text-slate-500 hover:text-slate-300'}`}
+              aria-pressed={!isRegister} className="sb-entry-mode"
             >
-              Уже есть аккаунт
+              Войти
             </button>
           </div>
 
@@ -551,6 +446,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Имя и фамилия"
+                    aria-label="Имя и фамилия"
                     autoComplete="name"
                     className="w-full rounded-2xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-3 text-sm text-slate-100 placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
                   />
@@ -560,26 +456,26 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
               {isRegister && (
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/55 p-3">
                   <p className="mb-2 text-[11px] font-bold text-slate-400">
-                    Я — <span className="text-slate-200">для корректного подбора напарников</span>
+                    Пол <span className="text-slate-200">для корректного подбора напарников</span>
                   </p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => setRegGender('male')}
+                      onClick={() => setRegGender('male')} aria-pressed={regGender==='male'}
                       className={`flex items-center justify-center gap-2 rounded-2xl border py-3 text-sm font-bold transition active:scale-[0.97] ${regGender === 'male'
                         ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
                         : 'border-slate-800 bg-slate-950 text-slate-400'}`}
                     >
-                      🙋‍♂️ Мужчина
+                      Мужчина
                     </button>
                     <button
                       type="button"
-                      onClick={() => setRegGender('female')}
+                      onClick={() => setRegGender('female')} aria-pressed={regGender==='female'}
                       className={`flex items-center justify-center gap-2 rounded-2xl border py-3 text-sm font-bold transition active:scale-[0.97] ${regGender === 'female'
                         ? 'border-emerald-400 bg-emerald-500/15 text-emerald-300'
                         : 'border-slate-800 bg-slate-950 text-slate-400'}`}
                     >
-                      🙋‍♀️ Женщина
+                      Женщина
                     </button>
                   </div>
                   <p className="mt-1.5 flex items-center gap-1 text-[10px] text-slate-500">
@@ -595,6 +491,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="E-mail"
+                  aria-label="E-mail"
                   autoComplete="email"
                   className="w-full rounded-2xl border border-slate-800 bg-slate-950 pl-10 pr-4 py-3 text-sm text-slate-100 placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
                 />
@@ -607,6 +504,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder={isRegister ? 'Придумайте пароль' : 'Пароль'}
+                  aria-label={isRegister ? 'Придумайте пароль' : 'Пароль'}
                   autoComplete={isRegister ? 'new-password' : 'current-password'}
                   className="w-full rounded-2xl border border-slate-800 bg-slate-950 pl-10 pr-11 py-3 text-sm text-slate-100 placeholder-slate-600 focus:border-emerald-500 focus:outline-none"
                 />
@@ -614,7 +512,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
                   type="button"
                   onClick={() => setShowPassword(!showPassword)}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1 text-slate-500"
-                  aria-label="Показать пароль"
+                  aria-label={showPassword ? "Скрыть пароль" : "Показать пароль"} aria-pressed={showPassword}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -662,7 +560,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
               <button
                 type="submit"
                 disabled={emailBusy}
-                className="w-full rounded-2xl bg-gradient-to-r from-emerald-400 to-emerald-500 py-3.5 text-sm font-black text-slate-950 shadow-[0_0_24px_rgba(16,185,129,0.32)] transition active:scale-[0.98] disabled:opacity-60"
+                className="sb-entry-primary w-full"
               >
                 {emailBusy ? 'Подождите…' : isRegister ? 'Создать профиль SportBuddy78' : 'Войти по e-mail'}
               </button>
@@ -696,7 +594,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
           <button
             type="button"
             onClick={() => { triggerHapticImpact('light'); setShowSocial(!showSocial); setError(''); }}
-            className="flex w-full items-center justify-between rounded-2xl border border-slate-800 bg-slate-950/55 px-4 py-3 text-left transition hover:border-slate-700"
+            aria-expanded={showSocial} className="sb-entry-social-toggle"
           >
             <span>
               <span className="block text-xs font-black text-slate-300">Войти через VK ID</span>
@@ -707,9 +605,9 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
 
           <div
             className={`overflow-hidden transition-all duration-300 ${showSocial
-              ? 'mt-3 max-h-[280px] opacity-100'
+              ? 'mt-3 opacity-100'
               : 'max-h-0 opacity-0 pointer-events-none'}`}
-            aria-hidden={!showSocial}
+            aria-hidden={!showSocial} inert={!showSocial}
           >
             <div className="rounded-2xl border border-slate-800 bg-slate-950/45 p-3">
               <div className="relative">
@@ -745,8 +643,9 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse }: Pr
             <button type="button" onClick={() => setLegalOpen(true)} className="ml-1 text-emerald-300 underline">Правовые документы</button>
           </p>
         </motion.section>
+        <div className="sb-entry-install"><InstallApp entryMode autoPromptEnabled={false}/></div>
       </main>
-      <Modal isOpen={legalOpen} onClose={() => setLegalOpen(false)} title="Правовые документы SportBuddy78" subtitle="Редакция от 26.10.2026" maxWidth="xl">
+      <Modal isOpen={legalOpen} onClose={() => setLegalOpen(false)} title="Правовые документы SportBuddy78" subtitle="Действующие документы" variant="elite" maxWidth="xl">
         <LegalSection initialView="documents" />
       </Modal>
     </div>

@@ -8,13 +8,14 @@ import { apiFetch } from '../services/apiEndpoint';
 
 interface InstallAppProps {
   autoPromptEnabled?: boolean;
+  entryMode?: boolean;
 }
 
 const PROMPT_DISMISSED_KEY = 'sportbuddy_install_prompt_dismissed_v3';
 const ANDROID_APK = '/api/android-download';
 const FALLBACK_APK = {versionName:'31',fileName:'sportbuddy78-rustore-v31.apk',fileSize:20811542};
 
-export function InstallApp({ autoPromptEnabled = true }: InstallAppProps) {
+export function InstallApp({ autoPromptEnabled = true, entryMode=false }: InstallAppProps) {
   const [open, setOpen] = useState(false);
   const [iosHelp, setIosHelp] = useState(false);
   const [heroFailed, setHeroFailed] = useState(false);
@@ -144,11 +145,11 @@ export function InstallApp({ autoPromptEnabled = true }: InstallAppProps) {
           onClose={close}
           title="SportBuddy78 в твоём телефоне"
           subtitle="Тренировки, люди, площадки и события — всегда под рукой"
-          maxWidth="xl"
+          maxWidth="xl" variant={entryMode?"elite":undefined}
         >
           <div className="space-y-4">
             <div className="relative aspect-video overflow-hidden rounded-2xl border border-lime-300/20 bg-slate-950 shadow-[0_16px_48px_rgba(0,0,0,.35)]">
-              {!heroFailed ? (
+              {!entryMode&&!heroFailed ? (
                 <img
                   src={INSTALL_PROMO_HERO}
                   alt="SportBuddy78 — найди своих, двигайся вместе"
@@ -169,7 +170,7 @@ export function InstallApp({ autoPromptEnabled = true }: InstallAppProps) {
                     Найди своих. <span className="text-lime-300">Двигайся вместе.</span>
                   </p>
                   <p className="mt-2 max-w-xl text-xs leading-relaxed text-slate-300 sm:text-sm">
-                    Тренировки, люди, площадки, активный отдых и спортивные события Санкт-Петербурга.
+                    Тренировки, люди, площадки, активный отдых и спортивные события в твоём темпе.
                   </p>
                 </div>
               )}

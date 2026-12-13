@@ -54,7 +54,7 @@ export const LegalSection: React.FC<LegalSectionProps> = ({ onReport, onAdminTri
         </div>
         <div>
           <h3 className="text-sm font-extrabold text-white">Правовая информация</h3>
-          <p className="text-[11px] text-slate-400">Законодательство РФ и Санкт-Петербурга</p>
+          <p className="text-[11px] text-slate-400">Законодательство Российской Федерации</p>
         </div>
       </div>
 
@@ -74,7 +74,7 @@ export const LegalSection: React.FC<LegalSectionProps> = ({ onReport, onAdminTri
               >
                 <span className="text-xl shrink-0">{docItem.icon}</span>
                 <div className="flex-1 min-w-0">
-                  <h4 className="text-xs font-extrabold text-white truncate">{docItem.title}</h4>
+                  <h4 className="text-xs font-extrabold text-white break-words leading-snug">{docItem.title}</h4>
                   <p className="text-[10px] text-slate-500">Ред. от {docItem.updatedAt}</p>
                 </div>
                 <ChevronDown

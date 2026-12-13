@@ -1,3 +1,4 @@
+import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
 import {DashboardSections} from './components/DashboardSections';
 import {mergeChatHistoryResult} from '../shared/chat-cache-policy.js';
 import {useDiscoveryHistory} from './hooks/useDiscoveryHistory';
@@ -29,7 +30,6 @@ import { chatCategoryFor, threadUnread, visibleConversationThreads, appendConfir
 import { startProductAnalytics } from './services/productAnalytics';
 import { AppAnnouncements } from './components/AppAnnouncements';
 import { subscribeNotifications,restorePush,readNotifications } from './services/notifications';
-import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   MapPin, Heart,
@@ -206,7 +206,8 @@ export default function App(): JSX.Element {
   const [account, setAccount] = useState<AuthAccount | null>(() => getSessionAccount());
   const [authNotice, setAuthNotice] = useState('');
   const [showAuth,setShowAuth]=useState(()=>{try{return needsAuthScreen(window.location.href,sessionStorage);}catch{return needsAuthScreen(window.location.href);}});
-  const [guestTab,setGuestTab]=useState<TabType>('trainings');
+  const [guestTab,setGuestTab]=useState<TabType>('feed');
+  const [authMode,setAuthMode]=useState<'login'|'register'>('login');
   useBackLayer(!account && (showAuth || !!authNotice),()=>{setShowAuth(false);setAuthNotice('');});
   const [loadError, setLoadError] = useState('');
   const [loadWarning, setLoadWarning] = useState('');
@@ -756,6 +757,7 @@ export default function App(): JSX.Element {
     void signOutFirebase();
     void signOutTransport();
     setShowAuth(false);
+    setGuestTab('feed');setAuthMode('login');
     setAccount(null);
     setCurrentUser(null);
     setAllUsers([]);
@@ -1925,10 +1927,10 @@ export default function App(): JSX.Element {
 
   // Guests use a separate read-only shell; authenticated state is never simulated.
   if (!account) {
-    if (showAuth || authNotice) return <AuthScreen initialNotice={authNotice} onAuthenticated={handleAuthenticated}
+    if (showAuth || authNotice) return <AuthScreen initialMode={authMode} initialNotice={authNotice} onAuthenticated={handleAuthenticated}
       onBrowse={()=>{setShowAuth(false);setAuthNotice('');}} />;
     return <Suspense fallback={<EliteSplash />}>
-      <GuestApp initialTab={guestTab} onSignIn={tab=>{setGuestTab(tab);setActiveTab(tab);if(tab==='feed')setHomeMode('feed');setShowAuth(true);}} />
+      <GuestApp initialTab={guestTab} onSignIn={(tab,mode='login',guestHomeMode='overview')=>{setGuestTab(tab);setActiveTab(tab);if(tab==='feed')setHomeMode(guestHomeMode);setAuthMode(mode);setShowAuth(true);}} />
     </Suspense>;
   }
 
