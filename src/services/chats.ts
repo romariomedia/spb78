@@ -3,7 +3,7 @@ import { callServer } from './serverApi';
 import { db } from '../lib/firebase';
 import { ChatMessage, ChatThread, UserProfile } from '../lib/types';
 import { CURRENT_USER_ID } from './repository';
-import { mergeChatReadResult, pruneUnavailableGroupThreads } from '../../shared/chat-cache-policy.js';
+import { mergeChatReadResult, mergeChatSendResult, pruneUnavailableGroupThreads } from '../../shared/chat-cache-policy.js';
 
 const CHATS_STORAGE_KEY = 'sportbuddy_chats_spb_v2';
 const storageKey = (userId = CURRENT_USER_ID) => `${CHATS_STORAGE_KEY}:${userId || 'anonymous'}`;
@@ -246,7 +246,7 @@ export async function sendGroupMessage(chatId:string,text:string,replyToMessageI
   });
   if(CURRENT_USER_ID!==uid)return result.message;
   const threads=readAllThreads(uid);
-  threads[chatId]=result.thread;
+  threads[chatId]=mergeChatSendResult(threads[chatId],result.thread,result.message);
   writeAllThreads(threads,uid);
   return result.message;
 }
@@ -259,7 +259,7 @@ export async function sendChatMessage(chatId: string, companionId: string, text:
     action:'chat', chatId, companionId, text, ...(replyToMessageId?{replyToMessageId}:{})
   });
   if(CURRENT_USER_ID!==uid)return result.message;
-  const threads=readAllThreads(uid); threads[chatId]={...result.thread,companionId}; writeAllThreads(threads,uid); return result.message;
+  const threads=readAllThreads(uid); threads[chatId]=mergeChatSendResult(threads[chatId],{...result.thread,companionId},result.message); writeAllThreads(threads,uid); return result.message;
 }
 
 export async function setChatTyping(chatId:string, active:boolean):Promise<void>{
