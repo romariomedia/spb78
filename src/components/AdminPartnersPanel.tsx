@@ -42,7 +42,7 @@ export function AdminPartnersPanel(){
     setBusy(true);setError('');
     try{
       const next=await setPartnersVisibility(!visible);setVisible(next);
-      setNotice(next?'Раздел «Наши партнёры» включён в Ленте.':'Раздел скрыт из Ленты.');
+      setNotice(next?'Рекламные позиции партнёров включены.':'Все рекламные позиции партнёров скрыты.');
     }catch(e){setError(e instanceof Error?e.message:'Не удалось изменить видимость');}
     finally{setBusy(false);}
   };
@@ -103,7 +103,7 @@ export function AdminPartnersPanel(){
     </div>
 
     <div className={`flex items-center justify-between gap-4 rounded-2xl border p-4 ${visible?'border-emerald-500/35 bg-emerald-950/15':'border-slate-800 bg-slate-950'}`}>
-      <div><p className="text-xs font-black text-white">Раздел в Ленте</p><p className="mt-1 text-[10px] text-slate-500">{visible?'Пользователи видят активных партнёров.':'Полностью скрыт. Можно заранее наполнить контентом.'}</p></div>
+      <div><p className="text-xs font-black text-white">Показы партнёров на платформе</p><p className="mt-1 text-[10px] text-slate-500">{visible?'Пользователи видят одобренные предложения в назначенных разделах.':'Полностью скрыт. Можно заранее наполнить контентом.'}</p></div>
       <button onClick={()=>void toggleVisible()} disabled={busy||uploading!==null} className={`flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-[10px] font-black ${visible?'bg-emerald-500 text-slate-950':'border border-slate-700 bg-slate-900 text-slate-300'}`}>
         {visible?<Eye className="h-4 w-4"/>:<EyeOff className="h-4 w-4"/>}{visible?'Включён':'Скрыт'}
       </button>

@@ -16,7 +16,7 @@ test('partner cannot set publication, priority, identity or compliance metadata'
  assert.equal(pending.businessOwnerId,'club');assert.equal(pending.isActive,false);assert.equal(pending.isAdvertising,true);assert.equal(pending.reviewStatus,'pending');assert.equal(pending.name,account.name);assert.equal(pending.priority,50);assert.equal(pending.erid,'');assert.equal(partnerIsPublished(pending,now),false);
  assert.throws(()=>ownerTransition(pending,'save',input,account,now),{status:409});
  assert.throws(()=>reviewCampaign(pending,'approve',{},now),{status:400});
- const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true},now)};
+ const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true},now)};
  assert.equal(partnerIsPublished(approved,now),true);assert.equal(partnerIsPublished({...approved,rulesAcceptedAt:''},now),false);assert.equal(partnerIsPublished({...approved,reviewStatus:'pending'},now),false);assert.equal(partnerIsPublished(approved,Date.parse('2027-01-01T12:00:00Z')),false);
  assert.equal(guestItem('partners','id',approved,now),null);assert.equal(publicCampaign(approved,'id').businessOwnerId,undefined);
  const withdrawn={...approved,...ownerTransition(approved,'withdraw',{},account,now)};assert.equal(withdrawn.reviewStatus,'draft');assert.equal(withdrawn.erid,'');assert.equal(partnerIsPublished(withdrawn,now),false);
@@ -25,10 +25,10 @@ test('submission validates content and rejection / pause are non-public',()=>{
  for(const patch of [{endAt:''},{coverUrl:''},{advertiserInn:'x'},{ctaUrl:'javascript:alert(1)'}])assert.throws(()=>ownerTransition(draft,'submit',{...input,...patch},account,now),{status:400});
  const pending={...draft,revision:draft.revision+1,...ownerTransition(draft,'submit',input,account,now)};assert.throws(()=>reviewCampaign(pending,'reject',{reviewNote:''},now),{status:400});
  const rejected={...pending,...reviewCampaign(pending,'reject',{reviewNote:'Уточнить условия'},now)};assert.equal(rejected.reviewStatus,'rejected');assert.equal(rejected.isActive,false);assert.equal(ownerTransition(rejected,'submit',input,account,now).reviewStatus,'pending');
- const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true},now)};const paused={...approved,...reviewCampaign(approved,'pause',{reviewNote:'Приостановить'},now)};assert.equal(partnerIsPublished(paused,now),false);assert.throws(()=>reviewCampaign(paused,'approve',{},now),{status:409});
+ const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true},now)};const paused={...approved,...reviewCampaign(approved,'pause',{reviewNote:'Приостановить'},now)};assert.equal(partnerIsPublished(paused,now),false);assert.throws(()=>reviewCampaign(paused,'approve',{},now),{status:409});
 });
 test('metrics count only eligible published campaigns, not self traffic, deduplicate per Moscow day',()=>{
- const pending={...draft,revision:draft.revision+1,...ownerTransition(draft,'submit',input,account,now)};const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true},now)};
+ const pending={...draft,revision:draft.revision+1,...ownerTransition(draft,'submit',input,account,now)};const approved={...pending,...reviewCampaign(pending,'approve',{erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true},now)};
  assert.equal(canCountCampaign(approved,'club','view',now),false);assert.equal(canCountCampaign(pending,'visitor','view',now),false);assert.equal(canCountCampaign(approved,'visitor','view',now),true);assert.equal(canCountCampaign({...approved,ctaUrl:''},'visitor','click',now),false);
  const k=campaignMetricKey('visitor','id','view',now);assert.equal(k,campaignMetricKey('visitor','id','view',now+3600000));assert.notEqual(k,campaignMetricKey('visitor','id','view',now+86400000));assert.notEqual(k,campaignMetricKey('visitor','id','click',now));
 });
@@ -39,10 +39,14 @@ test('policy confirmation is explicit, versioned and followed by documented revi
  assert.equal(ownerTransition(draft,'save',{...input,rulesAccepted:false},account,now).rulesVersion,'');
  const pending={...draft,revision:draft.revision+1,...ownerTransition(draft,'submit',{...input,rulesAcceptedAt:'fake'},account,now)};
  assert.equal(pending.rulesAcceptedAt,new Date(now).toISOString());assert.equal(pending.rulesAcceptedRevision,pending.revision);
- const review={erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true};
+ const review={erid:'exampleErid',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true};
  assert.throws(()=>reviewCampaign({...pending,rulesVersion:'old'},'approve',review,now),{status:409});
  assert.throws(()=>reviewCampaign(pending,'approve',{...review,moderationConfirmed:false},now),{status:400});
  assert.throws(()=>reviewCampaign(pending,'approve',{...review,adContractNumber:''},now),{status:400});
+ assert.throws(()=>reviewCampaign(pending,'approve',{...review,reportingConfirmed:false},now),{status:400});
+ assert.throws(()=>reviewCampaign(pending,'approve',{...review,adContractDate:'2026-12-15'},now),{status:400});
+ assert.throws(()=>reviewCampaign(pending,'approve',{...review,placements:['bad']},now),{status:400});
+ assert.deepEqual(reviewCampaign(pending,'approve',{...review,placements:['city','feed','city']},now).placements,['feed','city']);
  assert.equal(reviewCampaign(pending,'approve',review,now).moderationConfirmedAt,new Date(now).toISOString());
 });
 

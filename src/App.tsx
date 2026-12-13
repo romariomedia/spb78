@@ -2298,7 +2298,7 @@ export default function App(): JSX.Element {
             {/* ==================== TAB 3: CHATS (ЧАТЫ) — PREMIUM ONLY ==================== */}
             {activeTab === 'leisure' && currentUser && (
               <div className="sb-city-container">
-                <div hidden={citySection!=='hub'}><Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем город…</p>}><CityHub leisureEnabled={operations.featureFlags.activeLeisureEnabled} onOpen={openCityCategory}/></Suspense></div>
+                <div hidden={citySection!=='hub'}><Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем город…</p>}><CityHub leisureEnabled={operations.featureFlags.activeLeisureEnabled} onOpen={openCityCategory}/></Suspense>{citySection==='hub'&&<PartnerFeedSection key={currentUser.id+':city'} placement="city"/>}</div>
                 {citySection!=='hub'&&<div className="sb-city-subsection">
                   <button type="button" className="sb-elite-card sb-city-back" onClick={backToCity}><ChevronRight className="rotate-180" size={19}/> Город</button>
                   {citySection==='trainers'&&<PersonalTrainers userId={CURRENT_USER_ID} initialOpen onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={`city-trainers-${CURRENT_USER_ID}`} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>}
@@ -2342,6 +2342,7 @@ export default function App(): JSX.Element {
                   onTrainings={()=>{setActivitySection('catalog');resetActivityFilters();handleTabChange('trainings');}}
                   onPlaces={()=>setIsPlacesOpen(true)} onEvents={()=>{setHomeMode('feed');setShowHomeEvents(true);}}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onTraining={setSelectedTraining}/>}
+                {homeMode==='overview'&&currentUser&&<PartnerFeedSection key={currentUser.id+':home'} placement="home"/>}
                 {homeMode==='overview'&&currentUser&&<details className="sb-elite-card p-4">
                   <summary className="cursor-pointer font-bold">Мой порядок быстрых переходов</summary>
                   <DashboardSections key={currentUser.id} userId={currentUser.id} visible sections={[

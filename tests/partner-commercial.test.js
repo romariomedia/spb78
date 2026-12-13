@@ -12,9 +12,11 @@ test('pilot begins on Moscow date, adds three calendar months, and never activat
 test('prices are editable and ordered, pilots can extend but cannot be shortened or restarted',()=>{
  const started=updateCommercialSettings({}, {revision:0},'startPilot',now);
  const next=updateCommercialSettings(started,{revision:1,prices:{...PLAN_DEFAULTS,start:1290},pilotUntil:'2027-04-14'},'saveCommercial',now);
- assert.equal(next.prices.start,1290);assert.equal(next.pilotUntil,'2027-04-14');
+ assert.equal(next.prices.start,1290);assert.equal(next.founderDiscountPercent,15);assert.equal(next.pilotUntil,'2027-04-14');
  assert.throws(()=>updateCommercialSettings(started,{revision:1,prices:PLAN_DEFAULTS,pilotUntil:'2027-01-14'},'saveCommercial',now),{status:400});
  assert.throws(()=>updateCommercialSettings(started,{revision:1,prices:{start:3000,pro:2490,elite:5490},pilotUntil:'2027-03-14'},'saveCommercial',now),{status:400});
  assert.throws(()=>updateCommercialSettings(started,{revision:1},'startPilot',now),{status:409});
  assert.throws(()=>updateCommercialSettings(started,{revision:0},'startPilot',now),{status:409});
 });
+
+test('founder discount is editable but never enables paid mode',()=>{const settings=updateCommercialSettings({}, {revision:0,prices:PLAN_DEFAULTS,pilotUntil:'',founderDiscountPercent:20},'saveCommercial',now);assert.equal(publicCommercialSettings(settings,now).founderDiscountPercent,20);assert.equal(publicCommercialSettings(settings,now).paidEnabled,false);assert.throws(()=>updateCommercialSettings(settings,{revision:1,prices:PLAN_DEFAULTS,pilotUntil:'',founderDiscountPercent:51},'saveCommercial',now),{status:400});});

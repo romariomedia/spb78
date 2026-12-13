@@ -103,7 +103,7 @@ export function advertisingTargetUrl(item){
 
 export function partnerIsPublished(item,now=Date.now()){
   if(!item||item.isActive!==true)return false;
-  if(item.businessOwnerId&&(item.reviewStatus!=='approved'||!item.rulesVersion||!item.rulesAcceptedAt||!item.moderationConfirmedAt))return false;
+  if(item.businessOwnerId&&(item.reviewStatus!=='approved'||!item.rulesVersion||!item.rulesAcceptedAt||!item.moderationConfirmedAt||!item.reportingConfirmedAt||!item.adContractDate))return false;
   if(!partnerAdComplianceReady(item))return false;
   if((item.startAt&&!Number.isFinite(Date.parse(item.startAt)))||(item.endAt&&!Number.isFinite(Date.parse(item.endAt))))return false;
   const start=Date.parse(item.startAt||'');

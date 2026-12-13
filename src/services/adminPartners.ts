@@ -1,3 +1,4 @@
+import type {PartnerPlacement} from '../../shared/partner-placements.js';
 import {adminPost} from './adminRequest';
 
 export type PartnerMediaType='none'|'image'|'video';
@@ -7,9 +8,9 @@ export interface AdminPartner{
   startAt:string;endAt:string;priority:number;isActive:boolean;
   isAdvertising:boolean;advertiserName:string;advertiserInn:string;erid:string;ordName:string;
   adContractNumber:string;adContractDate:string;adExemptionReason:string;
-  createdAt?:string;updatedAt?:string;businessOwnerId?:string;reviewStatus?:string;reviewNote?:string;revision?:number;rulesVersion?:string;rulesAcceptedAt?:string;rulesAcceptedRevision?:number;moderationConfirmedAt?:string;
+  createdAt?:string;updatedAt?:string;businessOwnerId?:string;reviewStatus?:string;reviewNote?:string;revision?:number;rulesVersion?:string;rulesAcceptedAt?:string;rulesAcceptedRevision?:number;moderationConfirmedAt?:string;reportingConfirmedAt?:string;foundingPartnerSince?:string;placements?:PartnerPlacement[];
 }
-export type PartnerDraft=Omit<AdminPartner,'id'|'createdAt'|'updatedAt'|'businessOwnerId'|'reviewStatus'|'reviewNote'|'revision'|'rulesVersion'|'rulesAcceptedAt'|'rulesAcceptedRevision'|'moderationConfirmedAt'>;
+export type PartnerDraft=Omit<AdminPartner,'id'|'createdAt'|'updatedAt'|'businessOwnerId'|'reviewStatus'|'reviewNote'|'revision'|'rulesVersion'|'rulesAcceptedAt'|'rulesAcceptedRevision'|'moderationConfirmedAt'|'reportingConfirmedAt'|'foundingPartnerSince'|'placements'>;
 
 async function post<T>(body:Record<string,unknown>):Promise<T>{return adminPost<T>('/api/admin-partners',body);}
 

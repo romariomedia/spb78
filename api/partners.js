@@ -1,3 +1,4 @@
+import {validPartnerPlacement,appearsInPlacement,PARTNER_PLACEMENT_LIMITS} from '../shared/partner-placements.js';
 import { initializeApp,getApps,cert } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
@@ -14,6 +15,8 @@ export default async function handler(req,res){
     const token=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
     if(!token)return res.status(401).json({error:'Требуется вход'});
     const {uid}=await getAuth().verifyIdToken(token,true);
+    const placement=req.query?.placement??'feed';
+    if(!validPartnerPlacement(placement))return res.status(400).json({error:'Некорректный раздел.'});
     const db=getFirestore();
     await readUserStatus(db,uid);
     res.setHeader('Cache-Control','private, no-store');
@@ -25,11 +28,11 @@ export default async function handler(req,res){
     const now=Date.now();
     const partners=itemsSnap.docs
       .map(doc=>({id:doc.id,...doc.data()}))
-      .filter(item=>partnerIsPublished(item,now))
+      .filter(item=>partnerIsPublished(item,now)&&appearsInPlacement(item,placement))
       .sort((a,b)=>Number(b.priority||0)-Number(a.priority||0)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))
-      .slice(0,20)
+      .slice(0,PARTNER_PLACEMENT_LIMITS[placement])
       .map(item=>({
-        id:item.id,isBusinessCampaign:!!item.businessOwnerId,name:item.name,partnerLabel:item.partnerLabel||'Партнёр SportBuddy78',offerTitle:item.offerTitle,
+        id:item.id,isBusinessCampaign:!!item.businessOwnerId,isFoundingPartner:!!item.businessOwnerId&&!!item.foundingPartnerSince,name:item.name,partnerLabel:item.partnerLabel||'Партнёр SportBuddy78',offerTitle:item.offerTitle,
         description:item.description,promoCode:item.promoCode||'',ctaLabel:item.ctaLabel||'Подробнее',ctaUrl:advertisingTargetUrl(item),
         logoUrl:item.logoUrl||'',coverUrl:item.coverUrl||'',mediaUrl:item.mediaUrl||'',mediaType:item.mediaType||'none',
         startAt:item.startAt||'',endAt:item.endAt||'',priority:Number(item.priority||0),

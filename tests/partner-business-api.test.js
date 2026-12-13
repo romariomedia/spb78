@@ -1,3 +1,4 @@
+import {pilotDay} from '../shared/partner-commercial.js';
 import {AD_RULES_VERSION} from '../shared/partner-ad-rules.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -8,7 +9,7 @@ function fixture(){const rows=new Map(Object.entries({'users/club':{},'users/vis
  const ref=path=>({id:path.split('/').at(-1),get:async()=>({id:path.split('/').at(-1),exists:rows.has(path),ref:ref(path),data:()=>rows.get(path)}),set:async v=>rows.set(path,v),create:async v=>{if(rows.has(path))throw Error('exists');rows.set(path,v)},delete:async()=>rows.delete(path)});
  const db={doc:ref,collection(name){const query=(filters=[],limit=Infinity,order=null)=>({doc:id=>ref(name+'/'+id),where:(k,op,v)=>{assert.equal(op,'==');return query([...filters,[k,v]],limit,order)},limit:n=>query(filters,n,order),orderBy:(k,d)=>query(filters,limit,[k,d]),async get(){let items=[...rows].filter(([p,v])=>p.startsWith(name+'/')&&filters.every(([k,x])=>v[k]===x));if(order)items.sort((a,b)=>(b[1][order[0]]||0)-(a[1][order[0]]||0));return {docs:await Promise.all(items.slice(0,limit).map(([p])=>ref(p).get()))};}});return query();},async runTransaction(fn){const changes=[];const result=await fn({get:r=>r.get(),set:(r,v)=>changes.push(()=>r.set(v)),create:(r,v)=>changes.push(()=>r.create(v)),delete:r=>changes.push(()=>r.delete())});for(const change of changes)await change();return result;}};
  globalThis.__partnerBusinessDb=db;
- const request=async(handler,body={},token='club')=>{const res={code:200,status(n){this.code=n;return this},json(v){this.body=v;return this},setHeader(){}};await handler({method:handler===feed?'GET':'POST',body,headers:{authorization:token?'Bearer '+token:''}},res);return res;};
+ const request=async(handler,body={},token='club',query={})=>{const res={code:200,status(n){this.code=n;return this},json(v){this.body=v;return this},setHeader(){}};await handler({method:handler===feed?'GET':'POST',body,query,headers:{authorization:token?'Bearer '+token:''}},res);return res;};
  return {rows,request};
 }
 const input={rulesAccepted:true,rulesVersion:AD_RULES_VERSION,offerTitle:'Акция',description:'Условия для спортсменов',advertiserName:'ООО Фитнес',advertiserInn:'7801234567',coverUrl:'https://example.com/banner.jpg',ctaUrl:'https://example.com/action',endAt:new Date(Date.now()+86400000).toISOString(),isActive:true,erid:'fake'};
@@ -25,14 +26,17 @@ test('partner API lifecycle: grant, submit, moderate, publish, metric, revoke',a
  assert.equal((await request(owner,{operation:'submit',createId:'client-create-1',partner:input})).body.campaign.id,id);assert.equal(rows.get('partnerBusinessAccounts/club').campaignCount,1);
  assert.equal((await request(owner,{operation:'save',id,revision,partner:input},'visitor')).code,403);
  assert.equal((await request(legacy,{operation:'update',sessionId:'valid',id,partner:{isActive:true}})).code,409);
- assert.equal((await command('approve',{id,revision,erid:'',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true})).code,400);
- assert.equal((await command('approve',{id,revision,erid:'validErid',ordName:'ORD',adContractNumber:'PILOT-1',moderationConfirmed:true})).code,200);
- const published=(await request(feed)).body.partners;assert.equal(published.length,1);assert.equal(published[0].isBusinessCampaign,true);assert.equal(published[0].businessOwnerId,undefined);assert.equal(new URL(published[0].ctaUrl).searchParams.get('erid'),'validErid');assert.equal(published[0].rulesAcceptedAt,undefined);
+ assert.equal((await command('approve',{id,revision,erid:'',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true})).code,400);
+ assert.equal((await command('approve',{id,revision,erid:'validErid',ordName:'ORD',adContractNumber:'PILOT-1',adContractDate:'2026-12-13',moderationConfirmed:true,reportingConfirmed:true,placements:['feed','home']})).code,200);
+ const published=(await request(feed)).body.partners;assert.equal(published.length,1);assert.equal(published[0].isBusinessCampaign,true);assert.equal(published[0].businessOwnerId,undefined);assert.equal(new URL(published[0].ctaUrl).searchParams.get('erid'),'validErid');assert.equal(published[0].rulesAcceptedAt,undefined);assert.equal(published[0].isFoundingPartner,true);assert.equal((await request(feed,{},'visitor',{placement:'home'})).body.partners.length,1);assert.equal((await request(feed,{},'visitor',{placement:'city'})).body.partners.length,0);assert.equal((await request(feed,{},'visitor',{placement:'bad'})).code,400);assert.ok((await request(owner,{operation:'list'})).body.foundingPartnerSince);
  assert.equal((await request(owner,{operation:'metric',id,event:'view'},'club')).body.counted,false);
- assert.equal((await request(owner,{operation:'metric',id,event:'view'},'visitor')).body.counted,true);
+ assert.equal((await request(owner,{operation:'metric',id,event:'view',placement:'city'},'visitor')).body.counted,false);
+ assert.equal((await request(owner,{operation:'metric',id,event:'view',placement:'home'},'visitor')).body.counted,true);
  assert.equal((await request(owner,{operation:'metric',id,event:'view'},'visitor')).body.counted,false);
  assert.equal((await request(owner,{operation:'list'})).body.campaigns[0].metrics.views,1);
- assert.equal((await command('setAccess',{uid:'club',enabled:false})).code,200);
+ const publicationId=rows.get('partners/'+id).publicationId;assert.ok(publicationId);assert.equal(rows.get('partnerAdPublications/'+publicationId).erid,'validErid');assert.equal((await request(admin,{operation:'listPublications',id})).code,401);assert.equal((await command('listPublications',{id})).body.publications.length,1);
+ const month=pilotDay().slice(0,7);assert.equal((await command('saveReport',{publicationId,month,status:'submitted',reference:''})).code,400);assert.equal((await command('saveReport',{publicationId,month,status:'submitted',reference:'ORD-TEST-RECEIPT'})).code,200);assert.equal((await command('listPublications',{id})).body.publications[0].reports[0].source,'manual');
+ assert.equal((await command('setAccess',{uid:'club',enabled:false})).code,200);assert.ok(rows.get('partnerAdPublications/'+publicationId).stoppedAt);
  assert.equal(rows.get('partners/'+id).isActive,false);assert.equal((await request(feed)).body.partners.length,0);
  assert.equal((await request(owner,{operation:'submit',createId:'client-create-1',partner:input})).code,403);assert.equal(rows.get('partnerBusinessAccounts/club').campaignCount,1);assert.equal((await request(owner,{operation:'list'})).body.enabled,false);
  assert.equal((await command('setAccess',{uid:'club',enabled:true})).code,200);assert.equal((await request(feed)).body.partners.length,0);
