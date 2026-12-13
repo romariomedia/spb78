@@ -37,3 +37,16 @@ export function mergeChatReadResult(thread,uid,result){
     unreadCount:current?{...thread.unreadCount,[uid]:Math.max(0,Number(result.unreadCount||0))}:thread.unreadCount
   };
 }
+
+/** A delayed send response must not overwrite newer realtime metadata or tombstones. */
+export function mergeChatSendResult(cached, incoming, message){
+  if(!cached)return incoming;
+  const newer=Number(cached.lastMessageAt||0)>=Number(incoming.lastMessageAt||0);
+  const messages=new Map();
+  for(const item of [...(incoming.messages||incoming.recentMessages||[]),message,...(cached.messages||[])]){
+    if(!item?.id)continue;
+    const previous=messages.get(item.id);
+    if(!previous?.deletedAt||item.deletedAt)messages.set(item.id,item);
+  }
+  return {...(newer?incoming:cached),...(newer?cached:incoming),messages:[...messages.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-200)};
+}
