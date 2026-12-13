@@ -1,7 +1,7 @@
 import { AvatarImage } from './AvatarImage';
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Crown, Heart, MessageCircle, Share2, Send } from 'lucide-react';
+import { Heart, MessageCircle, Share2, Send } from 'lucide-react';
 import { FeedPost } from '../lib/types';
 import { cldSrcSet, photoUrl, avatarUrl } from '../services/cloudinary';
 import { relativeTimeLabel } from '../utils/time';
@@ -41,7 +41,7 @@ const PostCardInner: React.FC<PostCardProps> = ({
             <h4 className="font-extrabold text-sm text-white leading-tight flex items-center gap-1.5">
               {post.authorName}
               {post.authorPlan === 'premium' && (
-                <Crown className="w-3.5 h-3.5 fill-amber-400 text-amber-400 drop-shadow" />
+                <span className="sb-profile-elite-badge">PREMIUM</span>
               )}
             </h4>
             <p className="text-[11px] text-slate-400 mt-0.5">{relativeTimeLabel(post.createdAt)}</p>

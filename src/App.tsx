@@ -23,7 +23,6 @@ import { chatCategoryFor, threadUnread, visibleConversationThreads, appendConfir
 import { startProductAnalytics } from './services/productAnalytics';
 import { AppAnnouncements } from './components/AppAnnouncements';
 import { subscribeNotifications,restorePush,readNotifications } from './services/notifications';
-import { BetaNotice } from './components/BetaNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
@@ -86,6 +85,7 @@ import { buildArrivalNotification, getMyCheckIn } from './services/checkin';
 import { UNSAFE_SUGGESTION_WARNING } from './legal/terms';
 import { MedalsSection } from './components/MedalsSection';
 import { ProfileSummary } from './components/ProfileSummary';
+import { EliteProfileNav, EliteProfileQuickLinks } from './components/EliteProfile';
 import { SportPassportCard } from './components/SportPassportCard';
 import { SportPassportView } from './components/SportPassportView';
 import { Virtuoso } from 'react-virtuoso';
@@ -2119,7 +2119,7 @@ export default function App(): JSX.Element {
   };
 
   return (
-    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover'||activeTab==='trainings'||activeTab==='chats')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
+    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover'||activeTab==='trainings'||activeTab==='chats'||activeTab==='profile')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
@@ -2523,28 +2523,8 @@ export default function App(): JSX.Element {
 
             {/* ==================== TAB 4: PROFILE (ПРОФИЛЬ) ==================== */}
             {activeTab === 'profile' && currentUser && (
-              <div className="space-y-5 pb-6">
-                {/* Profile inner navigation */}
-                <div className="bg-slate-900 border border-slate-800 p-1 rounded-2xl flex gap-1">
-                  {([
-                    { id: 'overview', label: 'Обзор', icon: '👤' },
-                    { id: 'edit', label: 'Профиль', icon: '✏️' },
-                    { id: 'tariff', label: 'Тариф', icon: '👑' },
-                    { id: 'legal', label: 'Право', icon: '⚖️' }
-                  ] as const).map((s) => (
-                    <button
-                      key={s.id}
-                      onClick={() => { triggerHapticImpact('light'); setProfileSection(s.id); }}
-                      className={`flex-1 py-2.5 rounded-xl text-[10px] font-black transition-all ${
-                        profileSection === s.id
-                          ? 'bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                          : 'text-slate-400 hover:text-slate-200'
-                      }`}
-                    >
-                      {s.icon} {s.label}
-                    </button>
-                  ))}
-                </div>
+              <div className="sb-profile pb-6">
+                <EliteProfileNav section={profileSection} onChange={section=>{triggerHapticImpact('light');setProfileSection(section);window.scrollTo({top:0,behavior:reduceMotion?'instant':'smooth'});}}/>
 
                 {/* Anti-fraud banner visible on every profile section */}
                 {!hasPersonalPhoto(currentUser) && profileSection !== 'edit' && (
@@ -2577,7 +2557,7 @@ export default function App(): JSX.Element {
 
                 {profileSection === 'tariff' && (<Suspense fallback={<div role="status" className="p-6 text-center text-slate-400">Загружаем раздел…</div>}>
                   <PricingSection
-                    user={currentUser}
+                    user={currentUser} boxEnabled={operations.featureFlags.boxEnabled}
                   />
                 </Suspense>)}
 
@@ -2592,23 +2572,20 @@ export default function App(): JSX.Element {
                 </Suspense>)}
 
                 {profileSection === 'passport' && operations.featureFlags.sportPassportEnabled && (
-                  <SportPassportView
+                  <SportPassportView key={currentUser.id}
                     user={currentUser}
                     onBack={() => setProfileSection('overview')}
                     onUserUpdate={(next) => {
-                      setCurrentUser(next);
-                      setAllUsers(prev => prev.map(item => item.id === next.id ? next : item));
+                      setCurrentUser(previous=>previous?.id===next.id?{...previous,sportPassport:next.sportPassport}:previous);
+                      setAllUsers(prev => prev.map(item => item.id===next.id?{...item,sportPassport:next.sportPassport}:item));
                     }}
                   />
                 )}
 
                 {profileSection === 'overview' && (
                   <>
-                <div id="trainer-requests"><TrainerBookings key={`trainer-in-${CURRENT_USER_ID}`} incoming={currentUser.personalTrainer?.enabled===true} refreshKey={trainerRequestsVersion} forceOpen={trainerRequestsOpen} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/></div>
-                {operations.featureFlags.sportPassportEnabled&&<PersonalTrainerPanel userId={currentUser.id} onOpenVerification={()=>{setProfileSection('passport');setTimeout(()=>document.getElementById('personal-trainer-verification')?.scrollIntoView({block:'start',behavior:'smooth'}),150);}} onChanged={trainer=>setCurrentUser(old=>old?{...old,personalTrainer:trainer}:old)}/>}
-                <BusinessBillingPanel />
                 {/* Profile Card & Avatar */}
-                <div className="bg-gradient-to-b from-slate-900 to-slate-900/90 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-2xl relative">
+                <div className="sb-elite-card sb-profile-main-card">
                   <ProfileSummary
                     user={currentUser}
                     friendsCount={friendsCount}
@@ -2661,6 +2638,23 @@ export default function App(): JSX.Element {
                   }}
                 />}
 
+                <EliteProfileQuickLinks boxEnabled={operations.featureFlags.boxEnabled}
+                  onProgress={()=>document.getElementById('profile-progress')?.scrollIntoView({block:'start',behavior:reduceMotion?'instant':'smooth'})}
+                  onPremium={()=>{setProfileSection('tariff');window.scrollTo({top:0,behavior:'instant'});}}
+                  onBox={()=>document.getElementById('profile-box')?.scrollIntoView({block:'start',behavior:reduceMotion?'instant':'smooth'})}/>
+                <div id="profile-progress"><MedalsSection key={currentUser.id}
+                  user={currentUser}
+                  onUpdateUser={updated=>setCurrentUser(previous=>previous?.id===updated.id?{...previous,medalProgress:updated.medalProgress,medalTier:updated.medalTier,totalDailyMedals:updated.totalDailyMedals,dailyMedalStreak:updated.dailyMedalStreak,lastClaimedDate:updated.lastClaimedDate}:previous)}
+                  onOpenModal={(title,subtitle,content)=>{if(CURRENT_USER_ID===currentUser.id)openRewardModal(title,subtitle,content);}}
+                /></div>
+                <WorkoutProgress user={currentUser}/>
+                <div id="profile-box"><RewardsSection key={currentUser.id}
+                  boxEnabled={operations.featureFlags.boxEnabled} user={currentUser}
+                  onUpdateUser={updated=>setCurrentUser(previous=>previous?.id===updated.id?{...previous,claimedBoxTiers:updated.claimedBoxTiers,rewardItems:updated.rewardItems}:previous)}
+                  onOpenModal={(title,subtitle,content)=>{if(CURRENT_USER_ID===currentUser.id)openRewardModal(title,subtitle,content);}}
+                /></div>
+                <PromoSection key={currentUser.id} user={currentUser}
+                  onUpdateUser={updated=>setCurrentUser(previous=>previous?.id===updated.id?{...previous,subscriptionPlan:updated.subscriptionPlan,premiumUntil:updated.premiumUntil,rewardPremiumEndsAt:updated.rewardPremiumEndsAt,redeemedPromoCodes:updated.redeemedPromoCodes}:previous)}/>
                 {/* Countdown to the next signed-up training */}
                 <div className="space-y-2">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 px-1 flex items-center gap-1.5">
@@ -2683,18 +2677,9 @@ export default function App(): JSX.Element {
                   joinedTrainingIds={actualJoinedTrainingIds}
                 />
 
-                <BetaNotice />
-
-                {/* Three-tier medals: bronze → silver → gold */}
-                <MedalsSection
-                  user={currentUser}
-                  onUpdateUser={setCurrentUser}
-                  onOpenModal={openRewardModal}
-                />
-
-                {/* Daily-limited workout progress (anti-fraud: 1 per 24h) */}
-                <WorkoutProgress user={currentUser} />
-
+                <div id="trainer-requests"><TrainerBookings key={`trainer-in-${CURRENT_USER_ID}`} incoming={currentUser.personalTrainer?.enabled===true} refreshKey={trainerRequestsVersion} forceOpen={trainerRequestsOpen} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/></div>
+                {operations.featureFlags.sportPassportEnabled&&<PersonalTrainerPanel userId={currentUser.id} onOpenVerification={()=>{setProfileSection('passport');setTimeout(()=>document.getElementById('personal-trainer-verification')?.scrollIntoView({block:'start',behavior:'smooth'}),150);}} onChanged={trainer=>setCurrentUser(old=>old?{...old,personalTrainer:trainer}:old)}/>}
+                <BusinessBillingPanel />
                 {/* Admin entry point — only visible to actual administrators or via secret tap trigger */}
                 {isAdminUser && (
                   <button
@@ -2744,20 +2729,6 @@ export default function App(): JSX.Element {
                   onOpenProfile={(u) => setSelectedUserModal(u)}
                   onOpenChat={goToFriendChat}
                   onGoPremium={() => setProfileSection('tariff')}
-                />
-
-                {/* Subscription and promo codes */}
-                <PromoSection
-                  user={currentUser}
-                  onUpdateUser={(newUser) => setCurrentUser(newUser)}
-                />
-
-                {/* Full-Featured Rewards, Medals & SportBuddy BOX section */}
-                <RewardsSection
-                  boxEnabled={operations.featureFlags.boxEnabled}
-                  user={currentUser}
-                  onUpdateUser={setCurrentUser}
-                  onOpenModal={openRewardModal}
                 />
 
                   </>
@@ -3889,6 +3860,7 @@ export default function App(): JSX.Element {
       {/* MODAL 8: REWARD CELEBRATION & SPORTBUDDY BOX DETAILS */}
       <Modal
         isOpen={!!rewardModal}
+        variant="elite"
         onClose={() => setRewardModal(null)}
         title={rewardModal?.title || 'Награда SportBuddy'}
         subtitle={rewardModal?.subtitle}
