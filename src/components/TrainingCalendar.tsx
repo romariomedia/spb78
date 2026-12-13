@@ -72,14 +72,14 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
 
   return (
     <div
-      className={`bg-slate-900 border rounded-3xl shadow-xl transition-colors ${
+      className={`sb-activity-calendar sb-elite-card bg-slate-900 border rounded-3xl shadow-xl transition-colors ${
         selectedDay ? 'border-emerald-500/50' : 'border-slate-800'
       } ${isCollapsed ? 'p-2.5' : 'p-3.5 space-y-3'}`}
     >
       {/* Header — tap anywhere to collapse / expand */}
       <div className="flex items-center justify-between gap-2">
         <button
-          onClick={() => setView(isCollapsed ? 'strip' : 'collapsed')}
+          aria-expanded={!isCollapsed} onClick={() => setView(isCollapsed ? 'strip' : 'collapsed')}
           className="flex items-center gap-2 min-w-0 flex-1 text-left active:scale-[0.98] transition"
         >
           <div
@@ -144,7 +144,7 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
                 ]).map((m) => (
                   <button
                     key={m.id}
-                    onClick={() => setView(m.id)}
+                    aria-pressed={view===m.id} onClick={() => setView(m.id)}
                     className={`flex-1 py-1.5 rounded-lg text-[10px] font-black transition ${
                       view === m.id
                         ? 'bg-emerald-500 text-slate-950'
@@ -166,7 +166,7 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
                     return (
                       <button
                         key={key}
-                        onClick={() => pick(key)}
+                        aria-pressed={active} aria-label={formatDayLabel(key)+`, тренировок: ${count}`} onClick={() => pick(key)}
                         className={`shrink-0 w-[52px] rounded-2xl border py-2 flex flex-col items-center gap-0.5 transition active:scale-95 ${
                           active
                             ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
@@ -230,7 +230,7 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
                       return (
                         <button
                           key={cell.key}
-                          onClick={() => pick(cell.key)}
+                          aria-pressed={active} aria-label={formatDayLabel(cell.key)+`, тренировок: ${count}`} onClick={() => pick(cell.key)}
                           className={`aspect-square rounded-lg border text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition active:scale-90 ${
                             active
                               ? 'bg-emerald-500 border-emerald-400 text-slate-950'

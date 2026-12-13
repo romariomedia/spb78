@@ -19,13 +19,12 @@ import { NotificationSettings } from './components/NotificationSettings';
 import { startProductAnalytics } from './services/productAnalytics';
 import { AppAnnouncements } from './components/AppAnnouncements';
 import { subscribeNotifications,restorePush,readNotifications } from './services/notifications';
-import { trainingGenderError, trainingGenderLabel } from './lib/trainingEligibility';
 import { BetaNotice } from './components/BetaNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Users, Dumbbell, Newspaper, MapPin, Heart, X as CloseIcon, 
-  Filter, Plus, Share2, MessageCircle, Send, Crown,
+  Filter, Share2, MessageCircle, Send, Crown,
   ChevronRight, WifiOff, RefreshCw, Search, CheckCheck, Reply, Trash2,
   CheckCircle2,
   Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut
@@ -72,7 +71,7 @@ import { PromoSection } from './components/PromoSection';
 const ProfileEditor = lazy(() => import('./components/ProfileEditor').then(module => ({ default: module.ProfileEditor })));
 const LegalSection = lazy(() => import('./components/LegalSection').then(module => ({ default: module.LegalSection })));
 const PricingSection = lazy(() => import('./components/PricingSection').then(module => ({ default: module.PricingSection })));
-import { Leaderboard } from './components/Leaderboard';
+const Leaderboard=lazy(()=>import('./components/Leaderboard').then(module=>({default:module.Leaderboard})));
 import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { FriendsSection } from './components/FriendsSection';
 import { RateParticipantsModal } from './components/RateParticipantsModal';
@@ -96,6 +95,8 @@ import type { CityCategory } from './lib/cityCatalog';
 const CityHub=lazy(()=>import('./components/CityHub').then(module=>({default:module.CityHub})));
 const CityMassage=lazy(()=>import('./components/MassageSection').then(module=>({default:module.MassageSection})));
 import { ElitePeopleNav, ElitePeopleControls, EliteCandidateCard, ElitePeopleEmpty, EliteMatches, EliteMatchContent, type PeopleSection } from './components/ElitePeople';
+import { EliteActivityHeader, EliteActivityStats, EliteActivityScope, EliteActivityEmpty, EliteTrainingIntro } from './components/EliteActivity';
+import { selectActivityTrainings, trainingRegistration, trainingStatus, type ActivityScope, type ActivitySource, type ActivitySection } from './lib/eliteActivity';
 import { EliteHome } from './components/EliteHome';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
@@ -230,6 +231,7 @@ export default function App(): JSX.Element {
   const [homeMode, setHomeMode] = useState<'overview'|'feed'>('overview');
   const [runView, setRunView] = useState<'start'|'routes'|null>(null);
   const [runRevision, setRunRevision] = useState(0);
+  const [creditSync,setCreditSync]=useState<{owner:string;status:'loading'|'ready'|'stale'}|null>(null);
   const [showHomeEvents, setShowHomeEvents] = useState(false);
   useEffect(()=>{if(activeTab==='feed'&&homeMode==='feed'&&showHomeEvents){const timer=window.setTimeout(()=>{document.getElementById('sb-home-events')?.scrollIntoView({block:'start',behavior:'smooth'});setShowHomeEvents(false);},400);return()=>window.clearTimeout(timer);}},[activeTab,homeMode,showHomeEvents]);
   const [leisureEventId, setLeisureEventId] = useState('');
@@ -284,6 +286,12 @@ export default function App(): JSX.Element {
   // Training Creation & Filter State
   const [trainingDistrictFilter, setTrainingDistrictFilter] = useState('');
   const [newTrDistrict, setNewTrDistrict] = useState('');
+  const [activitySection,setActivitySection]=useState<ActivitySection>('catalog');
+  const [activityScope,setActivityScope]=useState<ActivityScope>('all');
+  const [activitySource,setActivitySource]=useState<ActivitySource>('all');
+  const [personalActivityScope,setPersonalActivityScope]=useState<ActivityScope>('all');
+  const joiningTrainings=useRef(new Set<string>());
+  const [trainingJoinPending,setTrainingJoinPending]=useState<Set<string>>(()=>new Set());
   const [trainingSportFilter, setTrainingSportFilter] = useState<string>('Все');
   const [trainingLevelFilter, setTrainingLevelFilter] = useState<'all' | 'amateur' | 'semi-pro' | 'pro'>('all');
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
@@ -457,7 +465,13 @@ export default function App(): JSX.Element {
       else if (activeSession) setCurrentUserId(activeSession.firebaseUid ?? activeSession.id);
       const data = await loadAppData({deferFeed: true});
       if (directoryEpoch.current !== epoch || getSessionAccount()?.id !== activeSession?.id) return;
-      void refreshWorkoutCredits(CURRENT_USER_ID).catch(() => {});
+      const creditOwner=CURRENT_USER_ID;
+      setCreditSync({owner:creditOwner,status:'loading'});
+      void refreshWorkoutCredits(creditOwner).then(()=>{
+        if(directoryEpoch.current===epoch&&CURRENT_USER_ID===creditOwner)setCreditSync({owner:creditOwner,status:'ready'});
+      }).catch(()=>{
+        if(directoryEpoch.current===epoch&&CURRENT_USER_ID===creditOwner)setCreditSync({owner:creditOwner,status:'stale'});
+      });
       void refreshRatings(CURRENT_USER_ID).catch(() => {});
       void refreshMyCheckIns(CURRENT_USER_ID).catch(() => {});
 
@@ -1259,18 +1273,20 @@ export default function App(): JSX.Element {
 
   const currentCandidate = discoverCandidates[0];
 
-  // Filtered Trainings
-  const filteredTrainings = useMemo(() => {
-    return (Array.isArray(trainings) ? trainings : []).filter(tr => {
-      if (!matchesDistrict(tr, trainingDistrictFilter)) return false;
-      if (trainingSportFilter !== 'Все' && tr.sport !== trainingSportFilter) return false;
-      if (trainingLevelFilter !== 'all' && tr.level !== trainingLevelFilter) return false;
-      if (onlyMyTrainings && !tr.participantIds.includes(CURRENT_USER_ID)) return false;
-      if (calendarDay && getTrainingDayKey(tr) !== calendarDay) return false;
+  // All filters remain composable; the calendar uses the same list before date selection.
+  const calendarTrainings = useMemo(() => {
+    const matching=(Array.isArray(trainings)?trainings:[]).filter(tr=>{
+      if(!matchesDistrict(tr,trainingDistrictFilter))return false;
+      if(trainingSportFilter!=='Все'&&tr.sport!==trainingSportFilter)return false;
+      if(trainingLevelFilter!=='all'&&tr.level!==trainingLevelFilter)return false;
+      if(onlyMyTrainings&&!tr.participantIds.includes(currentUser?.id||''))return false;
       return true;
     });
-  }, [trainings, trainingDistrictFilter, trainingSportFilter, trainingLevelFilter, onlyMyTrainings, calendarDay]);
-
+    return selectActivityTrainings(matching,activityScope,activitySource);
+  },[trainings,trainingDistrictFilter,trainingSportFilter,trainingLevelFilter,onlyMyTrainings,activityScope,activitySource,currentUser?.id]);
+  const filteredTrainings=useMemo(()=>calendarDay?calendarTrainings.filter(tr=>getTrainingDayKey(tr)===calendarDay):calendarTrainings,[calendarTrainings,calendarDay]);
+  const personalTrainings=useMemo(()=>currentUser?selectActivityTrainings(trainings,personalActivityScope,'all',currentUser.id):[],[trainings,personalActivityScope,currentUser?.id]);
+  const resetActivityFilters=()=>{setActivityScope('all');setActivitySource('all');setOnlyMyTrainings(false);setTrainingDistrictFilter('');setTrainingSportFilter('Все');setTrainingLevelFilter('all');setCalendarDay(null);};
   /** O(1) organiser lookup — avoids allUsers.find() inside every card */
   const creatorsById = useMemo(
     () => new Map(allUsers.map(u => [u.id, u])),
@@ -1505,36 +1521,34 @@ export default function App(): JSX.Element {
     setIsCreateTrainingOpen(true);
   };
 
-  // Toggle Join Training
+  // Join/leave stays server-authoritative; one request per training at a time.
   const handleJoinTraining = async (tr: Training) => {
-    const genderError = !tr.participantIds.includes(CURRENT_USER_ID) ? trainingGenderError(tr, currentUser) : null;
-    if (genderError) { notify(genderError, 'err'); return; }
-    let isJoined: boolean;
-    try { isJoined = await toggleJoinTraining(tr.id, !tr.participantIds.includes(CURRENT_USER_ID)); }
-    catch (error) { notify(error instanceof Error ? error.message : 'Не удалось изменить запись', 'err'); return; }
-    const trainingChatId=`training_${tr.id}`;
-    if(!isJoined){
-      removeChatFromCache(trainingChatId,CURRENT_USER_ID);
-      setChatThreads(previous=>previous.filter(thread=>thread.id!==trainingChatId));
-      setAllChatThreads(previous=>previous.filter(thread=>thread.id!==trainingChatId));
-      if(openChatId===trainingChatId)setOpenChatId(null);
-    }
-    // Keep the legacy local journal as a cache; render the server-confirmed result.
-    setJoinedTraining(account?.id, tr.id, isJoined);
-    setTrainings(prev => prev.map(t => {
-      if (t.id === tr.id) {
-        const nextIds = isJoined
-          ? [...new Set([...t.participantIds, CURRENT_USER_ID])]
-          : t.participantIds.filter(id => id !== CURRENT_USER_ID);
-        return { ...t, participantIds: nextIds };
+    if(!currentUser)return;
+    const uid=currentUser.id, key=uid+':'+tr.id;
+    if(CURRENT_USER_ID!==uid||joiningTrainings.current.has(key))return;
+    const latest=trainings.find(item=>item.id===tr.id)||tr;
+    const state=trainingRegistration(latest,uid,currentUser);
+    if(state.genderError){notify(state.genderError,'err');return;}
+    if(state.disabled)return;
+    joiningTrainings.current.add(key);setTrainingJoinPending(new Set(joiningTrainings.current));
+    try {
+      const isJoined=await toggleJoinTraining(latest.id,!state.joined);
+      if(CURRENT_USER_ID!==uid)return;
+      const trainingChatId='training_'+latest.id;
+      if(!isJoined){
+        removeChatFromCache(trainingChatId,uid);
+        setChatThreads(previous=>previous.filter(thread=>thread.id!==trainingChatId));
+        setAllChatThreads(previous=>previous.filter(thread=>thread.id!==trainingChatId));
+        setOpenChatId(previous=>previous===trainingChatId?null:previous);
       }
-      return t;
-    }));
-    if (selectedTraining && selectedTraining.id === tr.id) {
-      setSelectedTraining(prev => prev ? {
-        ...prev,
-        participantIds: isJoined ? [...prev.participantIds, CURRENT_USER_ID] : prev.participantIds.filter(id => id !== CURRENT_USER_ID)
-      } : null);
+      setJoinedTraining(account?.id,latest.id,isJoined);
+      const patch=(t:Training)=>t.id===latest.id?{...t,participantIds:isJoined?[...new Set([...t.participantIds,uid])]:t.participantIds.filter(id=>id!==uid)}:t;
+      setTrainings(previous=>previous.map(patch));
+      setSelectedTraining(previous=>previous?patch(previous):null);
+    } catch (error) {
+      if(CURRENT_USER_ID===uid)notify(error instanceof Error?error.message:'Не удалось изменить запись','err');
+    } finally {
+      joiningTrainings.current.delete(key);setTrainingJoinPending(new Set(joiningTrainings.current));
     }
   };
 
@@ -2070,7 +2084,7 @@ export default function App(): JSX.Element {
   const unreadNotifCount = notifications.filter(n => !n.read).length;
 
   return (
-    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
+    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover'||activeTab==='trainings')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
@@ -2200,36 +2214,12 @@ export default function App(): JSX.Element {
 
             {/* ==================== TAB 2: TRAININGS (ТРЕНИРОВКИ) ==================== */}
             {activeTab === 'trainings' && (
-              <div className="space-y-4">
-                {currentUser&&<button type="button" className="sb-elite-card sb-run-entry" onClick={()=>setRunView('start')}><span className="sb-elite-heading">SB<span>78</span> RUN</span><span>Личная пробежка <ChevronRight size={17}/></span></button>}
-                {/* Header Actions & Filter */}
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-lg font-black text-white tracking-tight">Спортивные тренировки</h2>
-                    <p className="text-xs text-slate-400">Находите группы или организуйте свои пробежки</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      onClick={() => { triggerHapticImpact('light'); setIsPlacesOpen(true); }}
-                      className="font-black px-3 py-2.5 rounded-2xl text-xs transition flex items-center gap-1.5 bg-slate-900 border border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/10 active:scale-95"
-                    >
-                      <MapPin className="w-4 h-4" />
-                      Площадки
-                    </button>
-                    <button
-                      onClick={handleOpenCreateTraining}
-                      className={`font-black px-4 py-2.5 rounded-2xl text-xs transition flex items-center gap-1.5 shadow active:scale-95 ${
-                        isPremium
-                          ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.5)]'
-                          : 'bg-slate-800 border border-amber-500/40 text-amber-300 hover:bg-slate-700'
-                      }`}
-                    >
-                      {isPremium ? <Plus className="w-4 h-4 stroke-[3]" /> : <Crown className="w-4 h-4 fill-amber-300" />}
-                      {isPremium ? 'Создать' : 'Создать PRO'}
-                    </button>
-                  </div>
-                </div>
-
+              <div className="sb-activity">
+                <EliteActivityHeader section={activitySection} onChange={setActivitySection} isPremium={isPremium}
+                  onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onCreate={handleOpenCreateTraining}
+                  onPlaces={()=>{triggerHapticImpact('light');setIsPlacesOpen(true);}}/>
+                {currentUser&&activitySection!=='ranking'&&<EliteActivityStats user={currentUser} runRevision={runRevision} creditsStatus={isOffline?'stale':creditSync?.owner===currentUser.id?creditSync.status:'loading'} expanded={activitySection==='personal'}
+                  onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}}/>}
                 {/* Pending participant ratings for the organizer */}
                 {trainingsAwaitingRating.length > 0 && (
                   <div className="space-y-2">
@@ -2254,9 +2244,25 @@ export default function App(): JSX.Element {
                   </div>
                 )}
 
+                {trainingIdentityError && <div role="status" className="rounded-xl bg-slate-900 p-3 text-sm text-amber-200">
+                  {trainingIdentityError} <button type="button" className="underline" onClick={()=>setTrainingIdentityRetry(value=>value+1)}>Повторить</button>
+                </div>}
+                {activitySection==='catalog'&&<>
+                  <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">КАТАЛОГ ТРЕНИРОВОК</h2><p>Официальные SB78 и спортивное сообщество</p></div></div>
+                  <TrainingCalendar trainings={calendarTrainings} selectedDay={calendarDay} onSelectDay={setCalendarDay}/>
+                  <div className="sb-elite-card sb-activity-filters">
+                    <EliteActivityScope scope={activityScope} onChange={setActivityScope} source={activitySource} onSource={setActivitySource}/>
+                    <div className="sb-activity-filter-head"><span><Filter size={15}/> Вид спорта</span><button type="button" aria-pressed={onlyMyTrainings} onClick={()=>setOnlyMyTrainings(value=>!value)}>Мои записи</button></div>
+                    <div className="sb-activity-chips" aria-label="Фильтр по виду спорта">{SPORT_FILTERS.map(sport=><button type="button" key={sport} aria-pressed={trainingSportFilter===sport} onClick={()=>setTrainingSportFilter(sport)}>{sport}</button>)}</div>
+                    <DistrictSelect value={trainingDistrictFilter} onChange={setTrainingDistrictFilter} label="Район места встречи" emptyLabel="Все районы"/>
+                    <div className="sb-activity-filter-quick">{getDistrict(currentUser?.districtId)&&<button type="button" onClick={()=>setTrainingDistrictFilter(currentUser?.districtId||'')}>Мой район</button>}{trainingDistrictFilter&&<button type="button" onClick={()=>setTrainingDistrictFilter('')}>Все районы</button>}</div>
+                    {trainingDistrictFilter&&<p className="sb-activity-note">Тренировки без указанного района доступны в разделе «Все районы».</p>}
+                    <div className="sb-activity-chips" aria-label="Уровень тренировки">{([{id:'all',label:'Любой уровень'},{id:'amateur',label:'Начинающие'},{id:'semi-pro',label:'Любители+'},{id:'pro',label:'Профи'}] as const).map(item=><button type="button" key={item.id} aria-pressed={trainingLevelFilter===item.id} onClick={()=>setTrainingLevelFilter(item.id)}>{item.label}</button>)}</div>
+                  </div>
                 {/* Official SportBuddy events */}
                 {currentUser && (
                   <OfficialEvents
+                    elite
                     currentUser={currentUser}
                     onOpenEvent={(e) => setSelectedEvent(e)}
                     isAdminUser={isAdminUser}
@@ -2268,21 +2274,19 @@ export default function App(): JSX.Element {
                   />
                 )}
 
-                {/* Calendar with date filter */}
-                <TrainingCalendar
-                  trainings={trainings}
-                  selectedDay={calendarDay}
-                  onSelectDay={setCalendarDay}
-                />
-
-                {trainingIdentityError && <div role="status" className="rounded-xl bg-slate-900 p-3 text-sm text-amber-200">
-                  {trainingIdentityError} <button type="button" className="underline" onClick={()=>setTrainingIdentityRetry(value=>value+1)}>Повторить</button>
-                </div>}
                 <PersonalTrainers userId={CURRENT_USER_ID} onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={CURRENT_USER_ID} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>
 
                 <TrainerBookings key={`trainer-out-${CURRENT_USER_ID}`} refreshKey={trainerRequestsVersion} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/>
+                </>}
+                {activitySection==='personal'&&<>
+                  <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">МОИ ТРЕНИРОВКИ</h2><p>Записи, организованные тренировки и история</p></div></div>
+                  <EliteActivityScope scope={personalActivityScope} onChange={setPersonalActivityScope}/>
+                  <TrainerBookings key={`trainer-personal-${CURRENT_USER_ID}`} refreshKey={trainerRequestsVersion} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/>
+                </>}
+                {activitySection==='ranking'&&<>
+                  <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">РЕЙТИНГ СПБ</h2><p>Результаты спортивного сообщества</p></div></div>
                 {/* Community leaderboard */}
-                <Leaderboard
+                <Suspense fallback={<div role="status" className="sb-elite-card p-4 text-sm text-slate-300">Загружаем рейтинг…</div>}><Leaderboard
                   onConfigureVisibility={()=>{setActiveTab('profile');setProfileSection('edit');}}
                   currentUserId={CURRENT_USER_ID}
                   refreshKey={rankingRefreshKey}
@@ -2293,97 +2297,21 @@ export default function App(): JSX.Element {
                     if(!user)throw new Error('Анкета недоступна');
                     setSelectedUserModal(user);
                   }}
-                />
+                /></Suspense>
 
-                {/* Filter chip pills */}
-                <div className="bg-slate-900 p-3 rounded-2xl border border-slate-800 space-y-2.5">
-                  <div className="flex items-center justify-between text-xs font-semibold text-slate-300">
-                    <span className="flex items-center gap-1 text-emerald-400">
-                      <Filter className="w-3.5 h-3.5" /> Фильтр по спорту:
-                    </span>
-                    <button
-                      onClick={() => setOnlyMyTrainings(!onlyMyTrainings)}
-                      className={`px-2.5 py-1 rounded-lg border text-xs font-bold transition ${
-                        onlyMyTrainings ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500' : 'bg-slate-800 text-slate-400 border-slate-700'
-                      }`}
-                    >
-                      ✓ Мои записи
-                    </button>
-                  </div>
-                  
-                  <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                    {SPORT_FILTERS.map(sport => (
-                      <button
-                        key={sport}
-                        onClick={() => setTrainingSportFilter(sport)}
-                        className={`px-3 py-1 rounded-xl text-xs whitespace-nowrap font-semibold transition ${
-                          trainingSportFilter === sport
-                            ? 'bg-emerald-500 text-slate-950 font-bold shadow'
-                            : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
-                        }`}
-                      >
-                        {sport}
-                      </button>
-                    ))}
-                  </div>
-
-                  <DistrictSelect value={trainingDistrictFilter} onChange={setTrainingDistrictFilter} label="Район места встречи" emptyLabel="Все районы" />
-                  <div className="flex flex-wrap gap-2">
-                    {getDistrict(currentUser?.districtId) && <button type="button" onClick={() => setTrainingDistrictFilter(currentUser?.districtId || '')} className="min-h-11 px-3 text-xs font-bold text-emerald-300 rounded-xl bg-emerald-500/10">Мой район</button>}
-                    {trainingDistrictFilter && <button type="button" onClick={() => setTrainingDistrictFilter('')} className="min-h-11 px-3 text-xs text-slate-300">Все районы</button>}
-                  </div>
-                  {trainingDistrictFilter && <p className="text-xs text-slate-400">Тренировки без указанного района доступны в разделе «Все районы».</p>}
-
-                  {/* Level selector */}
-                  <div className="flex gap-1 pt-1 border-t border-slate-800/80">
-                    {[
-                      { id: 'all', label: 'Любой уровень' },
-                      { id: 'amateur', label: 'Начинающие' },
-                      { id: 'semi-pro', label: 'Любитель+' },
-                      { id: 'pro', label: 'Профи' }
-                    ].map(item => (
-                      <button
-                        key={item.id}
-                        onClick={() => setTrainingLevelFilter(item.id as any)}
-                        className={`flex-1 py-1 text-[11px] rounded-lg font-medium transition ${
-                          trainingLevelFilter === item.id ? 'bg-slate-800 text-amber-400 font-bold border border-slate-700' : 'text-slate-400'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Training Cards — virtualised: only visible rows are rendered */}
-                {filteredTrainings.length === 0 ? (
-                  <div className="text-center py-12 px-4 bg-slate-900/50 rounded-3xl border border-slate-800 text-slate-400">
-                    <Dumbbell className="w-12 h-12 text-slate-600 mx-auto mb-2 opacity-60" />
-                    <p className="font-semibold text-sm">Тренировок с такими параметрами не найдено</p>
-                    <p className="text-xs mt-1">Попробуйте изменить фильтры или создайте свою тренировку первым!</p>
-                  </div>
-                ) : (
-                  <Virtuoso
-                    useWindowScroll
-                    data={filteredTrainings}
-                    // Keeps a few cards mounted off-screen for a smooth mobile scroll
-                    increaseViewportBy={{ top: 300, bottom: 600 }}
-                    computeItemKey={(_, tr) => tr.id}
-                    itemContent={(_, tr) => (
-                      <TrainingCard
-                        training={tr}
-                        creator={creatorsById.get(tr.createdBy)}
-                        currentUserId={CURRENT_USER_ID}
-                        currentUser={currentUser}
-                        userCoords={hasCurrentLocation ? userCoords : null}
-                        onSelect={setSelectedTraining}
-                        onJoin={handleJoinTraining}
-                        onShare={handleShareTraining}
-                      />
-                    )}
-                    components={{ Item: VirtuosoSpacedItem }}
-                  />
-                )}
+                </>}
+                {activitySection!=='ranking'&&(()=>{
+                  const rows=activitySection==='catalog'?filteredTrainings:personalTrainings;
+                  return rows.length===0?<EliteActivityEmpty
+                    title={activitySection==='catalog'?'Тренировок не найдено':'Пока нет тренировок'}
+                    description={activitySection==='catalog'?'Измените параметры поиска или организуйте свою тренировку.':'Здесь появятся ваши записи и завершённые тренировки. Запись не означает подтверждённое участие.'}
+                    onReset={activitySection==='catalog'?resetActivityFilters:undefined}/>
+                    :<Virtuoso key={activitySection} useWindowScroll data={rows} increaseViewportBy={{top:300,bottom:600}} computeItemKey={(_,tr)=>tr.id}
+                      itemContent={(_,tr)=><TrainingCard training={tr} creator={creatorsById.get(tr.createdBy)} currentUserId={CURRENT_USER_ID}
+                        currentUser={currentUser} userCoords={hasCurrentLocation?userCoords:null}
+                        pending={trainingJoinPending.has(CURRENT_USER_ID+':'+tr.id)} onSelect={setSelectedTraining} onJoin={handleJoinTraining} onShare={handleShareTraining}/>}
+                      components={{Item:VirtuosoSpacedItem}}/>;
+                })()}
               </div>
             )}
 
@@ -2882,7 +2810,7 @@ export default function App(): JSX.Element {
                 </div>
                 {homeMode==='overview'&&currentUser&&<EliteHome user={currentUser} trainings={trainings} joinedIds={actualJoinedTrainingIds} runRevision={runRevision}
                   onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onCreate={handleOpenCreateTraining}
-                  onTrainings={()=>{setOnlyMyTrainings(false);setTrainingDistrictFilter('');setTrainingSportFilter('Все');setTrainingLevelFilter('all');setCalendarDay(null);handleTabChange('trainings');}}
+                  onTrainings={()=>{setActivitySection('catalog');resetActivityFilters();handleTabChange('trainings');}}
                   onPlaces={()=>setIsPlacesOpen(true)} onEvents={()=>{setHomeMode('feed');setShowHomeEvents(true);}}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onTraining={setSelectedTraining}/>}
                 {homeMode==='feed'&&<div className="sb-elite-feed">
@@ -3723,6 +3651,7 @@ export default function App(): JSX.Element {
       {/* MODAL 3: CREATE TRAINING */}
       <Modal
         isOpen={isCreateTrainingOpen}
+        variant="elite"
         onClose={() => {
           setIsCreateTrainingOpen(false);
           setSelectedVenueForTraining(null);
@@ -3733,7 +3662,7 @@ export default function App(): JSX.Element {
           ? 'Найдите компанию для активного отдыха и красивого маршрута'
           : 'Найдите компанию для зала, пробежки или игры'}
       >
-        <form onSubmit={handleSubmitTraining} className="space-y-4 text-xs">
+        <form onSubmit={handleSubmitTraining} className="sb-activity-form space-y-4 text-xs">
           <button type="button" onClick={() => setIsVenuePickerOpen(true)}
             className="w-full flex items-center gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-left active:scale-[0.99]">
             <MapPin className="w-6 h-6 shrink-0 text-emerald-400" />
@@ -3977,13 +3906,15 @@ export default function App(): JSX.Element {
       {/* MODAL 5: TRAINING DETAILS OVERVIEW */}
       <Modal
         isOpen={!!selectedTraining}
+        variant="elite"
         onClose={() => setSelectedTraining(null)}
         title="Информация о тренировке"
         footer={
           selectedTraining && (
+            trainingStatus(selectedTraining)==='cancelled' ? <div className="w-full space-y-2"><p className="sb-activity-note w-full text-center">Тренировка отменена</p><button type="button" onClick={()=>handleShareTraining(selectedTraining)} className="w-full bg-slate-800 text-slate-200 rounded-xl py-3 text-xs font-bold flex justify-center items-center gap-2"><Share2 size={16}/> Поделиться</button></div> :
             isOrganizer(selectedTraining, CURRENT_USER_ID) ? (
               <div className="w-full space-y-2">
-                {!selectedTraining.isCompleted ? (
+                {trainingStatus(selectedTraining)!=='completed' ? (
                   <button
                     onClick={() => handleCompleteTraining(selectedTraining)}
                     className="w-full py-3 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black rounded-2xl text-xs transition shadow-[0_0_20px_rgba(245,158,11,0.45)] active:scale-95 flex items-center justify-center gap-2"
@@ -4009,7 +3940,7 @@ export default function App(): JSX.Element {
                   <Share2 className="w-4 h-4" /> Поделиться
                 </button>
               </div>
-            ) : selectedTraining.isCompleted ? (
+            ) : trainingStatus(selectedTraining)==='completed' ? (
             <div className="w-full space-y-2">
               {(() => {
                 const checkedIn = Boolean(getMyCheckIn(selectedTraining.id, CURRENT_USER_ID)?.verified);
@@ -4048,7 +3979,7 @@ export default function App(): JSX.Element {
               
               <button
                 onClick={() => handleJoinTraining(selectedTraining)}
-                disabled={selectedTraining.isCompleted || (!selectedTraining.participantIds.includes(CURRENT_USER_ID) && Boolean(trainingGenderError(selectedTraining, currentUser)))}
+                disabled={trainingRegistration(selectedTraining,CURRENT_USER_ID,currentUser,trainingJoinPending.has(CURRENT_USER_ID+':'+selectedTraining.id)).disabled}
                 className={`flex-1 font-black py-2.5 rounded-xl text-xs transition shadow flex items-center justify-center gap-1.5 ${
                   selectedTraining.isCompleted
                     ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
@@ -4057,11 +3988,7 @@ export default function App(): JSX.Element {
                     : 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-[0_0_20px_rgba(16,185,129,0.5)]'
                 }`}
               >
-                {selectedTraining.isCompleted
-                  ? 'Тренировка завершена 🏁'
-                  : selectedTraining.participantIds.includes(CURRENT_USER_ID)
-                  ? 'Отменить запись ❌'
-                  : trainingGenderError(selectedTraining, currentUser) || 'Записаться на тренировку 🏃‍♂️'}
+                {trainingRegistration(selectedTraining,CURRENT_USER_ID,currentUser,trainingJoinPending.has(CURRENT_USER_ID+':'+selectedTraining.id)).label}
               </button>
             </div>
             )
@@ -4070,24 +3997,7 @@ export default function App(): JSX.Element {
       >
         {selectedTraining && (
           <div className="space-y-4 text-xs">
-            <p className="text-slate-300">Кто может записаться: {trainingGenderLabel(selectedTraining.participantGender)}</p>
-            <div>
-              <span className="text-[10px] font-black uppercase px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                {selectedTraining.sport} • {selectedTraining.level.toUpperCase()}
-              </span>
-              <h3 className="text-lg font-black text-white mt-2 leading-snug">{selectedTraining.title}</h3>
-            </div>
-
-            <div className="bg-slate-950 p-3.5 rounded-2xl border border-slate-800 space-y-2">
-              <div className="flex items-center gap-2 text-slate-200">
-                <Calendar className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Время: <b>{selectedTraining.dateLabel}</b> ({selectedTraining.time})</span>
-              </div>
-              <div className="flex items-center gap-2 text-slate-200">
-                <MapPin className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Место: <b>{selectedTraining.locationName}</b> ({selectedTraining.address}){districtLabel(selectedTraining.districtId) && <span className="block mt-1 text-emerald-300">{districtLabel(selectedTraining.districtId)}</span>}</span>
-              </div>
-            </div>
+            <EliteTrainingIntro training={selectedTraining}/>
 
             <div>
               <h5 className="font-bold text-slate-400 mb-1">Организатор и описание</h5>
