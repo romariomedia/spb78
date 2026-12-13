@@ -72,15 +72,16 @@ export function subscribeNotifications(uid:string,onData:(items:AppNotification[
     controller=new AbortController();
     try {
       const token=await auth.currentUser.getIdToken();
+      if(stopped||auth.currentUser?.uid!==uid)return;
       const response=await fetch(apiBase()+'/api/notifications',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({action:'stream'}),signal:controller.signal});
       if(!response.ok||!response.body)throw Error('Stream unavailable');
       const reader=response.body.getReader(),decoder=new TextDecoder();let buffer='';
       while(!stopped){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true});let boundary;
         while((boundary=buffer.indexOf('\n'))>=0){const line=buffer.slice(0,boundary);buffer=buffer.slice(boundary+1);if(!line)continue;const data=JSON.parse(line);
-          if(data.entries&&auth.currentUser?.uid===uid){onError(false);onData(data.entries.map((n:AppNotification&{createdAt:number})=>({...n,time:new Date(n.createdAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})));}
+          if(!stopped&&Array.isArray(data.entries)&&auth.currentUser?.uid===uid){onError(false);onData(data.entries.map((n:AppNotification&{createdAt:number})=>({...n,time:new Date(n.createdAt).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})})));}
         }
       }
-    }catch{if(!stopped)onError(true);}
+    }catch{if(!stopped&&auth.currentUser?.uid===uid)onError(true);}
     if(!stopped)timer=setTimeout(connect,10000);
   }
   void connect();return()=>{stopped=true;clearTimeout(timer);controller?.abort();};
