@@ -5,7 +5,7 @@ import { Geolocation } from '@capacitor/geolocation';
 import { Footprints, MapPin, Pause, Play, Route, Square, ChevronRight, Trash2, Download, Share2, Clock, Gauge } from 'lucide-react';
 import { Modal } from './Modal';
 import {
-  acceptRunPoint, clearPendingRun, completedPersonalRoute, deletePersonalRun, formatRunTime,
+  MAX_RUN_POINTS, acceptRunPoint, clearPendingRun, completedPersonalRoute, deletePersonalRun, formatRunTime,
   formatRunPace, readPendingRun, readPersonalRuns, savePendingRun, savePersonalRun,
   type PersonalRun, type RunPoint, type PendingRun,
 } from '../lib/runTracking';
@@ -122,7 +122,7 @@ export function RunPanel({userId,initialView,onClose,onSaved}:Props){
   },[mode,result,cardBackground,cardPhoto,cardFormat]);
 
   async function start(){
-    if(pointsRef.current.length>=12000){setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');return;}
+    if(pointsRef.current.length>=MAX_RUN_POINTS){setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');return;}
     stop();setError('');setRestored(false);setLastAccuracy(undefined);changeMode('locating');
     const token=generation.current;active.current=true;segmentRef.current++;
     const onPosition=(p:{coords:{latitude:number;longitude:number;accuracy:number};timestamp:number})=>{
@@ -135,7 +135,7 @@ export function RunPanel({userId,initialView,onClose,onSaved}:Props){
       setPoints(pointsRef.current);setMeters(metersRef.current);setError('');
       if(beganRef.current===null){beganRef.current=performance.now();changeMode('running');persist();}
       else if(Date.now()-draftWriteAt.current>=5000)persist();
-      if(pointsRef.current.length>=12000){hold();setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');}
+      if(pointsRef.current.length>=MAX_RUN_POINTS){hold();setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');}
     };
     const onError=(error?:unknown,fatal=false)=>{
       if(token!==generation.current)return;
