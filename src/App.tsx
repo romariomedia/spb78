@@ -15,7 +15,11 @@ import { districtLabel, getDistrict, matchesDistrict } from '../shared/districts
 import { PhotoEditor } from './components/PhotoEditor';
 import { Stories } from './components/Stories';
 import { AvatarImage } from './components/AvatarImage';
-import { NotificationSettings } from './components/NotificationSettings';
+const EliteChatList=lazy(()=>import('./components/EliteMessaging').then(module=>({default:module.EliteChatList})));
+const EliteChatPaywall=lazy(()=>import('./components/EliteMessaging').then(module=>({default:module.EliteChatPaywall})));
+const EliteChatConversation=lazy(()=>import('./components/EliteMessaging').then(module=>({default:module.EliteChatConversation})));
+const EliteNotifications=lazy(()=>import('./components/EliteMessaging').then(module=>({default:module.EliteNotifications})));
+import { chatCategoryFor, threadUnread, visibleConversationThreads, appendConfirmedMessage, type ChatListFilter } from './lib/eliteMessaging';
 import { startProductAnalytics } from './services/productAnalytics';
 import { AppAnnouncements } from './components/AppAnnouncements';
 import { subscribeNotifications,restorePush,readNotifications } from './services/notifications';
@@ -23,9 +27,9 @@ import { BetaNotice } from './components/BetaNotice';
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
-  Users, Dumbbell, Newspaper, MapPin, Heart, X as CloseIcon, 
-  Filter, Share2, MessageCircle, Send, Crown,
-  ChevronRight, WifiOff, RefreshCw, Search, CheckCheck, Reply, Trash2,
+  Newspaper, MapPin, Heart,
+  Filter, Share2, MessageCircle,
+  ChevronRight,
   CheckCircle2,
   Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut
 } from 'lucide-react';
@@ -34,8 +38,8 @@ import {
   UserProfile, Training, FeedPost, TabType, AppNotification, ChatThread, ChatMessage 
 } from './lib/types';
 import {
-  loadChatThreads, loadCachedChatThreads, mergeKnownChatThreads, chatThreadsForCategory, sendChatMessage, sendTrainingGroupMessage, ensureTrainingGroupChat, ensureEventGroupChat, markThreadAsRead, countUnread, deleteChatMessage, setChatTyping,
-  buildChatId, clearChatCache, removeChatFromCache, formatTimeLabel, loadChatHistory, subscribeChatThreads
+  loadChatThreads, loadCachedChatThreads, mergeKnownChatThreads, chatThreadsForCategory, sendChatMessage, sendTrainingGroupMessage, ensureTrainingGroupChat, ensureEventGroupChat, markThreadAsRead, deleteChatMessage, setChatTyping,
+  buildChatId, clearChatCache, removeChatFromCache, loadChatHistory, subscribeChatThreads
 } from './services/chats';
 import { 
   loadAppData, loadPublicProfilePage, loadPublicProfilesByIds, createTraining, toggleJoinTraining, toggleLikeProfile,
@@ -335,9 +339,14 @@ export default function App(): JSX.Element {
   // Chats State (Premium only)
   const [chatThreads, setChatThreads] = useState<ChatThread[]>([]);
   const [allChatThreads, setAllChatThreads] = useState<ChatThread[]>([]);
+  const [chatListFilter,setChatListFilter]=useState<ChatListFilter>('all');
   const [chatCategory, setChatCategory] = useState<ChatCategory>('matches');
   const [openChatId, setOpenChatId] = useState<string | null>(null);
   const [chatDraft, setChatDraft] = useState('');
+  const chatDrafts=useRef(new Map<string,string>());
+  const chatSendBusy=useRef(false);
+  const chatContext=useRef<{uid:string;id:string|null;category:ChatCategory}>({uid:'',id:null,category:'matches'});
+  chatContext.current={uid:currentUser?.id||'',id:openChatId,category:chatCategory};
   const [chatSearch, setChatSearch] = useState('');
   const [chatSending, setChatSending] = useState(false);
   const [chatMessagesOffline, setChatMessagesOffline] = useState(false);
@@ -883,7 +892,7 @@ export default function App(): JSX.Element {
     if (tab === 'profile') setProfileSection(topicId === 'premium' ? 'tariff' : topicId === 'profile' ? 'edit' : 'overview');
     if (tab === 'chats') {
       setOpenChatId(null);
-      if (topicId === 'friends') setChatCategory('friends');
+      if (topicId === 'friends') {setChatCategory('friends');setChatListFilter('friends');}
     }
     handleTabChange(tab);
   };
@@ -924,9 +933,9 @@ export default function App(): JSX.Element {
     if (!currentUser) return;
     const selected=loadChatThreads(currentUser, allUsers, chatCategory);
     setChatThreads(previous=>chatThreadsForCategory(currentUser,chatCategory,mergeKnownChatThreads(currentUser.id,selected,[...allChatThreads,...previous])));
-    loadChatThreads(currentUser,allUsers,'matches');
-    loadChatThreads(currentUser,allUsers,'friends');
-    setAllChatThreads(previous=>mergeKnownChatThreads(currentUser.id,loadCachedChatThreads(currentUser.id),previous));
+    const matches=loadChatThreads(currentUser,allUsers,'matches');
+    const friends=loadChatThreads(currentUser,allUsers,'friends');
+    setAllChatThreads(previous=>mergeKnownChatThreads(currentUser.id,[...matches,...friends,...loadCachedChatThreads(currentUser.id)],previous));
   }, [currentUser, chatCategory]);
 
   useEffect(() => {
@@ -957,7 +966,13 @@ export default function App(): JSX.Element {
 
   useEffect(() => {
     if (!openChatId) return;
-    const frame=requestAnimationFrame(()=>chatScrollRef.current?.scrollTo({top:chatScrollRef.current.scrollHeight,behavior:'smooth'}));
+    const frame=requestAnimationFrame(()=>{
+      const box=chatScrollRef.current;if(!box)return;
+      const last=chatThreads.find(thread=>thread.id===openChatId)?.messages.at(-1);
+      if(box.dataset.chatId!==openChatId||box.scrollHeight-box.scrollTop-box.clientHeight<220||last?.senderId===CURRENT_USER_ID)
+        box.scrollTo({top:box.scrollHeight,behavior:reduceMotion?'instant':'smooth'});
+      box.dataset.chatId=openChatId;
+    });
     return ()=>cancelAnimationFrame(frame);
   }, [openChatId, chatThreads.find(thread=>thread.id===openChatId)?.messages.length]);
 
@@ -1042,24 +1057,25 @@ export default function App(): JSX.Element {
     return ()=>{clearTimeout(start);clearTimeout(stop);};
   },[openChatId,currentUser?.id,chatDraft]);
 
+  useEffect(()=>{chatDrafts.current.clear();setChatSearch('');setChatListFilter('all');},[currentUser?.id]);
   useEffect(()=>{
+    setChatDraft(openChatId&&currentUser?chatDrafts.current.get(currentUser.id+':'+openChatId)||'':'');
     setChatReplyTarget(null);
     setChatDeleteTargetId(null);
-  },[openChatId]);
+  },[openChatId,currentUser?.id]);
+  const updateChatDraft=(raw:string)=>{
+    const value=raw.slice(0,2000);
+    const {uid,id}=chatContext.current;
+    if(uid&&id)chatDrafts.current.set(uid+':'+id,value);
+    setChatDraft(value);
+  };
 
     const friendsCount = (currentUser?.friendIds || []).length;
   const friendRequestsCount = (currentUser?.friendRequestsReceived || []).length;
 
-  const chatUnreadCount = useMemo(() => (isPremium ? countUnread(allChatThreads) : 0), [allChatThreads, isPremium]);
-  const visibleChatThreads = useMemo(() => {
-    const needle=chatSearch.trim().toLowerCase();
-    if(!needle)return chatThreads;
-    return (Array.isArray(chatThreads) ? chatThreads : []).filter(thread=>{
-      const companion=allUsers.find(user=>user.id===thread.companionId);
-      const last=thread.messages[thread.messages.length-1];
-      return [thread.trainingTitle,thread.trainingSport,thread.eventTitle,thread.eventSport,companion?.name,companion?.sports?.join(' '),last?.text].filter(Boolean).join(' ').toLowerCase().includes(needle);
-    });
-  },[chatThreads,chatSearch,allUsers]);
+  const allVisibleChatThreads=useMemo(()=>currentUser?visibleConversationThreads(currentUser,[...allChatThreads,...chatThreads],'all','',allUsers):[],[currentUser,allChatThreads,chatThreads,allUsers]);
+  const chatUnreadCount=useMemo(()=>isPremium&&currentUser?allVisibleChatThreads.reduce((n,t)=>n+threadUnread(t,currentUser.id),0):0,[allVisibleChatThreads,isPremium,currentUser?.id]);
+  const visibleChatThreads=useMemo(()=>currentUser?visibleConversationThreads(currentUser,allVisibleChatThreads,chatListFilter,chatSearch,allUsers):[],[currentUser,allVisibleChatThreads,chatListFilter,chatSearch,allUsers]);
 
   /** Report targets come only from real conversations containing messages. */
   const reportableChatContacts = useMemo(() => {
@@ -1120,14 +1136,10 @@ export default function App(): JSX.Element {
   const openChatCompanion = openChatThread && !openChatIsGroup
     ? allUsers.find(u => u.id === openChatThread.companionId) || null
     : null;
-  const lastMineMessageId = openChatThread
-    ? [...openChatThread.messages].reverse().find(message=>message.senderId===CURRENT_USER_ID)?.id
-    : undefined;
   const typingUserIds = openChatThread
     ? openChatThread.participantIds.filter(id=>id!==CURRENT_USER_ID && Date.now()-Number(openChatThread.typingAt?.[id]||0)<5000)
     : [];
   const typingNames=typingUserIds.map(id=>allUsers.find(user=>user.id===id)?.name?.split(' ')[0]).filter(Boolean) as string[];
-  const messageAuthor=(senderId:string)=>senderId===CURRENT_USER_ID?'Вы':allUsers.find(user=>user.id===senderId)?.name||'Участник';
 
   const handleOpenChat = (chatId: string) => {
     triggerHapticImpact('light');
@@ -1136,28 +1148,37 @@ export default function App(): JSX.Element {
     if (currentUser) setChatThreads(previous=>chatThreadsForCategory(currentUser,chatCategory,mergeKnownChatThreads(currentUser.id,loadChatThreads(currentUser,allUsers,chatCategory),[...allChatThreads,...previous])));
   };
 
-  const handleSendChatMessage = () => {
-    if (chatSending || !chatDraft.trim() || !openChatThread || !currentUser) return;
-    if(!openChatIsGroup && !openChatCompanion)return;
-    if(openChatThread.archivedAt){notify('Чат завершённой тренировки доступен только для чтения','err');return;}
+  const selectChatFromList=(thread:ChatThread)=>{
+    if(!currentUser)return;
+    const category=chatCategoryFor(currentUser,thread);if(!category)return;
     triggerHapticImpact('light');
-    const text = chatDraft.trim();
-    const replyTarget=chatReplyTarget;
-    setChatDraft('');
-    setChatReplyTarget(null);
-    setChatSending(true);
-    void setChatTyping(openChatThread.id,false).catch(()=>undefined);
-    const sending=openChatIsGroup
-      ? sendTrainingGroupMessage(openChatThread.id,text,replyTarget?.id)
-      : sendChatMessage(openChatThread.id,openChatCompanion!.id,text,replyTarget?.id);
-    void sending
-      .then(() => setChatThreads(previous=>chatThreadsForCategory(currentUser,chatCategory,mergeKnownChatThreads(currentUser.id,loadChatThreads(currentUser,allUsers,chatCategory),[...allChatThreads,...previous]))))
-      .catch((error) => {
-        setChatDraft(text);
-        setChatReplyTarget(replyTarget);
-        notify(error instanceof Error ? error.message : 'Не удалось отправить сообщение', 'err');
-      })
-      .finally(()=>setChatSending(false));
+    if(threadUnread(thread,currentUser.id)>0)void markThreadAsRead(thread.id).catch(()=>notify('Не удалось сохранить прочтение сообщений','err'));
+    setChatCategory(category);
+    setChatThreads(previous=>chatThreadsForCategory(currentUser,category,mergeKnownChatThreads(currentUser.id,loadChatThreads(currentUser,allUsers,category),[...allChatThreads,...previous,thread])));
+    setOpenChatId(thread.id);
+  };
+  const handleSendChatMessage = () => {
+    if(chatSendBusy.current||!chatDraft.trim()||!openChatThread||!currentUser||!isPremium)return;
+    if(!openChatIsGroup&&!openChatCompanion)return;
+    if(openChatThread.archivedAt){notify('Чат завершённой тренировки доступен только для чтения','err');return;}
+    const uid=currentUser.id,id=openChatThread.id,category=chatCategory,key=uid+':'+id;
+    if(CURRENT_USER_ID!==uid||chatCategoryFor(currentUser,openChatThread)===null)return;
+    const text=chatDraft.trim(),replyTarget=chatReplyTarget;
+    chatSendBusy.current=true;setChatSending(true);triggerHapticImpact('light');
+    updateChatDraft('');setChatReplyTarget(null);
+    void setChatTyping(id,false).catch(()=>undefined);
+    const sending=openChatIsGroup?sendTrainingGroupMessage(id,text,replyTarget?.id):sendChatMessage(id,openChatCompanion!.id,text,replyTarget?.id);
+    void sending.then(message=>{
+      if(chatContext.current.uid!==uid||CURRENT_USER_ID!==uid)return;
+      const patch=(thread:ChatThread)=>thread.id===id?appendConfirmedMessage(thread,message):thread;
+      setAllChatThreads(previous=>previous.map(patch));
+      if(chatContext.current.category===category)setChatThreads(previous=>previous.map(patch));
+    }).catch(error=>{
+      if(chatContext.current.uid!==uid)return;
+      chatDrafts.current.set(key,text);
+      if(chatContext.current.id===id){setChatDraft(text);setChatReplyTarget(replyTarget);}
+      notify(error instanceof Error?error.message:'Не удалось отправить сообщение','err');
+    }).finally(()=>{chatSendBusy.current=false;setChatSending(false);});
   };
 
   const openTrainingGroupChat=async(training:Training)=>{
@@ -1192,12 +1213,13 @@ export default function App(): JSX.Element {
 
   const handleDeleteMessage = (message:ChatMessage) => {
     if(!openChatThread||message.senderId!==CURRENT_USER_ID||message.deletedAt)return;
+    const uid=currentUser?.id;if(!uid||CURRENT_USER_ID!==uid)return;
     setChatDeleteTargetId(null);
     void deleteChatMessage(openChatThread.id,message.id)
       .then(deleted=>{
-        setChatThreads(previous=>previous.map(thread=>thread.id===openChatThread.id
-          ? {...thread,messages:thread.messages.map(item=>item.id===deleted.id?deleted:item),lastMessage:thread.lastMessage?.id===deleted.id?deleted:thread.lastMessage}
-          : thread));
+        if(chatContext.current.uid!==uid)return;
+        const patch=(thread:ChatThread)=>thread.id===openChatThread.id?{...thread,messages:thread.messages.map(item=>item.id===deleted.id?deleted:item),lastMessage:thread.lastMessage?.id===deleted.id?deleted:thread.lastMessage}:thread;
+        setChatThreads(previous=>previous.map(patch));setAllChatThreads(previous=>previous.map(patch));
         if(chatReplyTarget?.id===deleted.id)setChatReplyTarget(null);
         notify('Сообщение удалено для всех','ok');
       })
@@ -2082,9 +2104,22 @@ export default function App(): JSX.Element {
   const backToCity=()=>{setCitySection('hub');setCityTargetId('');setLeisureEventId('');window.scrollTo({top:0,behavior:'smooth'});};
 
   const unreadNotifCount = notifications.filter(n => !n.read).length;
+  const markNotifications=(ids:string[])=>{
+    if(!currentUser||!ids.length)return;
+    const uid=currentUser.id,selected=new Set(ids);
+    setLocalNotifications(previous=>previous.map(n=>selected.has(n.id)?{...n,read:true}:n));
+    const serverIds=safeServerNotifications.filter(n=>selected.has(n.id)&&!n.read).map(n=>n.id);
+    if(serverIds.length)void readNotifications(serverIds).then(()=>{
+      if(CURRENT_USER_ID===uid)setServerNotifications(previous=>previous.map(n=>selected.has(n.id)?{...n,read:true}:n));
+    }).catch(()=>{if(CURRENT_USER_ID===uid)notify('Не удалось отметить уведомления','err');});
+  };
+  const handleNotificationOpen=(n:AppNotification)=>{
+    triggerHapticImpact('light');markNotifications([n.id]);
+    if(n.link){setIsNotifModalOpen(false);setPendingNotificationLink(n.link);}
+  };
 
   return (
-    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover'||activeTab==='trainings')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
+    <div className={`sb-app-shell ${(activeTab==='feed'||activeTab==='leisure'||activeTab==='discover'||activeTab==='trainings'||activeTab==='chats')?'sb-elite-shell':''} relative min-h-[100svh] bg-slate-950 text-slate-100 pb-24 font-sans antialiased`}>
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
@@ -2331,475 +2366,24 @@ export default function App(): JSX.Element {
               </div>
             )}
 
-            {activeTab === 'chats' && currentUser && (
-              <div className="space-y-4">
-                {!isPremium ? (
-                  /* PAYWALL for free accounts */
-                  <div className="space-y-4">
-                    <div>
-                      <h2 className="text-lg font-black text-white tracking-tight">Чаты с напарниками</h2>
-                      <p className="text-xs text-slate-400">Общение доступно при взаимной симпатии</p>
-                    </div>
-
-                    <div className="bg-gradient-to-b from-amber-950/40 via-slate-900 to-slate-900 border-2 border-amber-500/50 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-                      <div className="w-20 h-20 rounded-3xl bg-amber-500/20 border-2 border-amber-400 mx-auto flex items-center justify-center text-4xl shadow-[0_0_30px_rgba(245,158,11,0.35)]">
-                        🔒
-                      </div>
-                      <div>
-                        <h3 className="text-base font-black text-white">Чаты — функция Premium</h3>
-                        <p className="text-xs text-slate-300 mt-1.5 leading-relaxed max-w-xs mx-auto">
-                          Переписка со спортсменами, с которыми у вас <b className="text-emerald-400">взаимная симпатия</b>, доступна только пользователям с Premium-подпиской SportBuddy СПб.
-                        </p>
-                      </div>
-
-                      <div className="bg-slate-950/80 p-3.5 rounded-2xl border border-slate-800 text-left space-y-2 text-xs text-slate-300">
-                        <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Безлимитное общение после совпадения</p>
-                        <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Договаривайтесь о забегах и Падел-кортах</p>
-                        <p className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" /> Публикации в ленте и SportBuddy BOX</p>
-                      </div>
-
-                      <div className="space-y-2">
-                        <button
-                          onClick={() => { setProfileSection('tariff'); handleTabChange('profile'); }}
-                          className="w-full py-3.5 bg-gradient-to-r from-amber-500 via-yellow-500 to-amber-500 text-slate-950 font-black rounded-2xl text-xs transition shadow-[0_0_25px_rgba(245,158,11,0.5)] active:scale-95 flex items-center justify-center gap-2"
-                        >
-                          <Crown className="w-4 h-4 fill-slate-950" /> Активировать Premium 👑
-                        </button>
-                        <p className="text-[10px] text-slate-500">
-                          Совет: 7 золотых медалей подряд дают 7 дней Premium бесплатно!
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Blurred preview of existing matches */}
-                    {currentUser.matchIds.length > 0 && (
-                      <div className="bg-slate-900 border border-slate-800 rounded-3xl p-4 space-y-3">
-                        <p className="text-xs font-bold text-slate-300">
-                          Вас уже ждут <b className="text-emerald-400">{currentUser.matchIds.length}</b> собеседник(а) 💬
-                        </p>
-                        {currentUser.matchIds.slice(0, 3).map(id => {
-                          const u = allUsers.find(x => x.id === id);
-                          if (!u) return null;
-                          return (
-                            <div key={id} className="flex items-center gap-3 bg-slate-950 p-3 rounded-2xl border border-slate-800">
-                              <AvatarImage src={avatarUrl(u.avatar, 40) || AVATAR_FALLBACK} alt="" width={40} height={40} loading="lazy" decoding="async" className="w-10 h-10 rounded-full object-cover border border-emerald-500/60" />
-                              <div className="flex-1 min-w-0">
-                                <h4 className="text-xs font-extrabold text-white">{u.name}</h4>
-                                <p className="text-[11px] text-slate-500 blur-[3px] select-none">Привет! Побегаем в субботу?</p>
-                              </div>
-                              <span className="text-base">🔒</span>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                ) : openChatThread && (openChatCompanion || openChatIsGroup) ? (
-                  /* ACTIVE CONVERSATION */
-                  <div className="space-y-3">
-                    <div className="flex items-center gap-3 bg-slate-900 border border-slate-800 rounded-3xl p-3 shadow-lg">
-                      <button
-                        onClick={() => { triggerHapticImpact('light'); setOpenChatId(null); }}
-                        className="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-xl transition active:scale-90 shrink-0"
-                        aria-label="Назад к списку чатов"
-                      >
-                        <ChevronRight className="w-4 h-4 rotate-180" />
-                      </button>
-                      {openChatIsTraining ? (
-                        <div className="w-11 h-11 rounded-2xl border-2 border-cyan-500/60 bg-cyan-500/10 flex items-center justify-center text-xl shadow">🏃</div>
-                      ) : openChatIsEvent ? (
-                        <div className="w-11 h-11 rounded-2xl border-2 border-sky-500/60 bg-sky-500/10 flex items-center justify-center text-xl shadow">🎟️</div>
-                      ) : (
-                        <AvatarImage
-                          src={avatarUrl(openChatCompanion!.avatar, 88) || AVATAR_FALLBACK}
-                          width={44} height={44} decoding="async"
-                          alt={openChatCompanion!.name}
-                          className="w-11 h-11 rounded-full object-cover border-2 border-emerald-500 shadow"
-                        />
-                      )}
-                      <div className="flex-1 min-w-0">
-                        <h3 className="text-sm font-black text-white truncate flex items-center gap-1.5">
-                          {openChatIsTraining ? openChatThread.trainingTitle : openChatIsEvent ? openChatThread.eventTitle : openChatCompanion!.name}
-                          {!openChatIsGroup && openChatCompanion!.subscriptionPlan === 'premium' && (
-                            <Crown className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                          )}
-                        </h3>
-                        <p className="text-[11px] text-emerald-400 font-semibold flex items-center gap-1 truncate">
-                          {openChatIsTraining
-                            ? <><Users className="w-3 h-3 shrink-0"/>{openChatThread.participantIds.length} участников • {openChatThread.trainingSport}</>
-                            : openChatIsEvent
-                              ? <><Users className="w-3 h-3 shrink-0"/>{openChatThread.participantIds.length} идут • {openChatThread.eventSport}</>
-                            : <><MapPin className="w-3 h-3 shrink-0"/>{openChatCompanion!.locationName}</>}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {!openChatIsGroup && (
-                          <button
-                            onClick={() => { setComplaintContactId(openChatCompanion!.id); setComplaintChatId(openChatThread.id); setIsComplaintOpen(true); }}
-                            className="rounded-xl border border-rose-500/25 bg-rose-500/10 px-2.5 py-1.5 text-[9px] font-black text-rose-300 active:scale-95"
-                          >
-                            Пожаловаться
-                          </button>
-                        )}
-                        <span className={`text-[10px] font-black px-2 py-1 rounded-lg border ${openChatIsTraining?'bg-cyan-500/15 text-cyan-300 border-cyan-500/30':openChatIsEvent?'bg-sky-500/15 text-sky-300 border-sky-500/30':'bg-emerald-500/20 text-emerald-400 border-emerald-500/30'}`}>
-                          {openChatIsGroup ? (openChatThread.archivedAt?'АРХИВ 🏁':'ГРУППА 👥') : chatCategory === 'trainers' ? 'ТРЕНЕР · КЛИЕНТ' : chatCategory === 'friends' ? 'ДРУГ 👥' : 'СОВПАДЕНИЕ'}
-                        </span>
-                      </div>
-                    </div>
-
-                    {chatMessagesOffline && (
-                      <div role="status" className="flex items-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-[10px] font-bold text-amber-300">
-                        <WifiOff className="h-3.5 w-3.5"/> История чата временно офлайн. Показываем последние сохранённые сообщения.
-                      </div>
-                    )}
-
-                    {/* Message list */}
-                    <div ref={chatScrollRef} className="bg-slate-950 border border-slate-800 rounded-3xl p-4 space-y-3 min-h-[320px] max-h-[52vh] overflow-y-auto no-scrollbar">
-                      <p className="text-center text-[10px] text-slate-600 font-medium">
-                        {openChatIsTraining
-                          ? `Чат участников • ${openChatThread.trainingSport || 'тренировка'}`
-                          : openChatIsEvent
-                            ? `Чат события • ${openChatThread.eventSport || 'спорт'}`
-                          : `Начало переписки • ${openChatCompanion!.sports.join(' • ')}`}
-                      </p>
-
-                      {openChatThread.messages.map((m: ChatMessage) => {
-                        const mine = m.senderId === CURRENT_USER_ID;
-                        const sender=openChatIsGroup?allUsers.find(user=>user.id===m.senderId):openChatCompanion;
-                        const canDelete=mine&&!m.deletedAt&&!openChatThread.archivedAt&&Date.now()-m.timestamp<=15*60*1000;
-                        const groupRecipients=openChatIsGroup?openChatThread.participantIds.filter(id=>id!==CURRENT_USER_ID):[];
-                        const groupReadCount=openChatIsGroup?groupRecipients.filter(id=>Number(openChatThread.readAt?.[id]||0)>=m.timestamp).length:0;
-                        return (
-                          <div key={m.id} className={`group flex ${mine ? 'justify-end' : 'justify-start'} gap-2`}>
-                            {!mine && (
-                              <AvatarImage src={avatarUrl(sender?.avatar, 28) || AVATAR_FALLBACK} alt="" width={28} height={28} loading="lazy" decoding="async" className="w-7 h-7 rounded-full object-cover border border-slate-700 shrink-0 mt-auto" />
-                            )}
-                            <div className="max-w-[78%]">
-                              <div
-                                className={`px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed shadow ${
-                                  mine
-                                    ? 'bg-emerald-500 text-slate-950 font-semibold rounded-br-md'
-                                    : 'bg-slate-900 text-slate-100 border border-slate-800 rounded-bl-md'
-                                }`}
-                              >
-                                {m.replyTo && (
-                                  <div className={`mb-2 rounded-xl border-l-2 px-2.5 py-1.5 text-[10px] ${mine?'border-slate-900/40 bg-slate-950/10':'border-emerald-500/60 bg-slate-950/70 text-slate-400'}`}>
-                                    <p className="font-black">{messageAuthor(m.replyTo.senderId)}</p>
-                                    <p className="truncate opacity-80">{m.replyTo.text||'Сообщение'}</p>
-                                  </div>
-                                )}
-                                <p className={m.deletedAt?'italic opacity-70':''}>{m.text}</p>
-                                <span className={`flex items-center gap-1 text-[9px] mt-1 ${mine ? 'text-emerald-900/70' : 'text-slate-500'}`}>
-                                  {formatTimeLabel(m.timestamp)}
-                                  {mine && !m.deletedAt && m.id === lastMineMessageId && (
-                                    <>
-                                      <span>·</span>
-                                      <CheckCheck className="h-3 w-3"/>
-                                      <span>{openChatIsTraining ? (groupRecipients.length ? `прочитали ${groupReadCount}/${groupRecipients.length}` : 'отправлено') : Number(openChatThread.readAt?.[openChatCompanion!.id] || 0) >= m.timestamp ? 'прочитано' : 'доставлено'}</span>
-                                    </>
-                                  )}
-                                </span>
-                              </div>
-                              {!m.deletedAt && (
-                                <div className={`mt-1 flex gap-1 ${mine?'justify-end':'justify-start'}`}>
-                                  <button onClick={()=>setChatReplyTarget(m)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[9px] font-bold text-slate-500 hover:bg-slate-900 hover:text-slate-300">
-                                    <Reply className="h-3 w-3"/> Ответить
-                                  </button>
-                                  {!mine && openChatIsTraining && (
-                                    <button
-                                      onClick={()=>{setComplaintContactId(m.senderId);setComplaintChatId(openChatThread.id);setIsComplaintOpen(true);}}
-                                      className="flex items-center gap-1 rounded-lg px-2 py-1 text-[9px] font-bold text-slate-500 hover:bg-rose-500/10 hover:text-rose-300"
-                                    >
-                                      <ShieldAlert className="h-3 w-3"/> Пожаловаться
-                                    </button>
-                                  )}
-                                  {canDelete && (
-                                    chatDeleteTargetId===m.id ? (
-                                      <>
-                                        <button onClick={()=>handleDeleteMessage(m)} className="rounded-lg bg-rose-500/15 px-2 py-1 text-[9px] font-black text-rose-300">Удалить для всех</button>
-                                        <button onClick={()=>setChatDeleteTargetId(null)} className="rounded-lg px-2 py-1 text-[9px] font-bold text-slate-500">Отмена</button>
-                                      </>
-                                    ) : (
-                                      <button onClick={()=>setChatDeleteTargetId(m.id)} className="flex items-center gap-1 rounded-lg px-2 py-1 text-[9px] font-bold text-slate-500 hover:bg-rose-500/10 hover:text-rose-300">
-                                        <Trash2 className="h-3 w-3"/> Удалить
-                                      </button>
-                                    )
-                                  )}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-
-                      {typingNames.length > 0 && (
-                        <div className="flex items-center gap-2 text-[10px] font-semibold text-slate-500">
-                          <span className="flex gap-1"><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"/><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"/><i className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"/></span>
-                          {typingNames.slice(0,2).join(', ')}{typingNames.length>2?' и другие':''} печатает…
-                        </div>
-                      )}
-
-                    </div>
-
-                    {/* ⚠️ Safety banner: companion suggested a non-sport meeting */}
-                    <AnimatePresence>
-                      {safetyWarning && (
-                        <motion.button
-                          initial={{ opacity: 0, y: 10, height: 0 }}
-                          animate={{ opacity: 1, y: 0, height: 'auto' }}
-                          exit={{ opacity: 0, y: -8, height: 0 }}
-                          onClick={() => { triggerHapticImpact('light'); setSafetyWarning(null); }}
-                          className="w-full overflow-hidden bg-amber-500/15 border border-amber-500/60 rounded-2xl p-3 flex items-start gap-2.5 text-left active:scale-[0.99] transition"
-                        >
-                          <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                          <span className="flex-1 min-w-0">
-                            <span className="block text-[11px] text-amber-100 leading-relaxed">
-                              {safetyWarning}
-                            </span>
-                            <span className="block text-[10px] text-amber-400/70 font-bold mt-1">
-                              Нажмите, чтобы скрыть
-                            </span>
-                          </span>
-                          <CloseIcon className="w-3.5 h-3.5 text-amber-400/70 shrink-0" />
-                        </motion.button>
-                      )}
-                    </AnimatePresence>
-
-                    {openChatThread.archivedAt ? (
-                      <div className="rounded-2xl border border-slate-700 bg-slate-900 px-4 py-3 text-center text-[11px] font-bold text-slate-400">
-                        🏁 Тренировка завершена. Чат сохранён в архиве только для чтения.
-                      </div>
-                    ) : (
-                    <>
-                    {/* Composer */}
-                    <div className="space-y-1.5">
-                      {chatReplyTarget && (
-                        <div className="flex items-center gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-2">
-                          <Reply className="h-4 w-4 shrink-0 text-emerald-400"/>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-[9px] font-black uppercase tracking-wide text-emerald-400">Ответ на сообщение</p>
-                            <p className="truncate text-[10px] text-slate-300">{chatReplyTarget.text}</p>
-                          </div>
-                          <button onClick={()=>setChatReplyTarget(null)} className="rounded-lg p-1 text-slate-500 hover:text-white" aria-label="Отменить ответ"><CloseIcon className="h-3.5 w-3.5"/></button>
-                        </div>
-                      )}
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          maxLength={2000}
-                          value={chatDraft}
-                          onChange={(e) => setChatDraft(e.target.value)}
-                          onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) handleSendChatMessage(); }}
-                          placeholder="Напишите сообщение..."
-                          className="flex-1 bg-slate-900 border border-slate-800 rounded-2xl px-4 py-3 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-                        />
-                        <button
-                          onClick={handleSendChatMessage}
-                          disabled={chatSending || !chatDraft.trim()}
-                          className={`px-4 rounded-2xl font-black transition shadow flex items-center justify-center shrink-0 ${
-                            chatDraft.trim() && !chatSending
-                              ? 'bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-[0_0_18px_rgba(16,185,129,0.5)] active:scale-95'
-                              : 'bg-slate-800 text-slate-600 cursor-not-allowed'
-                          }`}
-                          aria-label="Отправить сообщение"
-                        >
-                          {chatSending ? <RefreshCw className="w-4 h-4 animate-spin"/> : <Send className="w-4 h-4" />}
-                        </button>
-                      </div>
-                      {chatDraft.length > 1500 && <p className="pr-1 text-right text-[9px] text-slate-500">{chatDraft.length}/2000</p>}
-                    </div>
-
-                    {/* Quick replies tailored to SPb */}
-                    <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
-                      {(openChatIsTraining
-                        ? ['Я на месте 📍','Буду через 5 минут','Где встречаемся?','Начинаем по плану?']
-                        : ['Побегаем на Елагином? 🏃','Падел на Крестовском в субботу? 🎾','Велопрогулка от Севкабеля? 🚴','Во сколько встречаемся?']
-                      ).map(q => (
-                        <button
-                          key={q}
-                          onClick={() => setChatDraft(q)}
-                          className="text-[11px] whitespace-nowrap bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 px-3 py-1.5 rounded-xl transition"
-                        >
-                          {q}
-                        </button>
-                      ))}
-                    </div>
-                    </>
-                    )}
-                  </div>
-                ) : (
-                  /* THREAD LIST */
-                  <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <h2 className="text-lg font-black text-white tracking-tight">Чаты</h2>
-                        <p className="text-xs text-slate-400">
-                          {chatCategory === 'trainers' ? 'Диалоги после одобрения записи' : chatCategory === 'matches' ? 'Общение после совпадения' : chatCategory === 'friends' ? 'Общение с друзьями' : chatCategory === 'events' ? 'Компании на спортивные события' : 'Группы ваших тренировок'}
-                        </p>
-                      </div>
-                      <span className="text-[10px] font-black bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 px-2.5 py-1 rounded-xl flex items-center gap-1 shadow">
-                        <Crown className="w-3 h-3 fill-slate-950" /> PREMIUM
-                      </span>
-                    </div>
-
-                    {/* Matches / Friends switcher */}
-                    <div className="bg-slate-900 border border-slate-800 p-1 rounded-2xl flex gap-1 overflow-x-auto">
-                      {([
-                        { id: 'trainers' as ChatCategory, label: 'Тренеры', icon: '✓', count: allChatThreads.filter(thread=>thread.trainerBookingApproved).length },
-                        { id: 'matches' as ChatCategory, label: 'Совпадения', icon: '💚', count: currentUser.matchIds.length },
-                        { id: 'friends' as ChatCategory, label: 'Друзья', icon: '👥', count: friendsCount },
-                        { id: 'trainings' as ChatCategory, label: 'Тренировки', icon: '🏃', count: allChatThreads.filter(thread=>thread.kind==='training').length },
-                        { id: 'events' as ChatCategory, label: 'События', icon: '🎟️', count: allChatThreads.filter(thread=>thread.kind==='event').length }
-                      ]).map((c) => (
-                        <button
-                          key={c.id}
-                          onClick={() => { triggerHapticImpact('light'); setChatCategory(c.id); setOpenChatId(null); }}
-                          className={`flex-1 shrink-0 min-w-24 px-2 py-2.5 rounded-xl text-[11px] font-black transition-all flex items-center justify-center gap-1.5 ${
-                            chatCategory === c.id
-                              ? 'bg-emerald-500 text-slate-950 shadow-[0_0_12px_rgba(16,185,129,0.4)]'
-                              : 'text-slate-400 hover:text-slate-200'
-                          }`}
-                        >
-                          {c.icon} {c.label}
-                          <span className={`text-[9px] px-1.5 py-0.5 rounded-md ${
-                            chatCategory === c.id ? 'bg-slate-950/20' : 'bg-slate-800'
-                          }`}>
-                            {c.count}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-
-                    <div className="relative">
-                      <Search className="absolute left-3 top-3 h-4 w-4 text-slate-500"/>
-                      <input
-                        value={chatSearch}
-                        onChange={e=>setChatSearch(e.target.value)}
-                        placeholder="Поиск по имени, спорту или сообщениям"
-                        className="w-full rounded-2xl border border-slate-800 bg-slate-900 py-2.5 pl-9 pr-3 text-xs text-slate-100 outline-none focus:border-emerald-500"
-                      />
-                    </div>
-
-                    {chatCategory === 'friends' && friendRequestsCount > 0 && (
-                      <button
-                        onClick={() => { setProfileSection('overview'); handleTabChange('profile'); }}
-                        className="w-full bg-amber-500/15 border border-amber-500/50 rounded-2xl p-3 flex items-center gap-2.5 text-left active:scale-[0.99] transition"
-                      >
-                        <span className="text-lg shrink-0">📨</span>
-                        <span className="flex-1 text-[11px] font-bold text-amber-300">
-                          {friendRequestsCount} новых заявок в друзья — открыть профиль
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-amber-400 shrink-0" />
-                      </button>
-                    )}
-
-                    {visibleChatThreads.length === 0 ? (
-                      <div className="text-center py-14 px-4 bg-slate-900/60 rounded-3xl border border-slate-800 space-y-3">
-                        <div className="w-16 h-16 rounded-3xl bg-emerald-500/15 border border-emerald-500/40 mx-auto flex items-center justify-center text-3xl">
-                          {chatCategory === 'matches' ? '💬' : chatCategory === 'friends' ? '👥' : chatCategory === 'events' ? '🎟️' : '🏃'}
-                        </div>
-                        <h3 className="text-base font-bold text-white">
-                          {chatSearch.trim() ? 'Ничего не найдено' : chatCategory === 'trainers' ? 'Здесь появятся одобренные записи' : chatCategory === 'matches' ? 'Пока нет взаимных симпатий' : chatCategory === 'friends' ? 'Пока нет друзей' : chatCategory === 'events' ? 'Пока нет групп событий' : 'Пока нет групп тренировок'}
-                        </h3>
-                        <p className="text-xs text-slate-400 max-w-xs mx-auto leading-relaxed">
-                          {chatSearch.trim()
-                            ? 'Попробуйте изменить запрос.'
-                            : chatCategory === 'trainers' ? 'Выберите тренера и отправьте заявку. После одобрения здесь появится диалог.' : chatCategory === 'matches'
-                              ? 'Чат открывается автоматически, когда вы и другой спортсмен из Санкт-Петербурга ставите друг другу «Симпатию».'
-                              : chatCategory === 'friends'
-                                ? 'Добавляйте спортсменов в друзья из анкет и таблицы лидеров — чат откроется после взаимного согласия.'
-                                : chatCategory === 'events'
-                                ? 'Отметьте «Я иду» на спортивном событии — общий чат станет доступен всем участникам SportBuddy78.'
-                                : 'Запишитесь на тренировку или создайте свою — общий чат появится автоматически для участников.'}
-                        </p>
-                        <button
-                          onClick={() => handleTabChange(chatCategory==='trainings'||chatCategory==='events'||chatCategory==='trainers'?'trainings':'discover')}
-                          className="bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold px-5 py-2.5 rounded-2xl text-xs transition shadow-[0_0_18px_rgba(16,185,129,0.4)] active:scale-95 inline-flex items-center gap-2"
-                        >
-                          {chatCategory==='trainers' ? 'Найти тренера' : chatCategory==='trainings'
-                            ? <><Dumbbell className="w-4 h-4" /> Открыть тренировки</>
-                            : chatCategory==='events'
-                              ? <><Ticket className="w-4 h-4" /> Открыть события</>
-                            : <><Heart className="w-4 h-4 fill-slate-950 stroke-none" /> Найти напарника</>}
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="space-y-2.5">
-                        {visibleChatThreads.map(thread => {
-                          const isTraining=thread.kind==='training';
-                          const isEvent=thread.kind==='event';
-                          const isGroup=isTraining||isEvent;
-                          const companion=isGroup?null:allUsers.find(u=>u.id===thread.companionId);
-
-                          const last=thread.messages[thread.messages.length-1];
-                          const metadataUnread=Number(thread.unreadCount?.[CURRENT_USER_ID]);
-                          const unread=Number.isFinite(metadataUnread)
-                            ? metadataUnread
-                            : thread.messages.filter(m=>!m.deletedAt&&!m.read&&m.senderId!==CURRENT_USER_ID).length;
-                          const subtitle=isTraining
-                            ? `${thread.trainingSport||'Тренировка'} • ${thread.participantIds.length} участников`
-                            : isEvent
-                              ? `${thread.eventSport||'Событие'} • ${thread.participantIds.length} идут`
-                              : companion?.sports.slice(0,3).join(' • ') || 'Анкета пока недоступна';
-                          const preview=last
-                            ? `${last.senderId===CURRENT_USER_ID?'Вы: ':isGroup?messageAuthor(last.senderId)+': ':''}${last.text}`
-                            : isTraining?'Группа создана для участников тренировки':isEvent?'Группа создана для тех, кто идёт на событие':'Начните диалог первым!';
-
-                          return (
-                            <button
-                              key={thread.id}
-                              disabled={!isGroup && !companion}
-                              onClick={()=>handleOpenChat(thread.id)}
-                              className={`w-full text-left bg-slate-900 border hover:border-emerald-500/50 rounded-3xl p-3.5 transition active:scale-[0.99] shadow-lg flex items-center gap-3 ${thread.archivedAt?'border-slate-800/70 opacity-80':'border-slate-800'}`}
-                            >
-                              <div className="relative shrink-0">
-                                {isTraining ? (
-                                  <div className="w-12 h-12 rounded-2xl border-2 border-cyan-500/60 bg-cyan-500/10 flex items-center justify-center text-xl">🏃</div>
-                                ) : isEvent ? (
-                                  <div className="w-12 h-12 rounded-2xl border-2 border-sky-500/60 bg-sky-500/10 flex items-center justify-center text-xl">🎟️</div>
-                                ) : (
-                                  <>
-                                    <AvatarImage
-                                      src={avatarUrl(companion?.avatar || '',96)||AVATAR_FALLBACK}
-                                      width={48} height={48} loading="lazy" decoding="async"
-                                      alt={(companion?.name || 'Собеседник')}
-                                      className="w-12 h-12 rounded-full object-cover border-2 border-emerald-500/70"
-                                    />
-                                    {Date.now()-Number(companion?.lastSeenAt||0)<5*60*1000&&(
-                                      <span title="Онлайн" className="absolute bottom-0 right-0 w-3.5 h-3.5 bg-emerald-400 border-2 border-slate-900 rounded-full"/>
-                                    )}
-                                  </>
-                                )}
-                              </div>
-                              <div className="flex-1 min-w-0">
-                                <div className="flex items-center justify-between gap-2">
-                                  <h4 className="text-sm font-extrabold text-white truncate flex items-center gap-1">
-                                    {isTraining?thread.trainingTitle:isEvent?thread.eventTitle:(companion?.name || 'Собеседник')}
-                                    {isGroup ? (
-                                      <span className={`text-[8px] font-black ${thread.archivedAt?'text-slate-500':isEvent?'text-sky-300':'text-cyan-300'}`}>{thread.archivedAt?'АРХИВ':'ГРУППА'}</span>
-                                    ) : companion?.subscriptionPlan==='premium'&&(
-                                      <Crown className="w-3 h-3 fill-amber-400 text-amber-400 shrink-0"/>
-                                    )}
-                                  </h4>
-                                  <span className="text-[10px] text-slate-500 shrink-0">{last?formatTimeLabel(last.timestamp):''}</span>
-                                </div>
-                                <p className={`text-xs truncate mt-0.5 ${unread>0?'text-slate-100 font-semibold':'text-slate-400'}`}>{preview}</p>
-                                <p className="text-[10px] text-emerald-400/80 truncate mt-0.5">{subtitle}</p>
-                              </div>
-                              {unread>0&&(
-                                <span className="bg-emerald-500 text-slate-950 text-[10px] font-black min-w-5 h-5 px-1 rounded-full flex items-center justify-center shrink-0 shadow">
-                                  {unread>99?'99+':unread}
-                                </span>
-                              )}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {activeTab==='chats'&&currentUser&&(<Suspense fallback={<p role="status" className="sb-elite-card p-4 text-sm">Загружаем сообщения…</p>}>
+              {!isPremium?<EliteChatPaywall user={currentUser} users={allUsers} unread={unreadNotifCount}
+                onNotifications={()=>setIsNotifModalOpen(true)} onPremium={()=>{setProfileSection('tariff');handleTabChange('profile');}}/>
+              :openChatThread&&(openChatCompanion||openChatIsGroup)&&chatCategoryFor(currentUser,openChatThread)!==null
+                ?<EliteChatConversation key={currentUser.id+':'+openChatThread.id} thread={openChatThread} user={currentUser} users={allUsers} companion={openChatCompanion}
+                  scrollRef={chatScrollRef} offline={chatMessagesOffline} safetyWarning={safetyWarning} typingNames={typingNames} draft={chatDraft} sending={chatSending}
+                  replyTarget={chatReplyTarget} deleteTarget={chatDeleteTargetId} trainings={trainings}
+                  onBack={()=>{triggerHapticImpact('light');setOpenChatId(null);}} onReport={id=>{setComplaintContactId(id);setComplaintChatId(openChatThread.id);setIsComplaintOpen(true);}}
+                  onDraft={updateChatDraft} onSend={handleSendChatMessage} onReply={setChatReplyTarget} onDeleteTarget={setChatDeleteTargetId} onDelete={handleDeleteMessage}
+                  onDismissWarning={()=>{triggerHapticImpact('light');setSafetyWarning(null);}} onTraining={setSelectedTraining}/>
+                :<EliteChatList user={currentUser} users={allUsers} threads={visibleChatThreads} allThreads={allVisibleChatThreads} filter={chatListFilter}
+                  onFilter={value=>{triggerHapticImpact('light');setChatListFilter(value);setOpenChatId(null);if(value!=='all')setChatCategory(value);}}
+                  search={chatSearch} onSearch={setChatSearch} onOpen={selectChatFromList} onDiscover={()=>{
+                    if(chatListFilter==='trainers'||chatListFilter==='trainings'||chatListFilter==='events'){setActivitySection('catalog');handleTabChange('trainings');}
+                    else{setPeopleSection('search');handleTabChange('discover');}
+                  }}
+                  onRequests={()=>{if(operations.featureFlags.datingEnabled){setPeopleSection('friends');handleTabChange('discover');}else{setProfileSection('overview');handleTabChange('profile');}}} requestCount={friendRequestsCount} notificationsUnread={unreadNotifCount} onNotifications={()=>setIsNotifModalOpen(true)}/>}
+            </Suspense>)}
 
             {/* ==================== TAB 4: FEED (ЛЕНТА) ==================== */}
             {activeTab === 'feed' && (
@@ -4180,68 +3764,11 @@ export default function App(): JSX.Element {
         </div>
       </Modal>
 
-      {/* MODAL 7: NOTIFICATIONS (PUSH NOTIFICATIONS DEMO FOR PROMPT 3) */}
-      <Modal
-        isOpen={isNotifModalOpen}
-        onClose={() => setIsNotifModalOpen(false)}
-        title="Уведомления и совпадения 🔔"
-        subtitle="Ваши сообщения, друзья и спорт рядом"
-      >
-        <div className="space-y-3">
-          {currentUser && <NotificationSettings key={currentUser.id}/>}
-          {notificationsOffline && <p role="status" className="text-xs text-amber-300">Связь с уведомлениями потеряна. Пробуем восстановить…</p>}
-          {!notifications.length && <p className="text-xs text-slate-400 py-3">Пока тихо. Новые сообщения, заявки и приглашения появятся здесь.</p>}
-
-          <div className="flex justify-between items-center text-xs">
-            <span className="text-slate-400">Входящие ({notifications.length}):</span>
-            {unreadNotifCount > 0 && (
-              <button
-                onClick={() => {
-                  triggerHapticImpact('light');
-                  setLocalNotifications(prev => prev.map(n => ({ ...n, read: true })));
-                  void readNotifications(safeServerNotifications.filter(n=>!n.read).map(n=>n.id)).catch(()=>notify('Не удалось отметить уведомления','err'));
-                }}
-                className="text-emerald-400 font-bold hover:underline"
-              >
-                Отметить все как прочитанные
-              </button>
-            )}
-          </div>
-
-          <div className="space-y-2">
-            {notifications.map(n => (
-              <div
-                key={n.id}
-                onClick={() => {
-                  triggerHapticImpact('light');
-                  setLocalNotifications(prev => prev.map(i => i.id === n.id ? { ...i, read: true } : i));
-                  void readNotifications([n.id]).catch(()=>notify('Не удалось отметить уведомление','err'));
-                  if(n.link){setIsNotifModalOpen(false);setPendingNotificationLink(n.link);}
-
-                }}
-                className={`p-3.5 rounded-2xl border transition cursor-pointer flex items-start gap-3 ${
-                  n.read ? 'bg-slate-950 border-slate-800/80 text-slate-300' : 'bg-slate-900 border-emerald-500/50 text-white shadow'
-                }`}
-              >
-                <div className={`w-3 h-3 rounded-full mt-1.5 shrink-0 ${n.read ? 'bg-slate-700' : 'bg-emerald-400 shadow-[0_0_8px_rgba(16,185,129,0.8)]'}`} />
-                <div className="flex-1 min-w-0">
-                  <div className="flex justify-between items-center mb-0.5">
-                    <h5 className="font-extrabold text-xs text-white truncate">{n.title}</h5>
-                    <span className="text-[10px] text-slate-500 shrink-0">{n.time}</span>
-                  </div>
-                  <p className="text-xs text-slate-400 leading-snug">{n.message}</p>
-                  {n.link && <span className="text-[10px] text-emerald-400 font-semibold underline block mt-1">Открыть &rarr;</span>}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="pt-2 border-t border-slate-800/80 text-center">
-            <p className="text-[10px] text-slate-500">
-              Серверная история: до 100 уведомлений за 30 дней. Push зависят от разрешений и доступности сети.
-            </p>
-          </div>
-        </div>
+      {/* Notification inbox and device preferences */}
+      <Modal variant="elite" isOpen={isNotifModalOpen} onClose={()=>setIsNotifModalOpen(false)} title="Уведомления" subtitle="Сообщения, знакомства и спортивные события">
+        <Suspense fallback={<p role="status" className="sb-elite-card p-4 text-sm">Загружаем уведомления…</p>}><EliteNotifications key={currentUser?.id||'guest'} items={notifications} offline={notificationsOffline}
+          settings={!!currentUser} ownerId={currentUser?.id} onRead={handleNotificationOpen}
+          onReadAll={()=>{triggerHapticImpact('light');markNotifications(notifications.filter(n=>!n.read).map(n=>n.id));}}/></Suspense>
       </Modal>
 
       {/* Подпись к медиа перед публикацией — заменяет window.prompt */}

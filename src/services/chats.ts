@@ -240,22 +240,26 @@ export async function ensureEventGroupChat(eventId:string):Promise<{chatId:strin
 }
 
 export async function sendGroupMessage(chatId:string,text:string,replyToMessageId?:string):Promise<ChatMessage>{
+  const uid=CURRENT_USER_ID;
   const result=await callServer<{message:ChatMessage;thread:ChatThread}>('/api/sportbuddy-mutation',{
     action:'chat',operation:'sendGroup',chatId,text,...(replyToMessageId?{replyToMessageId}:{})
   });
-  const threads=readAllThreads(CURRENT_USER_ID);
+  if(CURRENT_USER_ID!==uid)return result.message;
+  const threads=readAllThreads(uid);
   threads[chatId]=result.thread;
-  writeAllThreads(threads,CURRENT_USER_ID);
+  writeAllThreads(threads,uid);
   return result.message;
 }
 
 export const sendTrainingGroupMessage=sendGroupMessage;
 
 export async function sendChatMessage(chatId: string, companionId: string, text: string, replyToMessageId?: string): Promise<ChatMessage> {
+  const uid=CURRENT_USER_ID;
   const result = await callServer<{message:ChatMessage;thread:ChatThread}>('/api/sportbuddy-mutation', {
     action:'chat', chatId, companionId, text, ...(replyToMessageId?{replyToMessageId}:{})
   });
-  const threads=readAllThreads(CURRENT_USER_ID); threads[chatId]={...result.thread,companionId}; writeAllThreads(threads,CURRENT_USER_ID); return result.message;
+  if(CURRENT_USER_ID!==uid)return result.message;
+  const threads=readAllThreads(uid); threads[chatId]={...result.thread,companionId}; writeAllThreads(threads,uid); return result.message;
 }
 
 export async function setChatTyping(chatId:string, active:boolean):Promise<void>{
@@ -263,12 +267,14 @@ export async function setChatTyping(chatId:string, active:boolean):Promise<void>
 }
 
 export async function deleteChatMessage(chatId:string,messageId:string):Promise<ChatMessage>{
+  const uid=CURRENT_USER_ID;
   const result=await callServer<{message:ChatMessage}>('/api/sportbuddy-mutation',{action:'chat',operation:'deleteMessage',chatId,messageId});
-  const threads=readAllThreads(CURRENT_USER_ID),thread=threads[chatId];
+  if(CURRENT_USER_ID!==uid)return result.message;
+  const threads=readAllThreads(uid),thread=threads[chatId];
   if(thread){
     thread.messages=thread.messages.map(message=>message.id===messageId?result.message:message);
     if(thread.lastMessage?.id===messageId)thread.lastMessage=result.message;
-    writeAllThreads(threads,CURRENT_USER_ID);
+    writeAllThreads(threads,uid);
   }
   return result.message;
 }
