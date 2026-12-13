@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'ru.sportbuddy.mobile',
   appName: 'SportBuddy СПб',
   webDir: 'dist',
+  // Identify native WebView map requests without changing the browser identity.
+  appendUserAgent: 'SportBuddy78/1.0 (+https://sportbuddy78.pro)',
   server: {
     androidScheme: 'https',
     // Keep bundled assets separate from the real API host.

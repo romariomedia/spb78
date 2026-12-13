@@ -1,12 +1,17 @@
+import {drawRunMapCard} from './runMapCard';
 import {formatRunPace,formatRunTime,type PersonalRun} from './runTracking';
 
-export type RunCardBackground='city'|'photo'|'transparent';
+export type RunCardBackground='city'|'photo'|'transparent'|'map'|'trace';
 export type RunCardFormat='square'|'story'|'landscape';
 export const RUN_CARD_SIZES:Record<RunCardFormat,{width:number;height:number}>={square:{width:1080,height:1080},story:{width:1080,height:1920},landscape:{width:1600,height:900}};
 function loadImage(src:string):Promise<HTMLImageElement>{return new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error('Не удалось загрузить фотографию'));img.src=src;});}
-export async function makeRunCard(run:PersonalRun,background:RunCardBackground,photo?:File,format:RunCardFormat='square'):Promise<Blob>{
+export async function makeRunCard(run:PersonalRun,background:RunCardBackground,photo?:File,format:RunCardFormat='square',signal?:AbortSignal):Promise<Blob>{
   const canvas=document.createElement('canvas');const {width:w,height:h}=RUN_CARD_SIZES[format];canvas.width=w;canvas.height=h;
   const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Редактор недоступен');
+  if(background==='map'||background==='trace'){
+    await drawRunMapCard(ctx,run,format,background==='trace',signal);
+    return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error('Не удалось сформировать карточку')),'image/png'));
+  }
   if(background!=='transparent'){
     let url:string|undefined;
     try{

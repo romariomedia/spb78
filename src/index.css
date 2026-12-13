@@ -1461,3 +1461,5 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-run-leaders li { display:flex;justify-content:space-between;gap:8px;padding:8px;border-bottom:1px solid var(--sb-elite-border);font-variant-numeric:tabular-nums; }
 .sb-run-segments { grid-template-columns:repeat(3,minmax(0,1fr)); }
 .sb-run-segments button { font-size:12px;padding-inline:3px;line-height:1.2; }
+.sb-run-map-privacy { display:grid;gap:8px;border:1px solid var(--sb-elite-border);border-radius:12px;padding:10px;background:var(--sb-elite-surface-low); }
+.sb-run-map-privacy button { justify-content:center;text-align:center;white-space:normal; }

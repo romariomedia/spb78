@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Geolocation } from '@capacitor/geolocation';
@@ -16,6 +16,7 @@ import {RUN_COURSES,findRunCourse,type VerifiedCourse,type RunCourse} from '../.
 import {MAX_RUN_MS,RUN_RANKING_CONSENT_VERSION} from '../../shared/run-limits.js';
 import {androidRunGpsAvailable,nativeRunGps,nativePauseMessage,type NativeRunSnapshot} from '../services/nativeRunGps';
 import {mergeNativeRunPoints} from '../lib/nativeRunMerge';
+import {hasDrawableRunTrack} from '../lib/runMapGeometry';
 import { makeRunCard, type RunCardBackground, type RunCardFormat } from '../lib/runCard';
 
 type Mode='ready'|'locating'|'running'|'paused'|'result';
@@ -72,6 +73,7 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
   const [mode,setMode]=useState<Mode>(initialDraft?.phase||'ready');
   const [route,setRoute]=useState<PersonalRun|undefined>(()=>history.find(r=>r.id===initialDraft?.run.routeId));
   const [result,setResult]=useState<PersonalRun|undefined>(initialDraft?.phase==='result'?initialDraft.run:undefined);
+  const drawableCardRoute=useMemo(()=>hasDrawableRunTrack(result?.points||[]),[result?.points]);
   const [restored,setRestored]=useState(Boolean(initialDraft));
   const [error,setError]=useState('');
   const [draftError,setDraftError]=useState(false);
@@ -100,6 +102,11 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
   }
 
   const [cardBackground,setCardBackground]=useState<RunCardBackground>('city');
+  const [mapConsent,setMapConsent]=useState(false);
+  const [previewAttempt,setPreviewAttempt]=useState(0);
+  function chooseCardBackground(background:RunCardBackground){setCardPreview(null);setPreviewError('');setMapConsent(false);setCardBackground(background);}
+  function showRouteMap(show:boolean){setCardPreview(null);setPreviewError('');setMapConsent(show);}
+
   const [cardPhoto,setCardPhoto]=useState<File>();
   const [cardFormat,setCardFormat]=useState<RunCardFormat>('square');
   const [cardPreview,setCardPreview]=useState<{url:string;blob:Blob}|null>(null);
@@ -235,13 +242,13 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
 
   useEffect(()=>{
     setCardPreview(null);setPreviewError('');setPreviewLoading(false);
-    if(mode!=='result'||!result||(cardBackground==='photo'&&!cardPhoto))return;
-    let active=true;let url:string|undefined;setPreviewLoading(true);
-    void makeRunCard(result,cardBackground,cardPhoto,cardFormat).then(blob=>{if(active){url=URL.createObjectURL(blob);setCardPreview({url,blob});}})
+    if(mode!=='result'||!result||(cardBackground==='photo'&&!cardPhoto)||(cardBackground==='map'&&!mapConsent))return;
+    let active=true;let url:string|undefined;const controller=new AbortController();setPreviewLoading(true);
+    void makeRunCard(result,cardBackground,cardPhoto,cardFormat,controller.signal).then(blob=>{if(active){url=URL.createObjectURL(blob);setCardPreview({url,blob});}})
       .catch(e=>{if(active)setPreviewError(e instanceof Error?e.message:'Не удалось подготовить предпросмотр');})
       .finally(()=>{if(active)setPreviewLoading(false);});
-    return()=>{active=false;if(url)URL.revokeObjectURL(url);};
-  },[mode,result,cardBackground,cardPhoto,cardFormat]);
+    return()=>{active=false;controller.abort();if(url)URL.revokeObjectURL(url);};
+  },[mode,result,cardBackground,cardPhoto,cardFormat,mapConsent,previewAttempt]);
 
   async function start(){
     if(nativeRecovering||nativeControl.current||nativeSession.current)return;
@@ -331,7 +338,7 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
     }finally{savingLock.current=false;if(alive.current)setSaving(false);}
   }
   function reset(){
-    stop();nativeSession.current=null;setBackgroundActive(false);screenOnly.current=false;nativeCursor.current=0;setCardPhoto(undefined);setCardBackground('city');setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
+    stop();nativeSession.current=null;setBackgroundActive(false);screenOnly.current=false;nativeCursor.current=0;setCardPhoto(undefined);setCardBackground('city');setMapConsent(false);setCardPreview(null);setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
     setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setSaved(false);setError('');setDraftError(false);setRestored(false);setLastAccuracy(undefined);changeMode('ready');
   }
   async function discard(){
@@ -341,11 +348,11 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
     if(clearPendingRun(userId)){reset();}else setError('Не удалось удалить черновик. Повторите попытку.');
   }
   function canShareCard(){
-    if(!cardPreview||!navigator.share||!navigator.canShare)return false;
+    if(!cardPreview||(cardBackground==='map'&&!mapConsent)||!navigator.share||!navigator.canShare)return false;
     try{return navigator.canShare({files:[new File([cardPreview.blob],'SB78-run.png',{type:'image/png'})]});}catch{return false;}
   }
   async function exportCard(share=false){
-    if(!cardPreview||creatingCard)return;setCreatingCard(true);setError('');
+    if(!cardPreview||creatingCard||(cardBackground==='map'&&!mapConsent))return;setCreatingCard(true);setError('');
     try{
       const file=new File([cardPreview.blob],'SB78-run.png',{type:'image/png'});
       if(share&&canShareCard()){
@@ -409,9 +416,10 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
       {result.routeId&&<p className="sb-elite-muted text-sm">{result.early?'Маршрут завершён досрочно — только личный результат.':'Маршрут пройден по данным этого устройства.'}</p>}
       {result.courseId&&!result.early&&!saved&&<div className="sb-elite-card sb-run-card-options sb-run-sync-options"><label><span>Участвовать в рейтинге трассы</span><input type="checkbox" checked={rankingOptIn&&syncEnabled} disabled={!syncEnabled||saving} onChange={e=>setRankingOptIn(e.target.checked)}/></label><p className="sb-elite-muted text-xs">{syncEnabled?'При успешной проверке будут видны только псевдоним и общее время с паузами. GPS-трек не публикуется.':'Для участия сначала включите личную историю в аккаунте.'}</p></div>}
       <button type="button" className="sb-elite-action" onClick={()=>void save()} disabled={saved||saving}>{saved?(result.serverSaved?'Сохранено в аккаунте':'Сохранено на устройстве'):saving?'Сохраняем…':'Сохранить результат'}</button>
-      <div className="sb-elite-card sb-run-card-options"><label>Формат карточки<select aria-label="Формат карточки" value={cardFormat} onChange={e=>setCardFormat(e.target.value as RunCardFormat)}><option value="square">Квадрат · 1:1</option><option value="story">История · 9:16</option><option value="landscape">Горизонтальный · 16:9</option></select></label><label>Фон карточки<select aria-label="Фон карточки" value={cardBackground} onChange={e=>setCardBackground(e.target.value as RunCardBackground)}><option value="city">Фото города</option><option value="photo">Своя фотография</option><option value="transparent">Прозрачный фон</option></select></label>{cardBackground==='photo'&&<input type="file" accept="image/*" aria-label="Фотография для карточки" onChange={e=>setCardPhoto(e.target.files?.[0])}/>}
-        {previewLoading&&<p role="status" className="sb-elite-muted text-xs">Подготавливаем предпросмотр…</p>}{previewError&&<p role="alert" className="sb-elite-muted text-xs">{previewError}</p>}{cardPreview&&<div className="sb-run-card-preview"><img src={cardPreview.url} alt="Предпросмотр карточки пробежки"/></div>}
-        <div className="sb-run-card-actions"><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard()} disabled={creatingCard||previewLoading||!cardPreview}><Download size={18}/>Скачать PNG</button>{canShareCard()&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard(true)} disabled={creatingCard||previewLoading||!cardPreview}><Share2 size={18}/>Поделиться</button>}</div><p className="sb-elite-muted text-xs">Координаты и точный маршрут в карточку не добавляются.</p></div>
+      <div className="sb-elite-card sb-run-card-options"><label>Формат карточки<select aria-label="Формат карточки" value={cardFormat} onChange={e=>{setCardPreview(null);setCardFormat(e.target.value as RunCardFormat);}}><option value="square">Квадрат · 1:1</option><option value="story">История · 9:16</option><option value="landscape">Горизонтальный · 16:9</option></select></label><label>Фон карточки<select aria-label="Фон карточки" value={cardBackground} onChange={e=>chooseCardBackground(e.target.value as RunCardBackground)}><option value="city">Фото города</option><option value="photo">Своя фотография</option><option value="transparent">Прозрачный фон</option><option value="map" disabled={!drawableCardRoute}>Карта + GPS-трек</option><option value="trace" disabled={!drawableCardRoute}>Неоновая схема GPS</option></select></label>{cardBackground==='photo'&&<input type="file" accept="image/*" aria-label="Фотография для карточки" onChange={e=>{setCardPreview(null);setCardPhoto(e.target.files?.[0]);}}/>}
+        {cardBackground==='map'&&<div className="sb-run-map-privacy"><p className="sb-elite-muted text-xs">Карта покажет реальное место пробежки, улицы, старт и финиш. Сервису карты передаётся область просмотра, а не GPS-трек. Не делитесь карточкой, если не хотите раскрывать своё местоположение.</p><button type="button" className="sb-elite-card sb-run-history" onClick={()=>showRouteMap(!mapConsent)}>{mapConsent?'Скрыть точный маршрут':'Показать мой маршрут на карте'}</button></div>}
+        {previewLoading&&<p role="status" className="sb-elite-muted text-xs">{cardBackground==='map'?'Загружаем карту и рисуем GPS-маршрут…':'Подготавливаем предпросмотр…'}</p>}{previewError&&<><p role="alert" className="sb-elite-muted text-xs">{previewError}</p>{cardBackground==='map'&&mapConsent&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>setPreviewAttempt(value=>value+1)}>Повторить загрузку карты</button>}</>}{cardPreview&&<div className="sb-run-card-preview"><img src={cardPreview.url} alt="Предпросмотр карточки пробежки"/></div>}
+        <div className="sb-run-card-actions"><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard()} disabled={creatingCard||previewLoading||!cardPreview}><Download size={18}/>Скачать PNG</button>{canShareCard()&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard(true)} disabled={creatingCard||previewLoading||!cardPreview}><Share2 size={18}/>Поделиться</button>}</div><p className="sb-elite-muted text-xs">{cardBackground==='map'?'В PNG виден GPS-трек и картография местности; маршрут не отправляется поставщику карты.':cardBackground==='trace'?'На схеме — фактическая форма трека без названий улиц и карты. География по форме может быть узнаваема.':'Координаты и точный маршрут в карточку не добавляются.'}</p></div>
       {saved?<button type="button" className="sb-elite-card sb-run-history" onClick={reset}>Новая пробежка <ChevronRight/></button>:<button type="button" className="sb-run-discard" onClick={()=>void discard()} disabled={nativeAction||nativeRecovering}><Trash2 size={16}/> Удалить несохранённый результат</button>}
     </>}
     {(mode==='ready'||mode==='result')&&<div className="sb-elite-card sb-run-card-options sb-run-sync-options"><label><span>Личная история в аккаунте</span><input type="checkbox" checked={syncEnabled} disabled={saving} onChange={e=>toggleSync(e.target.checked)}/></label><p className="sb-elite-muted text-xs">По вашему выбору новые GPS-треки передаются в закрытую историю аккаунта. GPS-треки доступны только владельцу. Публикация результата трассы требует отдельного согласия и серверной проверки; никаких наград за GPS. Старые локальные результаты не отправляются автоматически.</p>{pendingCount>0&&<p role="status" className="sb-elite-muted text-xs">Ожидают синхронизации: {pendingCount}</p>}{(syncEnabled||pendingCount>0)&&<button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy} onClick={()=>void refreshHistory()}>{syncBusy?'Обновляем…':'Обновить историю'}</button>}{syncNotice&&<p role="status" className="sb-elite-muted text-xs">{syncNotice}</p>}</div>}
