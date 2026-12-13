@@ -45,7 +45,7 @@ export function EliteActivityStats({user,runRevision,onProfile,expanded=false,cr
  return <section className="sb-elite-card sb-activity-stats" aria-label="Моя спортивная статистика">
    <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">МОЯ АКТИВНОСТЬ</h2><p>За последние 7 дней</p></div><button type="button" onClick={onProfile} aria-label="Открыть профиль и достижения">Профиль <ChevronRight size={17}/></button></div>
    <div className="sb-activity-metric-grid">{stats.map(({label,value,unit,Icon})=><div key={label} className="sb-activity-metric"><Icon size={20} aria-hidden/><strong>{value} {unit&&<small>{unit}</small>}</strong><span>{label}</span></div>)}</div>
-   <p className="sb-activity-data-note">Пробежки SB78 RUN сохранены на этом устройстве; подтверждённые тренировки учитываются отдельно. {creditsStatus==='loading'?'Обновляем подтверждения…':creditsStatus==='stale'?'Не удалось обновить подтверждения.':''}</p>
+   <p className="sb-activity-data-note">SB78 RUN: личная история с устройства и аккаунта. Подтверждённые тренировки учитываются отдельно. {creditsStatus==='loading'?'Обновляем подтверждения…':creditsStatus==='stale'?'Не удалось обновить подтверждения.':''}</p>
    {expanded&&<div className="sb-activity-achievements"><div><Medal size={22}/><span><strong>{Number.isFinite(user.totalDailyMedals)?user.totalDailyMedals:'—'}</strong><small>Медали</small></span></div><div><Flag size={22}/><span><strong>{Number.isFinite(user.totalWorkouts)?user.totalWorkouts:'—'}</strong><small>Тренировок всего</small></span></div><button type="button" onClick={onProfile}>Мои достижения <ArrowRight size={16}/></button></div>}
  </section>;
 }

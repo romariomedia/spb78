@@ -102,6 +102,7 @@ import { ElitePeopleNav, ElitePeopleControls, EliteCandidateCard, ElitePeopleEmp
 import { EliteActivityHeader, EliteActivityStats, EliteActivityScope, EliteActivityEmpty, EliteTrainingIntro } from './components/EliteActivity';
 import { selectActivityTrainings, trainingRegistration, trainingStatus, type ActivityScope, type ActivitySource, type ActivitySection } from './lib/eliteActivity';
 import { EliteHome } from './components/EliteHome';
+import { syncPersonalRuns } from './services/personalRuns';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
 import { TrainingCalendar } from './components/TrainingCalendar';
@@ -251,6 +252,11 @@ export default function App(): JSX.Element {
 
   // Data Store
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  useEffect(()=>{const uid=currentUser?.id;if(!uid)return;let active=true;
+    const refresh=()=>{void syncPersonalRuns(uid).then(result=>{if(active&&result.changed)setRunRevision(value=>value+1);});};
+    refresh();window.addEventListener('online',refresh);const timer=window.setInterval(refresh,60000);
+    return()=>{active=false;window.removeEventListener('online',refresh);window.clearInterval(timer);};
+  },[currentUser?.id]);
   const [allUsers, setAllUsers] = useState<UserProfile[]>([]);
   const [trainings, setTrainings] = useState<Training[]>([]);
   const [feedPosts, setFeedPosts] = useState<FeedPost[]>([]);

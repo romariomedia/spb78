@@ -83,5 +83,5 @@
       ]
     }
   ],
-  "fieldOverrides": []
+  "fieldOverrides": [{"collectionGroup":"runTraceChunks","fieldPath":"payload","indexes":[]}]
 }

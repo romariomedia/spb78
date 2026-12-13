@@ -1,7 +1,8 @@
 export type RunPoint = { lat: number; lng: number; accuracy: number; at: number; segment?: number };
-export type PersonalRun = { id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean };
+export type PersonalRun = { id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean; serverSaved?: boolean; syncState?: 'pending'|'synced'|'local-only' };
 const STORAGE_PREFIX = 'sb78_personal_runs_v1:';
-export const MAX_RUN_POINTS = 12000;
+import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_SPEED,MAX_RUN_GAP_MS} from '../../shared/run-limits.js';
+export {MAX_RUN_POINTS};
 const MAX_RUNS = 30;
 const MAX_SAVED_POINTS = 800;
 
@@ -20,14 +21,15 @@ export function distanceMeters(a: Pick<RunPoint,'lat'|'lng'>, b: Pick<RunPoint,'
   return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));
 }
 export function acceptRunPoint(points: readonly RunPoint[], point: RunPoint, segment: number): { point: RunPoint; meters: number } | null {
-  if (![point.lat,point.lng,point.accuracy,point.at].every(Number.isFinite) || Math.abs(point.lat)>90 || Math.abs(point.lng)>180 || point.accuracy<0 || point.accuracy>35 || points.length>=MAX_RUN_POINTS) return null;
+  if (![point.lat,point.lng,point.accuracy,point.at].every(Number.isFinite) || Math.abs(point.lat)>90 || Math.abs(point.lng)>180 || point.accuracy<0 || point.accuracy>MAX_RUN_ACCURACY || points.length>=MAX_RUN_POINTS) return null;
   const last = points[points.length-1];
+  if(points[0]&&point.at-points[0].at>MAX_RUN_MS)return null;
   if (last && point.at<=last.at) return null;
   if (!last || last.segment!==segment) return {point:{...point,segment},meters:0};
   const meters = distanceMeters(last,point), seconds=(point.at-last.at)/1000;
   // Ignore stationary GPS noise and impossible jumps. A long gap is a new segment, not distance.
-  if (seconds>60) return {point:{...point,segment:segment+1},meters:0};
-  if (meters<Math.max(4,(last.accuracy+point.accuracy)/3) || meters/seconds>10) return null;
+  if (seconds>MAX_RUN_GAP_MS/1000) return {point:{...point,segment:segment+1},meters:0};
+  if (meters<Math.max(4,(last.accuracy+point.accuracy)/3) || meters/seconds>MAX_RUN_SPEED) return null;
   return {point:{...point,segment},meters};
 }
 export function readPersonalRuns(userId: string): PersonalRun[] {
@@ -38,10 +40,13 @@ export function readPersonalRuns(userId: string): PersonalRun[] {
     return raw.filter((r): r is PersonalRun => Boolean(r && typeof r.id==='string' && Number.isFinite(r.endedAt) && Number.isFinite(r.durationMs) && r.durationMs>=0 && Number.isFinite(r.meters) && r.meters>=0 && Array.isArray(r.points)&&r.points.length<=MAX_RUN_POINTS&&r.points.every(validPoint)));
   } catch { return []; }
 }
-export function savePersonalRun(userId: string, run: PersonalRun): boolean {
-  if (!userId) return false;
-  try { localStorage.setItem(STORAGE_PREFIX+userId,JSON.stringify([{...run,points:savedPoints(run.points)},...readPersonalRuns(userId).filter(r=>r.id!==run.id)].slice(0,MAX_RUNS))); return true; }
-  catch { return false; }
+export function replacePersonalRuns(userId:string,runs:PersonalRun[]):boolean {
+ if(!userId)return false;
+ try{const unique=[...new Map(runs.map(r=>[r.id,r])).values()].sort((a,b)=>b.endedAt-a.endedAt).slice(0,MAX_RUNS);
+ localStorage.setItem(STORAGE_PREFIX+userId,JSON.stringify(unique.map(r=>({...r,points:savedPoints(r.points)}))));return true;}catch{return false;}
+}
+export function savePersonalRun(userId:string,run:PersonalRun):boolean {
+ return replacePersonalRuns(userId,[...readPersonalRuns(userId).filter(r=>r.id!==run.id),run]);
 }
 export function getRunSummary(userId: string, since: number) {
   const runs=readPersonalRuns(userId).filter(r=>r.endedAt>=since&&r.endedAt<=Date.now());

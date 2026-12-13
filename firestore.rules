@@ -164,6 +164,9 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    // Personal GPS history is server-only, even for its owner.
+    match /runAccounts/{uid}/{document=**} { allow read, write: if false; }
+
     /* ------------------------- default: deny --------------------------- */
 
     match /{document=**} {
