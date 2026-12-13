@@ -87,7 +87,7 @@ async function request(f,uid,body,authorized=true){
   await notificationHandler({method:'POST',headers:authorized?{authorization:'Bearer test'}:{},body},res);return res;
 }
 test('notification API rejects anonymous callers and ignores forged inbox owner',async()=>{
-  const f=fixture({'notificationInboxes/a':{entries:[{id:'a1',read:false}]},'notificationInboxes/b':{entries:[{id:'b1',read:false}]}});
+  const f=fixture({'users/a':{},'notificationInboxes/a':{entries:[{id:'a1',read:false}]},'notificationInboxes/b':{entries:[{id:'b1',read:false}]}});
   assert.equal((await request(f,'a',{action:'read',ids:['a1']},false)).statusCode,401);
   assert.equal((await request(f,'a',{action:'read',ownerId:'b',ids:['b1']})).statusCode,200);
   assert.equal(f.rows.get('notificationInboxes/b').entries[0].read,false);
@@ -95,7 +95,7 @@ test('notification API rejects anonymous callers and ignores forged inbox owner'
 });
 test('notification API cannot unregister another account device and rate limits self tests',async()=>{
   const {notificationId}=await import('../server/notification-policy.js');const token='a-device-token-long-enough';
-  const f=fixture({['pushDevices/'+notificationId(token)]:{uid:'b',token}});
+  const f=fixture({'users/a':{},['pushDevices/'+notificationId(token)]:{uid:'b',token}});
   await request(f,'a',{action:'unregister',token});assert.equal(f.rows.has('pushDevices/'+notificationId(token)),true);
   assert.equal((await request(f,'a',{action:'test',ownerId:'b'})).statusCode,200);
   const job=[...f.rows].find(([key])=>key.startsWith('notificationOutbox/'))[1];assert.deepEqual(job.recipients,['a']);
@@ -178,3 +178,8 @@ test('trainer request push is suppressed after cancellation or replacement and d
  const f=fixture({'users/b':{},'trainerBookings/r':request,'pushDevices/d':{uid:'b',token:'token',updatedAt:Date.now()}});
  await deliverNotification(f.db,f.messaging,j,'b');assert.equal(f.sends.length,1);assert.equal(f.rows.get('notificationInboxes/b').entries[0].link,'#trainer-requests');
 });
+
+ test('notification API denies missing and suspended profiles',async()=>{
+  assert.equal((await request(fixture(),'a',{action:'test'})).statusCode,404);
+  assert.equal((await request(fixture({'users/a':{isSuspended:true}}),'a',{action:'test'})).statusCode,403);
+ });
