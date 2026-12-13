@@ -103,6 +103,7 @@ import { EliteActivityHeader, EliteActivityStats, EliteActivityScope, EliteActiv
 import { selectActivityTrainings, trainingRegistration, trainingStatus, type ActivityScope, type ActivitySource, type ActivitySection } from './lib/eliteActivity';
 import { EliteHome } from './components/EliteHome';
 import type {VerifiedCourse} from '../shared/run-courses.js';
+import {stopOtherNativeRuns} from './services/nativeRunGps';
 import { syncPersonalRuns } from './services/personalRuns';
 const RunPanel=lazy(()=>import('./components/RunPanel').then(module=>({default:module.RunPanel})));
 import { ProfileStatsSection } from './components/ProfileStatsSection';
@@ -253,6 +254,7 @@ export default function App(): JSX.Element {
 
   // Data Store
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  useEffect(()=>{if(currentUser?.id)void stopOtherNativeRuns(currentUser.id).catch(()=>{});else if(!account)void stopOtherNativeRuns().catch(()=>{});},[currentUser?.id,account]);
   useEffect(()=>{const uid=currentUser?.id;if(!uid)return;let active=true;
     const refresh=()=>{void syncPersonalRuns(uid).then(result=>{if(active&&result.changed)setRunRevision(value=>value+1);});};
     refresh();window.addEventListener('online',refresh);const timer=window.setInterval(refresh,60000);
@@ -559,6 +561,7 @@ export default function App(): JSX.Element {
         const deleted = await deleteExpiredUnverifiedProfile(profile);
         if (deleted && session) removeLocalAccount(session.id);
         clearLocalAuthSession();
+        void stopOtherNativeRuns().catch(()=>{});
         void signOutFirebase();
         void signOutTransport();
         setAuthNotice(deleted
@@ -757,6 +760,7 @@ export default function App(): JSX.Element {
   };
 
   const handleLogout = () => {
+    void stopOtherNativeRuns().catch(()=>{});
     setRunView(null);setHomeMode('overview');setCitySection('hub');setCityTargetId('');setLeisureEventId('');
     ++directoryEpoch.current;
     directoryRequest.current = null;

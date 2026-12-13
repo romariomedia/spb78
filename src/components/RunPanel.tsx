@@ -14,6 +14,8 @@ import { mergeRunHistory, type RunCursor } from '../lib/runHistory';
 import { syncPersonalRuns, loadRunPage, loadRunTrack, loadCourseRanking, type CourseRanking } from '../services/personalRuns';
 import {RUN_COURSES,findRunCourse,type VerifiedCourse,type RunCourse} from '../../shared/run-courses.js';
 import {MAX_RUN_MS,RUN_RANKING_CONSENT_VERSION} from '../../shared/run-limits.js';
+import {androidRunGpsAvailable,nativeRunGps,nativePauseMessage,type NativeRunSnapshot} from '../services/nativeRunGps';
+import {mergeNativeRunPoints} from '../lib/nativeRunMerge';
 import { makeRunCard, type RunCardBackground, type RunCardFormat } from '../lib/runCard';
 
 type Mode='ready'|'locating'|'running'|'paused'|'result';
@@ -108,6 +110,14 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
   const [meters,setMeters]=useState(initialDraft?.run.meters||0);
   const [elapsed,setElapsed]=useState(initialDraft?.run.durationMs||0);
   const [lastAccuracy,setLastAccuracy]=useState<number>();
+  const nativeAvailable=androidRunGpsAvailable();
+  const [nativeRecovering,setNativeRecovering]=useState(nativeAvailable);
+  const [backgroundActive,setBackgroundActive]=useState(false);
+  const [nativeAction,setNativeAction]=useState(false);
+  const nativeSession=useRef<{id:string;generation:number;requestedAt:number}|null>(null);
+  const nativeControl=useRef(false),nativePoll=useRef(false),permissionPrompt=useRef(false),screenOnly=useRef(false);
+  const nativeCursor=useRef(0),nativePollAt=useRef(0);
+
   const pointsRef=useRef(points),metersRef=useRef(meters),elapsedRef=useRef(elapsed);
   const beganRef=useRef<number|null>(null);
   const segmentRef=useRef(Math.max(0,...points.map(p=>p.segment||0)));
@@ -131,24 +141,96 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
     const ok=savePendingRun(userId,{phase,run:run||makeSnapshot(),updatedAt:Date.now()});
     draftWriteAt.current=Date.now();setDraftError(!ok);return ok;
   }
+  function applyNativeSnapshot(snapshot:Extract<NativeRunSnapshot,{exists:true}>){
+    const previous=pointsRef.current.length;
+    const merged=mergeNativeRunPoints(pointsRef.current,metersRef.current,elapsedRef.current,segmentRef.current,snapshot);
+    pointsRef.current=merged.points;metersRef.current=merged.meters;elapsedRef.current=merged.elapsedMs;segmentRef.current=merged.segment;beganRef.current=null;
+    for(const p of snapshot.points)if(Number.isSafeInteger(p.at))nativeCursor.current=Math.max(nativeCursor.current,p.at);
+    setPoints(merged.points);setMeters(merged.meters);setElapsed(merged.elapsedMs);
+    const last=merged.points.at(-1);if(last)setLastAccuracy(last.accuracy);
+    if(merged.points.length!==previous||Date.now()-draftWriteAt.current>=5000)persist();
+  }
+  async function pollNative(force=false){
+    const current=nativeSession.current;if(!current||nativePoll.current||nativeControl.current||!alive.current||(!force&&Date.now()-nativePollAt.current<900))return;
+    nativePollAt.current=Date.now();nativePoll.current=true;
+    try{
+      const snapshot=await nativeRunGps.snapshot({uid:userId,after:nativeCursor.current});
+      if(!alive.current||nativeSession.current!==current||nativeControl.current)return;
+      if(!snapshot.exists||snapshot.runId!==current.id){
+        if(Date.now()-current.requestedAt<5000)return;
+        setError('Не удалось подтвердить фоновую запись. Остановите её через уведомление Android или попробуйте «Пауза».');return;
+      }
+      applyNativeSnapshot(snapshot);
+      if(snapshot.state==='recording'){setBackgroundActive(true);if(pointsRef.current.length)changeMode('running');setError('');}
+      else if(snapshot.state==='paused'){
+        nativeSession.current=null;stopRef.current=null;setBackgroundActive(false);hold();if(snapshot.reason==='start_failed')screenOnly.current=true;setError(nativePauseMessage(snapshot.reason));
+      }
+    }catch{if(alive.current&&nativeSession.current===current)setError('Не удалось обновить GPS-черновик. Проверьте уведомление Android; запись может продолжаться.');}
+    finally{nativePoll.current=false;}
+  }
+  async function pauseCurrent():Promise<boolean>{
+    if(nativeControl.current)return false;
+    const current=nativeSession.current;if(!current)return hold();
+    nativeControl.current=true;setNativeAction(true);
+    try{
+      const snapshot=await nativeRunGps.pause({uid:userId,runId:current.id,after:pointsRef.current.at(-1)?.at||0});
+      if(!alive.current)return false;
+      if(snapshot.exists&&(snapshot.runId!==current.id||snapshot.state!=='paused'))throw new Error('Запись ещё не остановлена');
+      if(snapshot.exists)applyNativeSnapshot(snapshot);
+      nativeSession.current=null;stopRef.current=null;setBackgroundActive(false);return hold();
+    }catch{if(alive.current)setError('Не удалось подтвердить остановку GPS. Нажмите «Пауза» в системном уведомлении, затем повторите.');return false;}
+    finally{nativeControl.current=false;if(alive.current)setNativeAction(false);}
+  }
+  async function clearMatchingNative(id:string):Promise<boolean>{
+    if(!nativeAvailable)return true;
+    try{const snapshot=await nativeRunGps.snapshot({uid:userId,after:Date.now()});if(!snapshot.exists||snapshot.runId!==id)return true;if(snapshot.state!=='paused')return false;await nativeRunGps.clear({uid:userId,runId:id});return true;}catch{return false;}
+  }
   function hold(){
     elapsedRef.current=elapsedNow();beganRef.current=null;setElapsed(elapsedRef.current);
     stop();changeMode('paused');return persist();
   }
   useEffect(()=>{
+    if(!nativeAvailable)return;
+    let cancelled=false;
+    void (async()=>{
+      try{
+        await nativeRunGps.stopOther({keepUid:userId});if(cancelled)return;
+        let snapshot=await nativeRunGps.snapshot({uid:userId});if(cancelled||!snapshot.exists)return;
+        if(snapshot.state!=='paused')snapshot=await nativeRunGps.pause({uid:userId,runId:snapshot.runId,after:0});
+        if(cancelled||!snapshot.exists||snapshot.state!=='paused')return;
+        if(readPersonalRuns(userId).some(r=>r.id===snapshot.runId)){await nativeRunGps.clear({uid:userId,runId:snapshot.runId});return;}
+        if(runIdRef.current&&runIdRef.current!==snapshot.runId){setError('Найден другой GPS-черновик на Android. Сохраните или удалите открытый черновик, затем снова откройте SB78 RUN.');return;}
+        if(!pointsRef.current.length&&!snapshot.points.length){await nativeRunGps.clear({uid:userId,runId:snapshot.runId});return;}
+        runIdRef.current=snapshot.runId;routeIdRef.current=snapshot.routeId||routeIdRef.current;
+        if(snapshot.courseId&&snapshot.courseRevision){officialSelection.current={id:snapshot.courseId,revision:snapshot.courseRevision};const course=findRunCourse(snapshot.courseId);if(course?.status==='verified'&&course.revision===snapshot.courseRevision)setOfficial(course);}
+        if(snapshot.routeId)setRoute(readPersonalRuns(userId).find(r=>r.id===snapshot.routeId));
+        applyNativeSnapshot(snapshot);setView('start');setRestored(true);
+        if(modeRef.current==='result'&&resultRef.current){const restoredResult=makeSnapshot(resultRef.current.early);setResult(restoredResult);resultRef.current=restoredResult;persist('result',restoredResult);}
+        else{changeMode('paused');persist();}
+      }catch{if(!cancelled)setError('Не удалось прочитать Android GPS-черновик. Локальные результаты сохранены; повторите открытие SB78 RUN.');}
+      finally{if(!cancelled)setNativeRecovering(false);}
+    })();return()=>{cancelled=true;};
+  },[userId,nativeAvailable]);
+  useEffect(()=>{
     const saveBeforeLeaving=()=>{
+      if(nativeSession.current){persist();return;}
+
       if(modeRef.current==='running'||modeRef.current==='locating')hold();
       else if(modeRef.current==='result'&&!savedRef.current&&resultRef.current)persist('result',resultRef.current);
     };
-    const suspend=()=>{if(modeRef.current==='running'||modeRef.current==='locating'){saveBeforeLeaving();setError('Запись приостановлена: приложение было свёрнуто. Продолжите, когда будете готовы.');}};
-    const hidden=()=>{if(document.hidden)suspend();};
-    let disposed=false;let nativeHandle: {remove:()=>Promise<void>}|undefined;
-    if(Capacitor.isNativePlatform())void CapacitorApp.addListener('pause',suspend).then(handle=>{if(disposed)void handle.remove();else nativeHandle=handle;}).catch(()=>{});
+    const suspend=()=>{if(permissionPrompt.current)return;if(nativeSession.current){persist();return;}if(modeRef.current==='running'||modeRef.current==='locating'){saveBeforeLeaving();setError('Запись приостановлена: приложение было свёрнуто. Продолжите, когда будете готовы.');}};
+    const hidden=()=>{if(document.hidden)suspend();else void pollNative(true);};
+    let disposed=false;const nativeHandles: {remove:()=>Promise<void>}[]=[];
+    if(Capacitor.isNativePlatform()){
+      void CapacitorApp.addListener('pause',suspend).then(handle=>{if(disposed)void handle.remove();else nativeHandles.push(handle);}).catch(()=>{});
+      void CapacitorApp.addListener('resume',()=>void pollNative(true)).then(handle=>{if(disposed)void handle.remove();else nativeHandles.push(handle);}).catch(()=>{});
+    }
     const timer=window.setInterval(()=>{
+      if(nativeSession.current){void pollNative();return;}
       if(beganRef.current!==null){if(elapsedNow()>=MAX_RUN_MS||(pointsRef.current[0]&&Date.now()-pointsRef.current[0].at>=MAX_RUN_MS)){hold();setError('Достигнут предел продолжительности 24 часа. Завершите пробежку.');return;}setElapsed(elapsedNow());if(pointsRef.current.length&&Date.now()-draftWriteAt.current>=5000)persist();}
     },500);
     document.addEventListener('visibilitychange',hidden);window.addEventListener('pagehide',saveBeforeLeaving);
-    return ()=>{disposed=true;void nativeHandle?.remove().catch(()=>{});window.clearInterval(timer);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',saveBeforeLeaving);stop();};
+    return ()=>{disposed=true;for(const handle of nativeHandles)void handle.remove().catch(()=>{});window.clearInterval(timer);document.removeEventListener('visibilitychange',hidden);window.removeEventListener('pagehide',saveBeforeLeaving);stop();};
   },[userId]);
 
   useEffect(()=>{
@@ -162,6 +244,8 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
   },[mode,result,cardBackground,cardPhoto,cardFormat]);
 
   async function start(){
+    if(nativeRecovering||nativeControl.current||nativeSession.current)return;
+    setBackgroundActive(false);
     if(pointsRef.current[0]&&Date.now()-pointsRef.current[0].at>=MAX_RUN_MS){setError('Достигнут предел продолжительности 24 часа. Завершите пробежку.');return;}
     if(pointsRef.current.length>=MAX_RUN_POINTS){setError('Достигнут предел GPS-точек. Завершите и сохраните пробежку.');return;}
     stop();setError('');setRestored(false);setLastAccuracy(undefined);changeMode('locating');
@@ -187,9 +271,32 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
     };
     try{
       if(Capacitor.isNativePlatform()){
+        permissionPrompt.current=true;
         let permissions=await Geolocation.checkPermissions();
         if(permissions.location!=='granted')permissions=await Geolocation.requestPermissions({permissions:['location']});
         if(permissions.location!=='granted')throw {code:1};if(token!==generation.current)return;
+        if(nativeAvailable&&!screenOnly.current){
+          let allowBackground=false;
+          try{allowBackground=(await nativeRunGps.enableNotification()).granted;}catch{/* Older/native permission failures fall back to screen-only. */}
+          if(token!==generation.current)return;
+          permissionPrompt.current=false;if(document.hidden){hold();setError('Откройте приложение и повторите запуск GPS.');return;}
+          if(allowBackground){
+            if(!runIdRef.current)runIdRef.current=globalThis.crypto?.randomUUID?.()||String(Date.now());
+            const runId=runIdRef.current,current={id:runId,generation:token,requestedAt:Date.now()};
+            nativeSession.current=current;nativeCursor.current=pointsRef.current.at(-1)?.at||0;
+            stopRef.current=()=>{void nativeRunGps.pause({uid:userId,runId,after:Date.now()}).catch(()=>{});};
+            try{
+              await nativeRunGps.start({uid:userId,runId,segment:segmentRef.current,firstAt:pointsRef.current[0]?.at||0,elapsedMs:Math.round(elapsedRef.current),routeId:routeIdRef.current,courseId:officialSelection.current?.id,courseRevision:officialSelection.current?.revision});
+              if(token!==generation.current||nativeSession.current!==current)return;
+              void pollNative(true);return;
+            }catch{
+              if(token!==generation.current||nativeSession.current!==current)return;
+              // Do not create a second watcher if native start may already have been delivered.
+              const stopped=await pauseCurrent();if(stopped||!nativeSession.current){screenOnly.current=true;setError('Фоновая запись не запустилась. Нажмите «Продолжить» для записи на открытом экране.');}return;
+            }
+          }
+        }
+        permissionPrompt.current=false;if(document.hidden){hold();setError('Откройте приложение и повторите запуск GPS.');return;}
         const id=await Geolocation.watchPosition({enableHighAccuracy:true,timeout:20000,maximumAge:0},(position,err)=>{if(position)onPosition(position);else if(err)onError(err);});
         const cancel=()=>{void Geolocation.clearWatch({id}).catch(()=>{});};if(token!==generation.current)cancel();else stopRef.current=cancel;
       }else{
@@ -197,14 +304,14 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
         const id=navigator.geolocation.watchPosition(onPosition,onError,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
         const cancel=()=>navigator.geolocation.clearWatch(id);if(token!==generation.current)cancel();else stopRef.current=cancel;
       }
-    }catch(error){onError(error,true);}
+    }catch(error){onError(error,true);}finally{permissionPrompt.current=false;}
   }
   async function chooseRoute(next?:PersonalRun){
     if(next?.serverSaved&&next.points.length<2){setSyncBusy(true);try{const full=await loadRunTrack(userId,next.id);if(!alive.current)return;next=mergeRunHistory([next],[full],[],[])[0];if(!next||next.points.length<2)throw new Error('GPS-трек недоступен.');}catch(e){if(alive.current)setError(e instanceof Error?e.message:'Не удалось загрузить маршрут.');return;}finally{if(alive.current)setSyncBusy(false);}}
     if(alive.current){setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setRoute(next);routeIdRef.current=next?.id;setView('start');}
   }
-  function finish(earlyOfficial=false){
-    hold();if(!pointsRef.current.length){setError('Нет надёжных данных GPS для сохранения. Можно начать заново.');return;}
+  async function finish(earlyOfficial=false){
+    const paused=await pauseCurrent();if(!paused&&nativeSession.current)return;if(!pointsRef.current.length){setError('Нет надёжных данных GPS для сохранения. Можно начать заново.');return;}
     const early=earlyOfficial||Boolean(routeIdRef.current&&(!route||!completedPersonalRoute(route,pointsRef.current,metersRef.current)));
     const run=makeSnapshot(early);setResult(run);resultRef.current=run;changeMode('result');persist('result',run);
   }
@@ -218,15 +325,18 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
         catch{if(alive.current)setSyncNotice('Не удалось записать очередь синхронизации. Результат сохранён только на этом устройстве.');}
       }
       clearPendingRun(userId);savedRef.current=true;
+      if(!await clearMatchingNative(result.id)&&alive.current)setSyncNotice('Результат сохранён. Android-черновик будет очищен при следующем открытии.');
       if(alive.current){setSaved(true);setDraftError(false);setHistory(readPersonalRuns(userId));onSavedRef.current();void refreshHistory();}
     }finally{savingLock.current=false;if(alive.current)setSaving(false);}
   }
   function reset(){
-    stop();setCardPhoto(undefined);setCardBackground('city');setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
+    stop();nativeSession.current=null;setBackgroundActive(false);screenOnly.current=false;nativeCursor.current=0;setCardPhoto(undefined);setCardBackground('city');setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
     setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setSaved(false);setError('');setDraftError(false);setRestored(false);setLastAccuracy(undefined);changeMode('ready');
   }
-  function discard(){
-    if(!window.confirm('Удалить незавершённую пробежку и её GPS-данные с этого устройства?'))return;
+  async function discard(){
+    if(nativeControl.current||!window.confirm('Удалить незавершённую пробежку и её GPS-данные с этого устройства?'))return;
+    if(nativeSession.current&&!await pauseCurrent())return;
+    if(runIdRef.current&&!await clearMatchingNative(runIdRef.current)){setError('Не удалось удалить Android-черновик. Повторите попытку.');return;}
     if(clearPendingRun(userId)){reset();}else setError('Не удалось удалить черновик. Повторите попытку.');
   }
   function canShareCard(){
@@ -251,19 +361,21 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
       if(alive.current){setHistory(previous=>previous.filter(r=>r.id!==run.id));onSavedRef.current();if(remote)void refreshHistory();}
     }catch(e){if(alive.current)setError(e instanceof Error?e.message:'Не удалось поставить удаление в очередь.');}
   }
-  function close(){
-    if(savingLock.current)return;
-    let ok=true;if(['locating','running','paused'].includes(modeRef.current))ok=hold();
-    else if(modeRef.current==='result'&&!saved&&result)ok=persist('result',result);
+  async function close(){
+    if(savingLock.current||nativeControl.current||nativeRecovering)return;
+    let ok=true;if(['locating','running','paused'].includes(modeRef.current))ok=await pauseCurrent();
+    if(nativeSession.current)return;
+    if(modeRef.current==='result'&&!saved&&result)ok=persist('result',result);
     if(!ok&&!window.confirm('Черновик не удалось сохранить. Всё равно закрыть и потерять данные?'))return;
     stop();onClose();
   }
   return <Modal variant="elite" isOpen onClose={close} title="SB78 RUN" subtitle="Персональная беговая активность">
    <div className="sb-run-panel">
+    {nativeRecovering&&<p role="status" className="sb-elite-muted text-xs">Проверяем сохранённый GPS-черновик Android…</p>}
     {restored&&<p role="status" className="sb-elite-card sb-run-draft-note">Восстановили незавершённую пробежку. GPS не включён — продолжите или сохраните результат.</p>}
     {mode==='ready'&&<>
       <div className="sb-elite-segments sb-run-segments"><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>Пробежка</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button><button type="button" aria-pressed={view==='official'} onClick={()=>setView('official')}>Трассы SB78</button></div>
-      {view==='start'?<div className="sb-elite-card sb-run-intro"><Footprints size={36}/><h3 className="sb-elite-heading">{official?official.name:route?'Повторить маршрут':'Свободная пробежка'}</h3><p>Время, дистанция и средний темп по GPS. Запись работает на открытом экране, черновик остаётся на устройстве. Историю можно хранить только здесь или синхронизировать с аккаунтом.</p>{(route||official)&&<><Trace points={[]} target={official?coursePoints(official):route?.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void chooseRoute()}>Свободная пробежка</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play size={18}/> Начать запись GPS</button></div>:view==='routes'?<>
+      {view==='start'?<div className="sb-elite-card sb-run-intro"><Footprints size={36}/><h3 className="sb-elite-heading">{official?official.name:route?'Повторить маршрут':'Свободная пробежка'}</h3><p>Время, дистанция и средний темп по GPS. {nativeAvailable?'На Android GPS может продолжаться при блокировке экрана через системное уведомление. Разрешите уведомления, чтобы использовать фон.':'Запись работает на открытом экране.'} Черновик остаётся на устройстве. Историю можно хранить только здесь или синхронизировать с аккаунтом.</p>{(route||official)&&<><Trace points={[]} target={official?coursePoints(official):route?.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void chooseRoute()}>Свободная пробежка</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play size={18}/> Начать запись GPS</button></div>:view==='routes'?<>
         <p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. Личные маршруты не участвуют в рейтинге трасс SB78.</p>
         {history.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy||(!r.serverSaved&&r.points.length<2)||r.meters<=0} onClick={()=>void chooseRoute(r)}><Route size={24}/><span><strong>{km(r.meters)} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}{formatRunPace(r.durationMs,r.meters)?` · ${formatRunPace(r.durationMs,r.meters)} /км`:''}</small><small>{r.serverSaved?'В аккаунте':r.syncState==='pending'?'Ожидает отправки':'На устройстве'}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>void removeRun(r)}><Trash2 size={18}/></button></div>)}
         {cursor&&syncEnabled&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void loadMore()} disabled={syncBusy}>Загрузить ещё</button>}
@@ -285,10 +397,10 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
     {['locating','running','paused'].includes(mode)&&<>
       <p role="status" className="sb-run-status">{mode==='locating'?'Ищем надёжный GPS-сигнал…':mode==='paused'?'На паузе':'Идёт запись GPS'}{lastAccuracy!==undefined&&` · ±${Math.round(lastAccuracy)} м`}</p>
       <RunScore meters={meters} duration={elapsed}/><Trace points={points} target={official?coursePoints(official):route?.points}/>
-      <div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={hold}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={()=>finish()}><Square/>Завершить</button></div>
-      {official&&<button type="button" className="sb-run-discard" onClick={()=>finish(true)}>Завершить досрочно</button>}
-      <p className="sb-elite-muted text-xs">При сворачивании запись ставится на паузу, а черновик сохраняется на устройстве.</p>
-      {mode==='paused'&&<button type="button" className="sb-run-discard" onClick={discard}><Trash2 size={16}/> Удалить черновик</button>}
+      <div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={()=>void pauseCurrent()} disabled={nativeAction||nativeRecovering}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={()=>void finish()} disabled={nativeAction||nativeRecovering}><Square/>Завершить</button></div>
+      {official&&<button type="button" className="sb-run-discard" onClick={()=>void finish(true)} disabled={nativeAction||nativeRecovering}>Завершить досрочно</button>}
+      <p className="sb-elite-muted text-xs">{backgroundActive?'Android записывает GPS в фоне. Остановить запись можно здесь или в системном уведомлении. При остановке системы последние сохранённые точки останутся на устройстве.':nativeSession.current?'Проверяем запуск службы Android…':'При сворачивании запись ставится на паузу, а черновик сохраняется на устройстве.'}</p>
+      {mode==='paused'&&<button type="button" className="sb-run-discard" onClick={()=>void discard()} disabled={nativeAction||nativeRecovering}><Trash2 size={16}/> Удалить черновик</button>}
     </>}
     {mode==='result'&&result&&<>
       <RunScore meters={result.meters} duration={result.durationMs} finished/><Trace points={result.points}/>
@@ -299,7 +411,7 @@ export function RunPanel({userId,initialView,onClose,onSaved,onCreateCourseTrain
       <div className="sb-elite-card sb-run-card-options"><label>Формат карточки<select aria-label="Формат карточки" value={cardFormat} onChange={e=>setCardFormat(e.target.value as RunCardFormat)}><option value="square">Квадрат · 1:1</option><option value="story">История · 9:16</option><option value="landscape">Горизонтальный · 16:9</option></select></label><label>Фон карточки<select aria-label="Фон карточки" value={cardBackground} onChange={e=>setCardBackground(e.target.value as RunCardBackground)}><option value="city">Фото города</option><option value="photo">Своя фотография</option><option value="transparent">Прозрачный фон</option></select></label>{cardBackground==='photo'&&<input type="file" accept="image/*" aria-label="Фотография для карточки" onChange={e=>setCardPhoto(e.target.files?.[0])}/>}
         {previewLoading&&<p role="status" className="sb-elite-muted text-xs">Подготавливаем предпросмотр…</p>}{previewError&&<p role="alert" className="sb-elite-muted text-xs">{previewError}</p>}{cardPreview&&<div className="sb-run-card-preview"><img src={cardPreview.url} alt="Предпросмотр карточки пробежки"/></div>}
         <div className="sb-run-card-actions"><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard()} disabled={creatingCard||previewLoading||!cardPreview}><Download size={18}/>Скачать PNG</button>{canShareCard()&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void exportCard(true)} disabled={creatingCard||previewLoading||!cardPreview}><Share2 size={18}/>Поделиться</button>}</div><p className="sb-elite-muted text-xs">Координаты и точный маршрут в карточку не добавляются.</p></div>
-      {saved?<button type="button" className="sb-elite-card sb-run-history" onClick={reset}>Новая пробежка <ChevronRight/></button>:<button type="button" className="sb-run-discard" onClick={discard}><Trash2 size={16}/> Удалить несохранённый результат</button>}
+      {saved?<button type="button" className="sb-elite-card sb-run-history" onClick={reset}>Новая пробежка <ChevronRight/></button>:<button type="button" className="sb-run-discard" onClick={()=>void discard()} disabled={nativeAction||nativeRecovering}><Trash2 size={16}/> Удалить несохранённый результат</button>}
     </>}
     {(mode==='ready'||mode==='result')&&<div className="sb-elite-card sb-run-card-options sb-run-sync-options"><label><span>Личная история в аккаунте</span><input type="checkbox" checked={syncEnabled} disabled={saving} onChange={e=>toggleSync(e.target.checked)}/></label><p className="sb-elite-muted text-xs">По вашему выбору новые GPS-треки передаются в закрытую историю аккаунта. GPS-треки доступны только владельцу. Публикация результата трассы требует отдельного согласия и серверной проверки; никаких наград за GPS. Старые локальные результаты не отправляются автоматически.</p>{pendingCount>0&&<p role="status" className="sb-elite-muted text-xs">Ожидают синхронизации: {pendingCount}</p>}{(syncEnabled||pendingCount>0)&&<button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy} onClick={()=>void refreshHistory()}>{syncBusy?'Обновляем…':'Обновить историю'}</button>}{syncNotice&&<p role="status" className="sb-elite-muted text-xs">{syncNotice}</p>}</div>}
     {draftError&&<p role="alert" className="sb-run-error">Не удалось записать черновик. Не закрывайте приложение, пока не сохраните результат.</p>}
