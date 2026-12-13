@@ -40,9 +40,9 @@ export function trainingRegistration(t:Training,uid:string,user?:UserProfile|nul
   const joined=t.participantIds.includes(uid),organizer=!t.isOfficial&&t.createdBy===uid;
   const status=trainingStatus(t);
   const genderError=!joined?trainingGenderError(t,user):null;
-  const full=!Number.isFinite(t.participantsMax)||t.participantsMax<=0||t.participantIds.length>=t.participantsMax;
-  const disabled=!uid||pending||status==='completed'||status==='cancelled'||organizer||Boolean(genderError)||(full&&!joined)||!isVisibleTraining(t);
-  const label=pending?'Обновляем…':status==='cancelled'?'Отменена':status==='completed'?'Завершена':organizer?'Вы организатор':joined?'Отменить запись':genderError?'Запись недоступна':full?'Мест нет':'Записаться';
+  const full=!Number.isInteger(t.participantsMax)||t.participantsMax<=0||t.participantIds.length>=t.participantsMax;
+  const disabled=!uid||pending||status==='completed'||status==='cancelled'||organizer||Boolean(genderError)||(!joined&&(full||status!=='upcoming'))||!isVisibleTraining(t);
+  const label=pending?'Обновляем…':status==='cancelled'?'Отменена':status==='completed'?'Завершена':organizer?'Вы организатор':joined?'Отменить запись':status!=='upcoming'?'Запись закрыта':genderError?'Запись недоступна':full?'Мест нет':'Записаться';
   return {joined,organizer,status,genderError,full,disabled,label};
 }
 export const activityLevelLabel=(level:Training['level'])=>level==='pro'?'Профи':level==='semi-pro'?'Любители+':'Начинающие';
