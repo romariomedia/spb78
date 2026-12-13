@@ -59,6 +59,7 @@ export default async function handler(req,res){
     const ref=db.collection('partners').doc(id),snap=await tx.get(ref);
     if(!snap.exists)throw Object.assign(new Error('Партнёр не найден.'),{status:404});
     const before=snap.data()||{};
+    if(before.businessOwnerId)throw Object.assign(new Error('Управляйте этой кампанией в разделе SB78 Business.'),{status:409});
 
     if(op==='update'){
       const next=sanitizePartner(body.partner||{},before);

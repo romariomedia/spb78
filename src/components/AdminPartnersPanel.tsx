@@ -1,3 +1,4 @@
+import {AdminBusinessAccounts,AdminCampaignReview} from './AdminPartnerBusiness';
 import { useEffect,useRef,useState } from 'react';
 import { Eye,EyeOff,Handshake,ImagePlus,Pencil,Plus,RefreshCw,Save,Trash2,Video,X } from 'lucide-react';
 import { compressImage } from '../services/media';
@@ -107,6 +108,7 @@ export function AdminPartnersPanel(){
       </button>
     </div>
 
+    <AdminBusinessAccounts onChanged={()=>refresh()}/>
     {error&&<p className="rounded-xl border border-rose-500/30 bg-rose-950/30 p-3 text-[11px] text-rose-200">{error}</p>}
     {notice&&<p className="rounded-xl border border-emerald-500/30 bg-emerald-950/20 p-3 text-[11px] text-emerald-200">{notice}</p>}
 
@@ -180,7 +182,7 @@ export function AdminPartnersPanel(){
               {item.isAdvertising&&<span className={`rounded-full px-2 py-1 ${item.erid?'bg-amber-500/10 text-amber-300':'bg-rose-500/10 text-rose-300'}`}>{item.erid?'Реклама · ERID':'Нет ERID'}</span>}
               {item.promoCode&&<span className="rounded-full bg-amber-500/10 px-2 py-1 text-amber-300">Промокод</span>}
             </div>
-            <div className="mt-3 grid grid-cols-2 gap-2"><button disabled={busy||uploading!==null} onClick={()=>edit(item)} className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 py-2 text-[10px] font-bold text-slate-200"><Pencil className="h-3.5 w-3.5"/>Изменить</button><button disabled={busy||uploading!==null} onClick={()=>void remove(item)} className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-[10px] font-bold text-rose-300"><Trash2 className="h-3.5 w-3.5"/>Удалить</button></div>
+            {item.businessOwnerId?<AdminCampaignReview key={`${item.id}:${item.revision}`} item={item} onChanged={()=>refresh()}/>:<div className="mt-3 grid grid-cols-2 gap-2"><button disabled={busy||uploading!==null} onClick={()=>edit(item)} className="flex items-center justify-center gap-1 rounded-xl border border-slate-700 bg-slate-900 py-2 text-[10px] font-bold text-slate-200"><Pencil className="h-3.5 w-3.5"/>Изменить</button><button disabled={busy||uploading!==null} onClick={()=>void remove(item)} className="flex items-center justify-center gap-1 rounded-xl border border-rose-500/30 bg-rose-500/10 py-2 text-[10px] font-bold text-rose-300"><Trash2 className="h-3.5 w-3.5"/>Удалить</button></div>}
           </article>)}
         </div>
       </div>

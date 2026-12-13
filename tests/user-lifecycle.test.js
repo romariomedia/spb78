@@ -60,3 +60,7 @@ test('trainer booking prevents classifying a client as an empty disposable accou
  const result=evaluateDeletionSafety({email:'test@example.com',user:{isVerified:false,isSuspended:true,avatar:'',photoPortfolio:[]},counts:{...emptyCounts(),trainerBookingsAsClient:1},authDisabled:true});
  assert.equal(result.safeToDelete,false);assert.ok(result.blockers.some(x=>x.includes('тренеру')));
 });
+
+ test('partner account and campaigns block ordinary safe user deletion',()=>{
+  for(const key of ['partnerBusinessAccounts','partnerBusinessCampaigns'])assert.equal(evaluateDeletionSafety({email:'partner@example.test',user:{isSuspended:true},counts:{[key]:1},authDisabled:true}).safeToDelete,false);
+ });

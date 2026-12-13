@@ -21,7 +21,7 @@ export function guestItem(section,id,v,now=Date.now()){
   return {id,title:text(v.name,100),description:text(v.description,5000),services:text(v.services,2000),price:text(v.priceText,1500),address:text(v.address),label:v.providerType==='private'?'Частный специалист':'Массажный салон',photo:image(v.media?.find(m=>m.type==='image')?.url),isPromoted:v.isPromoted===true};
  }
  if(section==='partners'){
-  if(v.isActive!==true||(v.startAt&&(!Number.isFinite(Date.parse(v.startAt))||Date.parse(v.startAt)>now))||(v.endAt&&(!Number.isFinite(Date.parse(v.endAt))||Date.parse(v.endAt)<=now)))return null;
+  if(v.businessOwnerId||v.isActive!==true||(v.startAt&&(!Number.isFinite(Date.parse(v.startAt))||Date.parse(v.startAt)>now))||(v.endAt&&(!Number.isFinite(Date.parse(v.endAt))||Date.parse(v.endAt)<=now)))return null;
   return {id,title:text(v.offerTitle,160),description:text(v.description,700),photo:image(v.coverUrl||v.logoUrl),label:text(v.name,100)};
  }
  if(section==='leisure')return {id,title:text(v.name,160),description:text(v.description,2500),photo:image(v.photo),label:text(v.format||'Активный отдых',100),address:text(v.address||v.region),price:text(v.priceText,500),services:text(v.plan,1800)};

@@ -1,4 +1,5 @@
-import { useEffect,useState } from 'react';
+import {reportCampaignMetric} from '../services/partnerBusiness';
+import { useEffect,useRef,useState } from 'react';
 import { ExternalLink,Gift,Handshake,Tag,Video } from 'lucide-react';
 import { loadFeedPartners,FeedPartner } from '../services/partners';
 import { cldUrl,videoPoster } from '../services/cloudinary';
@@ -29,6 +30,13 @@ export function PartnerFeedSection(){
     return()=>{alive=false;clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};
   },[]);
 
+  const cards=useRef<HTMLDivElement>(null);
+  const seen=useRef(new Set<string>());
+  useEffect(()=>{
+    if(!cards.current||!visible||typeof IntersectionObserver==='undefined')return;
+    const observer=new IntersectionObserver(entries=>{for(const entry of entries){const id=(entry.target as HTMLElement).dataset.campaign;if(entry.isIntersecting&&entry.intersectionRatio>=0.5&&id&&!seen.current.has(id)){seen.current.add(id);reportCampaignMetric(id,'view');}}},{threshold:0.5});
+    cards.current.querySelectorAll('[data-campaign]').forEach(node=>observer.observe(node));return()=>observer.disconnect();
+  },[items,visible]);
   if(!visible||items.length===0)return null;
 
   return <section className="sb-feed-partners rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-slate-900 via-slate-950 to-emerald-950/20 p-3.5 shadow-[0_0_28px_rgba(16,185,129,0.08)]">
@@ -42,8 +50,8 @@ export function PartnerFeedSection(){
       <span className="shrink-0 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-1 text-[9px] font-black text-emerald-300">PARTNERS</span>
     </div>
 
-    <div className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 no-scrollbar">
-      {items.map(item=><article key={item.id} className="w-[84%] max-w-[430px] shrink-0 snap-start overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-xl sm:w-[68%]">
+    <div ref={cards} className="-mx-1 flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-1 no-scrollbar">
+      {items.map(item=><article key={item.id} data-campaign={item.isBusinessCampaign?item.id:undefined} className="w-[84%] max-w-[430px] shrink-0 snap-start overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 shadow-xl sm:w-[68%]">
         <div className="relative h-40 overflow-hidden bg-slate-950">
           {item.mediaType==='video'&&item.mediaUrl?(
             <video src={item.mediaUrl} poster={videoPoster(item.mediaUrl,720)} controls playsInline preload="metadata" className="h-full w-full object-cover"/>
@@ -81,7 +89,7 @@ export function PartnerFeedSection(){
             <span className="text-[10px] text-slate-400">Промокод</span>
             <strong className="ml-auto break-all text-[11px] tracking-wider text-amber-200">{item.promoCode}</strong>
           </div>}
-          {item.ctaUrl&&<button onClick={()=>openPartner(item.ctaUrl)} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-[11px] font-black text-slate-950 transition active:scale-[.98]">
+          {item.ctaUrl&&<button onClick={()=>{openPartner(item.ctaUrl);if(item.isBusinessCampaign)reportCampaignMetric(item.id,'click');}} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 py-2.5 text-[11px] font-black text-slate-950 transition active:scale-[.98]">
             <Gift className="h-4 w-4"/>{item.ctaLabel||'Подробнее'}<ExternalLink className="h-3.5 w-3.5"/>
           </button>}
         </div>

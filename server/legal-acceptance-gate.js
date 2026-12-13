@@ -12,6 +12,7 @@ export function requiresLegalAcceptance(name,req){
   if(name==='running')return b.action==='save';
   if(name==='stories')return b.action==='create';
   if(name==='public-consent')return b.operation==='grant';
+  if(name==='partner-business')return ['save','submit'].includes(b.operation);
   if(name==='business-legal-profile')return b.operation==='save';
   return ['feed-create','create-payment','create-business-payment','verify-profile'].includes(name);
 }

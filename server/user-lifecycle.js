@@ -18,6 +18,7 @@ export function evaluateDeletionSafety({email='',user={},counts={},authDisabled=
   if(Number(counts.chats||0)>0||Number(counts.friendships||0)>0||Number(counts.friendRequestsFrom||0)>0||Number(counts.friendRequestsTo||0)>0)blockers.push('Есть социальные связи или чаты.');
   if(Number(counts.feed||0)>0||Number(counts.trainingsOwned||0)>0||Number(counts.leisureOwned||0)>0||Number(counts.stories||0)>0)blockers.push('Есть созданный пользователем контент.');
   if(Number(counts.trainingsJoined||0)>0||Number(counts.leisureJoined||0)>0||Number(counts.checkins||0)>0)blockers.push('Есть участие в тренировках или активном отдыхе.');
+  if(Number(counts.partnerBusinessAccounts||0)>0||Number(counts.partnerBusinessCampaigns||0)>0)blockers.push('Есть аккаунт или кампании SB78 Business — требуется отдельная обработка данных организации.');
   if(Number(counts.personalRuns||0)>0)blockers.push('Есть личные GPS-пробежки — требуется отдельная очистка спортивной истории.');
   if(Number(counts.goals||0)>0||Number(counts.workoutCredits||0)>0||Number(counts.runningResults||0)>0||Number(counts.runningBest||0)>0||Number(counts.promoCodes||0)>0)blockers.push('Есть прогресс, цели или промокоды.');
   if(Number(counts.trainerBookingsAsTrainer||0)>0||Number(counts.trainerBookingsAsClient||0)>0)blockers.push('Есть заявки к персональному тренеру.');
@@ -47,6 +48,8 @@ export async function buildUserDeletionPlan(db,auth,userId,{now=Date.now()}={}){
   const email=String(priv.email||authUser?.email||'').trim().toLowerCase();
 
   const queries={
+    partnerBusinessAccounts:db.collection('partnerBusinessAccounts').where('uid','==',userId),
+    partnerBusinessCampaigns:db.collection('partners').where('businessOwnerId','==',userId),
     personalRuns:db.collection('runAccounts').doc(userId).collection('runs'),
     goals:db.collection('goals').where('ownerId','==',userId),
     checkins:db.collection('checkins').where('userId','==',userId),
@@ -97,6 +100,7 @@ async function docs(query){return (await query.get()).docs;}
 export async function executeSafeUserDeletion(db,auth,plan){
   if(!plan.safeToDelete)throw Object.assign(new Error('План удаления содержит блокирующие факторы.'),{status:409});
   const uid=plan.userId;
+  if((await db.collection('partnerBusinessAccounts').doc(uid).get()).exists||await countQuery(db.collection('partners').where('businessOwnerId','==',uid)))throw Object.assign(new Error('Есть данные SB78 Business.'),{status:409});
   const runRoot=db.collection('runAccounts').doc(uid);
   if(await countQuery(db.collection('runningResults').where('userId','==',uid))||await countQuery(db.collection('runningBest').where('userId','==',uid)))throw Object.assign(new Error('Есть прежние результаты пробежек.'),{status:409});
   if(await countQuery(runRoot.collection('runs')))throw Object.assign(new Error('Есть личные GPS-пробежки.'),{status:409});

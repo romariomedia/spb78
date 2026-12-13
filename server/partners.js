@@ -98,6 +98,7 @@ export function partnerAdComplianceReady(item={}){
 
 export function partnerIsPublished(item,now=Date.now()){
   if(!item||item.isActive!==true)return false;
+  if(item.businessOwnerId&&item.reviewStatus!=='approved')return false;
   if(!partnerAdComplianceReady(item))return false;
   if((item.startAt&&!Number.isFinite(Date.parse(item.startAt)))||(item.endAt&&!Number.isFinite(Date.parse(item.endAt))))return false;
   const start=Date.parse(item.startAt||'');

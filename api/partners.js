@@ -29,7 +29,7 @@ export default async function handler(req,res){
       .sort((a,b)=>Number(b.priority||0)-Number(a.priority||0)||String(b.updatedAt||'').localeCompare(String(a.updatedAt||'')))
       .slice(0,20)
       .map(item=>({
-        id:item.id,name:item.name,partnerLabel:item.partnerLabel||'Партнёр SportBuddy78',offerTitle:item.offerTitle,
+        id:item.id,isBusinessCampaign:!!item.businessOwnerId,name:item.name,partnerLabel:item.partnerLabel||'Партнёр SportBuddy78',offerTitle:item.offerTitle,
         description:item.description,promoCode:item.promoCode||'',ctaLabel:item.ctaLabel||'Подробнее',ctaUrl:item.ctaUrl||'',
         logoUrl:item.logoUrl||'',coverUrl:item.coverUrl||'',mediaUrl:item.mediaUrl||'',mediaType:item.mediaType||'none',
         startAt:item.startAt||'',endAt:item.endAt||'',priority:Number(item.priority||0),

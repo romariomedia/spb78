@@ -1482,3 +1482,7 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-activity-bike-summary>span { display:grid;gap:3px;flex:1;min-width:0; }
 .sb-activity-bike-summary>span strong { font-size:16px;font-variant-numeric:tabular-nums; }
 .sb-activity-bike-summary>span small { font-size:10px;color:var(--sb-elite-muted); }
+
+/* SB78 Business — accent follows the selected Elite Performance theme. */
+.sb-business-entry,.sb-elite-modal:has(.sb-business-hero){--color-slate-950:var(--sb-elite-ground);--color-slate-900:var(--sb-elite-surface);--color-slate-800:var(--sb-elite-border);--color-emerald-300:var(--sb-elite-accent);--color-emerald-400:var(--sb-elite-accent);--color-emerald-500:var(--sb-elite-accent);}
+.sb-business-hero h2{font-family:'SB Exo 2',Arial,sans-serif;font-weight:900;font-style:italic;overflow-wrap:anywhere;}

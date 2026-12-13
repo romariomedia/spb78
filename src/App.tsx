@@ -8,6 +8,7 @@ import {TrainerLevelBadge} from './components/TrainerLevelBadge';
 import {TrainerBookings} from './components/TrainerBookings';
 import { PersonalTrainerPanel } from './components/PersonalTrainerPanel';
 import { BusinessBillingPanel } from './components/BusinessBillingPanel';
+const PartnerBusinessPanel=lazy(()=>import('./components/PartnerBusinessPanel').then(module=>({default:module.PartnerBusinessPanel})));
 import { PersonalTrainers } from './components/PersonalTrainers';
 import OnboardingAssistant from './components/OnboardingAssistant';
 import {needsAuthScreen} from './services/guest';
@@ -2560,6 +2561,7 @@ export default function App(): JSX.Element {
 
                 <div id="trainer-requests"><TrainerBookings key={`trainer-in-${CURRENT_USER_ID}`} incoming={currentUser.personalTrainer?.enabled===true} refreshKey={trainerRequestsVersion} forceOpen={trainerRequestsOpen} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/></div>
                 {operations.featureFlags.sportPassportEnabled&&<PersonalTrainerPanel userId={currentUser.id} onOpenVerification={()=>{setProfileSection('passport');setTimeout(()=>document.getElementById('personal-trainer-verification')?.scrollIntoView({block:'start',behavior:'smooth'}),150);}} onChanged={trainer=>setCurrentUser(old=>old?{...old,personalTrainer:trainer}:old)}/>}
+                <Suspense fallback={null}><PartnerBusinessPanel key={currentUser.id}/></Suspense>
                 <BusinessBillingPanel />
                 {/* Admin entry point — only visible to actual administrators or via secret tap trigger */}
                 {isAdminUser && (
