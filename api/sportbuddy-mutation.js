@@ -718,7 +718,8 @@ async function trainingMutation(db, uid, body) {
     const groupRef=db.collection('chats').doc(trainingChatId(trainingId));
     const groupSnap=await tx.get(groupRef);
     if(body.operation==='setTrainingMembership' && body.joined===joined)return {joined,participantIds:participants};
-    if (t.isCompleted) throw Object.assign(new Error('Тренировка уже завершена'),{status:409});
+    if (t.isCompleted || t.officialStatus==='completed') throw Object.assign(new Error('Тренировка уже завершена'),{status:409});
+    if (t.cancelledAt || t.officialStatus==='cancelled') throw Object.assign(new Error('Тренировка отменена'),{status:409});
     if (joined) {
       if (t.createdBy === uid) throw Object.assign(new Error('Организатор не может выйти из собственной тренировки'), { status: 409 });
       const next = participants.filter(id => id !== uid);
@@ -726,7 +727,10 @@ async function trainingMutation(db, uid, body) {
       if(groupSnap.exists)tx.update(groupRef,{participantIds:next,updatedAt:new Date().toISOString()});
       return {joined:false,participantIds:next};
     }
-    const startsAt=Date.parse(`${t.dateKey}T${t.time}:00+03:00`);
+    const dateKey=String(t.dateKey||''), time=String(t.time||'');
+    const parsedDate=new Date(`${dateKey}T00:00:00Z`);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!Number.isFinite(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==dateKey||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Object.assign(new Error('Некорректная дата или время тренировки'),{status:409});
+    const startsAt=Date.parse(`${dateKey}T${time}:00+03:00`);
     if(!Number.isFinite(startsAt)||startsAt<=Date.now())throw Object.assign(new Error('Запись на начавшуюся тренировку закрыта'),{status:409});
     const userSnap=await tx.get(db.collection('users').doc(uid));
     const user=userSnap.exists?userSnap.data():null;
@@ -745,7 +749,8 @@ async function trainingMutation(db, uid, body) {
       if (!user?.gender || user.genderSet === false) throw Object.assign(new Error('Укажите пол в профиле для записи'), { status: 403 });
       if (user.gender !== t.participantGender) throw Object.assign(new Error(t.participantGender === 'female' ? 'На эту тренировку могут записаться только женщины' : 'На эту тренировку могут записаться только мужчины'), { status: 403 });
     }
-    if (participants.length >= Number(t.participantsMax)) throw Object.assign(new Error('Все места уже заняты'), { status: 409 });
+    const max=Number(t.participantsMax);
+    if (!Number.isInteger(max)||max<1||participants.length>=max) throw Object.assign(new Error('Все места уже заняты'), { status: 409 });
     const next = [...participants, uid];
     if(t.isOfficial!==true)enqueueNotification(tx,db,{id:`training-join:${trainingId}:${uid}:${randomUUID()}`,actorId:uid,recipients:[t.createdBy],category:'trainings',kind:'training_join',title:'Новый участник тренировки',message:String(t.title||'К вашей тренировке присоединились.'),link:'#training='+encodeURIComponent(trainingId)});
     tx.update(ref,{participantIds:next});
