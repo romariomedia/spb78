@@ -68,3 +68,11 @@ test('pace is derived from GPS distance and active duration, and is withheld for
  const {formatRunPace}=await load('src/lib/runTracking.ts');assert.equal(formatRunPace(30*60*1000,5000),'6:00');assert.equal(formatRunPace(305000,1000),'5:05');assert.equal(formatRunPace(1000,40),null);assert.equal(formatRunPace(0,500),null);
  const {RUN_CARD_SIZES}=await load('src/lib/runCard.ts');assert.deepEqual(RUN_CARD_SIZES.landscape,{width:1600,height:900});assert.deepEqual(RUN_CARD_SIZES.story,{width:1080,height:1920});
 });
+
+ test('GPS point capacity accepts the final point and rejects overflow',async()=>{
+ const {MAX_RUN_POINTS,acceptRunPoint}=await load('src/lib/runTracking.ts');
+ const first=acceptRunPoint([],origin,1).point;
+ const points=Array(MAX_RUN_POINTS-1).fill(first);
+ const last=acceptRunPoint(points,point(59.9401,30.3,5000),1);
+ assert.ok(last);assert.equal(acceptRunPoint([...points,last.point],point(59.9402,30.3,9000),1),null);
+ });
