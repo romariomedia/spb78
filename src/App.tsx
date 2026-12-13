@@ -1,4 +1,10 @@
+import {DashboardSections} from './components/DashboardSections';
 import {mergeChatHistoryResult} from '../shared/chat-cache-policy.js';
+import {useDiscoveryHistory} from './hooks/useDiscoveryHistory';
+import {DiscoverySettings} from './components/DiscoverySettings';
+import {DEFAULT_DISCOVERY_FILTERS,matchesDiscoveryFilters} from './services/discoveryPolicy';
+import {FeedComposer,type FeedComposition} from './components/FeedComposer';
+import type {RunningRoute} from './components/RunningPanel';
 import {TrainerLevelBadge} from './components/TrainerLevelBadge';
 import {TrainerBookings} from './components/TrainerBookings';
 import { PersonalTrainerPanel } from './components/PersonalTrainerPanel';
@@ -13,7 +19,6 @@ import { useMobileNavigation, useBackLayer } from './hooks/useMobileNavigation';
 import {useOperationalConfig} from './services/operationalConfig';
 import { DistrictSelect } from './components/DistrictSelect';
 import { districtLabel, getDistrict, matchesDistrict } from '../shared/districts.js';
-import { PhotoEditor } from './components/PhotoEditor';
 import { Stories } from './components/Stories';
 import { AvatarImage } from './components/AvatarImage';
 const EliteChatList=lazy(()=>import('./components/EliteMessaging').then(module=>({default:module.EliteChatList})));
@@ -25,13 +30,14 @@ import { startProductAnalytics } from './services/productAnalytics';
 import { AppAnnouncements } from './components/AppAnnouncements';
 import { subscribeNotifications,restorePush,readNotifications } from './services/notifications';
 import React, { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense, JSX } from 'react';
+const RunningPanel = lazy(() => import('./components/RunningPanel'));
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { 
   Newspaper, MapPin, Heart,
   Filter, Share2, MessageCircle,
   ChevronRight,
   CheckCircle2,
-  Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut
+  Calendar, ShieldAlert, Clock, Lock, UserPlus, Ticket, LogOut, Plus
 } from 'lucide-react';
 
 import { 
@@ -49,17 +55,16 @@ import {
 import { getCurrentCoords, calculateDistanceKm, Coords, DEFAULT_COORDS } from './services/geolocation';
 import { getAddressFromCoords } from './services/geocoding';
 import {
-  uploadToCloudinary, uploadMedia, uploadRemoteUrl,
+  uploadToCloudinary, uploadMedia,
   avatarUrl, photoUrl, cldUrl, videoPoster, CloudinaryUploadError
 } from './services/cloudinary';
 import { joinedTrainingIds } from './services/dataLoading';
 import { subscribeAppInvalidation } from './services/realtime';
 import { 
   triggerHapticImpact, triggerHapticNotification, takeAvatarPhoto,
-  pickPhotoFromGallery, shareContent, setupDeepLinkListener, launchMatchConfetti,
+  shareContent, setupDeepLinkListener, launchMatchConfetti,
   generateDemoNotifications, sendLocalNotification
 } from './services/native';
-import { isNativeApp } from './services/media';
 
 import { AuthAccount } from './lib/types';
 import { getSessionAccount, logout as clearLocalAuthSession, removeLocalAccount, syncLocalAccountIdentity } from './services/auth';
@@ -239,6 +244,7 @@ export default function App(): JSX.Element {
   const [homeMode, setHomeMode] = useState<'overview'|'feed'>('overview');
   const [runView, setRunView] = useState<'start'|'routes'|'bike'|null>(null);
   const [runRevision, setRunRevision] = useState(0);
+  const [legacyRunOpen,setLegacyRunOpen]=useState(false);
   const [creditSync,setCreditSync]=useState<{owner:string;status:'loading'|'ready'|'stale'}|null>(null);
   const [showHomeEvents, setShowHomeEvents] = useState(false);
   useEffect(()=>{if(activeTab==='feed'&&homeMode==='feed'&&showHomeEvents){const timer=window.setTimeout(()=>{document.getElementById('sb-home-events')?.scrollIntoView({block:'start',behavior:'smooth'});setShowHomeEvents(false);},400);return()=>window.clearTimeout(timer);}},[activeTab,homeMode,showHomeEvents]);
@@ -255,6 +261,7 @@ export default function App(): JSX.Element {
 
   // Data Store
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  useEffect(()=>{setLegacyRunOpen(false);setRunView(null);},[currentUser?.id]);
   useEffect(()=>{if(currentUser?.id)void stopOtherNativeRuns(currentUser.id).catch(()=>{});else if(!account)void stopOtherNativeRuns().catch(()=>{});},[currentUser?.id,account]);
   useEffect(()=>{const uid=currentUser?.id;if(!uid)return;let active=true;
     const refresh=()=>{void syncPersonalRuns(uid).then(result=>{if(active&&result.changed)setRunRevision(value=>value+1);});};
@@ -273,27 +280,17 @@ export default function App(): JSX.Element {
   // Discovery Filter & View State
   const [discoverSportFilter, setDiscoverSportFilter] = useState<string>('Все');
   const [peopleSection, setPeopleSection] = useState<PeopleSection>('search');
-  const [likePending, setLikePending] = useState(false);
-  const likeBusy = useRef(false);
   const [discoverViewMode, setDiscoverViewMode] = useState<'cards' | 'map' | 'nearby'>('cards');
   const [isLocating, setIsLocating] = useState(false);
-  const [swipedIds, setSwipedIds] = useState<string[]>(() => {
-    try {
-      const raw = localStorage.getItem('sportbuddy_swiped_ids_v1');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        // Фильтруем старые свайпы (старше 24 часов)
-        const now = Date.now();
-        const valid = Object.entries(parsed)
-          .filter(([_, timestamp]) => now - Number(timestamp) < 24 * 60 * 60 * 1000)
-          .map(([id]) => id);
-        return valid;
-      }
-    } catch {
-      /* ignore */
-    }
-    return [];
-  });
+  const discoveryHistory=useDiscoveryHistory(currentUser?.id||'');
+  const swipedIds=discoveryHistory.ids;
+  const [discoveryFilters,setDiscoveryFilters]=useState(DEFAULT_DISCOVERY_FILTERS);
+  const [matchBusy,setMatchBusy]=useState(false);
+  const matchLock=useRef(false);
+  const matchSession=useRef({uid:currentUser?.id,version:0});
+  if(matchSession.current.uid!==currentUser?.id)matchSession.current={uid:currentUser?.id,version:matchSession.current.version+1};
+  const [removeMatchTarget,setRemoveMatchTarget]=useState<UserProfile|null>(null);
+  useEffect(()=>{setDiscoveryFilters(DEFAULT_DISCOVERY_FILTERS);setMatchedUser(null);setRemoveMatchTarget(null);},[currentUser?.id]);
   const [matchedUser, setMatchedUser] = useState<UserProfile | null>(null);
   const [selectedUserModal, setSelectedUserModal] = useState<UserProfile | null>(null);
 
@@ -307,14 +304,15 @@ export default function App(): JSX.Element {
   const joiningTrainings=useRef(new Set<string>());
   const [trainingJoinPending,setTrainingJoinPending]=useState<Set<string>>(()=>new Set());
   const [trainingSportFilter, setTrainingSportFilter] = useState<string>('Все');
+  const [onlyMyTrainings,setOnlyMyTrainings]=useState(false);
   const [trainingLevelFilter, setTrainingLevelFilter] = useState<'all' | 'amateur' | 'semi-pro' | 'pro'>('all');
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
   // Bumps whenever the authenticated athlete joins/leaves a real training.
-  const [onlyMyTrainings, setOnlyMyTrainings] = useState<boolean>(false);
   const [selectedTraining, setSelectedTraining] = useState<Training | null>(null);
   const [isCreateTrainingOpen, setIsCreateTrainingOpen] = useState<boolean>(false);
 
   // Create Training Form Fields
+  const [newTrRouteId, setNewTrRouteId] = useState('');
   const [newTrTitle, setNewTrTitle] = useState('');
   const [newTrSport, setNewTrSport] = useState('Бег');
   const [newTrDate, setNewTrDate] = useState(() =>
@@ -338,10 +336,6 @@ export default function App(): JSX.Element {
 
   // Feed State
   const [isCreatePostOpen, setIsCreatePostOpen] = useState(false);
-  const [postContent, setPostContent] = useState('');
-  const [postSportTag, setPostSportTag] = useState('Общее');
-  const [editingFeedPhoto, setEditingFeedPhoto] = useState<File | null>(null);
-  const [postMediaUrl, setPostMediaUrl] = useState('');
   const [postPublicConsent, setPostPublicConsent] = useState(false);
   const [activeCommentPostId, setActiveCommentPostId] = useState<string | null>(null);
   const [newCommentText, setNewCommentText] = useState('');
@@ -433,7 +427,6 @@ export default function App(): JSX.Element {
   const [isAdminAccessOpen, setIsAdminAccessOpen] = useState(false);
   const [adminSessionVersion, setAdminSessionVersion] = useState(0);
   const [eventsRefreshKey, setEventsRefreshKey] = useState(0);
-  const mediaInputRef = React.useRef<HTMLInputElement>(null);
 
   /* --- Загрузка медиа: прогресс, отмена, подпись, неблокирующие тосты --- */
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
@@ -654,7 +647,7 @@ export default function App(): JSX.Element {
   }, [needsFullDirectory, loadMoreProfiles, profilesError]);
 
   const relatedTrainingIds = useMemo(() => {
-    const activities = [...(activeTab === 'trainings' ? trainings : []), ...[selectedTraining, ratingTraining, organizerRatingTraining].filter((item): item is Training => !!item)];
+    const activities = [...((activeTab === 'trainings'||activeTab === 'profile') ? trainings : []), ...[selectedTraining, ratingTraining, organizerRatingTraining].filter((item): item is Training => !!item)];
     return [...new Set(activities.flatMap(training => [training.createdBy, ...(training.participantIds || [])]))].filter(Boolean);
   }, [activeTab, trainings, selectedTraining, ratingTraining, organizerRatingTraining]);
   useEffect(() => {
@@ -1301,11 +1294,12 @@ export default function App(): JSX.Element {
       if (u.genderSet === false || u.gender === currentUser.gender) return false;
       // Never surface faceless profiles: a personal photo is mandatory.
       if (!hasPersonalPhoto(u)) return false;
-      if (swipedIds.includes(u.id)) return false;
+      if (swipedIds.includes(u.id) || currentUser.likedUserIds.includes(u.id) || currentUser.matchIds.includes(u.id)) return false;
+      if (!matchesDiscoveryFilters(u,discoveryFilters,hasCurrentLocation?userCoords:null)) return false;
       if (discoverSportFilter !== 'Все' && !u.sports.includes(discoverSportFilter)) return false;
       return u.activeLooking;
     });
-  }, [allUsers, currentUser, swipedIds, discoverSportFilter]);
+  }, [allUsers, currentUser, swipedIds, discoverSportFilter, discoveryFilters, hasCurrentLocation, userCoords]);
 
   const currentCandidate = discoverCandidates[0];
 
@@ -1411,39 +1405,27 @@ export default function App(): JSX.Element {
   }, [trainings, currentUser]);
 
   // Handlers for Discovery Like/Skip
-  const markCandidateSwiped = (targetUserId: string) => {
-    setSwipedIds(prev => prev.includes(targetUserId) ? prev : [...prev,targetUserId]);
-    try {
-      const parsed = JSON.parse(localStorage.getItem('sportbuddy_swiped_ids_v1') || '{}');
-      parsed[targetUserId] = Date.now();
-      localStorage.setItem('sportbuddy_swiped_ids_v1', JSON.stringify(parsed));
-    } catch {}
-  };
-  const handleLikeCandidate = async (targetUser: UserProfile) => {
-    if (!currentUser || likeBusy.current) return false;
-    const uid=currentUser.id;
-    likeBusy.current=true;setLikePending(true);
-    triggerHapticImpact('medium');
-    try {
-      const result = await toggleLikeProfile(targetUser.id);
-      if (CURRENT_USER_ID!==uid) return false;
-      if (result.error) { notify(result.error, 'err'); return false; }
-      markCandidateSwiped(targetUser.id);
-      if (result.isMatch) {
-        if (result.isLiked && !currentUser.matchIds.includes(targetUser.id)) {
-          if (!reduceMotion) launchMatchConfetti();
-          setMatchedUser(targetUser);
-          notify('У вас новое совпадение', 'ok');
-        }
-        setCurrentUser(previous=>previous?.id===uid?{...previous,matchIds:[...new Set([...previous.matchIds,targetUser.id])]}:previous);
+  const handleLikeCandidate = async (targetUser:UserProfile,operation:'like'|'remove'='like') => {
+    if(!currentUser||matchLock.current)return false;
+    const uid=currentUser.id,epoch=matchSession.current.version;
+    matchLock.current=true;setMatchBusy(true);
+    try{
+      const result=await toggleLikeProfile(targetUser.id,operation);
+      if(CURRENT_USER_ID!==uid||matchSession.current.version!==epoch)return false;
+      if(result.error){notify(result.error,'err');return false;}
+      setCurrentUser(previous=>previous?.id===uid?{...previous,matchIds:result.matchIds||previous.matchIds,likedUserIds:result.likedUserIds||previous.likedUserIds}:previous);
+      if(operation==='remove'){
+        setRemoveMatchTarget(null);setSelectedUserModal(null);setMatchedUser(null);setOpenChatId(null);
+        notify('Совпадение удалено. Взаимные симпатии сброшены.','ok');
+      }else{
+        discoveryHistory.hide(targetUser.id);
+        setSelectedUserModal(previous=>previous?.id===targetUser.id?null:previous);
+        if(result.isNewMatch){if(!reduceMotion)launchMatchConfetti();setMatchedUser(targetUser);}
       }
       return true;
-    } finally {likeBusy.current=false;setLikePending(false);}
+    }finally{matchLock.current=false;setMatchBusy(false);}
   };
-  const handleSkipCandidate = (targetUserId: string) => {
-    if(likeBusy.current)return;
-    triggerHapticImpact('light');markCandidateSwiped(targetUserId);
-  };
+  const handleSkipCandidate=(id:string)=>{if(matchLock.current)return;triggerHapticImpact('light');discoveryHistory.hide(id,true);};
 
   // Create new training submission
   const handleSubmitTraining = async (e: React.FormEvent) => {
@@ -1472,6 +1454,7 @@ export default function App(): JSX.Element {
     let created: Training;
     try {
       created = await createTraining({
+        runningRouteId: newTrRouteId || undefined,
         title: newTrTitle,
         sport: newTrSport,
         dateLabel: `${formatFullDate(newTrDate)}, ${newTrTime}`,
@@ -1512,6 +1495,7 @@ export default function App(): JSX.Element {
     // Reset fields
     setNewTrGender('any');
     setNewTrDistrict('');
+    setNewTrRouteId('');
     setNewTrTitle('');
     setNewTrDesc('');
     setSelectedVenueForTraining(null);
@@ -1519,7 +1503,17 @@ export default function App(): JSX.Element {
   };
 
   /** Starts the organizer flow from a SportBuddy Places card. */
+  const handleCreateTrainingFromRoute = (route: RunningRoute) => {
+    if (!isPremium) { setProfileSection('tariff'); handleTabChange('profile'); return; }
+    setSelectedVenueForTraining(null); setVenueRentalConfirmed(false);
+    setNewTrRouteId(route.id); setNewTrTitle(`Пробежка: ${route.name}`); setNewTrSport('Бег');
+    setNewTrDesc(`${route.name}. ${route.meetingPoint}. ${route.sourceUrl}`);
+    setNewTrCity(route.city); setNewTrAddress(route.meetingPoint); setNewTrDistrict('');
+    setNewTrCoords(route.start || DEFAULT_COORDS); setNewTrLocationSelected(!!route.start);
+    setIsCreateTrainingOpen(true);
+  };
   const handleCreateTrainingFromVenue = (venue: SportVenue) => {
+    setNewTrRouteId('');
     triggerHapticImpact('medium');
     setIsPlacesOpen(false);
     setIsVenuePickerOpen(false);
@@ -1548,6 +1542,7 @@ export default function App(): JSX.Element {
 
   /** Entry point for the "Создать" button — Free users are sent to tariff. */
   const handleOpenCreateTraining = () => {
+    setNewTrRouteId('');
     triggerHapticImpact('medium');
     if (!isPremium) {
       triggerHapticNotification('warning');
@@ -1599,43 +1594,15 @@ export default function App(): JSX.Element {
     }
   };
 
-  // Create Post
-  const handleCreatePost = async () => {
-    if (!postContent.trim() || !currentUser) return;
-    if (!requirePublishingVerification()) return;
-    if (!postPublicConsent) {
-      notify('Перед публикацией отдельно подтвердите распространение содержания записи и данных автора.', 'err');
-      return;
-    }
-
-    let media = postMediaUrl.trim() || undefined;
-    if (media) {
-      try {
-        setUploadProgress(0);
-        media = await uploadRemoteUrl(media, {
-          folder: 'sportbuddy/feed/image',
-          tags: ['feed', 'remote', currentUser.id],
-          onProgress: setUploadProgress
-        });
-      } catch {
-        notify('Не удалось загрузить медиа по ссылке — публикуем без него.', 'err');
-        media = undefined;
-      } finally {
-        setUploadProgress(null);
-      }
-    }
-
-    const post = await createPost(postContent, postSportTag, media, 'image', currentUser, postPublicConsent);
-    if (post) {
-      setFeedPosts(prev => [post, ...prev]);
-      setPostContent('');
-      setPostMediaUrl('');
-      setPostPublicConsent(false);
-      setIsCreatePostOpen(false);
-      triggerHapticNotification('success');
-    } else {
-      notify('Не удалось опубликовать. Проверьте Premium, верификацию и связь.', 'err');
-    }
+  const publishComposition = async (composition: FeedComposition) => {
+    if (!currentUser || !requirePublishingVerification()) throw new Error('Публикация недоступна. Проверьте профиль и доступ к ленте.');
+    const owner=currentUser.id;
+    if (CURRENT_USER_ID!==owner) throw new Error('Аккаунт изменился. Откройте публикацию заново.');
+    const post=await createPost(composition.text,composition.sport,composition.mediaUrl,composition.mediaType,currentUser,true);
+    if (!post) throw new Error('Не удалось опубликовать. Проверьте связь и повторите.');
+    if (CURRENT_USER_ID!==owner) return;
+    setFeedPosts(prev=>[post,...prev.filter(p=>p.id!==post.id)]);
+    triggerHapticNotification('success');
   };
 
   // The admin entry is reachable by anyone, but the modal itself enforces
@@ -1856,36 +1823,9 @@ export default function App(): JSX.Element {
     setPostPublicConsent(false);
     setPendingMedia({ file, isVideo: isVideo ?? file.type.startsWith('video') });
     setPendingCaption(
-      (isVideo ?? file.type.startsWith('video'))
-        ? 'Моё видео с тренировки в Санкт-Петербурге 🎥'
-        : 'Фото с тренировки в Санкт-Петербурге 📸'
+      ''
     );
   }, []);
-
-  /** Кнопка «Из галереи»: native — системный picker, web — input[type=file]. */
-  const handleOpenGallery = async () => {
-    triggerHapticImpact('medium');
-    if (!requirePublishingVerification()) return;
-    if (!isNativeApp) { mediaInputRef.current?.click(); return; }
-    try {
-      const file = await pickPhotoFromGallery();
-      if (file) setEditingFeedPhoto(file);
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Галерея недоступна', 'err');
-    }
-  };
-
-  /** Web-ветка input[type=file]: фото и видео. */
-  const handleGalleryUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file || !currentUser) return;
-    if (!requirePublishingVerification()) return;
-
-    const isVideo = file.type.startsWith('video');
-    if (isVideo) openCaptionDialog(file, true);
-    else setEditingFeedPhoto(file);
-  };
 
   /** Публикация подготовленного медиа в ленту. */
   const publishPendingMedia = async () => {
@@ -2216,6 +2156,9 @@ export default function App(): JSX.Element {
                 {peopleSection==='friends' && currentUser && <FriendsSection key={friendsNotificationVersion} elite user={currentUser} allUsers={allUsers} syncError={Object.values(friendSyncErrors).some(Boolean)} isPremium={isPremium} onUpdateUser={applyFriendUpdate} onOpenProfile={setSelectedUserModal} onOpenChat={goToFriendChat} onGoPremium={()=>{setProfileSection('tariff');handleTabChange('profile');}}/>}
                 {peopleSection==='search' && <>
                 <ElitePeopleControls sports={SPORT_FILTERS} sport={discoverSportFilter} mode={discoverViewMode} onSport={setDiscoverSportFilter} onMode={mode=>{setDiscoverViewMode(mode);if(mode==='nearby')handleRefreshLocation();}}/>
+                {currentUser&&<DiscoverySettings key={currentUser.id} user={currentUser} onSave={updateProfile} filters={discoveryFilters} onFilters={setDiscoveryFilters} hasLocation={hasCurrentLocation} onLocate={handleRefreshLocation} onSaved={user=>setCurrentUser(previous=>previous?.id===user.id?{...previous,trainingLevel:user.trainingLevel,trainingTimes:user.trainingTimes}:previous)} />}
+                {discoveryHistory.canUndo&&<button disabled={matchBusy} onClick={()=>discoveryHistory.undo()} className="min-h-11 rounded-2xl border border-white/10 px-4 text-sm text-lime-300">↶ Вернуть предыдущую анкету</button>}
+                {matchBusy&&<p role="status" className="text-xs text-slate-400">Сохраняем…</p>}
                 {/* Verification banner — unlocks the nearby radar */}
                 {currentUser && verification && !verification.isVerified && discoverViewMode !== 'nearby' && (
                   <VerificationCard user={currentUser} onStepAction={handleVerificationStep} />
@@ -2259,13 +2202,13 @@ export default function App(): JSX.Element {
                       image={photoUrl(getDiscoveryPhoto(currentCandidate),800)}
                       location={districtLabel(currentCandidate.districtId)||currentCandidate.locationName}
                       distance={hasCurrentLocation&&currentCandidate.hasUsedGeolocation?calculateDistanceKm(userCoords.lat,userCoords.lng,currentCandidate.lat,currentCandidate.lng):undefined}
-                      busy={likePending} onLike={()=>void handleLikeCandidate(currentCandidate)} onSkip={()=>handleSkipCandidate(currentCandidate.id)} onOpen={()=>setSelectedUserModal(currentCandidate)}/>
+                      busy={matchBusy} onLike={()=>void handleLikeCandidate(currentCandidate)} onSkip={()=>handleSkipCandidate(currentCandidate.id)} onOpen={()=>setSelectedUserModal(currentCandidate)}/>
                     : <ElitePeopleEmpty
                       title={publicProfilesStale?'Анкеты пока не загрузились':profilesNextCursor?'Посмотрим следующие анкеты?':'Вы просмотрели всех кандидатов!'}
                       description={publicProfilesStale?'Не удалось получить список с сервера. Попробуйте снова.':profilesNextCursor?'В этой подборке больше нет подходящих анкет. Загрузите следующую страницу с теми же фильтрами.':'Загляните позже или сбросьте фильтры, чтобы посмотреть анкеты снова.'}
                       disabled={profilesLoading||isRefreshing||(isOffline&&!!profilesNextCursor)}
                       action={profilesLoading?'Загружаем…':publicProfilesStale?'Повторить загрузку':profilesNextCursor?'Следующие анкеты':'Смотреть анкеты заново'}
-                      onAction={()=>{if(publicProfilesStale){void fetchAllData();return;}if(profilesNextCursor){void loadMoreProfiles();return;}triggerHapticImpact('light');setSwipedIds([]);try{localStorage.removeItem('sportbuddy_swiped_ids_v1');}catch{}}}/>}
+                      onAction={()=>{if(publicProfilesStale){void fetchAllData();return;}if(profilesNextCursor){void loadMoreProfiles();return;}triggerHapticImpact('light');discoveryHistory.clear();setDiscoveryFilters(DEFAULT_DISCOVERY_FILTERS);}}/>}
                   </div>
                 )}
                 </>}
@@ -2278,6 +2221,7 @@ export default function App(): JSX.Element {
                 <EliteActivityHeader section={activitySection} onChange={setActivitySection} isPremium={isPremium}
                   onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onBike={()=>setRunView('bike')} onCreate={handleOpenCreateTraining}
                   onPlaces={()=>{triggerHapticImpact('light');setIsPlacesOpen(true);}}/>
+                {currentUser&&activitySection!=='ranking'&&<button type="button" className="sb-elite-card w-full p-3 text-left" onClick={()=>setLegacyRunOpen(true)}>Прежние пробежки и маршруты</button>}
                 {currentUser&&activitySection!=='ranking'&&<EliteActivityStats user={currentUser} runRevision={runRevision} creditsStatus={isOffline?'stale':creditSync?.owner===currentUser.id?creditSync.status:'loading'} expanded={activitySection==='personal'}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}}/>}
                 {/* Pending participant ratings for the organizer */}
@@ -2422,6 +2366,17 @@ export default function App(): JSX.Element {
                   onTrainings={()=>{setActivitySection('catalog');resetActivityFilters();handleTabChange('trainings');}}
                   onPlaces={()=>setIsPlacesOpen(true)} onEvents={()=>{setHomeMode('feed');setShowHomeEvents(true);}}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onTraining={setSelectedTraining}/>}
+                {homeMode==='overview'&&currentUser&&<details className="sb-elite-card p-4">
+                  <summary className="cursor-pointer font-bold">Мой порядок быстрых переходов</summary>
+                  <DashboardSections key={currentUser.id} userId={currentUser.id} visible sections={[
+                    {id:'running',title:'Пробежки и маршруты',content:<button className="sb-elite-action w-full" onClick={()=>{setActivitySection('personal');handleTabChange('trainings');}}>Пробежки и маршруты</button>},
+                    {id:'events',title:'Мероприятия',content:<button className="sb-elite-action w-full" onClick={()=>{setHomeMode('feed');setShowHomeEvents(true);}}>Мероприятия</button>},
+                    {id:'calendar',title:'Календарь тренировок',content:<button className="sb-elite-action w-full" onClick={()=>{setActivitySection('catalog');handleTabChange('trainings');}}>Календарь тренировок</button>},
+                    {id:'trainers',title:'Персональные тренеры',content:<button className="sb-elite-action w-full" onClick={()=>{handleTabChange('leisure');setCitySection('trainers');}}>Персональные тренеры</button>},
+                    {id:'leaderboard',title:'Рейтинг',content:<button className="sb-elite-action w-full" onClick={()=>{setActivitySection('ranking');handleTabChange('trainings');}}>Рейтинг</button>},
+                    {id:'community',title:'Лента сообщества',content:<button className="sb-elite-action w-full" onClick={()=>setHomeMode('feed')}>Лента сообщества</button>}
+                  ]}/>
+                </details>}
                 {homeMode==='feed'&&<div className="sb-elite-feed">
                 <div className="flex items-center justify-between">
                   <div>
@@ -2446,6 +2401,17 @@ export default function App(): JSX.Element {
                   </button>
                 </div>
 
+                <div className="rounded-3xl border border-white/10 bg-slate-900 p-4">
+                  <button type="button" onClick={()=>{if(requirePublishingVerification())setIsCreatePostOpen(true);}} className="flex min-h-12 w-full items-center gap-3 text-left">
+                    <AvatarImage src={currentUser?.avatar} className="h-10 w-10 rounded-full object-cover"/>
+                    <span className="flex-1 text-sm text-slate-400">Что нового?</span><Plus className="text-lime-300" size={20}/>
+                  </button>
+                  <div className="mt-3 flex items-center gap-4 border-t border-white/5 pt-2">
+                    <button type="button" onClick={()=>{if(requirePublishingVerification())setIsCreatePostOpen(true);}} className="min-h-11 text-xs font-bold text-lime-300">Фото / видео</button>
+                    <button type="button" onClick={()=>{if(requirePublishingVerification())setIsBroadcastOpen(true);}} className="min-h-11 text-xs text-slate-400">Записать видео</button>
+                  </div>
+                </div>
+
                 {/* Спортивная афиша — медиа и поиск компании, не тренировки */}
                 {currentUser && (
                   <div id="sb-home-events"><CitySportsEvents currentUser={currentUser}
@@ -2454,63 +2420,6 @@ export default function App(): JSX.Element {
                 )}
 
                 {currentUser && operations.featureFlags.storiesEnabled && <Stories key={currentUser.id} user={currentUser} canPublish={canPublishToFeed} onLocked={()=>{requirePublishingVerification();}}/>}
-
-                {/* Live broadcast & gallery publishing */}
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    onClick={() => {
-                      triggerHapticImpact('medium');
-                      if (!requirePublishingVerification()) return;
-                      setIsBroadcastOpen(true);
-                    }}
-                    className={`p-3.5 rounded-3xl border-2 text-left transition active:scale-95 ${
-                      canPublishToFeed
-                        ? 'bg-gradient-to-br from-rose-950/60 to-slate-900 border-rose-500/60 shadow-[0_0_18px_rgba(244,63,94,0.2)]'
-                        : 'bg-slate-900 border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="relative flex h-2 w-2">
-                        <span className={`absolute inline-flex h-full w-full rounded-full ${canPublishToFeed ? 'bg-rose-400 animate-ping' : 'bg-slate-600'} opacity-75`} />
-                        <span className={`relative inline-flex rounded-full h-2 w-2 ${canPublishToFeed ? 'bg-rose-500' : 'bg-slate-600'}`} />
-                      </span>
-                      <span className={`text-xs font-black ${canPublishToFeed ? 'text-rose-300' : 'text-slate-400'}`}>
-                        Видеозапись {canPublishToFeed ? '' : '🔒'}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400 leading-snug">
-                      Запись видео с места тренировки
-                    </p>
-                  </button>
-
-                  <button
-                    onClick={handleOpenGallery}
-                    disabled={uploadProgress !== null}
-                    className={`p-3.5 rounded-3xl border-2 text-left transition active:scale-95 ${
-                      canPublishToFeed
-                        ? 'bg-gradient-to-br from-emerald-950/60 to-slate-900 border-emerald-500/60 shadow-[0_0_18px_rgba(16,185,129,0.2)]'
-                        : 'bg-slate-900 border-slate-800'
-                    }`}
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="text-base">🖼</span>
-                      <span className={`text-xs font-black ${canPublishToFeed ? 'text-emerald-300' : 'text-slate-400'}`}>
-                        Из галереи {canPublishToFeed ? '' : '🔒'}
-                      </span>
-                    </div>
-                    <p className="text-[10px] text-slate-400 leading-snug">
-                      Фото или видео с телефона
-                    </p>
-                  </button>
-                </div>
-
-                <input
-                  ref={mediaInputRef}
-                  type="file"
-                  accept="image/*,video/*"
-                  onChange={handleGalleryUpload}
-                  className="hidden"
-                />
 
                 <PartnerFeedSection key={currentUser?.id} />
 
@@ -3104,10 +3013,14 @@ export default function App(): JSX.Element {
         />
       )}
 
+      {legacyRunOpen&&currentUser&&!runView&&<Modal variant="elite" isOpen onClose={()=>setLegacyRunOpen(false)} title="Прежние пробежки и маршруты" subtitle="Результаты предыдущей версии доступны отдельно; старые GPS-линии не сохранены."><Suspense fallback={<p>Загрузка…</p>}><RunningPanel key={currentUser.id} userId={currentUser.id} visible={true} initialOpen onTraining={route=>{setLegacyRunOpen(false);handleCreateTrainingFromRoute(route);}}/></Suspense></Modal>}
       {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">{runView==='bike'?'Загрузка SB78 BIKE…':'Загрузка SB78 RUN…'}</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView==='routes'?'routes':'start'} initialActivity={runView==='bike'?'bike':'run'} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
 
       {/* 4. MODALS */}
 
+      <Modal isOpen={!!removeMatchTarget} onClose={()=>{if(!matchBusy)setRemoveMatchTarget(null);}} title="Удалить совпадение?" footer={<button disabled={matchBusy} onClick={()=>{if(removeMatchTarget)void handleLikeCandidate(removeMatchTarget,'remove');}} className="min-h-11 rounded-2xl bg-rose-500 px-5 font-bold text-white">{matchBusy?'Удаляем…':'Удалить совпадение'}</button>}>
+        <p className="text-sm text-slate-300">Взаимные симпатии будут удалены у вас обоих. Для нового совпадения потребуются новые лайки. Если вы также друзья, общение останется доступным через раздел «Друзья».</p>
+      </Modal>
       {/* MODAL 1: MATCH CELEBRATION */}
       <Modal variant="elite"
         isOpen={!!matchedUser} onClose={()=>setMatchedUser(null)}
@@ -3126,19 +3039,19 @@ export default function App(): JSX.Element {
         title="Анкета спортсмена"
         variant="elite"
         footer={
-          selectedUserModal && selectedUserModal.id !== CURRENT_USER_ID && !currentUser?.matchIds.includes(selectedUserModal.id) ? (
+          selectedUserModal && selectedUserModal.id !== CURRENT_USER_ID ? (
             <div className="flex gap-2 w-full">
               <button
-                disabled={likePending} onClick={() => { handleSkipCandidate(selectedUserModal.id); setSelectedUserModal(null); }}
+                disabled={matchBusy} onClick={() => { handleSkipCandidate(selectedUserModal.id); setSelectedUserModal(null); }}
                 className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold py-2.5 rounded-2xl text-xs transition"
               >
                 Пропустить
               </button>
               <button
-                onClick={() => { const target=selectedUserModal;void handleLikeCandidate(target).then(ok=>{if(ok)setSelectedUserModal(previous=>previous?.id===target.id?null:previous);}); }}
-                disabled={likePending} className="flex-1 sb-elite-action py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1"
+                onClick={() => { const target=selectedUserModal;if(currentUser?.matchIds.includes(target.id)){setRemoveMatchTarget(target);setSelectedUserModal(null);return;}void handleLikeCandidate(target).then(ok=>{if(ok)setSelectedUserModal(previous=>previous?.id===target.id?null:previous);}); }}
+                disabled={matchBusy} className="flex-1 sb-elite-action py-2.5 rounded-2xl text-xs flex items-center justify-center gap-1"
               >
-                <Heart className="w-4 h-4 fill-slate-950 stroke-none" /> Симпатия
+                <Heart className="w-4 h-4 fill-slate-950 stroke-none" /> {currentUser?.matchIds.includes(selectedUserModal.id)?'Удалить совпадение':currentUser?.likedUserIds.includes(selectedUserModal.id)?'Симпатия отправлена':'Симпатия'}
               </button>
             </div>
           ) : undefined
@@ -3219,6 +3132,7 @@ export default function App(): JSX.Element {
             </div>
 
             <div>
+              {(selectedUserModal.trainingLevel||selectedUserModal.trainingTimes?.length)&&<p className="mb-3 text-xs text-slate-300">{({beginner:'Начинающий',amateur:'Любитель',advanced:'Опытный',pro:'Профессионал'} as Record<string,string>)[selectedUserModal.trainingLevel||'']}{selectedUserModal.trainingTimes?.length?' · '+selectedUserModal.trainingTimes.map(time=>({morning:'Утро',day:'День',evening:'Вечер',weekend:'Выходные'} as Record<string,string>)[time]).filter(Boolean).join(', '):''}</p>}
               <h5 className="text-xs font-bold text-slate-400 mb-1">О себе и тренировочных целях</h5>
               <p className="text-xs text-slate-200 leading-relaxed bg-slate-950 p-3.5 rounded-2xl border border-slate-800">
                 "{selectedUserModal.bio}"
@@ -3303,6 +3217,7 @@ export default function App(): JSX.Element {
                 value={newTrSport}
                 onChange={e => {
                   setNewTrSport(e.target.value);
+                  if(e.target.value!=='Бег')setNewTrRouteId('');
                   if (selectedVenueForTraining && !selectedVenueForTraining.sports.includes(e.target.value)) {
                     setSelectedVenueForTraining(null); setVenueRentalConfirmed(false);
                   }
@@ -3691,77 +3606,7 @@ export default function App(): JSX.Element {
         )}
       </Modal>
 
-      {editingFeedPhoto && <PhotoEditor file={editingFeedPhoto} onClose={()=>setEditingFeedPhoto(null)} onSave={file=>{setEditingFeedPhoto(null);openCaptionDialog(file);}}/>}
-
-      {/* MODAL 6: CREATE POST */}
-      <Modal
-        isOpen={isCreatePostOpen}
-        onClose={() => setIsCreatePostOpen(false)}
-        title="Новая публикация"
-        subtitle="Поделитесь достижением с сообществом"
-      >
-        <div className="space-y-4 text-xs">
-          <div>
-            <label className="block font-bold text-slate-300 mb-1">Спортивная дисциплина</label>
-            <select
-              value={postSportTag}
-              onChange={e => setPostSportTag(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 focus:border-emerald-500 font-semibold"
-            >
-              {SPORT_TAGS.map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block font-bold text-slate-300 mb-1">Текст публикации</label>
-            <textarea
-              rows={4}
-              placeholder="Сколько километров преодолели сегодня, какой темп и впечатления..."
-              value={postContent}
-              onChange={e => setPostContent(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-            />
-          </div>
-
-          <div>
-            <label className="block font-bold text-slate-300 mb-1">URL фото или видео к посту (опционально)</label>
-            <input
-              type="url"
-              placeholder="https://images.unsplash.com/photo-..."
-              value={postMediaUrl}
-              onChange={e => setPostMediaUrl(e.target.value)}
-              className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-slate-100 placeholder-slate-500"
-            />
-          </div>
-
-          <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-800 bg-slate-950 p-3">
-            <input type="checkbox" checked={postPublicConsent} onChange={e=>setPostPublicConsent(e.target.checked)}
-              className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-400"/>
-            <span className="text-[10px] leading-relaxed text-slate-300">
-              Я отдельно разрешаю распространение <b className="text-white">содержания этой публикации, моего имени и аватара</b>
-              среди пользователей SportBuddy78.
-            </span>
-          </label>
-
-          <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
-            <button
-              onClick={() => setIsCreatePostOpen(false)}
-              className="px-4 py-2 bg-slate-800 text-slate-300 font-bold rounded-xl transition"
-            >
-              Отмена
-            </button>
-            <button
-              onClick={handleCreatePost}
-              disabled={!postPublicConsent}
-              className="px-6 py-2 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl transition shadow-[0_0_20px_rgba(16,185,129,0.5)] active:scale-95 disabled:opacity-50"
-            >
-              Опубликовать в ленту
-            </button>
-          </div>
-        </div>
-      </Modal>
+      {isCreatePostOpen && currentUser && <FeedComposer key={currentUser.id} name={currentUser.name} avatar={currentUser.avatar} sports={SPORT_TAGS} onClose={()=>setIsCreatePostOpen(false)} onPublish={publishComposition}/>}
 
       {/* Notification inbox and device preferences */}
       <Modal variant="elite" isOpen={isNotifModalOpen} onClose={()=>setIsNotifModalOpen(false)} title="Уведомления" subtitle="Сообщения, знакомства и спортивные события">
