@@ -32,3 +32,10 @@
 - [ ] Проверить пользовательские и административные функции, два города, GPS, оплату и партнёрский кабинет. Защититься от старых APK, которые обращаются к Firebase напрямую.
 - [ ] Проверить реальные потоки данных, условия ОРИ, уведомление РКН и все применимые требования до массового запуска. Российский VPS и работающая база сами по себе не означают соответствие закону.
 - [ ] Согласовать cutover, проверку отката, выпуск APK только после интеграционной приёмки; main, design/elite-release-polish и действующий VPS на этапе разработки не меняем.
+
+## Network finding / hardened Compose plan
+Owner verified Docker Engine 29.8.1, Compose v5.5.1 and UFW deny rules for 8000/3000/5432/6543. Docker-published port traffic may bypass UFW's input rules. The merged Compose configuration still publishes exactly these ports on all host interfaces. Project path: /opt/supabase/supabase/docker, project supabase; services api-gw, studio, supavisor. No database port is directly published outside the pooler.
+- Use ops/supabase-loopback.mjs --check first. It creates a temporary candidate and compares the complete effective Compose configurations in memory, refusing changes unrelated to the four exact bindings or unknown ports/services. It never dumps configuration or secrets.
+- Only after an approved dry run: --apply backs up the existing override with restricted permissions, updates the normal override file so later Compose invocations retain the local bind, recreates ONLY api-gw / studio / supavisor with --no-deps and checks the live HostConfig bindings. The original database, volumes, Chinese Car and current SportBuddy release are not recreated.
+- If a recreation fails, do not restore an externally open configuration automatically: report, inspect locally, retain the protected backup. No Docker reset, down, prune or volume changes.
+- --verify reads live bindings only. An independent exterior connectivity check is still required before using real data.

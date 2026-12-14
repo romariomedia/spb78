@@ -8,7 +8,7 @@ BEGIN;
 -- The Supabase public schema may be served by PostgREST. All SportBuddy data
 -- must live in a private schema, accessible only to the backend runtime role.
 CREATE SCHEMA IF NOT EXISTS sb78 AUTHORIZATION CURRENT_USER;
-DO $
+DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='sb78' AND nspowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)) THEN
     RAISE EXCEPTION 'sb78 schema is not owned by the migration role';
@@ -19,7 +19,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sb78_runtime' AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
     RAISE EXCEPTION 'unsafe existing sb78_runtime role';
   END IF;
-END $;
+END $$;
 REVOKE ALL ON SCHEMA sb78 FROM PUBLIC;
 SET LOCAL search_path = sb78;
 
@@ -312,7 +312,7 @@ REVOKE ALL ON ALL TABLES IN SCHEMA sb78 FROM PUBLIC;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA sb78 FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON TABLES FROM PUBLIC;
 ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON SEQUENCES FROM PUBLIC;
-DO $
+DO $$
 DECLARE target_role text;
 BEGIN
   FOREACH target_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
@@ -324,7 +324,7 @@ BEGIN
       EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON SEQUENCES FROM %I',target_role);
     END IF;
   END LOOP;
-END $;
+END $$;
 REVOKE ALL ON SCHEMA sb78 FROM sb78_runtime;
 REVOKE ALL ON ALL TABLES IN SCHEMA sb78 FROM sb78_runtime;
 REVOKE ALL ON ALL SEQUENCES IN SCHEMA sb78 FROM sb78_runtime;
