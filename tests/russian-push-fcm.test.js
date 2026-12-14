@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import sharp from 'sharp';
 import {createRussianFcmDelivery} from '../server/russian-push-fcm.js';
 const event={recipientUserId:'synthetic-user',eventId:'synthetic-event',messageId:'synthetic-message',text:'private'};
 test('FCM sends generic notification and revokes invalid device',async()=>{
@@ -8,6 +11,9 @@ test('FCM sends generic notification and revokes invalid device',async()=>{
  const messaging={sendEachForMulticast:async payload=>{
   assert.deepEqual(payload.tokens,['device-a','device-b']);
   assert.equal(payload.notification.body,'Новое сообщение');
+  assert.equal(payload.android.notification.icon,'ic_stat_sportbuddy');
+  assert.equal(payload.webpush.notification.icon,'https://sportbuddy78.pro/notification-brand-v1.png');
+  assert.equal(payload.webpush.notification.badge,'https://sportbuddy78.pro/notification-badge-v1.png');
   assert.ok(!JSON.stringify(payload).includes('private'));
   return {successCount:1,responses:[{success:true},{success:false,error:{code:'messaging/registration-token-not-registered'}}]};
  }};
@@ -40,4 +46,13 @@ test('booking FCM uses status-specific generic copy and no personal data',async(
  for(const bookingStatus of ['pending','accepted','rejected','cancelled'])await deliver({...event,kind:'trainer_booking',bookingStatus,bookingEventId:'synthetic-booking-event',note:'private'});
  assert.equal(new Set(bodies).size,4);
  await assert.rejects(deliver({...event,kind:'trainer_booking',bookingStatus:'invalid',bookingEventId:'synthetic-booking-event'}),/Invalid booking push event/);
+});
+
+test('approved notification artwork and transparent badge are valid local PNGs',async()=>{
+ const brand=await readFile(new URL('../public/notification-brand-v1.png',import.meta.url));
+ assert.equal(createHash('sha256').update(brand).digest('hex'),'8d2f5750c6eea71bb151fbd75ad99ec5413ca5a84509587c7d23e75f6265184e');
+ const a=await sharp(brand).metadata();
+ assert.equal(a.format,'png');assert.equal(a.width,80);assert.equal(a.height,80);
+ const b=await sharp(await readFile(new URL('../public/notification-badge-v1.png',import.meta.url))).metadata();
+ assert.equal(b.format,'png');assert.equal(b.width,96);assert.equal(b.height,96);assert.equal(b.hasAlpha,true);
 });

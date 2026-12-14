@@ -13,8 +13,8 @@ export function createRussianFcmDelivery({devices,messaging}){
    tokens:entries.map(d=>d.token),
    notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':'Новое сообщение'},
    data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:{messageId:String(event.messageId)})},
-   android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId)}},
-   webpush:{notification:{tag:String(event.eventId)}}
+   android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId),icon:'ic_stat_sportbuddy'}},
+   webpush:{notification:{tag:String(event.eventId),icon:'https://sportbuddy78.pro/notification-brand-v1.png',badge:'https://sportbuddy78.pro/notification-badge-v1.png'}}
   });
   let retry=false;
   for(let i=0;i<result.responses.length;i++){

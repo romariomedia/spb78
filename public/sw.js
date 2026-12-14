@@ -78,7 +78,7 @@ self.addEventListener('push', event => {
     const link=typeof payload.link==='string'&&payload.link.startsWith('#')?payload.link:'#notifications';
     // An actively visible chat already displays the message.
     if(windows.some(w=>w.visibilityState==='visible'&&new URL(w.url).hash===link&&link.startsWith('#chat=')))return;
-    await self.registration.showNotification(String(payload.title||'SportBuddy'),{body:String(payload.body||''),tag:String(payload.tag||payload.eventId),data:{link,recipient:payload.recipient},renotify:false});
+    await self.registration.showNotification(String(payload.title||'SportBuddy'),{body:String(payload.body||''),icon:'/notification-brand-v1.png',badge:'/notification-badge-v1.png',tag:String(payload.tag||payload.eventId),data:{link,recipient:payload.recipient},renotify:false});
   })());
 });
 self.addEventListener('notificationclick',event=>{
