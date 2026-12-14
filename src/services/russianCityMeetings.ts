@@ -1,6 +1,7 @@
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {array,boolean,identifier,invalidSocial,number,object,string,timestamp,type RussianClientOptions} from './russianSocialValues';
 import type {DirectoryKind} from '../../shared/city-directory-policy.js';
+export type CityReportReason='unsafe'|'harassment'|'spam'|'fake'|'other';
 export type MeetingDraft={title:string;date:string;time:string;capacity:number;participantGender:'any'|'male'|'female';meetingPoint:string;description:string;transport:string;costs:string};
 type Cursor={id:string;at:string};
 function meeting(v:unknown){
@@ -22,6 +23,7 @@ export function createRussianCityMeetingClient(options:RussianClientOptions){
  async membership(meetingId:string,joined:boolean,s?:AbortSignal){const r=meeting((await call('membership',{meetingId,joined},s)).meeting);if(r.id!==meetingId||r.joined!==joined)throw invalidSocial();return r;},
  async cancel(meetingId:string,s?:AbortSignal){const r=meeting((await call('cancel',{meetingId},s)).meeting);if(r.id!==meetingId||r.status!=='cancelled'||!r.owner)throw invalidSocial();return r;},
  async history(meetingId:string,cursor:Cursor|null,s?:AbortSignal){const r=await call('history',{meetingId,cursor},s),messages=array(r.messages,50,message),c=r.nextCursor===null?null:object(r.nextCursor);const readThroughId=r.readThroughId===null?null:identifier(r.readThroughId,180);if(readThroughId&&!messages.some(m=>m.id===readThroughId))throw invalidSocial();return {messages,readThroughId,archived:boolean(r.archived),nextCursor:c?{id:identifier(c.id,180),at:timestamp(c.at)}:null};},
+ async report(meetingId:string,messageId:string,reason:CityReportReason,details:string,s?:AbortSignal){const r=await call('report',{meetingId,messageId,reason,details},s);if(r.ok!==true||typeof r.reportId!=='string'||!/^[a-f0-9]{64}$/.test(r.reportId))throw invalidSocial();},
  async read(meetingId:string,messageId:string,s?:AbortSignal){const r=await call('read',{meetingId,messageId},s);if(r.meetingId!==meetingId)throw invalidSocial();return unreadCount(r.unreadCount);},
  async send(meetingId:string,requestId:string,text:string,s?:AbortSignal){const r=message((await call('send',{meetingId,requestId,text},s)).message);if(!r.mine||r.text!==text.trim())throw invalidSocial();return r;}
  });

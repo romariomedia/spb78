@@ -7,13 +7,14 @@ export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
 export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
 export type ReportStatus='new'|'reviewing'|'resolved'|'dismissed';
-export type ReportRow={id:string;reporterId:string|null;targetUserId:string|null;reason:string;status:ReportStatus;revision:number;createdAt:string;updatedAt:string};
+export type ReportRow={id:string;source:'direct'|'city';reporterId:string|null;targetUserId:string|null;reason:string;status:ReportStatus;revision:number;createdAt:string;updatedAt:string};
 type ReportCursor={id:string;createdAt:string};
 function reportRow(v:unknown):ReportRow{
  const r=obj(v),status=r.status;
  if(status!=='new'&&status!=='reviewing'&&status!=='resolved'&&status!=='dismissed')throw invalid();
  const reason=str(r.reason,20);if(!['unsafe','harassment','spam','fake','other'].includes(reason))throw invalid();
- return {id:hex64(r.id),reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
+ const source=r.source??'direct';if(source!=='direct'&&source!=='city')throw invalid();
+ return {id:hex64(r.id),source,reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
 export type AdminPlaceType='venue'|'massage';
 export type AdminPlaceCity='spb'|'khb';

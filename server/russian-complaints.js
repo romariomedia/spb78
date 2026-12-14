@@ -8,8 +8,8 @@ const states=['new','reviewing','resolved','dismissed'];
 const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():null;
 const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
 const date=v=>new Date(v).toISOString();
-const summary=r=>({id:r.id,reporterId:r.reporter_user_id,targetUserId:r.target_user_id,reason:r.reason,status:r.status,revision:r.revision,createdAt:date(r.created_at),updatedAt:date(r.updated_at)});
-const columns='id,reporter_user_id,target_user_id,reason,status,revision,created_at,updated_at';
+const summary=r=>({id:r.id,source:r.source,reporterId:r.reporter_user_id,targetUserId:r.target_user_id,reason:r.reason,status:r.status,revision:r.revision,createdAt:date(r.created_at),updatedAt:date(r.updated_at)});
+const columns='id,source,reporter_user_id,target_user_id,reason,status,revision,created_at,updated_at';
 export function createRussianComplaints({pool,now=Date.now}={}){
  return Object.freeze({async submit(uid,input={}){
   const {targetUserId:target,chatId,reason}=input||{},details=clean(input?.details??'',800);
@@ -19,6 +19,7 @@ export function createRussianComplaints({pool,now=Date.now}={}){
   const at=now(),day=new Date(at).toISOString().slice(0,10),id=complaintDailyId(uid,target,chatId,at);
   return tx(pool,async db=>{
    // Serializes reporter quotas; pair lock matches direct-chat send/remove.
+   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['reporter:'+uid]);
    const pair=[uid,target].sort();
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[JSON.stringify(['friends',...pair])]);
    const {rows:users}=await db.query('SELECT id,status,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',[pair]);

@@ -83,6 +83,20 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
   });
  },
  async cancel(uid,{meetingId}={}){return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);if(r.owner_user_id!==uid)throw fail('DENIED',403);const {rows:[x]}=await db.query("UPDATE sb78.city_meetings SET status='cancelled' WHERE id=$1 RETURNING *",[r.id]);return {meeting:await view(db,x,uid,now())};});},
+ async report(uid,input={}){
+  const {meetingId,messageId,reason}=input||{},details=input?.details??'';
+  if(!idOk(meetingId)||!idOk(messageId)||!['unsafe','harassment','spam','fake','other'].includes(reason)||typeof details!=='string'||details.trim().length>800||Object.keys(input||{}).some(k=>!['meetingId','messageId','reason','details'].includes(k)))throw fail('INVALID');
+  return tx(pool,async db=>{await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['reporter:'+uid]);const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
+   const {rows:[m]}=await db.query("SELECT m.id,m.sender_user_id,m.content,m.created_at FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND s.id<>$3 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
+   if(!m)throw fail('REPORT_DENIED',403);
+   const at=now(),day=new Date(at).toISOString().slice(0,10),id=hash(JSON.stringify(['city-report',uid,m.id,day]));
+   const existing=await db.query('SELECT id FROM sb78.chat_reports WHERE id=$1',[id]);if(existing.rowCount)return {ok:true,reportId:id};
+   const {rows:[q]}=await db.query('SELECT count(*)::int AS count FROM sb78.chat_reports WHERE reporter_user_id=$1 AND created_at >= $2',[uid,new Date(day+'T00:00:00.000Z')]);if(q.count>=10)throw fail('REPORT_LIMIT',429);
+   const excerpt=[{senderId:m.sender_user_id,text:m.content.slice(0,1000),createdAt:new Date(m.created_at).toISOString(),deletedAt:null}];
+   await db.query("INSERT INTO sb78.chat_reports(id,reporter_user_id,target_user_id,source,city_meeting_id,city_message_id,reason,details,excerpt,created_at,updated_at) VALUES($1,$2,$3,'city',$4,$5,$6,$7,$8::jsonb,$9,$9)",[id,uid,m.sender_user_id,r.id,m.id,reason,details.trim(),JSON.stringify(excerpt),new Date(at)]);
+   return {ok:true,reportId:id};
+  });
+ },
  async read(uid,{meetingId,messageId}={}){
   if(!idOk(messageId))throw fail('INVALID');
   return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);

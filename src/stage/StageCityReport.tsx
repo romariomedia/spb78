@@ -1,0 +1,11 @@
+import {useEffect,useRef,useState} from 'react';
+import type {RussianModules} from '../services/russianModules';
+import type {CityReportReason} from '../services/russianCityMeetings';
+const reasons:ReadonlyArray<readonly [CityReportReason,string]>=[['unsafe','Небезопасное поведение'],['harassment','Оскорбления / давление'],['spam','Спам'],['fake','Поддельный профиль'],['other','Другое']];
+export function StageCityReport({modules,meetingId,messageId}:{modules:RussianModules;meetingId:string;messageId:string}){
+ const [open,setOpen]=useState(false),[reason,setReason]=useState<CityReportReason>('harassment'),[details,setDetails]=useState(''),[busy,setBusy]=useState(false),[sent,setSent]=useState(false),[error,setError]=useState('');
+ const life=useRef<AbortController|null>(null),lock=useRef(false);
+ useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;lock.current=false;};},[modules,meetingId,messageId]);
+ async function submit(){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');try{await modules.cityMeetings.report(meetingId,messageId,reason,details,c.signal);if(!c.signal.aborted){setSent(true);setOpen(false);setDetails('');}}catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'Не удалось отправить жалобу.');}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
+ return <div>{sent?<p role="status">Жалоба передана модератору.</p>:open?<div className="space-y-2"><p className="muted">Модератор получит выбранное сообщение и ваш комментарий.</p><label>Причина<select disabled={busy} value={reason} onChange={e=>setReason(e.target.value as CityReportReason)}>{reasons.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select></label><textarea aria-label="Комментарий к жалобе" value={details} maxLength={800} disabled={busy} onChange={e=>setDetails(e.target.value)}/>{error&&<p role="alert">{error}</p>}<button disabled={busy} onClick={()=>void submit()}>{busy?'Отправка…':'Отправить жалобу'}</button><button disabled={busy} onClick={()=>{setOpen(false);setError('');}}>Отмена</button></div>:<button onClick={()=>setOpen(true)}>Пожаловаться</button>}</div>;
+}
