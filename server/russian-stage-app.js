@@ -85,6 +85,8 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
  }
  if(directChats){
   const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/chats/direct/typing',async(req,res)=>res.json(await directChats.typing(await subject(req),req.body)));
+  app.post('/chats/direct/typing-status',async(req,res)=>res.json(await directChats.typingStatus(await subject(req),req.body)));
   app.get('/chats/direct/list',async(req,res)=>res.json(await directChats.list(await subject(req))));
   app.post('/chats/direct/remove',async(req,res)=>res.json(await directChats.remove(await subject(req),req.body)));
   app.post('/chats/direct/send',async(req,res)=>res.json(await directChats.send(await subject(req),req.body)));
