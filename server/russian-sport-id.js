@@ -1,3 +1,4 @@
+import {claimFromPassport,claimFingerprint,verificationRequestId} from './sport-id-verification.js';
 import {sanitizeSportPassportDraft,levelLabel} from './sport-passport.js';
 import {randomUUID} from 'node:crypto';
 import {trainingDay} from '../shared/cities.js';
@@ -6,7 +7,28 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async publicPassport(slug){
+ return {async requestVerification(uid,input={}){
+  if(!['rank','achievement'].includes(input?.claimType))throw fail('SOCIAL_INVALID_INPUT',400);
+  const officialUrl=typeof input.officialUrl==='string'?input.officialUrl.trim():'';
+  let url;try{url=new URL(officialUrl);}catch{}
+  if(!url||url.protocol!=='https:'||url.username||url.password||officialUrl.length>1500)throw fail('SOCIAL_INVALID_INPUT',400);
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const {rows:[u]}=await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
+   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const raw=u.raw_profile||{};
+   let claim;try{claim=claimFromPassport(raw.sportPassport||{},input);}catch(e){throw fail('SOCIAL_INVALID_INPUT',e.status||400);}
+   const id=verificationRequestId(uid,claim),fingerprint=claimFingerprint(claim);
+   const requests=raw.sportVerificationRequests||{};
+   const prior=requests[id];
+   if(prior?.status==='pending'&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_PENDING',409);
+   const request={id,...claim,fingerprint,officialUrl,note:typeof input.note==='string'?input.note.trim().slice(0,800):'',status:'pending',createdAt:new Date(now()).toISOString()};
+   await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportVerificationRequests}',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify({...requests,[id]:request})]);
+   await db.query('COMMIT');
+   return {request};
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ },async publicPassport(slug){
   if(typeof slug!=='string'||! /^[a-f0-9]{32}$/.test(slug))throw fail('SOCIAL_PASSPORT_NOT_FOUND',404);
   const {rows:[u]}=await pool.query("SELECT display_name,raw_profile FROM sb78.users WHERE status='active' AND raw_profile#>>'{sportPassport,publicSlug}'=$1 AND raw_profile#>'{sportPassport,publicEnabled}'='true'::jsonb AND raw_profile#>'{sportPassport,publicConsent,active}'='true'::jsonb AND raw_profile#>>'{sportPassport,publicConsent,version}'=$2 AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[slug,PUBLIC_VERSION]);
   if(!u)throw fail('SOCIAL_PASSPORT_NOT_FOUND',404);
