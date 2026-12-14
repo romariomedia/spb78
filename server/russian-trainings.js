@@ -93,8 +93,8 @@ export function createRussianTrainingService({pool,now=Date.now}){
    return {training:view(updated,ids)};
   });
  },
- async messages(uid,{trainingId,before}={}){
-  if(!idOk(trainingId)||(before!==undefined&&(typeof before!=='string'||!Number.isFinite(Date.parse(before)))))throw fail('TRAINING_INVALID_REQUEST');
+ async messages(uid,{trainingId,before,beforeId}={}){
+  if((beforeId!==undefined&&(!idOk(beforeId)||before===undefined))||!idOk(trainingId)||(before!==undefined&&(typeof before!=='string'||!Number.isFinite(Date.parse(before)))))throw fail('TRAINING_INVALID_REQUEST');
   return tx(pool,async db=>{
    await user(db,uid);
    const t=(await db.query('SELECT status FROM sb78.trainings WHERE id=$1 FOR SHARE',[trainingId])).rows[0];
@@ -102,8 +102,9 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const chatId='training_'+trainingId;
    const m=(await db.query('SELECT 1 FROM sb78.chat_members WHERE chat_id=$1 AND user_id=$2 AND left_at IS NULL',[chatId,uid])).rows[0];
    if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
-   const rows=(await db.query("SELECT id,sender_user_id,content,created_at FROM sb78.chat_messages WHERE chat_id=$1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at<$2) ORDER BY created_at DESC,id DESC LIMIT 50",[chatId,before??null])).rows;
-   return {chatId,archived:t.status!=='active',messages:rows.reverse().map(x=>({id:x.id,senderId:x.sender_user_id,text:x.content,createdAt:x.created_at}))};
+   const rows=(await db.query("SELECT id,sender_user_id,content,created_at FROM sb78.chat_messages WHERE chat_id=$1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at<$2 OR (created_at=$2 AND id<$3::varchar)) ORDER BY created_at DESC,id DESC LIMIT 51",[chatId,before??null,beforeId??null])).rows;
+   const page=rows.slice(0,50),last=page[page.length-1];
+   return {chatId,archived:t.status!=='active',nextCursor:rows.length>50?{before:last.created_at,beforeId:last.id}:null,messages:page.reverse().map(x=>({id:x.id,senderId:x.sender_user_id,text:x.content,createdAt:x.created_at}))};
   });
  },
  async sendMessage(uid,{trainingId,requestId,text}={}){
