@@ -17,7 +17,7 @@ function fixtures(){
   }
   if(sql.includes('FROM sb78.media_assets')){
    const row=assets.get(args[0]);
-   return {rows:row?.owner===args[1]?[{provider_key:row.key,mime_type:row.mime_type,bytes:row.bytes}]:[]};
+   return {rows:row?.owner===args[1]?[{provider_key:row.key,mime_type:row.mime_type,bytes:row.bytes,sha256:row.hash}]:[]};
   }
   throw Error('Unexpected SQL '+sql);
  }};
