@@ -14,10 +14,14 @@ try{
  const results=await Promise.allSettled([svc.membership(a,{meetingId:m.id,joined:true}),svc.membership(b,{meetingId:m.id,joined:true})]);assert.equal(results.filter(x=>x.status==='fulfilled').length,1);assert.equal(results.find(x=>x.status==='rejected').reason.code,'CITY_MEETING_FULL');
  const member=results[0].status==='fulfilled'?a:b,other=member===a?b:a;
  await assert.rejects(svc.history(other,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});
+ assert.ok((await svc.inbox(owner)).meetings.some(x=>x.id===m.id));
+ assert.ok((await svc.inbox(member)).meetings.some(x=>x.id===m.id));
+ assert.ok(!(await svc.inbox(other)).meetings.some(x=>x.id===m.id));
  const msg={meetingId:m.id,requestId:randomUUID(),text:'Fixture message'};assert.equal((await svc.send(member,msg)).message.id,(await svc.send(member,msg)).message.id);
- await svc.membership(member,{meetingId:m.id,joined:false});await assert.rejects(svc.history(member,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});
+ await svc.membership(member,{meetingId:m.id,joined:false});await assert.rejects(svc.history(member,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});assert.ok(!(await svc.inbox(member)).meetings.some(x=>x.id===m.id));
  await svc.membership(member,{meetingId:m.id,joined:true});await svc.cancel(owner,{meetingId:m.id});assert.equal((await svc.history(member,{meetingId:m.id})).archived,true);await assert.rejects(svc.send(member,{...msg,requestId:randomUUID()}),{code:'CITY_MEETING_CLOSED'});
  const {meeting:f}=await svc.attend(a,{catalogId:eventId,joined:true});assert.equal(f.count,1);await assert.rejects(svc.history(b,{meetingId:f.id}),{code:'CITY_MEETING_DENIED'});await svc.attend(b,{catalogId:eventId,joined:true});assert.equal((await svc.history(b,{meetingId:f.id})).archived,false);at+=31*3600000;assert.equal((await svc.history(b,{meetingId:f.id})).archived,true);await assert.rejects(svc.attend(owner,{catalogId:eventId,joined:true}),{code:'CITY_MEETING_CLOSED'});
+ assert.ok(!(await svc.inbox(owner)).meetings.some(x=>x.id===m.id));assert.ok(!(await svc.inbox(b)).meetings.some(x=>x.id===f.id));
  const ownArchive=await svc.archive(owner);assert.deepEqual(ownArchive.meetings.map(x=>x.id),[m.id]);assert.equal(ownArchive.hasMore,false);
  const fanArchive=await svc.archive(b);assert.ok(fanArchive.meetings.some(x=>x.id===f.id));assert.ok(fanArchive.meetings.every(x=>x.archived&&x.joined));
  assert.ok(!(await svc.archive(other)).meetings.some(x=>x.id===m.id));
