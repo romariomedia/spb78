@@ -1,3 +1,4 @@
+import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import {createRussianDirectChatService} from '../../server/russian-direct-chats.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -90,6 +91,15 @@ try{
  assert.equal(page2.messages.length,8);
  assert.equal(new Set([...page1.messages,...page2.messages].map(m=>m.id)).size,58);
  assert.equal(page2.nextCursor,null);
+ const delivered=[];
+ const worker=createRussianPushOutbox({pool,deliver:async event=>delivered.push(event)});
+ await pool.query("UPDATE sb78.push_outbox SET next_attempt_at=clock_timestamp()-interval '1 second' WHERE message_id IN ($1,$2,$3)",[m1.message.id,reply.message.id,response.message.id]);
+ for(let i=0;i<3;i++)await worker.runOnce();
+ assert.equal(delivered.length,2);
+ assert.ok(delivered.every(event=>event.message==='Новое сообщение'&&!('text' in event)));
+ assert.equal(new Set(delivered.map(event=>event.eventId)).size,2);
+ assert.equal((await pool.query("SELECT status FROM sb78.push_outbox WHERE message_id=$1",[m1.message.id])).rows[0].status,'skipped');
+ assert.equal((await pool.query("SELECT status FROM sb78.push_outbox WHERE message_id=$1",[response.message.id])).rows[0].status,'sent');
  await act(a,'remove',b);
  assert.deepEqual((await chats.list(b)).chats,[]);
  await assert.rejects(chats.send(a,payload),{code:'SOCIAL_ACCESS_DENIED'});
