@@ -41,6 +41,14 @@ try{
  const payload={targetUserId:b,requestId:randomUUID(),text:'Synthetic message'};
  const [m1,m2]=await Promise.all([chats.send(a,payload),chats.send(a,payload)]);
  assert.deepEqual(m1,m2);
+ assert.equal((await chats.unread(b,{targetUserId:a})).unreadCount,1);
+ assert.equal((await chats.unread(a,{targetUserId:b})).unreadCount,0);
+ await chats.read(b,{targetUserId:a,messageId:m1.message.id});
+ const receipt=(await chats.history(a,{targetUserId:b})).messages[0].readAt;
+ assert.ok(receipt);
+ await chats.read(b,{targetUserId:a,messageId:m1.message.id});
+ assert.equal((await chats.history(a,{targetUserId:b})).messages[0].readAt,receipt);
+ assert.equal((await chats.unread(b,{targetUserId:a})).unreadCount,0);
  assert.equal((await chats.history(b,{targetUserId:a})).messages.length,1);
  await assert.rejects(chats.send(a,{...payload,text:'Different'}),{code:'SOCIAL_REQUEST_CONFLICT'});
  await assert.rejects(chats.history(c,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
