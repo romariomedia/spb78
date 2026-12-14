@@ -1,0 +1,41 @@
+import {createRussianSessionTransport} from './russianSessionTransport';
+import {object,string,identifier,prefixed,boolean,count,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
+const chatId=(v:unknown)=>prefixed(v,'direct'),messageId=(v:unknown)=>prefixed(v,'dm');
+function message(v:unknown,uid:string,target?:string){
+ const r=object(v),senderId=identifier(r.senderId),deletedAt=nullableDate(r.deletedAt);
+ if(target&&senderId!==uid&&senderId!==target||deletedAt&&r.text!==null||!deletedAt&&r.text===null)throw invalidSocial();
+ return {id:messageId(r.id),senderId,text:deletedAt?null:string(r.text,2000),createdAt:timestamp(r.createdAt),deletedAt,readAt:nullableDate(r.readAt),replyToId:r.replyToId===null?null:messageId(r.replyToId)};
+}
+export function createRussianMessagingClient(options:RussianClientOptions){
+ const {uid,sessionId}=options,api=createRussianSessionTransport(options);
+ const get=async(path:string,signal?:AbortSignal)=>object(await api.get(uid,sessionId,path,signal));
+ const target=(v:string)=>{if(identifier(v)===uid)throw invalidSocial();return v;};
+ const send=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>object(await api.post(uid,sessionId,path,body,signal));
+ return Object.freeze({
+  async list(signal?:AbortSignal){
+   const r=await get('/chats/direct/list',signal);
+   return array(r.chats,10000,v=>{const c=object(v),other=target(identifier(c.targetUserId));return {chatId:chatId(c.chatId),targetUserId:other,updatedAt:timestamp(c.updatedAt),unreadCount:count(c.unreadCount),lastMessage:c.lastMessage===null?null:message(c.lastMessage,uid,other)};});
+  },
+  async history(targetUserId:string,beforeId:string|null=null,signal?:AbortSignal){
+   const r=await send('/chats/direct/history',{targetUserId:target(targetUserId),...(beforeId===null?{}:{beforeId:messageId(beforeId)})},signal),messages=array(r.messages,50,v=>message(v,uid,targetUserId)),nextCursor=r.nextCursor===null?null:messageId(r.nextCursor);
+   if(new Set(messages.map(m=>m.id)).size!==messages.length||nextCursor&&(nextCursor!==messages.at(-1)?.id||nextCursor===beforeId))throw invalidSocial();
+   return {chatId:chatId(r.chatId),messages,nextCursor};
+  },
+  // Caller must keep this requestId with the draft until confirmed; no
+  // automatic retry or newly generated key after an uncertain send.
+  async send(targetUserId:string,input:{requestId:string;text:string;replyToId?:string},signal?:AbortSignal){
+   const r=await send('/chats/direct/send',{targetUserId:target(targetUserId),requestId:identifier(input.requestId),text:string(input.text.trim(),2000),...(input.replyToId?{replyToId:messageId(input.replyToId)}:{})},signal),m=message(r.message,uid,targetUserId);
+   if(m.senderId!==uid||!m.deletedAt&&(m.text!==input.text.trim()||m.replyToId!==(input.replyToId??null)))throw invalidSocial();return {chatId:chatId(r.chatId),message:m};
+  },
+  async remove(targetUserId:string,id:string,signal?:AbortSignal){const r=await send('/chats/direct/remove',{targetUserId:target(targetUserId),messageId:messageId(id)},signal),m=message(r.message,uid,targetUserId);if(m.id!==id||m.senderId!==uid||!m.deletedAt)throw invalidSocial();return m;},
+  async read(targetUserId:string,id:string,signal?:AbortSignal){const r=await send('/chats/direct/read',{targetUserId:target(targetUserId),messageId:messageId(id)},signal);if(r.readThrough!==id)throw invalidSocial();return chatId(r.chatId);},
+  async unread(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/unread',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return count(r.unreadCount);},
+  async typing(targetUserId:string,typing:boolean,signal?:AbortSignal){const r=await send('/chats/direct/typing',{targetUserId:target(targetUserId),typing:boolean(typing)},signal);if(r.typing!==typing)throw invalidSocial();return chatId(r.chatId);},
+  async typingStatus(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/typing-status',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return boolean(r.typing);},
+  async notifications(signal?:AbortSignal){
+   const r=await get('/notifications/list',signal);
+   return array(r.notifications,100,v=>{const n=object(v),kind=n.kind;if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match')throw invalidSocial();return {id:identifier(n.id),actorId:identifier(n.actorId),kind,requestId:n.requestId===null?null:identifier(n.requestId),createdAt:timestamp(n.createdAt),readAt:nullableDate(n.readAt)};});
+  },
+  async readNotification(id:string,signal?:AbortSignal){const r=await send('/notifications/read',{notificationId:identifier(id)},signal);if(r.id!==id)throw invalidSocial();return timestamp(r.readAt);}
+ });
+}

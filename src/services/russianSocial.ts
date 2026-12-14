@@ -1,0 +1,108 @@
+import {createRussianSessionTransport} from './russianSessionTransport';
+import {FEED_PUBLICATION_CONSENT_VERSION} from '../../shared/feed-publication.js';
+import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION} from '../../server/public-consent.js';
+import {object,string,identifier,boolean,number,count,timestamp,array,uniqueIds,safePhoto,invalidSocial,type RussianClientOptions} from './russianSocialValues';
+export type ProfilePatch={bio?:string;sports?:string[];trainingLevel?:''|'beginner'|'amateur'|'advanced'|'pro';trainingTimes?:('morning'|'day'|'evening'|'weekend')[];activeLooking?:boolean;themeAccent?:string;themeSurface?:string;cityId?:'spb'|'khb';districtId?:string;birthDate?:string;hideBirthDate?:boolean;phone?:string;hidePhone?:boolean};
+const editable=['bio','sports','trainingLevel','trainingTimes','activeLooking','themeAccent','themeSurface','cityId','districtId','birthDate','hideBirthDate','phone','hidePhone'] as const;
+const groups=new Set<string>(PUBLIC_CONSENT_GROUP_IDS);
+const stringArray=(v:unknown,max:number,len:number)=>array(v,max,x=>string(x,len));
+const postId=(v:unknown)=>{const s=identifier(v,180);if(!/^post_[a-f0-9-]{36}$/.test(s))throw invalidSocial();return s;};
+function profileFields(r:Record<string,unknown>){
+ // Only expressly supported public data; never copy unknown properties.
+ const out:Record<string,unknown>={};
+ for(const [key,max] of Object.entries({name:180,bio:1000,trainingLevel:20,districtId:120,locationName:220,medalTier:40,lastSeenAt:64,lastGeoAt:64})){
+  if(r[key]!=null)out[key]=string(r[key],max,true);
+ }
+ if(r.gender!=null){if(r.gender!=='male'&&r.gender!=='female')throw invalidSocial();out.gender=r.gender;}
+ if(r.age!=null)out.age=number(r.age,18,100);
+ if(r.avatar!=null)out.avatar=safePhoto(r.avatar);
+ if(r.photoPortfolio!=null)out.photoPortfolio=array(r.photoPortfolio,5,safePhoto);
+ if(r.sports!=null)out.sports=stringArray(r.sports,20,80);
+ if(r.trainingTimes!=null)out.trainingTimes=stringArray(r.trainingTimes,4,20);
+ for(const key of ['activeLooking','hasUsedGeolocation','isVerified'])if(r[key]!=null)out[key]=boolean(r[key]);
+ if(r.rating!=null)out.rating=number(r.rating,0,5);
+ for(const key of ['ratingCount','totalWorkouts','totalDailyMedals'])if(r[key]!=null)out[key]=count(r[key]);
+ // Precise coordinates are intentionally not consumed in this client.
+ return out;
+}
+function own(v:unknown,uid:string){
+ const r=object(v);if(r.id!==uid)throw invalidSocial();
+ const out=profileFields(r);
+ for(const [key,max] of Object.entries({email:320,phone:40,birthDate:10,themeAccent:40,themeSurface:40,subscriptionPlan:40,provider:40})){
+  if(r[key]!=null)out[key]=string(r[key],max,true);
+ }
+ for(const key of ['adultConfirmed','genderSet','hideBirthDate','hidePhone','hasRealPhoto'])if(r[key]!=null)out[key]=boolean(r[key]);
+ for(const key of ['premiumUntil','trialPremiumEndsAt','welcomeTrialGrantedAt','registeredAt'])if(r[key]!=null)out[key]=timestamp(r[key]);
+ for(const key of ['friendIds','likedUserIds','matchIds'])if(r[key]!=null)out[key]=uniqueIds(r[key]);
+ if(r.dailyMedalStreak!=null)out.dailyMedalStreak=count(r.dailyMedalStreak);
+ if(r.cityId!=='spb'&&r.cityId!=='khb')throw invalidSocial();
+ return {...out,id:uid,name:string(r.name,180),cityId:r.cityId};
+}
+function consent(v:unknown){
+ const r=object(v),selected=stringArray(r.groups,7,30),active=boolean(r.active),version=string(r.version,100,true);
+ if(selected.some(x=>!groups.has(x))||new Set(selected).size!==selected.length||active&&(version!==PUBLIC_DISSEMINATION_VERSION||!selected.length))throw invalidSocial();
+ return {active,version,groups:selected,grantedAt:r.grantedAt===''?'':timestamp(r.grantedAt),revokedAt:r.revokedAt===''?'':timestamp(r.revokedAt)};
+}
+function comment(v:unknown,expected:string){
+ const r=object(v);if(r.postId!==expected)throw invalidSocial();
+ return {id:identifier(r.id,180),postId:expected,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),content:string(r.content,500),createdAt:timestamp(r.createdAt)};
+}
+function post(v:unknown){
+ const r=object(v),id=postId(r.id),comments=array(r.comments,10000,x=>comment(x,id)),commentsCount=count(r.commentsCount);
+ if(comments.length!==commentsCount||new Set(comments.map(c=>c.id)).size!==comments.length)throw invalidSocial();
+ return {id,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),authorPlan:string(r.authorPlan,40),sportTag:string(r.sportTag,120,true),content:string(r.content,2000,true),createdAt:timestamp(r.createdAt),likes:uniqueIds(r.likes),comments,commentsCount};
+}
+export function createRussianSocialClient(options:RussianClientOptions){
+ const {uid,sessionId}=options,api=createRussianSessionTransport(options);
+ const get=async(path:string,signal?:AbortSignal)=>object(await api.get(uid,sessionId,path,signal));
+ const send=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>object(await api.post(uid,sessionId,path,body,signal));
+ const target=(v:string)=>{if(identifier(v)===uid)throw invalidSocial();return v;};
+ const friends=(r:Record<string,unknown>)=>({friendIds:uniqueIds(r.friendIds),friendRequestsSent:uniqueIds(r.friendRequestsSent),friendRequestsReceived:uniqueIds(r.friendRequestsReceived)});
+ const publication=(confirmed:boolean)=>{if(confirmed!==true)throw Error('Подтвердите публикацию данных.');return {publicConsentConfirmed:true,publicConsentVersion:FEED_PUBLICATION_CONSENT_VERSION};};
+ return Object.freeze({
+  async profile(signal?:AbortSignal){return own((await get('/profile/me',signal)).profile,uid);},
+  async updateProfile(updates:ProfilePatch,signal?:AbortSignal){
+   if(!updates||typeof updates!=='object'||Array.isArray(updates)||Object.keys(updates).some(k=>!editable.includes(k as typeof editable[number])))throw Error('Это поле нельзя изменить.');
+   return own((await send('/profile/update',{updates},signal)).profile,uid);
+  },
+  async consent(signal?:AbortSignal){const r=await send('/profile/consent',{operation:'get'},signal);if(r.version!==PUBLIC_DISSEMINATION_VERSION)throw invalidSocial();return consent(r.consent);},
+  async grantConsent(selected:string[],confirmed:boolean,signal?:AbortSignal){
+   if(confirmed!==true||!Array.isArray(selected)||!selected.length||selected.some(x=>!groups.has(x))||new Set(selected).size!==selected.length)throw Error('Выберите категории и подтвердите согласие.');
+   const r=await send('/profile/consent',{operation:'grant',confirmed:true,version:PUBLIC_DISSEMINATION_VERSION,groups:selected},signal),c=consent(r.consent);
+   if(r.ok!==true||!c.active||c.groups.length!==selected.length||selected.some(x=>!c.groups.includes(x)))throw invalidSocial();return c;
+  },
+  async revokeConsent(signal?:AbortSignal){const r=await send('/profile/consent',{operation:'revoke'},signal),c=consent(r.consent);if(r.ok!==true||c.active)throw invalidSocial();return c;},
+  async discover(city:'spb'|'khb',signal?:AbortSignal){
+   if(city!=='spb'&&city!=='khb')throw invalidSocial();
+   const r=await send('/profiles/discover',{city},signal);
+   const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION)throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
+   if(new Set(profiles.map(x=>x.id)).size!==profiles.length)throw invalidSocial();return profiles;
+  },
+  async feed(cursor:string|null=null,signal?:AbortSignal){
+   const r=await send('/feed/list',{cursor:cursor===null?null:postId(cursor)},signal),posts=array(r.posts,50,post),nextCursor=r.nextCursor===null?null:postId(r.nextCursor);
+   if(new Set(posts.map(p=>p.id)).size!==posts.length||nextCursor&&(nextCursor!==posts.at(-1)?.id||nextCursor===cursor))throw invalidSocial();return {posts,nextCursor};
+  },
+  async createPost(content:string,sportTag:string,confirmed:boolean,signal?:AbortSignal){
+   const r=await send('/feed/create',{content:string(content.trim(),2000),sportTag:string(sportTag.trim(),120,true),...publication(confirmed)},signal),p=post(r.post);
+   if(r.ok!==true||p.authorId!==uid)throw invalidSocial();return p;
+  },
+  async toggleLike(id:string,signal?:AbortSignal){
+   const r=await send('/feed/mutate',{operation:'like',postId:postId(id)},signal),p=post(r.post),liked=boolean(r.liked);
+   if(p.id!==id||p.likes.includes(uid)!==liked)throw invalidSocial();return {post:p,liked};
+  },
+  async comment(id:string,content:string,confirmed:boolean,signal?:AbortSignal){
+   const r=await send('/feed/mutate',{operation:'comment',postId:postId(id),content:string(content.trim(),500),...publication(confirmed)},signal),p=post(r.post),c=comment(r.comment,id);
+   if(p.id!==id||c.authorId!==uid||!p.comments.some(x=>x.id===c.id))throw invalidSocial();return {post:p,comment:c};
+  },
+  async removePost(id:string,signal?:AbortSignal){const r=await send('/feed/mutate',{operation:'remove',postId:postId(id)},signal);if(r.ok!==true)throw invalidSocial();},
+  async friends(signal?:AbortSignal){return friends(await get('/friends/list',signal));},
+  async mutateFriend(operation:'send'|'accept'|'decline'|'cancel'|'remove',targetUserId:string,signal?:AbortSignal){
+   if(!['send','accept','decline','cancel','remove'].includes(operation))throw invalidSocial();return friends(await send('/friends/mutate',{operation,targetUserId:target(targetUserId)},signal));
+  },
+  async match(operation:'like'|'remove',targetUserId:string,signal?:AbortSignal){
+   if(!['like','remove'].includes(operation))throw invalidSocial();
+   const r=await send('/matches/mutate',{operation,targetUserId:target(targetUserId)},signal),likedUserIds=uniqueIds(r.likedUserIds),matchIds=uniqueIds(r.matchIds),isLiked=boolean(r.isLiked),isMatch=boolean(r.isMatch),isNewMatch=boolean(r.isNewMatch);
+   if(isLiked!==likedUserIds.includes(targetUserId)||isMatch!==matchIds.includes(targetUserId)||isNewMatch&&!isMatch)throw invalidSocial();return {likedUserIds,matchIds,isLiked,isMatch,isNewMatch};
+  }
+ });
+}

@@ -5,7 +5,8 @@ import {hasPremiumAccess} from '../shared/access-policy.js';
 import {validateProfileInput} from './profile-input.js';
 import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION,publicConsentDocument,revokedPublicConsentDocument,publicConsentState,consentedPublicProfile} from './public-consent.js';
 
-export const FEED_PUBLICATION_CONSENT_VERSION='SB78-FEED-2026-10-26';
+import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
+export {FEED_PUBLICATION_CONSENT_VERSION};
 const err=(code,status=400)=>Object.assign(new Error(code),{code,status});
 const pick=(data,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(data,k)).map(k=>[k,data[k]]));
 const iso=value=>value?new Date(value).toISOString():undefined;
@@ -20,7 +21,7 @@ const consentRaw=row=>row?{active:row.active,version:row.version,groups:row.grou
 
 async function active(db,uid,lock=false){
  const {rows}=await db.query(`SELECT * FROM sb78.users WHERE id=$1 AND status='active'${lock?' FOR UPDATE':''}`,[uid]);
- if(rows.length!==1)throw err('SOCIAL_ACCOUNT_UNAVAILABLE',403);
+ if(rows.length!==1||rows[0].raw_profile?.isSuspended===true)throw err('SOCIAL_ACCOUNT_UNAVAILABLE',403);
  return rows[0];
 }
 async function tx(pool,work){
@@ -93,10 +94,10 @@ export function createRussianSocialService({pool,now=Date.now}={}){
    });
   },
   async discover(uid,city){
-   await active(pool,uid);if(!Object.hasOwn(CITIES,city))throw err('SOCIAL_INVALID_CITY');
+   const viewer=await active(pool,uid);if(!Object.hasOwn(CITIES,city))throw err('SOCIAL_INVALID_CITY');
    const {rows}=await pool.query(`SELECT u.*,c.active AS consent_active,c.version AS consent_version,c.groups AS consent_groups,c.granted_at AS consent_granted FROM sb78.users u JOIN sb78.public_dissemination_consents c ON c.user_id=u.id
-    WHERE u.status='active' AND u.id<>$1 AND u.raw_profile->>'cityId'=$2 AND c.active AND c.version=$3 ORDER BY u.id LIMIT 100`,[uid,city,PUBLIC_DISSEMINATION_VERSION]);
-   return {profiles:rows.map(row=>consentedPublicProfile(row.id,{...record(row),publicDissemination:{active:row.consent_active,version:row.consent_version,groups:row.consent_groups,grantedAt:iso(row.consent_granted)}})).filter(Boolean)};
+    WHERE u.status='active' AND u.id<>$1 AND u.raw_profile->>'cityId'=$2 AND c.active AND c.version=$3 AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? $1) AND NOT (u.id=ANY($4::varchar[])) ORDER BY u.id LIMIT 100`,[uid,city,PUBLIC_DISSEMINATION_VERSION,Array.isArray(viewer.raw_profile?.blockedUserIds)?viewer.raw_profile.blockedUserIds.filter(v=>typeof v==='string'):[]]);
+   return {profiles:rows.map(row=>consentedPublicProfile(row.id,{...record(row),...(row.raw_profile?.hideBirthDate===true?{age:undefined}:{}),publicDissemination:{active:row.consent_active,version:row.consent_version,groups:row.consent_groups,grantedAt:iso(row.consent_granted)}})).filter(Boolean)};
   },
   async listFeed(uid,cursor){
    await active(pool,uid);if(cursor!==undefined&&cursor!==null)checkId(cursor);

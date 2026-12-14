@@ -27,6 +27,14 @@ try{
  await service.consent(a,consent);await service.consent(c,consent);
  const nearby=(await service.discover(b,'khb')).profiles;assert.equal(nearby.some(x=>x.id===c),false);
  const found=nearby.find(x=>x.id===a);assert.equal(found.name,'Synthetic A');assert.equal(found.bio,'Synthetic training');assert.equal(found.email,undefined);assert.equal(found.phone,undefined);assert.equal(found.districtId,undefined);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({age:30,hideBirthDate:true})]);
+ assert.equal((await service.discover(b,'khb')).profiles.find(x=>x.id===a).age,undefined);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({blockedUserIds:[b]})]);
+ assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({blockedUserIds:[]})]);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
+ assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[]})]);
  await service.consent(a,{operation:'revoke'});assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
  assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,2);
  await assert.rejects(pool.query('UPDATE sb78.public_consent_events SET action=\'revoke\' WHERE user_id=$1',[a]),{code:'42501'});
