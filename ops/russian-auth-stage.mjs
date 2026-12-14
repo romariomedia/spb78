@@ -4,6 +4,7 @@ import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
+import {createRussianMediaService,createRussianStorageClient} from '../server/russian-media.js';
 import {createServer} from 'node:http';
 
 // Run manually with a separate private env file. Do not add to PM2, nginx, or
@@ -15,7 +16,14 @@ try{
  const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET});
  const social=process.env.SB_RUSSIAN_SOCIAL_STAGE_ENABLED==='yes'?createRussianSocialService({pool}):undefined;
  if(social)await pool.query('SELECT 1 FROM sb78.public_consent_events LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ let media;
+ if(process.env.SB_RUSSIAN_MEDIA_STAGE_ENABLED==='yes'){
+  const storage=createRussianStorageClient();
+  await storage.verifyPrivateBucket();
+  await pool.query('SELECT 1 FROM sb78.media_assets LIMIT 1');
+  media=createRussianMediaService({pool,storage});
+ }
+ const app=createRussianStageApp({pool,auth,registration,social,media,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
