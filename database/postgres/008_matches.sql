@@ -1,0 +1,31 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS sb78.match_likes (
+ user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ target_user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(user_id,target_user_id),
+ CHECK(user_id<>target_user_id)
+);
+CREATE TABLE IF NOT EXISTS sb78.match_pairs (
+ first_user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ second_user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ active boolean NOT NULL DEFAULT true,
+ version uuid NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ PRIMARY KEY(first_user_id,second_user_id),
+ CHECK(first_user_id COLLATE "C"<second_user_id COLLATE "C")
+);
+CREATE TABLE IF NOT EXISTS sb78.match_history (
+ user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ target_user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ matched_at timestamptz NOT NULL,
+ PRIMARY KEY(user_id,target_user_id,matched_at),
+ CHECK(user_id<>target_user_id)
+);
+CREATE INDEX IF NOT EXISTS match_history_window_idx ON sb78.match_history(user_id,matched_at DESC);
+CREATE INDEX IF NOT EXISTS match_pairs_second_idx ON sb78.match_pairs(second_user_id) WHERE active;
+REVOKE ALL ON sb78.match_likes,sb78.match_pairs,sb78.match_history FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
+GRANT SELECT,INSERT,DELETE ON sb78.match_likes TO sb78_runtime;
+GRANT SELECT,INSERT,UPDATE ON sb78.match_pairs TO sb78_runtime;
+GRANT SELECT,INSERT ON sb78.match_history TO sb78_runtime;
+COMMIT;
