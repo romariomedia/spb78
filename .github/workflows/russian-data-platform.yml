@@ -61,6 +61,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/022_place_catalog.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/023_moderation.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/024_chat_reports.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/025_analytics.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.
@@ -97,4 +98,5 @@ jobs:
           node database/postgres/ci-place-catalog.mjs
           node database/postgres/ci-moderation.mjs
           node database/postgres/ci-chat-reports.mjs
+          node database/postgres/ci-analytics.mjs
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs

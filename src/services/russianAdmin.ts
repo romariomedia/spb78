@@ -175,6 +175,16 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
    if(next.subjectType!==place.subjectType||next.subjectId!==place.subjectId||!next.archived||next.published||next.revision!==place.revision+1)throw invalid();return next;
   },
+  async analytics(signal?:AbortSignal){
+   const r=await admin('/analytics/dashboard',null,signal),m=obj(r.metrics);
+   const nullable=(v:unknown)=>v===null?null:num(v);
+   const count=(v:unknown)=>integer(v,0,Number.MAX_SAFE_INTEGER);
+   const nullableCount=(v:unknown)=>v===null?null:count(v);
+   if(r.timezone!=='Europe/Moscow'||!Array.isArray(r.daily)||r.daily.length!==7||m.realRevenue7dRub!==null)throw invalid();
+   const daily=r.daily.map(v=>{const d=obj(v),day=str(d.day,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))throw invalid();return {day,registrations:count(d.registrations),dau:nullableCount(d.dau),activeSeconds:nullableCount(d.activeSeconds),sessions:nullableCount(d.sessions)};});
+   if(daily.some((d,i)=>i>0&&d.day<=daily[i-1]!.day))throw invalid();
+   return {generatedAt:date(r.generatedAt),trackingStartedAt:optionalDate(r.trackingStartedAt),coverageDays7d:integer(r.coverageDays7d,0,7),daily,metrics:{accounts:count(m.accounts),activeAccounts:count(m.activeAccounts),premiumEntitlements:count(m.premiumEntitlements),betaFree:bool(m.betaFree),registrations7d:count(m.registrations7d),registrationsPrev7d:count(m.registrationsPrev7d),dau:nullableCount(m.dau),dauYesterday:nullableCount(m.dauYesterday),wau:nullableCount(m.wau),retentionD7:nullable(m.retentionD7),retentionCohort:count(m.retentionCohort),avgActiveMinutes7d:nullable(m.avgActiveMinutes7d),avgSessionMinutes7d:nullable(m.avgSessionMinutes7d),trainings7d:count(m.trainings7d),completedTrainingsUpdated7d:count(m.completedTrainingsUpdated7d),posts7d:count(m.posts7d),messages7d:count(m.messages7d),matchPairs7d:count(m.matchPairs7d),savedRuns7d:count(m.savedRuns7d),testVolume7dRub:num(m.testVolume7dRub),testManualReview7d:count(m.testManualReview7d),realRevenue7dRub:null}};
+  },
   async moderationUsers(input:{status:'all'|'active'|'suspended';search:string;cursor:string|null},signal?:AbortSignal){
    const r=await admin('/moderation/users',{...input,limit:20},signal);
    if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
