@@ -84,6 +84,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/feed/mutate',async(req,res)=>res.json(await social.mutateFeed(await subject(req),req.body)));
  }
  if(sportId){
+  app.post('/sport-id/verification/request',async(req,res)=>res.json(await sportId.requestVerification((await account(tokenFrom(req))).uid,req.body)));
   app.post('/sport-id/publication',async(req,res)=>res.json(await sportId.publication((await account(tokenFrom(req))).uid,req.body)));
   app.get('/sport-id/public/:slug',async(req,res)=>{res.setHeader('Cache-Control','no-store');res.json(await sportId.publicPassport(req.params.slug));});
   app.get('/sport-id/state',async(req,res)=>res.json(await sportId.state((await account(tokenFrom(req))).uid)));
