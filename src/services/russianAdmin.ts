@@ -6,6 +6,15 @@ export type ClaimType='all'|'rank'|'achievement'|'trainer';
 export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
 export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
+export type ReportStatus='new'|'reviewing'|'resolved'|'dismissed';
+export type ReportRow={id:string;reporterId:string|null;targetUserId:string|null;reason:string;status:ReportStatus;revision:number;createdAt:string;updatedAt:string};
+type ReportCursor={id:string;createdAt:string};
+function reportRow(v:unknown):ReportRow{
+ const r=obj(v),status=r.status;
+ if(status!=='new'&&status!=='reviewing'&&status!=='resolved'&&status!=='dismissed')throw invalid();
+ const reason=str(r.reason,20);if(!['unsafe','harassment','spam','fake','other'].includes(reason))throw invalid();
+ return {id:hex64(r.id),reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
+}
 type Session={token:string;email:string;expiresAt:string};
 type Cursor={subjectType:AdminSubject;subjectId:string};
 const invalid=()=>Error('Некорректный ответ администратора.');
@@ -117,6 +126,23 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(s)await call('/auth/revoke',{},s.token,generation,undefined,true);
   },
   reset(){clear();},
+  async reports(input:{status:ReportStatus|'all';cursor:ReportCursor|null},signal?:AbortSignal){
+   const r=await admin('/reports/list',{...input,limit:20},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(reportRow),c=r.nextCursor===null?null:obj(r.nextCursor);
+   return {items,nextCursor:c?{id:hex64(c.id),createdAt:date(c.createdAt)}:null};
+  },
+  async reportDetail(row:ReportRow,signal?:AbortSignal){
+   const r=await admin('/reports/detail',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER)},signal),item=reportRow(r);
+   if(item.id!==row.id||item.revision!==row.revision||!Array.isArray(r.excerpt)||r.excerpt.length<1||r.excerpt.length>5)throw invalid();
+   const excerpt=r.excerpt.map(v=>{const m=obj(v);return {senderId:id(m.senderId,128),text:optionalText(m.text,1000),createdAt:date(m.createdAt),deletedAt:optionalDate(m.deletedAt)};});
+   return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),excerpt};
+  },
+  async reviewReport(row:ReportRow,status:Exclude<ReportStatus,'new'>,note:string,signal?:AbortSignal){
+   if(!(row.status==='new'&&status==='reviewing'||row.status==='reviewing'&&['resolved','dismissed'].includes(status))||note.trim().length<5)throw invalid();
+   const r=await admin('/reports/review',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER),status,note:str(note.trim(),500)},signal),next=reportRow(r.report);
+   if(r.ok!==true||next.id!==row.id||next.status!==status||next.revision!==row.revision+1)throw invalid();return next;
+  },
   async moderationUsers(input:{status:'all'|'active'|'suspended';search:string;cursor:string|null},signal?:AbortSignal){
    const r=await admin('/moderation/users',{...input,limit:20},signal);
    if(!Array.isArray(r.items)||r.items.length>20)throw invalid();

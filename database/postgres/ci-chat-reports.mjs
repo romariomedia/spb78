@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict';
+import {randomUUID,createHash} from 'node:crypto';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianComplaints,createRussianComplaintsAdmin} from '../../server/russian-complaints.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
+const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID(),pair=[a,b].sort(),chat='direct_'+createHash('sha256').update(JSON.stringify(pair)).digest('hex');
+const now=()=>Date.parse('2027-01-03T00:00:00Z');
+const api=createRussianComplaints({pool,now}),admin=createRussianComplaintsAdmin({pool,now,requireAdmin:async t=>t==='fixture'?{authorized:true,email:'moderator@example.test'}:null});
+const body={targetUserId:b,chatId:chat,reason:'harassment',details:'Synthetic report'};
+try{
+ for(const uid of [a,b,c])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic complaint user','active')",[uid]);
+ await pool.query("INSERT INTO sb78.chats(id,kind) VALUES($1,'direct')",[chat]);
+ await pool.query('INSERT INTO sb78.chat_members(chat_id,user_id) VALUES($1,$2),($1,$3)',[chat,a,b]);
+ await assert.rejects(api.submit(a,body),{code:'SOCIAL_REPORT_EMPTY_CHAT'});
+ await assert.rejects(api.submit(c,body),{code:'SOCIAL_REPORT_CHAT_REQUIRED'});
+ for(let i=0;i<6;i++)await pool.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5)', ['dm_'+randomUUID(),chat,i%2?a:b,'Synthetic message '+i,new Date(now()+i)]);
+ await assert.rejects(api.submit(a,{...body,excerpt:[]}),{code:'SOCIAL_INVALID_INPUT'});
+ await pool.query("UPDATE sb78.users SET status='suspended' WHERE id=$1",[b]);
+ const both=await Promise.allSettled([api.submit(a,body),api.submit(a,body)]);
+ assert.equal(both.filter(x=>x.status==='fulfilled').length,1);assert.equal(both.find(x=>x.status==='rejected').reason.code,'SOCIAL_REPORT_DUPLICATE');
+ const reportId=both.find(x=>x.status==='fulfilled').value.reportId;
+ await assert.rejects(admin.list('ordinary'),{code:'ADMIN_ACCESS_DENIED'});
+ const list=await admin.list('fixture');const row=list.items.find(x=>x.id===reportId);assert.ok(row);assert.equal('excerpt' in row,false);assert.equal('details' in row,false);
+ const detail=await admin.detail('fixture',{reportId,revision:1});assert.equal(detail.excerpt.length,5);assert.equal(detail.excerpt[0].text,'Synthetic message 1');
+ await assert.rejects(admin.review('fixture',{reportId,revision:1,status:'resolved',note:'Synthetic decision'}),{code:'ADMIN_REPORT_STALE'});
+ const taking=await admin.review('fixture',{reportId,revision:1,status:'reviewing',note:'Synthetic review'});
+ assert.equal(taking.report.revision,2);
+ await assert.rejects(admin.detail('fixture',{reportId,revision:1}),{code:'ADMIN_REPORT_STALE'});
+ await admin.review('fixture',{reportId,revision:2,status:'resolved',note:'Synthetic resolved'});
+ assert.equal((await admin.list('fixture',{status:'resolved'})).items.some(x=>x.id===reportId),true);
+ assert.equal((await pool.query('SELECT status FROM sb78.users WHERE id=$1',[a])).rows[0].status,'active');
+ await assert.rejects(pool.query("UPDATE sb78.chat_reports SET excerpt='[]'::jsonb WHERE id=$1",[reportId]),{code:'42501'});
+ assert.equal((await pool.query("SELECT count(*)::int AS count FROM sb78.admin_audit WHERE entity_id=$1",[reportId])).rows[0].count,3);
+ console.log('Private report intake, deduplication, bounded evidence, review revision and audit passed');
+}finally{await pool.end();}

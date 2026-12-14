@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,moderation,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,moderation,complaints,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -44,6 +44,11 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   res.set('Content-Disposition','attachment; filename="sport-verification.jpg"');
   res.type(item.mimeType).send(item.bytes);
  });
+ if(complaints){
+  app.post('/reports/list',async(req,res)=>res.json(await complaints.list(tokenFrom(req),req.body)));
+  app.post('/reports/detail',async(req,res)=>res.json(await complaints.detail(tokenFrom(req),req.body)));
+  app.post('/reports/review',async(req,res)=>res.json(await complaints.review(tokenFrom(req),req.body)));
+ }
  if(moderation){
   app.post('/moderation/users',async(req,res)=>res.json(await moderation.users(tokenFrom(req),req.body)));
   app.post('/moderation/suspension',async(req,res)=>res.json(await moderation.setSuspension(tokenFrom(req),req.body)));
