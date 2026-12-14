@@ -40,3 +40,34 @@ test('stage requires explicit strong key and one mailbox',()=>{
  assert.throws(()=>createRussianStageApp({pool:{},auth:{},registration:{},stageKey:'short',allowedEmail:email}),/STAGE_CONFIG_REQUIRED/);
  assert.throws(()=>createRussianStageApp({pool:{},auth:{},registration:{},stageKey:key,allowedEmail:''}),/STAGE_CONFIG_REQUIRED/);
 });
+
+test('training HTTP routes require verified identity and never trust body uid',async t=>{
+ const calls=[];
+ const pool={query:async sql=>({rows:sql.includes('user_identities')?[{id:uid,status:'active'}]:[]})};
+ const auth={verifyUserToken:async token=>{
+  if(token==='foreign')return {...identity,email:'other@example.test'};
+  if(token!=='access')throw Object.assign(Error('private'),{code:'LOCAL_AUTH_DENIED',status:401});
+  return identity;
+ }};
+ const routes={'list':'list','create':'create','membership':'membership','update':'update','checkin':'checkin','complete':'complete','credit':'credit','rate':'rate','messages':'messages','send-message':'sendMessage','cancel':'cancel'};
+ const trainings=Object.fromEntries(Object.values(routes).map(method=>[method,async(subject,body)=>{
+  calls.push({method,subject});
+  if(body.trainingId==='foreign')throw Object.assign(Error('private'),{code:'TRAINING_ACCESS_DENIED',status:403});
+  return {ok:true};
+ }]));
+ const app=createRussianStageApp({pool,auth,registration:{},trainings,stageKey:key,allowedEmail:email});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const request=(route,token,body={uid:'forged',userId:'forged'})=>fetch('http://127.0.0.1:'+server.address().port+'/trainings/'+route,{method:'POST',headers:{'x-sb78-stage-key':key,'content-type':'application/json',...(token?{authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+ for(const [route,method] of Object.entries(routes)){
+  assert.equal((await request(route)).status,401);
+  assert.equal((await request(route,'forged')).status,401);
+  assert.equal((await request(route,'access')).status,route==='create'?201:200);
+  assert.deepEqual(calls.at(-1),{method,subject:uid});
+ }
+ assert.equal(calls.length,11);
+ assert.equal((await request('messages','foreign')).status,403);
+ assert.equal((await request('messages','expired')).status,401);
+ const denied=await request('messages','access',{trainingId:'foreign',uid:'forged'});
+ assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{error:'TRAINING_ACCESS_DENIED'});
+ assert.equal(calls.length,12);
+});
