@@ -48,7 +48,7 @@ async function page(pool,{owner=null,input={},at,admin=false}){
  }
  return {generatedAt:new Date(at).toISOString(),entries,nextCursor:rows.length>limit&&last?{subjectType:last.subject_type,subjectId:last.subject_id}:null,pageSummary:{listings:entries.length,allowed:entries.filter(e=>e.allowed).length,paused:entries.filter(e=>e.adminPaused).length,expiring7:entries.filter(e=>e.expiresSoon).length,revenue30Rub:entries.reduce((n,e)=>n+e.finance.revenue30Rub,0),testVolume30Rub:entries.reduce((n,e)=>n+e.finance.testVolume30Rub,0)},metricsMeaning:'deduplicated_interactions_not_confirmed_sales'};
 }
-export function createRussianBusinessCrm({pool,pepper,now=Date.now}={}){
+export function createRussianBusinessCrm({pool,pepper,placeVisible,now=Date.now}={}){
  if(!pool||typeof pepper!=='string'||pepper.length<32)throw fail('SOCIAL_NOT_CONFIGURED',503);
  return Object.freeze({
   async record(uid,input={}){
@@ -59,6 +59,7 @@ export function createRussianBusinessCrm({pool,pepper,now=Date.now}={}){
     await account(db,uid);
     const s=await eventSubject(db,event);
     if(!s)throw fail('SOCIAL_BUSINESS_UNAVAILABLE',404);
+    if(event.subjectType!=='trainer'&&placeVisible&&!await placeVisible(db,event.subjectType,event.subjectId,at))throw fail('SOCIAL_BUSINESS_UNAVAILABLE',409);
     if(s.owner_user_id===uid)return {ok:true,counted:false,selfTraffic:true};
     const cfg=await russianBusinessConfig(db);
     if(!projectRussianBusiness(s,cfg.enabled,at).allowed)throw fail('SOCIAL_BUSINESS_UNAVAILABLE',409);

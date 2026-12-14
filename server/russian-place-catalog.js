@@ -1,0 +1,117 @@
+import {randomUUID} from 'node:crypto';
+import {sanitizeMassage} from './massage.js';
+import {validVenueCoordinates} from '../shared/venue-location.js';
+import {COMMERCIAL_LAUNCH_AT} from './business-billing.js';
+const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
+const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,180}$/.test(v);
+const types=['venue','massage'],cities=['spb','khb'];
+const text=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
+const list=(v,max,n)=>Array.isArray(v)?[...new Set(v.map(x=>text(x,max)).filter(Boolean))].slice(0,n):[];
+const url=v=>{try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password?u.href:undefined;}catch{return undefined;}};
+const image=v=>typeof v==='string'&&/^\/(?:venues|venue-covers|media)\/[A-Za-z0-9_./%-]+$/.test(v)&&!v.includes('..')?v:url(v);
+const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
+export function normalizePlaceCard(type,input={}){
+ if(!types.includes(type)||!input||typeof input!=='object'||Array.isArray(input))throw fail('ADMIN_INVALID_INPUT');
+ if(type==='massage'){
+  try{return sanitizeMassage(input);}catch{throw fail('ADMIN_INVALID_INPUT');}
+ }
+ const name=text(input.name,160),address=text(input.address,300),sports=list(input.sports,60,12);
+ if(name.length<2||address.length<3||!sports.length)throw fail('ADMIN_INVALID_INPUT');
+ const result={name,address,sports,status:['curated','needs_confirmation','restricted'].includes(input.status)?input.status:'needs_confirmation',isPublished:input.isPublished!==false,isVerified:input.isVerified===true};
+ for(const [key,max] of Object.entries({networkId:80,checkedAt:10,phone:80,hours:180,priceText:180,note:1000,contactName:160}))if(text(input[key],max))result[key]=text(input[key],max);
+ if(validVenueCoordinates(input.coordinates))result.coordinates={lat:input.coordinates.lat,lng:input.coordinates.lng};
+ if(typeof input.rating==='number'&&Number.isFinite(input.rating)&&input.rating>=0&&input.rating<=5)result.rating=input.rating;
+ if(Number.isSafeInteger(input.reviews)&&input.reviews>=0)result.reviews=input.reviews;
+ if(url(input.website))result.website=url(input.website);
+ result.photos=list(input.photos,1800,8).map(image).filter(Boolean);
+ result.amenities=list(input.amenities,80,20);
+ return result;
+}
+const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true;
+const commercialAt=at=>new Date(at)>=new Date(COMMERCIAL_LAUNCH_AT);
+const visibility="c.published AND NOT c.archived AND NOT COALESCE(b.admin_paused,false) AND (NOT $3::boolean OR b.owner_user_id IS NULL OR COALESCE(GREATEST(b.paid_until,b.complimentary_until)>$4::timestamptz,false)) AND (b.owner_user_id IS NULL OR (u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb))";
+async function config(db,at){
+ const {rows:[r]}=await db.query("SELECT commercial_enabled FROM sb78.business_listing_settings WHERE id='main'");
+ if(!r)throw fail('SOCIAL_NOT_CONFIGURED',503);return r.commercial_enabled&&commercialAt(at);
+}
+const join=' FROM sb78.place_catalog c LEFT JOIN sb78.business_listing_accounts b ON b.subject_type=c.subject_type AND b.subject_id=c.subject_id LEFT JOIN sb78.users u ON u.id=b.owner_user_id ';
+export async function russianPlaceVisible(db,type,id,at){
+ const commercial=await config(db,at);
+ const r=await db.query('SELECT c.subject_id'+join+'WHERE c.subject_type=$1 AND c.subject_id=$2 AND '+visibility,[type,id,commercial,new Date(at)]);return r.rowCount===1;
+}
+export function createRussianPlaceCatalog({pool,now=Date.now}={}){
+ return Object.freeze({async list(uid,input={}){
+  if(!idOk(uid))throw fail('SOCIAL_INVALID_INPUT');
+  const {rows:[u]}=await pool.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1',[uid]);if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
+  const {subjectType:type,city='spb',limit=50,cursor=null}=input||{};
+  if(!types.includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||cursor!==null&&(!cursor||typeof cursor.promoted!=='boolean'||!idOk(cursor.id)||cursor.type!==type||cursor.city!==city))throw fail('SOCIAL_INVALID_INPUT');
+  const at=now(),commercial=await config(pool,at);
+  const {rows}=await pool.query('WITH visible AS (SELECT c.subject_id,c.card,COALESCE(b.promoted_until>$4::timestamptz,false) AS promoted'+join+'WHERE c.subject_type=$1 AND c.city=$2 AND '+visibility+') SELECT * FROM visible WHERE ($5::boolean IS NULL OR promoted<$5::boolean OR (promoted=$5::boolean AND subject_id>$6::varchar)) ORDER BY promoted DESC,subject_id LIMIT $7',[type,city,commercial,new Date(at),cursor?.promoted??null,cursor?.id??null,limit+1]);
+  const page=rows.slice(0,limit),last=page.at(-1);
+  return {items:page.map(r=>({...r.card,id:r.subject_id,isPublished:true,isPromoted:r.promoted})),nextCursor:rows.length>limit?{type,city,promoted:last.promoted,id:last.subject_id}:null,authoritative:true};
+ }});
+}
+async function createRow(db,{type,id,city,card}){
+ // Registry and catalogue use the same stable ID. A pre-existing owner is preserved.
+ await db.query('INSERT INTO sb78.business_listing_accounts(subject_type,subject_id,label) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',[type,id,card.name]);
+ return (await db.query('INSERT INTO sb78.place_catalog(subject_type,subject_id,city,card,published) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT DO NOTHING RETURNING subject_id',[type,id,city,JSON.stringify(card),card.isPublished===true])).rowCount===1;
+}
+/** Create-only import from reviewed bundled public catalogue; no account or private profile import. */
+export async function seedRussianPlaces(pool,entries,{apply=false}={}){
+ if(!Array.isArray(entries)||entries.length>2000)throw fail('ADMIN_INVALID_INPUT');
+ const keys=new Set(),validated=entries.map(({type,id,city,card})=>{
+  if(!types.includes(type)||!idOk(id)||!cities.includes(city)||keys.has(type+':'+id))throw fail('ADMIN_INVALID_INPUT');
+  keys.add(type+':'+id);
+  const clean=normalizePlaceCard(type,card);
+  // Individual specialists require explicit administrator review before publishing.
+  if(type==='massage'&&clean.providerType==='private')clean.isPublished=false;
+  return {type,id,city,card:clean};
+ });
+ return tx(pool,async db=>{
+  const result={created:0,preserved:0,wouldCreate:0};
+  for(const entry of validated){
+   const old=await db.query('SELECT 1 FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2',[entry.type,entry.id]);
+   if(old.rowCount)result.preserved++;
+   else if(!apply)result.wouldCreate++;
+   else if(await createRow(db,entry))result.created++;else result.preserved++;
+  }
+  return result;
+ });
+}
+export function createRussianPlaceAdmin({pool,requireAdmin}={}){
+ async function auth(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
+ return Object.freeze({
+  async list(token,input={}){
+   await auth(token);const {subjectType:type,city='spb',limit=50,after=null}=input||{};
+   if(!types.includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||after!==null&&!idOk(after))throw fail('ADMIN_INVALID_INPUT');
+   const {rows}=await pool.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND city=$2 AND ($3::varchar IS NULL OR subject_id>$3) ORDER BY subject_id LIMIT $4',[type,city,after,limit+1]);
+   return {items:rows.slice(0,limit),nextCursor:rows.length>limit?rows[limit-1].subject_id:null};
+  },
+  async mutate(token,input={}){
+   const email=await auth(token),{subjectType:type,subjectId:id,city,revision,operation}=input;
+   if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','archive'].includes(operation))throw fail('ADMIN_INVALID_INPUT');
+   return tx(pool,async db=>{
+    // Match business operations lock order: registry before catalogue.
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['place:'+type+':'+id]);
+    await db.query('SELECT 1 FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
+    const {rows:[old]}=await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
+    if((old?.revision??0)!==revision)throw fail('ADMIN_PLACE_STALE',409);
+    if(operation==='archive'&&!old)throw fail('ADMIN_PLACE_NOT_FOUND',404);
+    let next;
+    if(operation==='archive'){
+     const r=await db.query("UPDATE sb78.place_catalog SET archived=true,published=false,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2 RETURNING *",[type,id]);next=r.rows[0];
+    }else{
+     if(!cities.includes(city)||typeof input.card?.isPublished!=='boolean')throw fail('ADMIN_INVALID_INPUT');
+     const card=normalizePlaceCard(type,input.card);
+     if(card.isPublished&&type==='massage'&&card.providerType==='private'&&input.confirmedPublicConsent!==true)throw fail('ADMIN_PUBLIC_CONSENT_REQUIRED',409);
+     if(!old){if(!await createRow(db,{type,id,city,card}))throw fail('ADMIN_PLACE_STALE',409);}
+     else await db.query('UPDATE sb78.place_catalog SET city=$3,card=$4::jsonb,published=$5,archived=false,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,city,JSON.stringify(card),card.isPublished]);
+     await db.query('UPDATE sb78.business_listing_accounts SET label=$3,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,card.name]);
+     next=(await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2',[type,id])).rows[0];
+    }
+    await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'place.'+operation,type,id,JSON.stringify(old?{revision:old.revision,published:old.published,archived:old.archived}:null),JSON.stringify({revision:next.revision,published:next.published,archived:next.archived})]);
+    return next;
+   });
+  }
+ });
+}

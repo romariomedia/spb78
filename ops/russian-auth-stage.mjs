@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianPlaceCatalog,russianPlaceVisible} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrm} from '../server/russian-business-crm.js';
 import {createRussianBusinessPayments} from '../server/russian-business-payments.js';
 import {createRussianBusinessLegal} from '../server/russian-business-legal.js';
@@ -102,13 +103,15 @@ try{
   const provider=createRussianYooKassaTestProvider({shopId:process.env.SB_YOOKASSA_TEST_SHOP_ID,secret:process.env.SB_YOOKASSA_TEST_SECRET});
   businessPayments=createRussianBusinessPayments({pool,provider,enabled:true,fiscal:{vatCode:Number(process.env.SB_YOOKASSA_TEST_VAT_CODE),paymentMode:process.env.SB_YOOKASSA_TEST_PAYMENT_MODE,...(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE?{taxSystemCode:Number(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE)}:{})}});
  }
+ const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceCatalog({pool}):undefined;
+ if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
  let businessCrm;
  if(process.env.SB_RUSSIAN_BUSINESS_CRM_STAGE_ENABLED==='yes'){
   if(!business)throw Error('CRM_REQUIRES_BUSINESS');
   await pool.query('SELECT 1 FROM sb78.business_metric_days LIMIT 1');
-  businessCrm=createRussianBusinessCrm({pool,pepper:process.env.SB_BUSINESS_METRIC_PEPPER});
+  businessCrm=createRussianBusinessCrm({pool,pepper:process.env.SB_BUSINESS_METRIC_PEPPER,placeVisible:places?russianPlaceVisible:undefined});
  }
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

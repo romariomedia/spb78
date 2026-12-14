@@ -65,7 +65,13 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
    return tx(pool,async db=>{
     if(ownerUserId){const {rows:[u]}=await db.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1 FOR UPDATE',[ownerUserId]);if(!active(u))throw fail('ADMIN_ACCOUNT_UNAVAILABLE',409);}
     const {rows:[old]}=await db.query('SELECT * FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[subjectType,subjectId]);
-    if(old){if(old.owner_user_id!==ownerUserId||old.label!==label)throw fail('ADMIN_BUSINESS_CONFLICT',409);return {created:false,subjectType,subjectId};}
+    if(old){
+     if(old.label!==label)throw fail('ADMIN_BUSINESS_CONFLICT',409);
+     if(old.owner_user_id===ownerUserId)return {created:false,subjectType,subjectId};
+     if(old.owner_user_id!==null||!ownerUserId||old.paid_until||old.complimentary_until||old.promoted_until)throw fail('ADMIN_BUSINESS_CONFLICT',409);
+     await db.query('UPDATE sb78.business_listing_accounts SET owner_user_id=$3,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[subjectType,subjectId,ownerUserId]);
+     await audit(db,email,'business.bind',subjectType+':'+subjectId,{ownerUserId:null},{ownerUserId});return {created:false,bound:true,subjectType,subjectId};
+    }
     await db.query('INSERT INTO sb78.business_listing_accounts(subject_type,subject_id,label,owner_user_id) VALUES($1,$2,$3,$4)',[subjectType,subjectId,label,ownerUserId]);
     await audit(db,email,'business.register',subjectType+':'+subjectId,null,{label,ownerUserId});return {created:true,subjectType,subjectId};
    });
