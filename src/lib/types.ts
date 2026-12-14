@@ -1,7 +1,7 @@
 export interface RewardItem {
   id: string;
   title: string;
-  category: 'ticket' | 'gear' | 'coupon' | 'premium';
+  category: 'ticket' | 'gear' | 'coupon' | 'premium' | 'certificate';
   description: string;
   location: string; // e.g. "Санкт-Петербург"
   icon: string;

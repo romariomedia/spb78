@@ -1,0 +1,103 @@
+import type {UserProfile,PromoCode,RewardItem} from '../lib/types';
+import type {RedeemResult} from './promo';
+import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
+import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
+export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
+export type BoxState={claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string};
+const invalid=()=>Error('Некорректный ответ сервера.');
+const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
+const text=(v:unknown,max=600):string=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw invalid();return v;};
+const date=(v:unknown):string=>{const s=text(v,64);if(!Number.isFinite(Date.parse(s)))throw invalid();return s;};
+const optionalDate=(v:unknown)=>v==null?undefined:date(v);
+const bool=(v:unknown):boolean=>{if(typeof v!=='boolean')throw invalid();return v;};
+const integer=(v:unknown,min:number,max:number):number=>{if(typeof v!=='number'||!Number.isSafeInteger(v)||v<min||v>max)throw invalid();return v;};
+const tiers=[7,14,28];
+const code=(v:unknown)=>{const s=text(v,40);if(!/^(?:SB-[A-F0-9]{16}|(?:BOX|SPB)-[A-F0-9]{24})$/.test(s))throw invalid();return s;};
+function parsePromo(v:unknown,uid:string):PromoCode{
+ const p=obj(v),source=p.source;
+ if(source!=='box'&&source!=='partner'&&source!=='streak')throw invalid();
+ return {code:code(p.code),days:integer(p.days,1,365),source,title:text(p.title,160),createdAt:date(p.createdAt),usedAt:optionalDate(p.usedAt),ownerId:uid};
+}
+function reward(v:unknown):RewardItem{
+ const r=obj(v),category=r.category;
+ if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='premium'&&category!=='certificate')throw invalid();
+ return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned)};
+}
+function inventory(v:Record<string,unknown>){
+ if(!Array.isArray(v.claimedBoxTiers)||!Array.isArray(v.rewardItems)||v.claimedBoxTiers.length>3||v.rewardItems.length!==v.claimedBoxTiers.length)throw invalid();
+ const claimedBoxTiers=v.claimedBoxTiers.map(x=>integer(x,7,28)),rewardItems=v.rewardItems.map(reward);
+ if(claimedBoxTiers.some(x=>!tiers.includes(x))||new Set(claimedBoxTiers).size!==claimedBoxTiers.length||new Set(rewardItems.map(x=>x.id)).size!==rewardItems.length)throw invalid();
+ return {claimedBoxTiers,rewardItems};
+}
+const errors:Record<string,string>={
+ SOCIAL_REWARD_NOT_AVAILABLE:'Активация с 1 января 2027 года.',
+ SOCIAL_REWARD_NOT_FOUND:'Промокод не найден для вашего аккаунта.',
+ SOCIAL_REWARD_ALREADY_REDEEMED:'Промокод уже использован. Обновите профиль.',
+ SOCIAL_BOX_NOT_AVAILABLE:'BOX временно недоступен.',
+ SOCIAL_BOX_ALREADY_CLAIMED:'BOX уже получен. Обновите инвентарь.',
+ SOCIAL_BOX_OUT_OF_STOCK:'Награды закончились. Право на BOX сохраняется.',
+ SOCIAL_BOX_PROGRESS_REQUIRED:'Недостаточно подтверждённых тренировок.',
+ SOCIAL_PREMIUM_REQUIRED:'Требуется активный Premium.'
+};
+const message=(e:unknown)=>e instanceof RussianClientError&&Object.prototype.hasOwnProperty.call(errors,e.code)?errors[e.code]!:e instanceof Error?e.message:'Не удалось выполнить операцию.';
+export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
+ const api=createRussianSessionTransport({session,request});
+ const get=async(path:string,signal?:AbortSignal)=>obj(await api.get(uid,sessionId,path,signal));
+ const post=async(path:string,body:Record<string,unknown>)=>obj(await api.post(uid,sessionId,path,body));
+ const checkUser=async(user:UserProfile)=>{if(user.id!==uid)throw Error('Аккаунт изменился.');await api.requireSession(uid,sessionId);};
+ async function premium(signal?:AbortSignal):Promise<PremiumState>{
+  const r=await get('/premium/state',signal);
+  if(!Array.isArray(r.plans)||r.plans.length!==2||r.checkoutAvailable!==false)throw invalid();
+  const plans=r.plans.map(obj),m=plans.find(p=>p.plan==='monthly'),y=plans.find(p=>p.plan==='yearly');
+  if(!m||!y||m.days!==30||y.days!==365||m.currency!=='RUB'||y.currency!=='RUB'||!isPremiumPriceRub(m.rubles)||!isPremiumPriceRub(y.rubles)||m.amount!==premiumAmountString(m.rubles)||y.amount!==premiumAmountString(y.rubles))throw invalid();
+  const active=bool(r.active),beta=bool(r.betaFree);
+  if(r.subscriptionPlan!==(active?'premium':'free')||beta&&!active)throw invalid();
+  return {active,beta,premiumUntil:optionalDate(r.premiumUntil),effectiveUntil:optionalDate(r.effectiveUntil),betaEndsAt:date(r.betaEndsAt),monthlyRub:m.rubles as number,yearlyRub:y.rubles as number,pricingRevision:integer(r.pricingRevision,1,Number.MAX_SAFE_INTEGER),checkoutAvailable:false};
+ }
+ async function box(signal?:AbortSignal):Promise<BoxState>{
+  const r=await get('/rewards/state',signal);
+  return {...inventory(r),totalWorkouts:integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER),boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt)};
+ }
+ async function loadCodes():Promise<PromoCode[]>{
+  const r=await get('/rewards/promos');
+  if(!Array.isArray(r.promos)||r.promos.length>10000)throw invalid();
+  const result=r.promos.map(p=>parsePromo(p,uid));
+  if(new Set(result.map(p=>p.code)).size!==result.length)throw invalid();return result;
+ }
+ return {
+  scopeKey:'supabase:'+uid+':'+sessionId,premium,box,loadCodes,
+  async snapshot(signal?:AbortSignal){
+   const [p,b]=await Promise.all([premium(signal),box(signal)]);
+   await api.requireSession(uid,sessionId);
+   if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');
+   if(p.active!==b.premium||p.beta&&b.boxEnabled||p.betaEndsAt!==b.launchAt)throw Error('Статус изменился. Обновите профиль.');
+   return {premium:p,box:b};
+  },
+  async redeem(user:UserProfile,rawCode:string):Promise<RedeemResult>{
+   try{
+    await checkUser(user);const normalized=rawCode.trim().toUpperCase();
+    if(!normalized)return {ok:false,error:'Введите промокод'};
+    const p=await premium();if(p.beta)return {ok:false,error:errors.SOCIAL_REWARD_NOT_AVAILABLE};
+    const r=await post('/rewards/redeem',{code:code(normalized)});
+    if(r.code!==normalized)throw invalid();
+    const until=date(r.premiumUntil),days=integer(r.days,1,365),title=text(r.title,160);
+    await checkUser(user);
+    return {ok:true,days,title,user:{...user,subscriptionPlan:'premium',premiumUntil:until,rewardPremiumEndsAt:until,redeemedPromoCodes:[...new Set([...(user.redeemedPromoCodes||[]),normalized])]}};
+   }catch(e){return {ok:false,error:message(e)};}
+  },
+  async openReward(user:UserProfile,tierIndex:number):Promise<{updatedUser:UserProfile;wonItem:RewardItem;error?:string;promo?:PromoCode}>{
+   try{
+    await checkUser(user);const tier=tiers[tierIndex];
+    if(!Number.isInteger(tierIndex)||!tier)throw invalid();
+    const b=await box();if(!b.boxEnabled||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    const r=await post('/rewards/box',{tierIndex}),inv=inventory(r),wonItem=reward(r.reward);
+    if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
+    const promo=r.promo==null?undefined:parsePromo(r.promo,uid);
+    if((wonItem.category==='premium')!==!!promo||promo&&promo.source!=='box')throw invalid();
+    await checkUser(user);
+    return {updatedUser:{...user,...inv,totalWorkouts:b.totalWorkouts},wonItem,promo};
+   }catch(e){return {updatedUser:user,wonItem:{} as RewardItem,error:message(e)};}
+  }
+ };
+}
+export type RussianEconomyClient=ReturnType<typeof createRussianEconomyClient>;

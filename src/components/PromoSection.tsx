@@ -19,9 +19,10 @@ interface PromoSectionProps {
   onUpdateUser: (user: UserProfile) => void;
   loadCodes?:typeof fetchMyPromoCodes;
   redeem?:typeof redeemPromoCode;
+  serverAccess?:{beta:boolean;active:boolean;days:number};
 }
 
-export const PromoSection: React.FC<PromoSectionProps> = ({ user, onUpdateUser, loadCodes=fetchMyPromoCodes, redeem=redeemPromoCode }) => {
+export const PromoSection: React.FC<PromoSectionProps> = ({ user, onUpdateUser, loadCodes=fetchMyPromoCodes, redeem=redeemPromoCode, serverAccess }) => {
   const [code, setCode] = useState('');
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -38,14 +39,14 @@ export const PromoSection: React.FC<PromoSectionProps> = ({ user, onUpdateUser, 
     return () => { cancelled = true; };
   }, [user.id, user.totalDailyMedals, user.premiumUntil, loadCodes]);
   const unusedPromos = myPromos.filter((p) => !p.usedAt);
-  const beta = isBetaActive();
+  const beta = serverAccess?.beta ?? isBetaActive();
   const bankedDays = unusedPromos.reduce((sum,p) => sum + Number(p.days || 0),0);
-  const daysLeft = beta ? Math.ceil((BETA_END-Date.now())/86400000) : premiumDaysLeft(user);
-  const active = isPremiumActive(user);
+  const daysLeft = serverAccess?.days ?? (beta ? Math.ceil((BETA_END-Date.now())/86400000) : premiumDaysLeft(user));
+  const active = serverAccess?.active ?? isPremiumActive(user);
 
 
   const handleRedeem = async () => {
-    if(isBetaActive()){setFeedback({ok:false,text:'Активация с 1 января 2027 года. Ваши промокоды сохраняются.'});return;}
+    if(beta){setFeedback({ok:false,text:'Активация с 1 января 2027 года. Ваши промокоды сохраняются.'});return;}
     if(redeemBusy.current||!code.trim())return;
     redeemBusy.current=true;setRedeeming(true);
     try{triggerHapticImpact('medium');const result=await redeem(user,code);
