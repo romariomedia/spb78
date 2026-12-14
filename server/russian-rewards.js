@@ -90,6 +90,11 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  async function audit(db,email,action,id,payload){await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),email,action,'rewards',id,JSON.stringify(payload)]);}
  return Object.freeze({
+  async state(token){
+   await authorize(token);
+   const {rows}=await pool.query("SELECT tier,count(*)::int AS total,count(*) FILTER(WHERE consumed_at IS NULL)::int AS available FROM sb78.box_stock GROUP BY tier ORDER BY tier");
+   return {enabled:await config(pool),launchAt:new Date(BETA_END).toISOString(),stock:tiers.map(tier=>{const r=rows.find(x=>x.tier===tier);return {tier,total:r?.total??0,available:r?.available??0};})};
+  },
   async setEnabled(token,{enabled}={}){const email=await authorize(token);if(typeof enabled!=='boolean')throw fail('ADMIN_INVALID_INPUT');return tx(pool,async db=>{await db.query("UPDATE sb78.reward_settings SET box_enabled=$1 WHERE id='main'",[enabled]);await audit(db,email,'box.settings','main',{enabled});return {enabled};});},
   async addStock(token,input={}){
    const email=await authorize(token),{id,tier,category,premiumDays}=input;

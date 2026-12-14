@@ -13,6 +13,8 @@ const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',
 const promo={requestId:randomUUID(),userId:a,days:7,title:'Synthetic partner promo'};
 try{
  for(const [id,n] of [[a,28],[b,7],[c,0]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(BETA_END+30*86400000),JSON.stringify({totalWorkouts:n})]);
+ await assert.rejects(admin.state('user'),{code:'ADMIN_ACCESS_DENIED'});
+ assert.equal((await admin.state('fixture')).stock.length,3);
  await assert.rejects(admin.addStock('user',stock),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedAvailable:false}),{code:'ADMIN_INVALID_INPUT'});
  assert.equal((await admin.addStock('fixture',stock)).created,true);
@@ -49,6 +51,7 @@ try{
  // independently and that already-consumed stock cannot be issued again.
  const used=await pool.query('SELECT consumed_at FROM sb78.box_stock WHERE id=$1',[stock.id]);
  assert.ok(used.rows[0].consumed_at);
+ assert.deepEqual((await admin.state('fixture')).stock.find(x=>x.tier===7),{tier:7,total:1,available:0});
  await assert.rejects(rewards.open(loser,{tierIndex:0}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});

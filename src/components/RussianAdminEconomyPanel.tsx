@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {RussianAdminRewardsPanel,RussianAdminVerificationPanel} from './RussianAdminRewardsPanel';
 import type {RussianAdminClient,AdminSubject,AdminOperation} from '../services/russianAdmin';
 type Props={source:RussianAdminClient};
 const money=(n:number)=>n.toLocaleString('ru-RU')+' ₽';
@@ -20,7 +21,7 @@ export function RussianAdminEconomyPanel({source}:Props){
   setSession(null);setChallenge(false);setOtp('');setPassword('');setError('');
   try{await source.logout();}catch{setError('Локальная сессия закрыта. Серверное завершение не подтверждено.');}
  }
- if(session)return <Economy key={session.email+session.expiresAt} source={source} onLogout={()=>void logout()} onExpired={()=>{setSession(null);setChallenge(false);setError('Войдите заново.');}}/>;
+ if(session)return <AdminSections key={session.email+session.expiresAt} source={source} onLogout={()=>void logout()} onExpired={()=>{setSession(null);setChallenge(false);setError('Войдите заново.');}}/>;
  return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Администратор SportBuddy78</h2><p className="text-xs text-slate-400">Отдельный административный контур. Пользовательская авторизация не используется.</p>
   {challenge?<label className="block text-xs">Код из письма<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>:<><label className="block text-xs">E-mail<input className={field} type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-xs">Пароль<input className={field} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></>}
   {error&&<p role="alert" className="text-rose-300">{error}</p>}
@@ -29,6 +30,11 @@ export function RussianAdminEconomyPanel({source}:Props){
  </section>;
 }
 type EconomyProps=Props&{onLogout:()=>void;onExpired:()=>void};
+function AdminSections(props:EconomyProps){
+ const [section,setSection]=useState<'economy'|'rewards'|'verification'>('economy');
+ return <div className="space-y-3"><nav aria-label="Разделы администратора" className="flex flex-wrap gap-2">{([['economy','Экономика'],['rewards','Награды'],['verification','Верификация']] as const).map(([id,label])=><button key={id} className="sb-profile-outline" aria-pressed={section===id} onClick={()=>setSection(id)}>{label}</button>)}<button className="sb-profile-outline" onClick={props.onLogout}>Выйти</button></nav>
+ {section==='economy'?<Economy {...props}/>:section==='rewards'?<RussianAdminRewardsPanel source={props.source} onExpired={props.onExpired}/>:<RussianAdminVerificationPanel source={props.source} onExpired={props.onExpired}/>}</div>;
+}
 function Economy({source,onLogout,onExpired}:EconomyProps){
  const [prices,setPrices]=useState<Awaited<ReturnType<RussianAdminClient['premiumPrices']>>|null>(null);
  const [cfg,setCfg]=useState<Awaited<ReturnType<RussianAdminClient['businessSettings']>>|null>(null);

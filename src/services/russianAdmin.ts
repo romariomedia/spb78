@@ -1,6 +1,11 @@
 import type {RussianTransport} from './russianSessionTransport';
 export type AdminSubject='trainer'|'venue'|'massage';
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
+export type VerificationStatus='all'|'pending'|'approved'|'rejected'|'revoked'|'cancelled';
+export type ClaimType='all'|'rank'|'achievement'|'trainer';
+export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
+export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
+export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
 type Session={token:string;email:string;expiresAt:string};
 type Cursor={subjectType:AdminSubject;subjectId:string};
 const invalid=()=>Error('Некорректный ответ администратора.');
@@ -14,6 +19,16 @@ const optionalDate=(v:unknown)=>v===null?null:date(v);
 const subject=(v:unknown):AdminSubject=>{if(v!=='trainer'&&v!=='venue'&&v!=='massage')throw invalid();return v;};
 const id=(v:unknown,max=180)=>{const s=str(v,max);if(!/^[A-Za-z0-9_:-]+$/.test(s))throw invalid();return s;};
 const uuid=(v:unknown)=>{const s=str(v,36);if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s))throw invalid();return s;};
+const optionalText=(v:unknown,max:number)=>v===''?'':str(v,max);
+const hex64=(v:unknown)=>{const s=str(v,64);if(!/^[a-f0-9]{64}$/.test(s))throw invalid();return s;};
+const statuses=['all','pending','approved','rejected','revoked','cancelled'] as const;
+const claims=['all','rank','achievement','trainer'] as const;
+function verification(v:unknown):VerificationRow{
+ const r=obj(v);
+ if(!statuses.slice(1).includes(r.status as Exclude<VerificationStatus,'all'>)||!claims.slice(1).includes(r.claimType as Exclude<ClaimType,'all'>)||!Array.isArray(r.evidenceIds)||r.evidenceIds.length>5)throw invalid();
+ const evidenceIds=r.evidenceIds.map(uuid);if(new Set(evidenceIds).size!==evidenceIds.length)throw invalid();
+ return {id:hex64(r.id),userId:id(r.userId,128),userName:str(r.userName,180),claimType:r.claimType as VerificationRow['claimType'],title:optionalText(r.title,300),sport:optionalText(r.sport,120),note:optionalText(r.note,800),officialUrl:optionalText(r.officialUrl,1800),evidenceIds,status:r.status as VerificationRow['status'],requestVersion:uuid(r.requestVersion),createdAt:date(r.createdAt),trainerLevel:optionalText(r.trainerLevel??'',20),reviewNote:optionalText(r.reviewNote,800)};
+}
 export class RussianAdminError extends Error{
  constructor(readonly status:number,readonly code:string){super(status===401?'Сессия администратора завершена.':status===409?'Данные изменились или операция недоступна.':status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить операцию администратора.');}
 }
@@ -38,7 +53,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
  function clear(){session=null;challenge=null;generation++;pending.clear();}
  function current(){if(session&&Date.parse(session.expiresAt)<=now())clear();return session;}
  function check(epoch:number){if(epoch!==generation)throw Error('Сессия администратора изменилась.');}
- async function call(path:string,body:Record<string,unknown>|null,token:string|null,epoch:number,signal?:AbortSignal,detached=false){
+ async function call(path:string,body:Record<string,unknown>|null,token:string|null,epoch:number,signal?:AbortSignal,detached=false,jpeg=false){
   const c=new AbortController(),abort=()=>c.abort();
   if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
   const timer=setTimeout(abort,20000);
@@ -47,24 +62,32 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    guard();
    const response=await request(path,{method:body===null?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===null?{}:{'Content-Type':'application/json'})},...(body===null?{}:{body:JSON.stringify(body)}),signal:c.signal,cache:'no-store',redirect:'error'});
    guard();
+   if(jpeg&&response.ok){
+    if(!/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type')||''))throw invalid();
+    const blob=await response.blob();guard();
+    if(blob.size<4||blob.size>10*1024*1024)throw invalid();
+    const bytes=new Uint8Array(await blob.slice(0,3).arrayBuffer());guard();
+    if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw invalid();
+    return {blob} as Record<string,unknown>;
+   }
    if(!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw invalid();
    const value=obj(await response.json());guard();
    if(!response.ok){if(response.status===401&&token&&!detached)clear();throw new RussianAdminError(response.status,typeof value.error==='string'?value.error:'UNAVAILABLE');}
    return value;
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
  }
- async function admin(path:string,body:Record<string,unknown>|null,signal?:AbortSignal){
+ async function admin(path:string,body:Record<string,unknown>|null,signal?:AbortSignal,jpeg=false){
   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');
-  const epoch=generation,r=await call(path,body,s.token,epoch,signal);check(epoch);
+  const epoch=generation,r=await call(path,body,s.token,epoch,signal,false,jpeg);check(epoch);
   if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return r;
  }
- async function mutation(path:string,body:Record<string,unknown>,signal?:AbortSignal){
+ async function mutation(path:string,body:Record<string,unknown>,signal?:AbortSignal,keyField:'requestId'|'id'='requestId'){
   if(!current())throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');
   const key=JSON.stringify([path,body]),epoch=generation;
   // Same payload retries keep the key after uncertain network/server failures.
   let requestId=pending.get(key);
-  if(!requestId){if(pending.size>=40)throw Error('Слишком много неподтверждённых операций. Проверьте журнал.');requestId=crypto.randomUUID();pending.set(key,requestId);}
-  try{const r=await admin(path,{...body,requestId},signal);check(epoch);pending.delete(key);return r;}
+  if(!requestId){if(pending.size>=40)throw Error('Слишком много неподтверждённых операций. Проверьте журнал.');requestId=uuid(crypto.randomUUID());pending.set(key,requestId);}
+  try{const r=await admin(path,{...body,[keyField]:requestId},signal);check(epoch);pending.delete(key);return r;}
   catch(e){if(epoch===generation&&e instanceof RussianAdminError&&[400,403,404,409].includes(e.status))pending.delete(key);throw e;}
  }
  return {
@@ -94,6 +117,47 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(s)await call('/auth/revoke',{},s.token,generation,undefined,true);
   },
   reset(){clear();},
+  async rewardsState(signal?:AbortSignal){
+   const r=await admin('/rewards/state',null,signal);
+   if(!Array.isArray(r.stock)||r.stock.length!==3)throw invalid();
+   const stock=r.stock.map(v=>{const x=obj(v),tier=integer(x.tier,7,28),total=integer(x.total,0,Number.MAX_SAFE_INTEGER),available=integer(x.available,0,total);if(![7,14,28].includes(tier))throw invalid();return {tier,total,available};});
+   if(new Set(stock.map(x=>x.tier)).size!==3)throw invalid();
+   return {enabled:bool(r.enabled),launchAt:date(r.launchAt),stock};
+  },
+  async setBoxEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/rewards/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
+  async addStock(input:{tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays?:number;confirmedAvailable:boolean},signal?:AbortSignal){
+   if(![7,14,28].includes(input.tier)||!['ticket','gear','coupon','premium','certificate'].includes(input.category)||input.confirmedAvailable!==true)throw invalid();
+   const r=await mutation('/rewards/stock',{tier:input.tier,category:input.category,title:str(input.title.trim(),160),description:str(input.description.trim(),600),location:str(input.location.trim(),160),...(input.category==='premium'?{premiumDays:integer(input.premiumDays,1,365)}:{}),confirmedAvailable:true},signal,'id');
+   return {id:uuid(r.id),created:bool(r.created)};
+  },
+  async issuePromo(input:{userId:string;days:number;title:string},signal?:AbortSignal){
+   const r=await mutation('/rewards/promo',{userId:id(input.userId,128),days:integer(input.days,1,365),title:str(input.title.trim(),160)},signal);
+   const code=str(r.code,40);if(!/^SPB-[A-F0-9]{24}$/.test(code)||r.source!=='partner'||r.days!==input.days)throw invalid();
+   return {code,created:bool(r.created)};
+  },
+  async verificationQueue(input:{status:VerificationStatus;claimType:ClaimType;cursor?:string|null},signal?:AbortSignal){
+   if(!statuses.includes(input.status)||!claims.includes(input.claimType))throw invalid();
+   const r=await admin('/verification/list',{status:input.status,claimType:input.claimType,limit:20,cursor:input.cursor??null},signal);
+   if(!Array.isArray(r.requests)||r.requests.length>20)throw invalid();
+   const requests=r.requests.map(verification),nextCursor=r.nextCursor===null?null:str(r.nextCursor,512);
+   if(nextCursor&&(!/^[A-Za-z0-9_-]+$/.test(nextCursor)||nextCursor===input.cursor)||new Set(requests.map(x=>x.userId+':'+x.id)).size!==requests.length)throw invalid();
+   if(requests.some(x=>input.status!=='all'&&x.status!==input.status||input.claimType!=='all'&&x.claimType!==input.claimType))throw invalid();
+   return {requests,nextCursor};
+  },
+  async evidence(row:VerificationRow,evidenceId:string,signal?:AbortSignal){
+   if(!row.evidenceIds.includes(evidenceId))throw invalid();
+   const r=await admin('/verification/evidence',{userId:id(row.userId,128),requestId:hex64(row.id),requestVersion:uuid(row.requestVersion),evidenceId:uuid(evidenceId)},signal,true);
+   if(!(r.blob instanceof Blob))throw invalid();return r.blob;
+  },
+  async review(row:VerificationRow,operation:ReviewOperation,note:string,trainerLevel:'start'|'pro'='start',signal?:AbortSignal){
+   const valid=row.status==='pending'?['approve','reject']:row.status==='approved'?['revoke',...(row.claimType==='trainer'?['setTrainerLevel']:[])]:[];
+   if(!valid.includes(operation)||note.length>800||operation!=='approve'&&note.trim().length<3)throw invalid();
+   const level=row.claimType==='trainer'&&['approve','setTrainerLevel'].includes(operation);
+   if(level&&(!['start','pro'].includes(trainerLevel)||(trainerLevel==='pro'||operation==='setTrainerLevel')&&note.trim().length<10))throw invalid();
+   const r=await admin('/verification/review',{userId:id(row.userId,128),requestId:hex64(row.id),expectedVersion:uuid(row.requestVersion),operation,note:note.trim(),...(level?{trainerLevel}:{})},signal),next=obj(r.request);
+   const expected=operation==='reject'?'rejected':operation==='revoke'?'revoked':'approved';
+   if(r.ok!==true||next.id!==row.id||next.status!==expected||uuid(next.requestVersion)===row.requestVersion)throw invalid();return {status:expected};
+  },
   async premiumPrices(signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',null,signal));},
   async savePremiumPrices(input:{monthlyRub:number;yearlyRub:number;revision:number},signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',premiumPrices(input),signal));},
   async grantPremium(input:{userId:string;days:number;reason:string},signal?:AbortSignal){

@@ -34,3 +34,18 @@ test('logout discards an outstanding response and 401 clears current session',as
  const result=f.client.premiumPrices();await new Promise(r=>setImmediate(r));await f.client.logout();resolve(json({monthlyRub:790,yearlyRub:5900,revision:1}));await assert.rejects(result,/Сессия администратора изменилась/);
  const g=fixture({'/premium/prices':()=>json({error:'ADMIN_ACCESS_DENIED'},401)});await g.login();await assert.rejects(g.client.premiumPrices(),{status:401});assert.equal(g.client.getSession(),null);
 });
+
+test('stock retry uses id not requestId and confirms actual inventory',async()=>{
+ const ids=[];let attempt=0;
+ const f=fixture({'/rewards/state':()=>json({enabled:false,launchAt:at,stock:[7,14,28].map(tier=>({tier,total:1,available:1}))}),'/rewards/stock':i=>{const b=JSON.parse(i.body);assert.equal('requestId' in b,false);ids.push(b.id);return ++attempt===1?json({error:'ADMIN_STAGE_UNAVAILABLE'},503):json({id:b.id,created:false});}});
+ await f.login();assert.equal((await f.client.rewardsState()).stock[0].available,1);
+ const input={tier:7,category:'premium',title:'Fixture',description:'Fixture only',location:'Online',premiumDays:5,confirmedAvailable:true};
+ await assert.rejects(f.client.addStock({...input,confirmedAvailable:false}));await assert.rejects(f.client.addStock(input));assert.equal((await f.client.addStock(input)).created,false);assert.equal(ids[0],ids[1]);
+});
+test('verification sends exact request version and private evidence identifier',async()=>{
+ const row={id:'f'.repeat(64),userId:'owner',userName:'Fixture',claimType:'trainer',title:'Fixture trainer',sport:'Football',note:'',officialUrl:'',evidenceIds:['12345678-1234-1234-1234-123456789012'],status:'pending',requestVersion:'12345678-1234-1234-1234-123456789013',createdAt:at,trainerLevel:'',reviewNote:''};
+ const f=fixture({'/verification/list':()=>json({requests:[row],nextCursor:null}),'/verification/evidence':i=>{const b=JSON.parse(i.body);assert.equal(b.requestVersion,row.requestVersion);assert.equal(b.evidenceId,row.evidenceIds[0]);return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg'}});},'/verification/review':i=>{const b=JSON.parse(i.body);assert.equal(b.expectedVersion,row.requestVersion);return json({ok:true,request:{id:row.id,status:'approved',requestVersion:'12345678-1234-1234-1234-123456789014'}});}});
+ await f.login();const p=await f.client.verificationQueue({status:'pending',claimType:'trainer'});assert.equal(p.requests.length,1);
+ await assert.rejects(f.client.evidence(row,'not-owned'));assert.equal((await f.client.evidence(row,row.evidenceIds[0])).size,4);
+ await assert.rejects(f.client.review(row,'approve','short','pro'));assert.equal((await f.client.review(row,'approve','Verified fixture evidence','pro')).status,'approved');
+});
