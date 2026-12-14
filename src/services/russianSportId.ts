@@ -1,5 +1,5 @@
 import {createRussianSessionTransport,RussianClientError} from './russianSessionTransport';
-import {object,string,identifier,boolean,count,number,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
+import {object,string,boolean,count,number,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 export const PASSPORT_PUBLIC_VERSION='SB78-SPORT-ID-PUBLIC-2026-10-26';
 const levels=['beginner','amateur','advanced','competitive','pro'] as const;
 const tiers=['bronze','silver','gold'] as const;
