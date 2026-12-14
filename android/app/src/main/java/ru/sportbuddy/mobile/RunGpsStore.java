@@ -28,7 +28,11 @@ final class RunGpsStore {
         if(!hasActivity)db.execSQL("ALTER TABLE sessions ADD COLUMN activity TEXT NOT NULL DEFAULT 'run'");
         db.execSQL("CREATE TABLE IF NOT EXISTS points (uid TEXT NOT NULL, run_id TEXT NOT NULL, at INTEGER NOT NULL, lat REAL NOT NULL, lng REAL NOT NULL, accuracy REAL NOT NULL, segment INTEGER NOT NULL, PRIMARY KEY(uid,run_id,at))");
     }
-    static boolean validOwner(String uid) { return uid != null && !uid.isEmpty() && uid.length() <= 128 && !uid.contains("/"); }
+    static boolean validOwner(String uid) {
+        if(uid==null||uid.isEmpty())return false;
+        if(uid.startsWith("supabase:"))return uid.matches("supabase:[A-Za-z0-9_-]{1,128}");
+        return uid.length()<=128&&!uid.contains("/");
+    }
     static boolean validId(String id) { return id != null && id.matches("[A-Za-z0-9_-]{1,80}"); }
     static String optionalId(String id) { return validId(id) ? id : null; }
     private static String[] args(String... values) { return values; }
