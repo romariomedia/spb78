@@ -41,7 +41,11 @@ export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,ma
      }
      const version=randomUUID();
      await db.query('INSERT INTO sb78.match_pairs(first_user_id,second_user_id,version) VALUES($1,$2,$3) ON CONFLICT(first_user_id,second_user_id) DO UPDATE SET active=true,version=EXCLUDED.version,updated_at=now()',[...pair,version]);
-     for(const [recipient,actor] of [[uid,target],[target,uid]])await db.query("INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,match_version) VALUES($1,$2,$3,'match',$4) ON CONFLICT DO NOTHING",[randomUUID(),recipient,actor,version]);
+     for(const [recipient,actor] of [[uid,target],[target,uid]]){
+      const notificationId=randomUUID();
+      const inserted=await db.query("INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,match_version) VALUES($1,$2,$3,'match',$4) ON CONFLICT DO NOTHING RETURNING id",[notificationId,recipient,actor,version]);
+      if(inserted.rowCount)await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,notification_id,kind) VALUES($1,$2,$3,'match') ON CONFLICT DO NOTHING",['push_'+notificationId,recipient,notificationId]);
+     }
      const result=await state(db,uid,target);await db.query('COMMIT');return {...result,isNewMatch:true};
     }
    }
