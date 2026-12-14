@@ -31,7 +31,7 @@ async function syncChat(db,id,archive=false){
  await db.query("UPDATE sb78.chat_members SET left_at=now() WHERE chat_id=$1 AND left_at IS NULL AND NOT EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=$2 AND m.user_id=chat_members.user_id AND m.status='joined')",[chatId,id]);
  if(archive)await db.query("UPDATE sb78.chats SET source_payload=source_payload || jsonb_build_object('archivedAt',now()),updated_at=now() WHERE id=$1",[chatId]);
 }
-const view=(r,participantIds)=>({...r.source_payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status});
+const view=(r,participantIds)=>{const {ratings,requestFingerprint,...payload}=r.source_payload;return {...payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status};};
 export function createRussianTrainingService({pool,now=Date.now}){
  return {
  async create(uid,body){
@@ -91,6 +91,26 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(now()).toISOString()})])).rows[0];
    await syncChat(db,trainingId,true);
    return {training:view(updated,ids)};
+  });
+ },
+ async rate(uid,{trainingId,targetUserId,stars,comment,tags}={}){
+  if(!idOk(trainingId)||!idOk(targetUserId)||uid===targetUserId||!Number.isInteger(stars)||stars<1||stars>5)throw fail('TRAINING_INVALID_RATING');
+  return tx(pool,async db=>{
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.status!=='completed')throw fail('TRAINING_CLOSED',409);
+   const participants=(await db.query("SELECT user_id,checked_in_at FROM sb78.training_members WHERE training_id=$1 AND status='joined'",[trainingId])).rows;
+   if(!participants.some(m=>m.user_id===uid&&m.checked_in_at)||!participants.some(m=>m.user_id===targetUserId)||(uid!==r.owner_user_id&&targetUserId!==r.owner_user_id))throw fail('TRAINING_ACCESS_DENIED',403);
+   await user(db,uid);
+   const target=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[targetUserId])).rows[0];
+   if(!target)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
+   const ratings=Array.isArray(r.source_payload.ratings)?r.source_payload.ratings:[];
+   if(ratings.some(x=>x.reviewerId===uid&&x.targetUserId===targetUserId))throw fail('TRAINING_ALREADY_RATED',409);
+   const rating={trainingId,reviewerId:uid,targetUserId,stars,comment:str(comment,500),tags:Array.isArray(tags)?tags.filter(x=>typeof x==='string').slice(0,10).map(x=>str(x,80)):[],timestamp:now(),kind:uid===r.owner_user_id?'organizer_to_participant':'participant_to_organizer'};
+   const p=target.raw_profile||{},ratingCount=Number(p.ratingCount||0)+1,ratingSum=Number(p.ratingSum||0)+stars;
+   await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[targetUserId,JSON.stringify({ratingCount,ratingSum,rating:Number((ratingSum/ratingCount).toFixed(1))})]);
+   await db.query("UPDATE sb78.trainings SET source_payload=source_payload || $2::jsonb,updated_at=now() WHERE id=$1",[trainingId,JSON.stringify({ratings:[...ratings,rating]})]);
+   return {rating};
   });
  },
  async credit(uid,{trainingId,source}={}){
