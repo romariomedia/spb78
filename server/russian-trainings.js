@@ -93,6 +93,26 @@ export function createRussianTrainingService({pool,now=Date.now}){
    return {training:view(updated,ids)};
   });
  },
+ async credit(uid,{trainingId,source}={}){
+  if(!idOk(trainingId)||!['organizer-completion','participant-completion'].includes(source))throw fail('TRAINING_INVALID_REQUEST');
+  return tx(pool,async db=>{
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.status!=='completed'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
+   if(!m?.checked_in_at||(source==='organizer-completion')!==(r.owner_user_id===uid))throw fail('TRAINING_ACCESS_DENIED',403);
+   const u=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
+   if(!u)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
+   const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},now());
+   if(p.lastTrainingCredit?.dayKey===dayKey)throw fail('TRAINING_ALREADY_CREDITED',409);
+   const total=Number(p.totalWorkouts||0)+1;
+   const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:now(),source,trainingId,trainingTitle:r.title,sport:r.sport};
+   const patch={totalWorkouts:total,lastTrainingCredit:credit};
+   if(p.medalProgress)patch.medalProgress={...p.medalProgress,cycleWorkouts:Number(p.medalProgress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};
+   await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
+   return {total,credit};
+  });
+ },
  async update(uid,{trainingId,training}={}){
   if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
   const d=normalizeTraining(training);
