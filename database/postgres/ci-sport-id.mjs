@@ -45,6 +45,42 @@ try{
  const audit=await pool.query('SELECT action FROM sb78.sport_passport_consent_events WHERE user_id=$1',[a]);
  assert.equal(audit.rows.filter(r=>r.action==='grant').length,2);
  assert.equal(audit.rows.filter(r=>r.action==='revoke').length,2);
+ // Verification requests are private, based on the saved passport, and duplicate-safe.
+ assert.deepEqual(await service.verificationRequests(a),{requests:[]});
+ assert.deepEqual(await service.verificationRequests(b),{requests:[]});
+ await service.updatePassport(a,{level:'pro',rankTitle:'Updated rank',declaredAchievements:[{id:'result-one',title:'Synthetic result',verification:'verified'}]});
+ for(const officialUrl of ['http://example.test/result','https://user:pass@example.test/result','javascript:alert(1)','not a URL']){
+  await assert.rejects(service.requestVerification(a,{claimType:'rank',officialUrl}),{code:'SOCIAL_INVALID_INPUT'});
+ }
+ await assert.rejects(service.requestVerification(a,{claimType:'trainer',officialUrl:'https://example.test/result'}),{code:'SOCIAL_INVALID_INPUT'});
+ await assert.rejects(service.requestVerification(a,{claimType:'achievement',claimId:'missing',officialUrl:'https://example.test/result'}),{code:'SOCIAL_INVALID_INPUT',status:404});
+ const submission={claimType:'rank',officialUrl:'https://example.test/result',note:'Private evidence note',title:'Forged title',status:'verified',uid:b};
+ const concurrent=await Promise.allSettled([service.requestVerification(a,submission),service.requestVerification(a,submission)]);
+ assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(concurrent.find(x=>x.status==='rejected').reason.code,'SOCIAL_VERIFICATION_PENDING');
+ const rankRequest=concurrent.find(x=>x.status==='fulfilled').value.request;
+ assert.equal(rankRequest.title,'Updated rank');
+ assert.equal(rankRequest.status,'pending');
+ assert.match(rankRequest.fingerprint,/^[a-f0-9]{64}$/);
+ clock+=1000;
+ const achievementRequest=(await service.requestVerification(a,{claimType:'achievement',claimId:'result-one',officialUrl:'https://example.test/achievement'})).request;
+ assert.equal(achievementRequest.title,'Synthetic result');
+ assert.equal(achievementRequest.status,'pending');
+ assert.deepEqual((await service.verificationRequests(a)).requests.map(x=>x.id),[achievementRequest.id,rankRequest.id]);
+ assert.deepEqual(await service.verificationRequests(b),{requests:[]});
+ const privacyPublication=await service.publication(a,{operation:'grant',confirmed:true,version});
+ const privacyPassport=(await service.publicPassport(privacyPublication.publicSlug)).sportId;
+ assert.equal(privacyPassport.profile.rankVerification,'declared');
+ assert.equal(privacyPassport.profile.declaredAchievements[0].verification,'declared');
+ for(const privateValue of [rankRequest.id,rankRequest.fingerprint,submission.officialUrl,submission.note,achievementRequest.id]){
+  assert.equal(JSON.stringify(privacyPassport).includes(privateValue),false);
+  assert.equal(JSON.stringify(await service.state(a)).includes(privateValue),false);
+ }
+ await service.publication(a,{operation:'revoke'});
+ await pool.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{isSuspended}','true'::jsonb) WHERE id=$1",[a]);
+ await assert.rejects(service.verificationRequests(a),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(service.requestVerification(a,submission),{code:'SOCIAL_ACCESS_DENIED'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'isSuspended' WHERE id=$1",[a]);
  const first=await Promise.all([service.claim(a),service.claim(a)]);
  assert.equal(first.filter(r=>r.rewardGiven).length,1);
  let result;
