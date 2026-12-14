@@ -93,6 +93,8 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/trainings/complete',async(req,res)=>res.json(await trainings.complete(await subject(req),req.body)));
   app.post('/trainings/credit',async(req,res)=>res.json(await trainings.credit(await subject(req),req.body)));
   app.post('/trainings/rate',async(req,res)=>res.json(await trainings.rate(await subject(req),req.body)));
+  app.post('/trainings/messages',async(req,res)=>res.json(await trainings.messages(await subject(req),req.body)));
+  app.post('/trainings/send-message',async(req,res)=>res.json(await trainings.sendMessage(await subject(req),req.body)));
   app.post('/trainings/cancel',async(req,res)=>res.json(await trainings.cancel(await subject(req),req.body)));
  }
  if(media){
