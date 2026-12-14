@@ -1,0 +1,39 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRussianStageApp} from '../server/russian-stage-app.js';
+const key='a'.repeat(64),email='test@example.test',uid='12345678-1234-1234-1234-123456789abc';
+const identity={provider:'supabase',providerUserId:uid,email};
+const session={accessToken:'access',refreshToken:'refresh',expiresIn:3600};
+test('operator-only auth stage enforces mailbox, pending intent, verified identity and explicit mapping',async t=>{
+ const calls=[];
+ const pool={query:async sql=>({rows:sql.includes('user_identities')?[{id:uid,status:'active'}]:sql.includes('display_name')?[{id:uid,display_name:'Synthetic Athlete',location_name:'Хабаровск'}]:[]})};
+ const registration={begin:async()=>{calls.push('begin');return {intentId:uid,status:'confirmation_required'};},checkPendingIntent:async({intentId})=>{
+  calls.push('check');if(intentId!==uid)throw Object.assign(Error('private error'),{code:'FRESH_INVALID_INTENT',status:400});
+ },complete:async()=>{calls.push('complete');return {uid};}};
+ const auth={verifyEmailOtp:async()=>{calls.push('otp');return session;},signIn:async()=>session,refresh:async()=>session,
+  verifyUserToken:async token=>{if(token!=='access')throw Object.assign(Error('private error'),{code:'LOCAL_AUTH_DENIED',status:401});calls.push('verify');return identity;}};
+ const app=createRussianStageApp({pool,auth,registration,stageKey:key,allowedEmail:email});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const base=`http://127.0.0.1:${server.address().port}`;
+ const request=(path,{body,headers={}}={})=>fetch(base+path,{method:body?'POST':'GET',headers:{'x-sb78-stage-key':key,...(body?{'content-type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
+ assert.equal((await request('/health',{headers:{'x-sb78-stage-key':'wrong'}})).status,404);
+ assert.equal((await request('/health',{headers:{origin:'https://example.test'}})).status,403);
+ assert.equal((await request('/health',{headers:{'x-forwarded-for':'1.2.3.4'}})).status,403);
+ assert.deepEqual(await (await request('/health')).json(),{status:'ok',stage:'russian-auth',production:false});
+ assert.equal((await request('/auth/register',{body:{email:'other@example.test'}})).status,403);assert.deepEqual(calls,[]);
+ assert.equal((await request('/auth/register',{body:{email}})).status,202);
+ assert.equal((await request('/auth/confirm',{body:{email,otp:'123456',intentId:'wrong'}})).status,400);
+ assert.deepEqual(calls,['begin','check']);
+ assert.deepEqual(await (await request('/auth/confirm',{body:{email,otp:'123456',intentId:uid}})).json(),{...session,uid});
+ assert.deepEqual(calls,['begin','check','check','otp','verify','complete']);
+ assert.equal((await request('/auth/me')).status,401);
+ assert.deepEqual(await (await request('/auth/me',{headers:{authorization:'Bearer access'}})).json(),{uid,name:'Synthetic Athlete',city:'Хабаровск'});
+ assert.deepEqual(await (await request('/auth/login',{body:{email,password:'fixture'}})).json(),{...session,uid});
+ assert.deepEqual(await (await request('/auth/refresh',{body:{refreshToken:'refresh'}})).json(),{...session,uid});
+ const denied=await request('/auth/me',{headers:{authorization:'Bearer invalid'}});assert.equal(denied.status,401);assert.deepEqual(await denied.json(),{error:'LOCAL_AUTH_DENIED'});
+ assert.equal((await request('/admin')).status,404);
+});
+test('stage requires explicit strong key and one mailbox',()=>{
+ assert.throws(()=>createRussianStageApp({pool:{},auth:{},registration:{},stageKey:'short',allowedEmail:email}),/STAGE_CONFIG_REQUIRED/);
+ assert.throws(()=>createRussianStageApp({pool:{},auth:{},registration:{},stageKey:key,allowedEmail:''}),/STAGE_CONFIG_REQUIRED/);
+});

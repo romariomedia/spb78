@@ -1,0 +1,30 @@
+# Russian auth stage (SportBuddy78)
+
+2026-12-14: VPS owner confirmed private `sb78` schema (21 empty tables), both application roles NOLOGIN/no superuser, private same-VPS backup with a readable PostgreSQL archive list, and unchanged production release `44f7916fa04558021e78a489971c7f55a06a9d63`. No live switch or real registration has occurred.
+
+The separate operator-only HTTP server `ops/russian-auth-stage.mjs` binds exclusively to `127.0.0.1:3011`. Do not publish through nginx, expose through Docker, configure PM2, or change the live API. Stage requires a one-mailbox allowlist and randomly generated 64-hex-character operator secret. No cross-origin browser or forwarded requests; responses are never cached, raw upstream errors are not returned. Only synthetic/owner-controlled test data is permitted at this stage.
+
+Use `node --env-file=/root/<private-stage-env> ops/russian-auth-stage.mjs` only after database credentials and SMTP have been separately verified. Do not copy production Firebase or Cloudinary credentials into the stage file. Required variables:
+
+```
+SB_RUSSIAN_STAGE_ENABLED=yes
+SB_STAGE_ALLOWED_EMAIL=<one permitted test mailbox>
+SB_STAGE_OPERATOR_KEY=<random 32 bytes, hex>
+SB_REGISTRATION_INTENT_SECRET=<independent random 32 bytes, hex>
+SB_POSTGRES_URL=<restricted sb78_api credential, loopback only>
+SB_SUPABASE_LOCAL_URL=http://127.0.0.1:8000
+SB_SUPABASE_ANON_KEY=<local Supabase anon/publishable key only>
+```
+
+Endpoints require `X-SB78-Stage-Key` and POST body JSON where applicable:
+
+- `GET /health`: only checks private tables via restricted PostgreSQL runtime pool.
+- `POST /auth/register`: email/password, name, gender, city, adultConfirmed, termsAccepted, personalDataAccepted, legalVersion. Returns a short-lived intent UUID; never creates an application profile yet.
+- `POST /auth/confirm`: email, OTP and intentId. Checks the pending intent first, then verifies OTP and the Supabase identity, and inserts the profile and both consents transactionally. Session isn't issued to the caller if completion fails.
+- `POST /auth/login`: email/password, optional intentId for recovery if verified Auth and profile creation were interrupted. Explicit mapping required otherwise.
+- `POST /auth/refresh`: refreshToken; verify that the session still belongs to the allowlisted mailbox with an active linked account.
+- `GET /auth/me`: requires `Authorization: Bearer <accessToken>`; returns just the verified user's own id/name/city.
+
+Supabase email confirmation must be enabled and the local confirmation template must include the OTP token. A loopback-only setup cannot send a usable public link to the private gateway. SMTP configuration, resend/password recovery, actual local Supabase email flow and access-token revocation, persistent and per-IP abuse controls, retention/cleanup of stage and registration intents, full client migration and legal readiness are separate launch gates. The tests use a synthetic Auth implementation even when PostgreSQL is real; no claim of actual emailed OTP delivery yet.
+
+Official reference: https://supabase.com/docs/reference/javascript/auth-verifyotp and https://supabase.com/docs/guides/self-hosting/custom-email-templates.

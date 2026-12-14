@@ -1,0 +1,24 @@
+#!/usr/bin/env node
+import {createRussianAuthClient} from '../server/russian-auth.js';
+import {createRussianPostgresPool} from '../server/russian-postgres.js';
+import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
+import {createRussianStageApp} from '../server/russian-stage-app.js';
+import {createServer} from 'node:http';
+
+// Run manually with a separate private env file. Do not add to PM2, nginx, or
+// the live start command. The bind address is intentionally non-configurable.
+if(process.env.SB_RUSSIAN_STAGE_ENABLED!=='yes')throw Error('STAGE_EXPLICIT_ENABLE_REQUIRED');
+const pool=createRussianPostgresPool();
+try{
+ const auth=createRussianAuthClient();
+ const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET});
+ const app=createRussianStageApp({pool,auth,registration,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
+ const server=createServer(app);
+ server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
+ server.listen(3011,'127.0.0.1',()=>console.log('Russian auth staging API: 127.0.0.1:3011 (operator only)'));
+ const stop=()=>server.close(()=>{void pool.end();});
+ process.once('SIGINT',stop);process.once('SIGTERM',stop);
+}catch{
+ await pool.end();console.error('STAGE_STARTUP_FAILED');process.exitCode=1;
+}

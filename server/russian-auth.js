@@ -100,6 +100,12 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
    }
    return session(await call('token?grant_type=password',{method:'POST',body:{email:normalized,password}}));
   },
+  async verifyEmailOtp(email,token){
+   const normalized=typeof email==='string'?email.trim().toLowerCase():'';
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalized)||normalized.length>320||
+      typeof token!=='string'||!/^\d{6,10}$/.test(token))throw failure('LOCAL_AUTH_INVALID_OTP',400);
+   return session(await call('verify',{method:'POST',body:{email:normalized,token,type:'email'}}));
+  },
   async refresh(refreshToken){
    if(!boundedToken(refreshToken))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
    return session(await call('token?grant_type=refresh_token',{method:'POST',body:{refresh_token:refreshToken}}));

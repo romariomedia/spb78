@@ -1,0 +1,80 @@
+import express from 'express';
+import {timingSafeEqual} from 'node:crypto';
+import {resolveRussianIdentity} from './russian-auth.js';
+
+const stageError=(code,status)=>Object.assign(new Error(code),{code,status});
+const normalizeEmail=value=>typeof value==='string'?value.trim().toLowerCase():'';
+const tokenFrom=req=>{
+ const match=/^Bearer ([^\s]{1,8192})$/.exec(req.get('authorization')||'');
+ if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
+ return match[1];
+};
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+)$/;
+
+/** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
+ * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
+export function createRussianStageApp({pool,auth,registration,stageKey,allowedEmail,now=Date.now}={}){
+ if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
+    !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
+ const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
+ const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
+ let windowStart=now(),attempts=0;
+ app.use((req,res,next)=>{
+  res.set({'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
+  const supplied=Buffer.from(req.get('x-sb78-stage-key')||'','utf8');
+  if(supplied.length!==key.length||!timingSafeEqual(supplied,key))return res.status(404).json({error:'NOT_FOUND'});
+  if(req.get('origin')||req.get('x-forwarded-for')||req.get('x-forwarded-host'))return res.status(403).json({error:'STAGE_LOCAL_ONLY'});
+  if(now()-windowStart>=60000){windowStart=now();attempts=0;}
+  if(++attempts>40)return res.status(429).json({error:'STAGE_RATE_LIMITED'});
+  next();
+ });
+ app.use(express.json({limit:'16kb',strict:true}));
+ const allowEmail=email=>{if(normalizeEmail(email)!==mailbox)throw stageError('STAGE_EMAIL_NOT_ALLOWED',403);};
+ const verify=async token=>{const identity=await auth.verifyUserToken(token);allowEmail(identity.email);return identity;};
+ const account=async token=>resolveRussianIdentity(pool,await verify(token));
+ app.get('/health',async(req,res)=>{
+  await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
+  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
+  res.json({status:'ok',stage:'russian-auth',production:false});
+ });
+ app.post('/auth/register',async(req,res)=>{
+  allowEmail(req.body?.email);
+  res.status(202).json(await registration.begin(req.body));
+ });
+ app.post('/auth/confirm',async(req,res)=>{
+  const {email,otp,intentId}=req.body||{};allowEmail(email);
+  await registration.checkPendingIntent({intentId,email});
+  const session=await auth.verifyEmailOtp(email,otp);
+  await verify(session.accessToken);
+  const result=await registration.complete({intentId,accessToken:session.accessToken});
+  res.json({...session,uid:result.uid});
+ });
+ app.post('/auth/login',async(req,res)=>{
+  const {email,password,intentId}=req.body||{};allowEmail(email);
+  const session=await auth.signIn(email,password);
+  const identity=await verify(session.accessToken);
+  // A confirmation succeeded but profile creation may have been interrupted.
+  // An explicit intent is necessary to recover; no linking by email alone.
+  const result=intentId?await registration.complete({intentId,accessToken:session.accessToken}):await resolveRussianIdentity(pool,identity);
+  res.json({...session,uid:result.uid});
+ });
+ app.post('/auth/refresh',async(req,res)=>{
+  const session=await auth.refresh(req.body?.refreshToken);
+  const {uid}=await account(session.accessToken);
+  res.json({...session,uid});
+ });
+ app.get('/auth/me',async(req,res)=>{
+  const {uid}=await account(tokenFrom(req));
+  const {rows}=await pool.query('SELECT id,display_name,location_name FROM sb78.users WHERE id=$1 AND status=\'active\'',[uid]);
+  if(rows.length!==1)throw stageError('STAGE_ACCOUNT_NOT_FOUND',404);
+  res.json({uid:rows[0].id,name:rows[0].display_name,city:rows[0].location_name});
+ });
+ app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
+ app.use((error,req,res,next)=>{
+  if(res.headersSent)return next(error);
+  if(error?.type==='entity.parse.failed'||error?.type==='entity.too.large')return res.status(400).json({error:'STAGE_INVALID_JSON'});
+  const known=allowedErrors.test(error?.code||'')&&[400,401,403,404,409,429,503].includes(error.status);
+  res.status(known?error.status:503).json({error:known?error.code:'STAGE_UNAVAILABLE'});
+ });
+ return app;
+}

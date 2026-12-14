@@ -62,6 +62,14 @@ export function createFreshRegistrationService({pool,auth,secret,now=Date.now}={
    await auth.signUpEmail(form.email,form.password);
    return {status:'confirmation_required',intentId:id};
   },
+  async checkPendingIntent({intentId,email}={}){
+   if(!UUID.test(intentId||''))throw err('FRESH_INVALID_INTENT');
+   const result=await pool.query('SELECT email_digest,legal_version,expires_at,consumed_at FROM sb78.registration_intents WHERE id=$1',[intentId]);
+   const intent=result.rows[0];
+   if(!intent||intent.consumed_at||!sameDigest(intent.email_digest,digest(secret,emailOf(email))))throw err('FRESH_INTENT_NOT_AVAILABLE',403);
+   if(intent.legal_version!==USER_LEGAL_VERSION)throw err('FRESH_LEGAL_ACCEPTANCE_REQUIRED',409);
+   if(!Number.isFinite(Date.parse(intent.expires_at))||Date.parse(intent.expires_at)<=now())throw err('FRESH_INTENT_EXPIRED',409);
+  },
   async complete({intentId,accessToken}={}){
    if(!UUID.test(intentId||''))throw err('FRESH_INVALID_INTENT');
    const identity=await auth.verifyUserToken(accessToken);

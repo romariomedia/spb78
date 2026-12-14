@@ -55,3 +55,10 @@ test('sign up requests email confirmation without transferring an auto-confirmed
  const insecure=createRussianAuthClient({env,fetchImpl:async()=>json({access_token:'token'})});
  await assert.rejects(insecure.signUpEmail('test@example.test','Password123'),{code:'LOCAL_AUTH_EMAIL_CONFIRMATION_NOT_ENFORCED'});
 });
+test('email OTP uses only local verification and rejects malformed tokens',async()=>{
+ const calls=[];const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({access_token:'access-fixture',refresh_token:'refresh-fixture',token_type:'bearer',expires_in:3600});}});
+ assert.equal((await c.verifyEmailOtp(' TEST@example.test ','123456')).accessToken,'access-fixture');
+ assert.deepEqual(calls,[['http://127.0.0.1:8000/auth/v1/verify',{email:'test@example.test',token:'123456',type:'email'}]]);
+ await assert.rejects(c.verifyEmailOtp('test@example.test','12x456'),{code:'LOCAL_AUTH_INVALID_OTP'});
+ assert.equal(calls.length,1);
+});
