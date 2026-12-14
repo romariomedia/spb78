@@ -52,6 +52,16 @@ try{
  assert.equal((await chats.history(b,{targetUserId:a})).messages.length,1);
  await assert.rejects(chats.send(a,{...payload,text:'Different'}),{code:'SOCIAL_REQUEST_CONFLICT'});
  await assert.rejects(chats.history(c,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
+ assert.equal((await chats.typingStatus(b,{targetUserId:a})).typing,false);
+ await chats.typing(a,{targetUserId:b,typing:true});
+ assert.equal((await chats.typingStatus(b,{targetUserId:a})).typing,true);
+ assert.equal((await chats.typingStatus(a,{targetUserId:b})).typing,false);
+ await assert.rejects(chats.typingStatus(c,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
+ await pool.query("UPDATE sb78.chats SET source_payload=jsonb_set(source_payload,ARRAY[$2::text],to_jsonb(now()-interval '1 second'),true) WHERE id=$1",[m1.chatId,'typing_'+a]);
+ assert.equal((await chats.typingStatus(b,{targetUserId:a})).typing,false);
+ await chats.typing(a,{targetUserId:b,typing:true});
+ await chats.typing(a,{targetUserId:b,typing:false});
+ assert.equal((await chats.typingStatus(b,{targetUserId:a})).typing,false);
  const dialogs=(await chats.list(b)).chats;
  assert.equal(dialogs.length,1);
  assert.equal(dialogs[0].targetUserId,a);
