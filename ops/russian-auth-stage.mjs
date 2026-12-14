@@ -30,7 +30,7 @@ try{
  const friends=process.env.SB_RUSSIAN_FRIENDS_STAGE_ENABLED==='yes'?createRussianFriendService({pool}):undefined;
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');
  const directChats=process.env.SB_RUSSIAN_DIRECT_CHATS_STAGE_ENABLED==='yes'?createRussianDirectChatService({pool}):undefined;
- if(directChats)await pool.query('SELECT 1 FROM sb78.chat_messages LIMIT 1');
+ if(directChats){await pool.query('SELECT 1 FROM sb78.chat_messages LIMIT 1');await pool.query('SELECT 1 FROM sb78.push_outbox LIMIT 1');}
  const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
