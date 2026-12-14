@@ -1,4 +1,5 @@
 import {randomUUID} from 'node:crypto';
+import {feedCutoff} from '../shared/feed-retention.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const postOk=v=>typeof v==='string'&&/^post_[a-f0-9-]{36}$/.test(v);
@@ -17,7 +18,7 @@ function pageInput(input,statuses,validateId){
  if(!statuses.includes(status)||typeof search!=='string'||search.length>100||cursor!==null&&!validateId(cursor)||!Number.isInteger(limit)||limit<1||limit>50)throw fail('ADMIN_INVALID_INPUT');
  return {status,search:search.trim(),cursor,limit};
 }
-export function createRussianModerationAdmin({pool,requireAdmin}={}){
+export function createRussianModerationAdmin({pool,requireAdmin,now=Date.now}={}){
  if(!pool||typeof requireAdmin!=='function')throw fail('ADMIN_CONFIG_REQUIRED',503);
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  return Object.freeze({
@@ -44,7 +45,7 @@ export function createRussianModerationAdmin({pool,requireAdmin}={}){
   },
   async posts(token,input={}){
    await authorize(token);const {status,search,cursor,limit}=pageInput(input,['all','active','hidden','removed'],postOk);
-   const {rows}=await pool.query("SELECT p.id,p.author_user_id,p.status,p.content,p.created_at,p.moderation_revision,u.display_name FROM sb78.feed_posts p LEFT JOIN sb78.users u ON u.id=p.author_user_id WHERE p.id ~ '^post_[a-f0-9-]{36}$' AND p.status IN ('active','hidden','removed') AND ($1='all' OR p.status=$1) AND ($2='' OR p.id=$2 OR p.author_user_id=$2 OR strpos(lower(COALESCE(p.content,'')),lower($2))>0) AND ($3::varchar IS NULL OR p.id>$3) ORDER BY p.id LIMIT $4",[status,search,cursor,limit+1]);
+   const {rows}=await pool.query("SELECT p.id,p.author_user_id,p.status,p.content,p.created_at,p.moderation_revision,u.display_name FROM sb78.feed_posts p LEFT JOIN sb78.users u ON u.id=p.author_user_id WHERE p.id ~ '^post_[a-f0-9-]{36}$' AND p.status IN ('active','hidden','removed') AND ($1='all' OR p.status=$1) AND ($2='' OR p.id=$2 OR p.author_user_id=$2 OR strpos(lower(COALESCE(p.content,'')),lower($2))>0) AND ($3::varchar IS NULL OR p.id>$3) AND p.created_at>$5 AND p.created_at<=$6 ORDER BY p.id LIMIT $4",[status,search,cursor,limit+1,feedCutoff(now()),new Date(now())]);
    return {items:rows.slice(0,limit).map(postView),nextCursor:rows.length>limit?rows[limit-1].id:null};
   },
   async setPostHidden(token,input={}){
@@ -53,7 +54,7 @@ export function createRussianModerationAdmin({pool,requireAdmin}={}){
    return tx(pool,async db=>{
     const {rows:[r]}=await db.query('SELECT id,author_user_id,status,content,created_at,moderation_revision FROM sb78.feed_posts WHERE id=$1 FOR UPDATE',[postId]);
     if(!r)throw fail('ADMIN_POST_NOT_FOUND',404);
-    if(!['active','hidden'].includes(r.status)||r.moderation_revision!==revision)throw fail('ADMIN_MODERATION_STALE',409);
+    if(new Date(r.created_at)<=feedCutoff(now())||!['active','hidden'].includes(r.status)||r.moderation_revision!==revision)throw fail('ADMIN_MODERATION_STALE',409);
     const status=hidden?'hidden':'active';
     if(r.status===status)return {ok:true,id:postId,status,revision,changed:false};
     const {rows:[next]}=await db.query('UPDATE sb78.feed_posts SET status=$2,moderation_revision=moderation_revision+1,updated_at=now() WHERE id=$1 RETURNING moderation_revision',[postId,status]);

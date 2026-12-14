@@ -12,7 +12,7 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>56 THEN
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>57 THEN
     RAISE EXCEPTION 'Missing private tables';
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.public_consent_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.public_consent_events','DELETE') OR NOT has_table_privilege('sb78_runtime','sb78.public_consent_events','INSERT') THEN
@@ -56,6 +56,9 @@ BEGIN
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.chat_reports','DELETE') OR has_column_privilege('sb78_runtime','sb78.chat_reports','excerpt','UPDATE') THEN
     RAISE EXCEPTION 'Complaint evidence must be immutable for runtime';
+  END IF;
+  IF has_table_privilege('sb78_runtime','sb78.feed_expired_daily','DELETE') OR has_table_privilege('sb78_runtime','sb78.feed_expired_daily','TRUNCATE') THEN
+    RAISE EXCEPTION 'Expired feed aggregates cannot be deleted by runtime';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';

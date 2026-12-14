@@ -1,0 +1,14 @@
+[Unit]
+Description=SportBuddy78 30-day feed retention (sample, isolated stage only)
+
+[Service]
+Type=oneshot
+User=sportbuddy-stage
+WorkingDirectory=/opt/sportbuddy78-russian-stage
+EnvironmentFile=/etc/sportbuddy78/russian-stage.env
+ExecStart=/usr/bin/node ops/russian-feed-retention.mjs --apply
+TimeoutStartSec=45min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

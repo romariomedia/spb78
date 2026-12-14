@@ -1,0 +1,10 @@
+[Unit]
+Description=SportBuddy78 nightly feed retention (sample, not installed)
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Moscow
+Persistent=true
+Unit=sb78-feed-retention.service
+
+[Install]
+WantedBy=timers.target

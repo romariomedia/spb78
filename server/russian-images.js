@@ -1,5 +1,6 @@
 import sharp from 'sharp';
 import {PUBLIC_DISSEMINATION_VERSION} from '../shared/public-consent-policy.js';
+import {feedCutoff} from '../shared/feed-retention.js';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
@@ -16,14 +17,20 @@ export function createRussianImageService({pool,media,now=Date.now}={}){
  if(!pool||!media)throw fail('MEDIA_NOT_CONFIGURED',503);
  async function access(viewer,id){
   const actor=await active(pool,viewer);
-  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.metadata->>'purpose' AS purpose,u.raw_profile,c.active AS consent_active,c.version AS consent_version,c.groups FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' LEFT JOIN sb78.public_dissemination_consents c ON c.user_id=u.id WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.cleanup_state='live' AND a.metadata->>'purpose'=ANY($2::text[]) AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,purposes]);
+  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.metadata->>'purpose' AS purpose,a.created_at,u.raw_profile,c.active AS consent_active,c.version AS consent_version,c.groups FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' LEFT JOIN sb78.public_dissemination_consents c ON c.user_id=u.id WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.cleanup_state='live' AND a.metadata->>'purpose'=ANY($2::text[]) AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,purposes]);
   if(!r)throw fail('MEDIA_NOT_FOUND',404);
-  if(r.owner_user_id===viewer)return r.owner_user_id;
+  if(r.owner_user_id===viewer){
+   // An unpublished draft is available for seven days. Older feed assets
+   // remain readable to their owner only while referenced by a current post.
+   if(r.purpose!=='feed-image'||new Date(r.created_at).getTime()>now()-7*86400000)return r.owner_user_id;
+   if((await pool.query("SELECT 1 FROM sb78.feed_posts WHERE media_asset_id=$1 AND author_user_id=$2 AND status IN ('active','hidden') AND created_at>$3 AND created_at<=$4 LIMIT 1",[id,viewer,feedCutoff(now()),new Date(now())])).rowCount)return r.owner_user_id;
+   throw fail('MEDIA_NOT_FOUND',404);
+  }
   if(r.raw_profile?.blockedUserIds?.includes?.(viewer)||actor.raw_profile?.blockedUserIds?.includes?.(r.owner_user_id))throw fail('MEDIA_NOT_FOUND',404);
   const consent=r.consent_active===true&&r.consent_version===PUBLIC_DISSEMINATION_VERSION&&Array.isArray(r.groups);
   if(r.purpose==='avatar'&&consent&&r.groups.includes('identity')&&r.raw_profile?.avatarAssetId===id)return r.owner_user_id;
   if(r.purpose==='portfolio'&&consent&&r.groups.includes('portfolio')&&Array.isArray(r.raw_profile?.portfolioAssetIds)&&r.raw_profile.portfolioAssetIds.includes(id))return r.owner_user_id;
-  if(r.purpose==='feed-image'&&(await pool.query("SELECT 1 FROM sb78.feed_posts WHERE media_asset_id=$1 AND author_user_id=$2 AND status='active' AND publication_consent_version=$3 AND legacy_media_url IS NULL LIMIT 1",[id,r.owner_user_id,FEED_PUBLICATION_CONSENT_VERSION])).rowCount)return r.owner_user_id;
+  if(r.purpose==='feed-image'&&(await pool.query("SELECT 1 FROM sb78.feed_posts WHERE media_asset_id=$1 AND author_user_id=$2 AND status='active' AND publication_consent_version=$3 AND legacy_media_url IS NULL AND created_at>$4 AND created_at<=$5 LIMIT 1",[id,r.owner_user_id,FEED_PUBLICATION_CONSENT_VERSION,feedCutoff(now()),new Date(now())])).rowCount)return r.owner_user_id;
   throw fail('MEDIA_NOT_FOUND',404);
  }
  return Object.freeze({

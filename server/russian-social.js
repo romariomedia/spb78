@@ -5,6 +5,7 @@ import {hasPremiumAccess} from '../shared/access-policy.js';
 import {validateProfileInput} from './profile-input.js';
 import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION,publicConsentDocument,revokedPublicConsentDocument,publicConsentState,consentedPublicProfile} from './public-consent.js';
 
+import {feedCutoff,FEED_RETENTION_DAYS} from '../shared/feed-retention.js';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
 export {FEED_PUBLICATION_CONSENT_VERSION};
 const err=(code,status=400)=>Object.assign(new Error(code),{code,status});
@@ -59,8 +60,8 @@ async function loadPosts(db,rows){
 const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,p.media_asset_id,u.display_name,u.avatar_url,u.subscription_plan
  FROM sb78.feed_posts p JOIN sb78.users u ON u.id=p.author_user_id AND u.status='active'
  WHERE p.status='active' AND p.publication_consent_version=$1 AND p.legacy_media_url IS NULL AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND (p.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM sb78.media_assets a WHERE a.id=p.media_asset_id AND a.owner_user_id=p.author_user_id AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'='feed-image' AND a.cleanup_state='live'))`;
-async function onePost(db,id,lock=false){
- const {rows}=await db.query(postSelect+' AND p.id=$2'+(lock?' FOR UPDATE OF p':''),[FEED_PUBLICATION_CONSENT_VERSION,id]);
+async function onePost(db,id,at,lock=false){
+ const {rows}=await db.query(postSelect+' AND p.id=$2 AND p.created_at>$3 AND p.created_at<=$4'+(lock?' FOR UPDATE OF p':''),[FEED_PUBLICATION_CONSENT_VERSION,id,feedCutoff(at),new Date(at)]);
  if(rows.length!==1)throw err('SOCIAL_POST_NOT_FOUND',404);return rows[0];
 }
 
@@ -101,8 +102,9 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false}
   },
   async listFeed(uid,cursor){
    await active(pool,uid);if(cursor!==undefined&&cursor!==null)checkId(cursor);
-   const {rows}=await pool.query(postSelect+' AND ($2::varchar IS NULL OR p.id>$2) ORDER BY p.id LIMIT 50',[FEED_PUBLICATION_CONSENT_VERSION,cursor??null]);
-   return {posts:await loadPosts(pool,rows),nextCursor:rows.length===50?rows.at(-1).id:null};
+   const at=now();
+   const {rows}=await pool.query(postSelect+' AND p.created_at>$3 AND p.created_at<=$4 AND ($2::varchar IS NULL OR p.id>$2) ORDER BY p.id LIMIT 50',[FEED_PUBLICATION_CONSENT_VERSION,cursor??null,feedCutoff(at),new Date(at)]);
+   return {posts:await loadPosts(pool,rows),nextCursor:rows.length===50?rows.at(-1).id:null,retentionDays:FEED_RETENTION_DAYS};
   },
   async createPost(uid,body={}){return tx(pool,async db=>{
    const user=await active(db,uid,true);if(!user.is_verified)throw err('SOCIAL_VERIFICATION_REQUIRED',403);
@@ -114,9 +116,9 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false}
     const found=await db.query("SELECT id FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' AND metadata->>'purpose'='feed-image' AND cleanup_state='live' FOR SHARE",[asset,uid]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);
    }
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
-   const id='post_'+randomUUID(),date=new Date(now()).toISOString();
+   const at=now(),id='post_'+randomUUID(),date=new Date(at).toISOString();
    await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,asset?'image':null]);
-   return {ok:true,post:(await loadPosts(db,[await onePost(db,id)]))[0]};
+   return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)]))[0]};
   });},
   async mutateFeed(uid,body={}){return tx(pool,async db=>{
    const user=await active(db,uid,true),id=checkId(body.postId);
@@ -128,7 +130,7 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false}
     if(!['active','hidden'].includes(p.status))throw err('SOCIAL_POST_NOT_FOUND',404);
     await db.query("UPDATE sb78.feed_posts SET status='removed',moderation_revision=moderation_revision+1,updated_at=now() WHERE id=$1",[id]);return {ok:true};
    }
-   const post=await onePost(db,id,true);
+   const post=await onePost(db,id,now(),true);
    if(body.operation==='like'){
     const removed=await db.query('DELETE FROM sb78.feed_likes WHERE post_id=$1 AND user_id=$2',[id,uid]);
     if(!removed.rowCount)await db.query('INSERT INTO sb78.feed_likes(post_id,user_id) VALUES($1,$2)',[id,uid]);
