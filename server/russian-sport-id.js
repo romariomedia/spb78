@@ -6,7 +6,14 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async publication(uid,body={}){
+ return {async publicPassport(slug){
+  if(typeof slug!=='string'||! /^[a-f0-9]{32}$/.test(slug))throw fail('SOCIAL_PASSPORT_NOT_FOUND',404);
+  const {rows:[u]}=await pool.query("SELECT display_name,raw_profile FROM sb78.users WHERE status='active' AND raw_profile#>>'{sportPassport,publicSlug}'=$1 AND raw_profile#>'{sportPassport,publicEnabled}'='true'::jsonb AND raw_profile#>'{sportPassport,publicConsent,active}'='true'::jsonb AND raw_profile#>>'{sportPassport,publicConsent,version}'=$2 AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[slug,PUBLIC_VERSION]);
+  if(!u)throw fail('SOCIAL_PASSPORT_NOT_FOUND',404);
+  const raw=u.raw_profile||{},draft=raw.sportPassport||{},sports=Array.isArray(raw.sports)?raw.sports:[];
+  const p=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:''},sports);
+  return {sportId:{identity:{name:u.display_name||'Спортсмен'},profile:{mainSport:p.mainSport,level:p.level,levelLabel:levelLabel(p.level),rankTitle:p.rankTitle,rankVerification:'declared',yearsExperience:p.yearsExperience,declaredAchievements:p.declaredAchievements},stats:{totalWorkouts:Number(raw.totalWorkouts||0)},achievements:p.declaredAchievements,officialResults:[],public:{enabled:true,slug}}};
+ },async publication(uid,body={}){
   const {operation,confirmed,version}=body;
   if(!['grant','revoke'].includes(operation))throw fail('SOCIAL_INVALID_INPUT',400);
   if(operation==='grant'&&(confirmed!==true||version!==PUBLIC_VERSION))throw fail('SOCIAL_CONSENT_REQUIRED',409);
