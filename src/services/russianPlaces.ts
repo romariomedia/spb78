@@ -38,7 +38,7 @@ function strings(v:unknown,max:number,count:number,required=false):string[]{
 function numeric(v:unknown,max:number,integer=false):number|undefined{
  if(v==null)return undefined;if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>max||integer&&!Number.isSafeInteger(v))throw invalid();return v;
 }
-function base(v:unknown){
+function base(v:unknown):Record<string,unknown>&{id:string;isPublished:true;isPromoted:boolean}{
  const r=obj(v);if(!idOk(r.id)||r.isPublished!==true||r.archived===true||typeof r.isPromoted!=='boolean')throw invalid();
  return {...r,id:r.id,isPublished:true as const,isPromoted:r.isPromoted};
 }
@@ -53,7 +53,7 @@ function venue(v:unknown):SportVenue{
 function massage(v:unknown):MassageListing{
  const r=base(v),providerType=r.providerType;
  if(providerType!=='salon'&&providerType!=='private'||!Array.isArray(r.media)||r.media.length>8)throw invalid();
- const media=r.media.map(x=>{const m=obj(x);if(m.type!=='image'&&m.type!=='video')throw invalid();return {type:m.type,url:url(str(m.url,1800,true))};});
+ const media:MassageListing['media']=r.media.map(x=>{const m=obj(x);if(m.type!=='image'&&m.type!=='video')throw invalid();return {type:m.type,url:url(str(m.url,1800,true))};});
  const research=r.research==null?undefined:obj(r.research);
  const rating=research?numeric(research.rating,5):undefined,reviewCount=research?numeric(research.reviewCount,Number.MAX_SAFE_INTEGER,true):undefined;
  if(research&&(rating===undefined||reviewCount===undefined||!/^\d{4}-\d{2}-\d{2}$/.test(str(research.checkedAt,10))))throw invalid();
