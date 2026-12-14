@@ -30,5 +30,19 @@ try{
  const reset=await service.claim(a);
  assert.equal(reset.streak,1);
  assert.equal(reset.medals,8);
+ // Synthetic verified workout state; training credit is tested separately.
+ clock=Date.parse('2027-02-01T12:00:00Z');
+ for(const [tier,workouts,days,next] of [['bronze',1,5,'silver'],['silver',3,7,'gold'],['gold',5,30,'gold']]){
+  for(let i=0;i<7;i++){
+   if(i<workouts){
+    await pool.query("UPDATE sb78.users SET raw_profile=jsonb_set(jsonb_set(jsonb_set(raw_profile,'{medalProgress,cycleWorkouts}',to_jsonb(COALESCE((raw_profile#>>'{medalProgress,cycleWorkouts}')::int,0)+1)),'{medalProgress,hasWorkoutEver}','true'::jsonb),'{medalProgress,lastWorkoutDayKey}',to_jsonb($2::text)) WHERE id=$1",[a,new Date(clock).toISOString().slice(0,10)]);
+   }
+   result=await service.claim(a);
+   clock+=86400000;
+  }
+  assert.equal(result.tierEarned,tier);
+  assert.equal(result.promo.days,days);
+  assert.equal(result.newTier,next);
+ }
  console.log('Sport ID integration passed');
 }finally{await pool.end();}
