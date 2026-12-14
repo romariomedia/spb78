@@ -12,7 +12,7 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>32 THEN
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>34 THEN
     RAISE EXCEPTION 'Missing private tables';
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.public_consent_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.public_consent_events','DELETE') OR NOT has_table_privilege('sb78_runtime','sb78.public_consent_events','INSERT') THEN
@@ -20,6 +20,9 @@ BEGIN
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.admin_audit','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','TRUNCATE') OR NOT has_table_privilege('sb78_runtime','sb78.admin_audit','INSERT') THEN
     RAISE EXCEPTION 'Administrative audit must be append-only for runtime';
+  END IF;
+  IF has_table_privilege('sb78_runtime','sb78.admin_sessions','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_sessions','TRUNCATE') OR has_table_privilege('sb78_runtime','sb78.admin_otp_state','DELETE') THEN
+    RAISE EXCEPTION 'Unexpected administrative authentication privileges';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
