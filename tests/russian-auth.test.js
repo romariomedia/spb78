@@ -50,10 +50,23 @@ test('sign up requests email confirmation without transferring an auto-confirmed
  const calls=[];const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({id});}});
  assert.deepEqual(await c.signUpEmail(' Test@example.test ','Password123'),{confirmationRequired:true});
  assert.deepEqual(calls,[['http://127.0.0.1:8000/auth/v1/signup',{email:'test@example.test',password:'Password123'}]]);
- const duplicate=createRussianAuthClient({env,fetchImpl:async()=>json({message:'existing'},400)});
+ const duplicate=createRussianAuthClient({env,fetchImpl:async()=>json({error_code:'user_already_exists',message:'private'},400)});
  assert.deepEqual(await duplicate.signUpEmail('test@example.test','Password123'),{confirmationRequired:true});
  const insecure=createRussianAuthClient({env,fetchImpl:async()=>json({access_token:'token'})});
  await assert.rejects(insecure.signUpEmail('test@example.test','Password123'),{code:'LOCAL_AUTH_EMAIL_CONFIRMATION_NOT_ENFORCED'});
+});
+test('signup no longer disguises errors as confirmation-required; only known duplicates are enumeration-safe',async()=>{
+ for(const [body,status,code] of [
+  [{message:'private upstream error'},400,'LOCAL_AUTH_SIGNUP_REJECTED'],
+  [{error_code:'email_address_not_authorized',msg:'private'},403,'LOCAL_AUTH_SIGNUP_CONFIG_REJECTED'],
+  [{error_code:'signup_disabled'},422,'LOCAL_AUTH_SIGNUP_CONFIG_REJECTED'],
+  [{error_code:'over_email_send_rate_limit'},422,'LOCAL_AUTH_RATE_LIMITED'],
+  [{error_code:'unexpected_failure'},500,'LOCAL_AUTH_UNAVAILABLE'],
+  [{unexpected:'not a user'},200,'LOCAL_AUTH_INVALID_RESPONSE']
+ ]){
+  const c=createRussianAuthClient({env,fetchImpl:async()=>json(body,status)});
+  await assert.rejects(c.signUpEmail('test@example.test','Password123'),{code});
+ }
 });
 test('email OTP uses only local verification and rejects malformed tokens',async()=>{
  const calls=[];const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({access_token:'access-fixture',refresh_token:'refresh-fixture',token_type:'bearer',expires_in:3600});}});

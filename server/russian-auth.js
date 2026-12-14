@@ -64,6 +64,17 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
   }catch{throw failure('LOCAL_AUTH_UNAVAILABLE');}
   if(!response.ok){
    if(response.status===429)throw failure('LOCAL_AUTH_RATE_LIMITED',429);
+   if(path==='signup'&&[400,401,403,409,422].includes(response.status)){
+    // Never mistake a general 4xx (invalid SMTP/provider/configuration/etc.)
+    // for an enumeration-safe duplicate. Only the documented duplicate codes
+    // are hidden; never emit the original upstream message or response body.
+    let authError;try{authError=await response.json();}catch{/* opaque denial */}
+    const code=authError?.error_code||authError?.code;
+    if(['user_already_exists','email_exists'].includes(code))throw failure('LOCAL_AUTH_SIGNUP_DUPLICATE',409);
+    if(['over_email_send_rate_limit','over_request_rate_limit'].includes(code))throw failure('LOCAL_AUTH_RATE_LIMITED',429);
+    if(['email_address_not_authorized','signup_disabled','email_provider_disabled'].includes(code))throw failure('LOCAL_AUTH_SIGNUP_CONFIG_REJECTED',503);
+    throw failure('LOCAL_AUTH_SIGNUP_REJECTED',400);
+   }
    if([400,401,403,422].includes(response.status))throw failure('LOCAL_AUTH_DENIED',401);
    throw failure('LOCAL_AUTH_UNAVAILABLE');
   }
@@ -86,9 +97,10 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
     // A fresh application account must never be created using an automatically
     // confirmed session. Actual email verification and SMTP are launch gates.
     if(result?.access_token||result?.session?.access_token)throw failure('LOCAL_AUTH_EMAIL_CONFIRMATION_NOT_ENFORCED');
+    if(!uuid.test(result?.id||result?.user?.id||''))throw failure('LOCAL_AUTH_INVALID_RESPONSE');
    }catch(error){
     // Do not disclose whether a valid address is already registered.
-    if(error?.code!=='LOCAL_AUTH_DENIED')throw error;
+    if(error?.code!=='LOCAL_AUTH_SIGNUP_DUPLICATE')throw error;
    }
    return {confirmationRequired:true};
   },

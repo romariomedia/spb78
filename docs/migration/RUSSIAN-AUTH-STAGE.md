@@ -33,4 +33,6 @@ The future branded OTP-only template is `ops/auth-mail-templates/confirmation.ht
 
 For web terminals where interactive input is awkward, pass `SB_STAGE_TEST_EMAIL` and `SB_STAGE_TEST_CONFIRM=TEST` as local environment variables when launching the smoke runner. The explicit TEST authorizes one signup only. The email is no longer hidden when prompted; empty inputs are retried. The confirmation link/OTP remains a hidden input and is never printed or accepted through an environment variable.
 
+If email is not received, interrupt the smoke runner once so the temporary runtime login is revoked. Do not repeat signup blindly. Run `ops/supabase-mail-diagnose.mjs` on the VPS to report only SMTP host/port and placeholder indicators, anonymized recent Auth error categories/statuses, and account/intent counts. It never prints SMTP credentials, raw logs, addresses, or tokens. Inspect the resulting state before retrying or making any change to SMTP configuration. Generic Auth 4xx errors no longer masquerade as confirmation-required; only documented duplicate codes use the enumeration-safe response.
+
 Official reference: https://supabase.com/docs/reference/javascript/auth-verifyotp and https://supabase.com/docs/guides/self-hosting/custom-email-templates.
