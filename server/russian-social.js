@@ -114,7 +114,16 @@ export function createRussianSocialService({pool,now=Date.now}={}){
    return {ok:true,post:(await loadPosts(db,[await onePost(db,id)]))[0]};
   });},
   async mutateFeed(uid,body={}){return tx(pool,async db=>{
-   const user=await active(db,uid,true),id=checkId(body.postId),post=await onePost(db,id,true);
+   const user=await active(db,uid,true),id=checkId(body.postId);
+   if(body.operation==='remove'){
+    const {rows:[p]}=await db.query("SELECT author_user_id,status FROM sb78.feed_posts WHERE id=$1 FOR UPDATE",[id]);
+    if(!p)throw err('SOCIAL_POST_NOT_FOUND',404);
+    if(p.author_user_id!==uid)throw err('SOCIAL_POST_OWNER_REQUIRED',403);
+    if(p.status==='removed')return {ok:true};
+    if(!['active','hidden'].includes(p.status))throw err('SOCIAL_POST_NOT_FOUND',404);
+    await db.query("UPDATE sb78.feed_posts SET status='removed',moderation_revision=moderation_revision+1,updated_at=now() WHERE id=$1",[id]);return {ok:true};
+   }
+   const post=await onePost(db,id,true);
    if(body.operation==='like'){
     const removed=await db.query('DELETE FROM sb78.feed_likes WHERE post_id=$1 AND user_id=$2',[id,uid]);
     if(!removed.rowCount)await db.query('INSERT INTO sb78.feed_likes(post_id,user_id) VALUES($1,$2)',[id,uid]);
@@ -126,10 +135,6 @@ export function createRussianSocialService({pool,now=Date.now}={}){
     const commentId='c_'+randomUUID(),createdAt=new Date(now()).toISOString();
     await db.query('INSERT INTO sb78.feed_comments(id,post_id,author_user_id,content,created_at,publication_consent_version,publication_consent_at) VALUES($1,$2,$3,$4,$5,$6,$5)',[commentId,id,uid,content,createdAt,FEED_PUBLICATION_CONSENT_VERSION]);
     return {comment:{id:commentId,postId:id,authorId:uid,authorName:user.display_name||'Спортсмен',authorAvatar:user.avatar_url||'',content,createdAt},post:(await loadPosts(db,[post]))[0]};
-   }
-   if(body.operation==='remove'){
-    if(post.author_user_id!==uid)throw err('SOCIAL_POST_OWNER_REQUIRED',403);
-    await db.query("UPDATE sb78.feed_posts SET status='removed',updated_at=now() WHERE id=$1",[id]);return {ok:true};
    }
    throw err('SOCIAL_INVALID_FEED_OPERATION');
   });}

@@ -117,6 +117,26 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(s)await call('/auth/revoke',{},s.token,generation,undefined,true);
   },
   reset(){clear();},
+  async moderationUsers(input:{status:'all'|'active'|'suspended';search:string;cursor:string|null},signal?:AbortSignal){
+   const r=await admin('/moderation/users',{...input,limit:20},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(v=>{const x=obj(v),status=x.status;if(status!=='active'&&status!=='suspended')throw invalid();return {id:id(x.id,128),name:str(x.name,180),status,suspended:bool(x.suspended),verified:bool(x.verified),premiumUntil:optionalDate(x.premiumUntil),createdAt:date(x.createdAt),revision:integer(x.revision,1,Number.MAX_SAFE_INTEGER)};});
+   return {items,nextCursor:r.nextCursor===null?null:id(r.nextCursor,128)};
+  },
+  async setSuspension(input:{userId:string;revision:number;suspended:boolean;reason:string},signal?:AbortSignal){
+   const r=await admin('/moderation/suspension',{userId:id(input.userId,128),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),suspended:bool(input.suspended),reason:str(input.reason.trim(),300)},signal),u=obj(r.user);
+   if(r.ok!==true||u.id!==input.userId||u.suspended!==input.suspended)throw invalid();return {changed:bool(r.changed)};
+  },
+  async moderationPosts(input:{status:'all'|'active'|'hidden'|'removed';search:string;cursor:string|null},signal?:AbortSignal){
+   const r=await admin('/moderation/posts',{...input,limit:20},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(v=>{const x=obj(v),status=x.status;if(status!=='active'&&status!=='hidden'&&status!=='removed')throw invalid();return {id:id(x.id),authorId:x.authorId===null?null:id(x.authorId,128),authorName:str(x.authorName,180),status,content:optionalText(x.content,10000),createdAt:date(x.createdAt),revision:integer(x.revision,1,Number.MAX_SAFE_INTEGER)};});
+   return {items,nextCursor:r.nextCursor===null?null:id(r.nextCursor)};
+  },
+  async setPostHidden(input:{postId:string;revision:number;hidden:boolean;reason:string},signal?:AbortSignal){
+   const r=await admin('/moderation/post-visibility',{postId:id(input.postId),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),hidden:bool(input.hidden),reason:str(input.reason.trim(),300)},signal);
+   if(r.ok!==true||r.id!==input.postId||r.status!==(input.hidden?'hidden':'active'))throw invalid();return {changed:bool(r.changed)};
+  },
   async rewardsState(signal?:AbortSignal){
    const r=await admin('/rewards/state',null,signal);
    if(!Array.isArray(r.stock)||r.stock.length!==3)throw invalid();

@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {RussianAdminModerationPanel} from './RussianAdminModerationPanel';
 import {RussianAdminRewardsPanel,RussianAdminVerificationPanel} from './RussianAdminRewardsPanel';
 import type {RussianAdminClient,AdminSubject,AdminOperation} from '../services/russianAdmin';
 type Props={source:RussianAdminClient};
@@ -31,9 +32,9 @@ export function RussianAdminEconomyPanel({source}:Props){
 }
 type EconomyProps=Props&{onLogout:()=>void;onExpired:()=>void};
 function AdminSections(props:EconomyProps){
- const [section,setSection]=useState<'economy'|'rewards'|'verification'>('economy');
- return <div className="space-y-3"><nav aria-label="Разделы администратора" className="flex flex-wrap gap-2">{([['economy','Экономика'],['rewards','Награды'],['verification','Верификация']] as const).map(([id,label])=><button key={id} className="sb-profile-outline" aria-pressed={section===id} onClick={()=>setSection(id)}>{label}</button>)}<button className="sb-profile-outline" onClick={props.onLogout}>Выйти</button></nav>
- {section==='economy'?<Economy {...props}/>:section==='rewards'?<RussianAdminRewardsPanel source={props.source} onExpired={props.onExpired}/>:<RussianAdminVerificationPanel source={props.source} onExpired={props.onExpired}/>}</div>;
+ const [section,setSection]=useState<'economy'|'rewards'|'verification'|'moderation'>('economy');
+ return <div className="space-y-3"><nav aria-label="Разделы администратора" className="flex flex-wrap gap-2">{([['economy','Экономика'],['rewards','Награды'],['verification','Верификация'],['moderation','Модерация']] as const).map(([id,label])=><button key={id} className="sb-profile-outline" aria-pressed={section===id} onClick={()=>setSection(id)}>{label}</button>)}<button className="sb-profile-outline" onClick={props.onLogout}>Выйти</button></nav>
+ {section==='economy'?<Economy {...props}/>:section==='rewards'?<RussianAdminRewardsPanel source={props.source} onExpired={props.onExpired}/>:section==='verification'?<RussianAdminVerificationPanel source={props.source} onExpired={props.onExpired}/>:<RussianAdminModerationPanel source={props.source} onExpired={props.onExpired}/>}</div>;
 }
 function Economy({source,onLogout,onExpired}:EconomyProps){
  const [prices,setPrices]=useState<Awaited<ReturnType<RussianAdminClient['premiumPrices']>>|null>(null);

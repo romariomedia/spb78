@@ -3,6 +3,7 @@ import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
 import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
 import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
+import {createRussianModerationAdmin} from '../server/russian-moderation-admin.js';
 import {createRussianPlaceAdmin} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrmAdmin} from '../server/russian-business-crm.js';
 import {createRussianBusinessAdmin} from '../server/russian-business.js';
@@ -36,7 +37,9 @@ try{
  if(businessCrm&&!business)throw Error('CRM_REQUIRES_BUSINESS');
  const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,stageKey});
+ const moderation=process.env.SB_RUSSIAN_MODERATION_STAGE_ENABLED==='yes'?createRussianModerationAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(moderation)await pool.query('SELECT moderation_revision FROM sb78.users LIMIT 1');
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,moderation,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
