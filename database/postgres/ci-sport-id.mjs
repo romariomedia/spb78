@@ -86,6 +86,27 @@ try{
  // authorizer simulates a separate, validated administrator session.
  assert.throws(()=>createRussianSportVerificationAdmin({pool}),{code:'ADMIN_CONFIG_REQUIRED'});
  const admin=createRussianSportVerificationAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture-admin'?{authorized:true,email:'admin@example.test'}:null});
+ // Admin queue uses the same independent authorization as review.
+ await assert.rejects(admin.list('ordinary-user',{authorized:true}),{code:'ADMIN_ACCESS_DENIED'});
+ for(const invalid of [{limit:0},{limit:51},{limit:'2'},{status:'unknown'},{claimType:'trainer'}]){
+  await assert.rejects(admin.list('fixture-admin',invalid),{code:'ADMIN_INVALID_INPUT'});
+ }
+ await assert.rejects(admin.list('fixture-admin',{cursor:'invalid'}),{code:'ADMIN_INVALID_CURSOR'});
+ const queueFirst=await admin.list('fixture-admin',{status:'pending',limit:1});
+ assert.equal(queueFirst.requests.length,1);
+ assert.equal(queueFirst.requests[0].id,achievementRequest.id);
+ assert.equal(queueFirst.requests[0].userId,a);
+ assert.equal(queueFirst.requests[0].userName,'Synthetic athlete');
+ assert.equal(queueFirst.requests[0].requestVersion,achievementRequest.requestVersion);
+ assert.ok(queueFirst.nextCursor);
+ assert.equal('fingerprint' in queueFirst.requests[0],false);
+ assert.equal('raw_profile' in queueFirst.requests[0],false);
+ const queueSecond=await admin.list('fixture-admin',{status:'pending',limit:1,cursor:queueFirst.nextCursor});
+ assert.equal(queueSecond.requests[0].id,rankRequest.id);
+ assert.equal(queueSecond.requests[0].officialUrl,submission.officialUrl);
+ assert.equal(queueSecond.nextCursor,null);
+ await assert.rejects(admin.list('fixture-admin',{status:'approved',cursor:queueFirst.nextCursor}),{code:'ADMIN_INVALID_CURSOR'});
+ assert.deepEqual((await admin.list('fixture-admin',{claimType:'rank'})).requests.map(r=>r.id),[rankRequest.id]);
  const review=(request,operation='approve',note='')=>({userId:a,requestId:request.id,expectedVersion:request.requestVersion,operation,note});
  await assert.rejects(admin.review('ordinary-user',{...review(rankRequest),authorized:true,email:'forged@example.test'}),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(admin.review('fixture-admin',{...review(rankRequest),userId:b}),{code:'ADMIN_VERIFICATION_NOT_FOUND'});
@@ -95,6 +116,8 @@ try{
  assert.equal(approvals.find(x=>x.status==='rejected').reason.code,'ADMIN_VERIFICATION_STALE');
  const approved=approvals.find(x=>x.status==='fulfilled').value.request;
  assert.equal(approved.status,'approved');
+ assert.deepEqual((await admin.list('fixture-admin',{status:'approved'})).requests.map(r=>r.id),[rankRequest.id]);
+ assert.deepEqual((await admin.list('fixture-admin',{status:'pending'})).requests.map(r=>r.id),[achievementRequest.id]);
  assert.equal((await service.state(a)).profile.rankVerification,'verified');
  await assert.rejects(service.requestVerification(a,submission),{code:'SOCIAL_VERIFICATION_ALREADY_APPROVED'});
  const approvedPublication=await service.publication(a,{operation:'grant',confirmed:true,version});
