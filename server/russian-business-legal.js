@@ -41,7 +41,7 @@ export async function insertBusinessContract(db,{payment,serviceStart,serviceUnt
   if(!((payment.interval==='monthly'&&payment.months===1)||(payment.interval==='yearly'&&payment.months===12)))throw fail('SOCIAL_INVALID_INPUT');
  }else if(payment.product==='business_promotion'){if(payment.days!==7)throw fail('SOCIAL_INVALID_INPUT');}
  else throw fail('SOCIAL_INVALID_INPUT');
- const contract=buildBusinessContractSnapshot({payment,serviceStart:new Date(start),serviceUntil:new Date(until),createdAt:new Date(at)});
+ const contract={...buildBusinessContractSnapshot({payment,serviceStart:new Date(start),serviceUntil:new Date(until),createdAt:new Date(at)}),test:payment.test===true};
  await db.query('INSERT INTO sb78.business_contracts(id,contract_number,contract_version,owner_user_id,subject_type,subject_id,subject_label,product,amount_rub,currency,payment_id,accepted_at,created_at,service_start,service_until,contract_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)',[contract.id,contract.contractNumber,contract.contractVersion,contract.ownerUserId,contract.subjectType,contract.subjectId,contract.subjectLabel,contract.product,contract.amountRub,contract.currency,contract.paymentId,contract.acceptedAt,contract.createdAt,contract.serviceStart,contract.serviceUntil,JSON.stringify({...contract,profileRevision:payment.profileRevision})]);
  return contract;
 }
@@ -65,9 +65,9 @@ export function createRussianBusinessLegal({pool}={}){
    const {limit=30,cursor=null}=input||{};
    if(!Number.isInteger(limit)||limit<1||limit>50)throw fail('SOCIAL_INVALID_INPUT');
    if(cursor!==null&&(!cursor||typeof cursor!=='object'||typeof cursor.createdAt!=='string'||!Number.isFinite(Date.parse(cursor.createdAt))||!idOk(cursor.id)))throw fail('SOCIAL_INVALID_INPUT');
-   const {rows}=await pool.query('SELECT id,contract_number,contract_version,subject_type,subject_id,subject_label,product,amount_rub,currency,created_at,service_start,service_until FROM sb78.business_contracts WHERE owner_user_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::varchar)) ORDER BY created_at DESC,id DESC LIMIT $4',[uid,cursor?.createdAt??null,cursor?.id??null,limit+1]);
+   const {rows}=await pool.query('SELECT id,contract_number,contract_version,subject_type,subject_id,subject_label,product,amount_rub,currency,created_at,service_start,service_until,contract_snapshot->'test' AS test FROM sb78.business_contracts WHERE owner_user_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::varchar)) ORDER BY created_at DESC,id DESC LIMIT $4',[uid,cursor?.createdAt??null,cursor?.id??null,limit+1]);
    const page=rows.slice(0,limit),last=page.at(-1);
-   return {contracts:page.map(r=>({id:r.id,contractNumber:r.contract_number,contractVersion:r.contract_version,subjectType:r.subject_type,subjectId:r.subject_id,subjectLabel:r.subject_label,product:r.product,amountRub:Number(r.amount_rub),currency:r.currency,createdAt:r.created_at,serviceStart:r.service_start,serviceUntil:r.service_until})),nextCursor:rows.length>limit?{createdAt:last.created_at,id:last.id}:null};
+   return {contracts:page.map(r=>({id:r.id,contractNumber:r.contract_number,contractVersion:r.contract_version,subjectType:r.subject_type,subjectId:r.subject_id,subjectLabel:r.subject_label,product:r.product,amountRub:Number(r.amount_rub),currency:r.currency,createdAt:r.created_at,serviceStart:r.service_start,serviceUntil:r.service_until,test:r.test===true})),nextCursor:rows.length>limit?{createdAt:last.created_at,id:last.id}:null};
   },
   async download(uid,{contractId}={}){
    await active(pool,uid);
@@ -75,7 +75,7 @@ export function createRussianBusinessLegal({pool}={}){
    const {rows:[r]}=await pool.query('SELECT contract_number,contract_snapshot FROM sb78.business_contracts WHERE id=$1 AND owner_user_id=$2',[contractId,uid]);
    if(!r)throw fail('SOCIAL_BUSINESS_CONTRACT_NOT_FOUND',404);
    const safe=r.contract_number.replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80);
-   return {filename:'SportBuddy78-contract-'+safe+'.rtf',bytes:Buffer.from(renderBusinessContractRtf(r.contract_snapshot),'utf8')};
+   return {filename:'SportBuddy78-'+(r.contract_snapshot.test===true?'TEST-':'')+'contract-'+safe+'.rtf',bytes:Buffer.from(renderBusinessContractRtf(r.contract_snapshot),'utf8')};
   }
  });
 }

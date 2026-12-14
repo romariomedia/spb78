@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianBusinessPayments} from '../server/russian-business-payments.js';
 import {createRussianBusinessLegal} from '../server/russian-business-legal.js';
 import {createRussianBusinessService} from '../server/russian-business.js';
 import {createRussianPremiumPayments,createRussianYooKassaTestProvider} from '../server/russian-premium-payments.js';
@@ -93,7 +94,14 @@ try{
  if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
  const businessLegal=business?createRussianBusinessLegal({pool}):undefined;
  if(businessLegal)await pool.query('SELECT revision FROM sb78.business_legal_profiles LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ let businessPayments;
+ if(process.env.SB_RUSSIAN_BUSINESS_PAYMENT_TEST_STAGE_ENABLED==='yes'){
+  if(!businessLegal)throw Error('BUSINESS_PAYMENTS_REQUIRE_LEGAL');
+  await pool.query('SELECT 1 FROM sb78.business_payment_intents LIMIT 1');
+  const provider=createRussianYooKassaTestProvider({shopId:process.env.SB_YOOKASSA_TEST_SHOP_ID,secret:process.env.SB_YOOKASSA_TEST_SECRET});
+  businessPayments=createRussianBusinessPayments({pool,provider,enabled:true,fiscal:{vatCode:Number(process.env.SB_YOOKASSA_TEST_VAT_CODE),paymentMode:process.env.SB_YOOKASSA_TEST_PAYMENT_MODE,...(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE?{taxSystemCode:Number(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE)}:{})}});
+ }
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

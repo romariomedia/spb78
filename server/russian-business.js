@@ -25,7 +25,7 @@ function project(r,enabled,at){
  const allowed=eligible&&!r.admin_paused&&(!commercial||(!r.owner_user_id&&r.subject_type!=='trainer')||activeUntil>at);
  return {subjectType:r.subject_type,subjectId:r.subject_id,label:r.label,ownerUserId:r.owner_user_id,activeUntil:activeUntil?new Date(activeUntil).toISOString():null,paidUntil:iso(r.paid_until),complimentaryUntil:iso(r.complimentary_until),foundingCoachUntil:iso(r.founding_coach_until),promotedUntil:iso(r.promoted_until),adminPaused:!!r.admin_paused,allowed,isPromoted:allowed&&ms(r.promoted_until)>at,checkoutAvailable:false};
 }
-async function subject(db,type,id,lock=false){
+export async function resolveRussianBusinessSubject(db,type,id,lock=false){
  if(!types.includes(type)||!idOk(id)||(type==='trainer'&&!uidOk(id)))throw fail('ADMIN_INVALID_INPUT');
  if(type==='trainer'){
   const {rows:[u]}=await db.query('SELECT id,display_name,status,raw_profile FROM sb78.users WHERE id=$1'+(lock?' FOR UPDATE':''),[id]);
@@ -43,7 +43,7 @@ export function createRussianBusinessService({pool,now=Date.now}={}){
   const {rows:[u]}=await pool.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1',[uid]);if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
   const cfg=await config(pool),at=now();
   const {rows}=await pool.query('SELECT * FROM sb78.business_listing_accounts WHERE owner_user_id=$1 ORDER BY subject_type,subject_id',[uid]);
-  if(verifiedRussianTrainer(u.raw_profile))rows.unshift(await subject(pool,'trainer',uid));
+  if(verifiedRussianTrainer(u.raw_profile))rows.unshift(await resolveRussianBusinessSubject(pool,'trainer',uid));
   return {...cfg,commercialOpen:cfg.enabled&&at>=LAUNCH,checkoutAvailable:false,subscriptions:rows.map(r=>project(r,cfg.enabled,at))};
  }});
 }
@@ -80,7 +80,7 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[key]);
     const {rows:[prior]}=await db.query('SELECT payload FROM sb78.billing_ledger WHERE id=$1',[key]);
     if(prior){if(prior.payload.signature!==signature)throw fail('ADMIN_BUSINESS_CONFLICT',409);return {...prior.payload.result,created:false};}
-    const r=await subject(db,type,id,true),at=now(),cfg=await config(db);
+    const r=await resolveRussianBusinessSubject(db,type,id,true),at=now(),cfg=await config(db);
     if(!r.owner_user_id&&['grant','founding','promote'].includes(operation))throw fail('ADMIN_BUSINESS_OWNER_REQUIRED',409);
     const next={...r};
     if(operation==='pause'||operation==='resume')next.admin_paused=operation==='pause';

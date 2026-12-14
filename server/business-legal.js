@@ -158,6 +158,7 @@ export function renderBusinessContractRtf(contract){
     :customer.entityType==='legal_entity'?'Юридическое лицо'
     :'Плательщик налога на профессиональный доход';
   const lines=[
+    ...(c.test===true?[['ТЕСТОВЫЙ ДОКУМЕНТ — НЕ ПОДТВЕРЖДАЕТ РЕАЛЬНУЮ ОПЛАТУ',true]]:[]),
     ['ДОГОВОР ОКАЗАНИЯ ИНФОРМАЦИОННЫХ И ЦИФРОВЫХ УСЛУГ',true],
     [`№ ${c.contractNumber}`,true],
     [`г. Санкт-Петербург                                      ${formatRuDate(c.createdAt)}`,false],
