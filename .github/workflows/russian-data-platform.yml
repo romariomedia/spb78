@@ -57,3 +57,4 @@ jobs:
           node database/postgres/ci-fresh-registration.mjs
           node database/postgres/ci-social.mjs
           node database/postgres/ci-media.mjs
+          node database/postgres/ci-trainings.mjs
