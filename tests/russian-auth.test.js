@@ -68,6 +68,13 @@ test('signup no longer disguises errors as confirmation-required; only known dup
   await assert.rejects(c.signUpEmail('test@example.test','Password123'),{code});
  }
 });
+test('Auth refuses passwords beyond bcrypt byte limit before contacting upstream',async()=>{
+ const c=createRussianAuthClient({env,fetchImpl:async()=>{throw Error('must not call');}});
+ for(const password of ['Password1'+'x'.repeat(65),'Пароль1'+'я'.repeat(35)]){
+  await assert.rejects(c.signUpEmail('test@example.test',password),{code:'LOCAL_AUTH_INVALID_CREDENTIALS'});
+  await assert.rejects(c.signIn('test@example.test',password),{code:'LOCAL_AUTH_INVALID_CREDENTIALS'});
+ }
+});
 test('email OTP uses only local verification and rejects malformed tokens',async()=>{
  const calls=[];const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({access_token:'access-fixture',refresh_token:'refresh-fixture',token_type:'bearer',expires_in:3600});}});
  assert.equal((await c.verifyEmailOtp(' TEST@example.test ','123456')).accessToken,'access-fixture');

@@ -88,7 +88,7 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
   async signUpEmail(email,password){
    const normalized=typeof email==='string'?email.trim().toLowerCase():'';
    if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalized)||normalized.length>320||
-      typeof password!=='string'||password.length<6||password.length>1024||
+      typeof password!=='string'||password.length<6||Buffer.byteLength(password,'utf8')>72||
       !/[a-zA-Zа-яА-ЯёЁ]/.test(password)||!/[0-9]/.test(password)){
     throw failure('LOCAL_AUTH_INVALID_CREDENTIALS',400);
    }
@@ -107,7 +107,7 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
   async signIn(email,password){
    const normalized=typeof email==='string'?email.trim().toLowerCase():'';
    if(!normalized||normalized.length>320||!normalized.includes('@')||
-      typeof password!=='string'||password.length===0||password.length>1024){
+      typeof password!=='string'||password.length===0||Buffer.byteLength(password,'utf8')>72){
     throw failure('LOCAL_AUTH_INVALID_CREDENTIALS',400);
    }
    return session(await call('token?grant_type=password',{method:'POST',body:{email:normalized,password}}));

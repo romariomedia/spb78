@@ -7,7 +7,7 @@ const input={email:'person@example.test',password:'Password123',name:'Тесто
 test('fresh registration requires separate consents and 18+ before sending credentials anywhere',async()=>{
  let sent=0,writes=0;
  const svc=createFreshRegistrationService({pool:{query:async()=>{writes++;}},auth:{signUpEmail:async()=>{sent++;}},secret});
- for(const patch of [{termsAccepted:false},{personalDataAccepted:false},{legalVersion:'obsolete'},{adultConfirmed:false},{city:'bad'},{gender:'bad'},{name:'person@example.test'}]){
+ for(const patch of [{termsAccepted:false},{personalDataAccepted:false},{legalVersion:'obsolete'},{adultConfirmed:false},{city:'bad'},{gender:'bad'},{name:'person@example.test'},{password:'Password1'+'x'.repeat(65)},{password:'Пароль1'+'я'.repeat(35)}]){
   await assert.rejects(svc.begin({...input,...patch}));
  }
  assert.equal(sent,0);assert.equal(writes,0);

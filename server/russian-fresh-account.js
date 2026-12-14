@@ -20,7 +20,7 @@ function validate(input={}){
  if(input.termsAccepted!==true||input.personalDataAccepted!==true||input.legalVersion!==USER_LEGAL_VERSION){
   throw err('FRESH_LEGAL_ACCEPTANCE_REQUIRED',409);
  }
- if(typeof input.password!=='string'||input.password.length<6||input.password.length>1024||
+ if(typeof input.password!=='string'||input.password.length<6||Buffer.byteLength(input.password,'utf8')>72||
     !/[a-zA-Zа-яА-ЯёЁ]/.test(input.password)||!/[0-9]/.test(input.password))throw err('FRESH_INVALID_PASSWORD');
  return {email,name,gender:input.gender,city:input.city,password:input.password};
 }

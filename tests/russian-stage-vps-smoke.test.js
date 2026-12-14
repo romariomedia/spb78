@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseEmailConfirmation,scramVerifier,stageInputFromEnv} from '../ops/russian-stage-vps-smoke.mjs';
+import {parseEmailConfirmation,scramVerifier,stageInputFromEnv,newTestPassword} from '../ops/russian-stage-vps-smoke.mjs';
 import {createHash,createHmac,pbkdf2Sync} from 'node:crypto';
 
 test('default confirmation URL is parsed locally; no request to its host is needed',()=>{
@@ -28,4 +28,7 @@ test('operator can pass email and explicit confirmation before stdin prompt with
  assert.deepEqual(stageInputFromEnv({SB_STAGE_TEST_EMAIL:' Test@Example.Test ',SB_STAGE_TEST_CONFIRM:'TEST'}),{email:'test@example.test',confirmed:true});
  assert.throws(()=>stageInputFromEnv({SB_STAGE_TEST_EMAIL:'invalid'}),/STAGE_INVALID_TEST_EMAIL/);
  assert.throws(()=>stageInputFromEnv({SB_STAGE_TEST_CONFIRM:'yes'}),/STAGE_CANCELLED/);
+});
+test('random test password fits actual Supabase bcrypt limit and has sufficient entropy',()=>{
+ const pw=newTestPassword();assert.ok(Buffer.byteLength(pw,'utf8')<=72);assert.match(pw,/^Sb78Test9-[a-f0-9]{48}$/);assert.notEqual(pw,newTestPassword());
 });

@@ -39,6 +39,7 @@ export function stageInputFromEnv(env=process.env){
  if(confirmation!==undefined&&confirmation!=='TEST')fail('STAGE_CANCELLED');
  return {email,confirmed:confirmation==='TEST'};
 }
+export const newTestPassword=()=>`Sb78Test9-${randomBytes(24).toString('hex')}`;
 
 export function scramVerifier(password,salt=randomBytes(16)){
  const it=4096,salted=pbkdf2Sync(password,salt,it,32,'sha256');
@@ -76,7 +77,7 @@ async function main(){
  if(!/^[A-Za-z0-9_-]{1,80}$/.test(tenant||''))fail('STAGE_POOLER_TENANT_REQUIRED');
  const auth=createRussianAuthClient({env:{SB_SUPABASE_LOCAL_URL:'http://127.0.0.1:8000',SB_SUPABASE_ANON_KEY:config.ANON_KEY}});
  const state=sql(`SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM auth.users) AND NOT EXISTS(SELECT 1 FROM sb78.users)
-   AND NOT EXISTS(SELECT 1 FROM sb78.registration_intents)
+   AND NOT EXISTS(SELECT 1 FROM sb78.registration_intents WHERE consumed_at IS NOT NULL)
    AND EXISTS(SELECT 1 FROM pg_roles WHERE rolname='sb78_api' AND NOT rolcanlogin AND NOT rolsuper AND NOT rolcreatedb AND NOT rolcreaterole AND NOT rolreplication AND NOT rolbypassrls)
    AND pg_has_role('sb78_api','sb78_runtime','USAGE') AND has_schema_privilege('sb78_api','sb78','USAGE')
    AND NOT has_schema_privilege('sb78_api','sb78','CREATE') AND NOT has_schema_privilege('sb78_api','public','CREATE')
@@ -119,7 +120,7 @@ async function main(){
    return result;
   };
   await request('/health');
-  const userPassword='Sb78Test9-'+random();
+  const userPassword=newTestPassword();
   const {intentId}=await request('/auth/register',{email,password:userPassword,name:'Тестовый Атлет',gender:'male',city:'khb',adultConfirmed:true,termsAccepted:true,personalDataAccepted:true,legalVersion:USER_LEGAL_VERSION});
   console.log('Регистрация принята. Проверь входящие и спам. НЕ переходи по ссылке из письма.');
   console.log('Скопируй код или полную ссылку из письма в скрытый локальный ввод; не присылай их в чат.');

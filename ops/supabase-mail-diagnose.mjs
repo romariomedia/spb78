@@ -22,6 +22,7 @@ export function summarizeAuthLogs(logText){
   ['smtp_relay_rejected',/relay access denied|relay denied|\b550\b|\b553\b|sender address rejected/i],
   ['smtp_tls_error',/x509|tls handshake|certificate verify|certificate signed/i],
   ['email_rate_limit',/over_email_send_rate_limit|email rate limit|too many emails/i],
+  ['password_validation_rejected',/password cannot be longer|password should be at least|password strength|weak_password/i],
   ['signup_denied',/signup_disabled|email_provider_disabled|email_address_not_authorized|validation_failed/i],
   ['smtp_send_error',/failed to send.{0,40}(email|mail)|error sending.{0,40}(email|mail)|smtp.{0,30}(error|failed)|gomail/i]
  ];
