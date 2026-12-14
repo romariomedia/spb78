@@ -62,6 +62,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/023_moderation.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/024_chat_reports.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/025_analytics.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/026_media_cleanup.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.
@@ -78,6 +79,7 @@ jobs:
           node database/postgres/ci-fresh-registration.mjs
           node database/postgres/ci-social.mjs
           node database/postgres/ci-media.mjs
+          node database/postgres/ci-media-cleanup.mjs
           node database/postgres/ci-trainings.mjs
           node database/postgres/ci-friends.mjs
           node database/postgres/ci-matches.mjs

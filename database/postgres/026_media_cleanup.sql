@@ -1,0 +1,10 @@
+BEGIN;
+ALTER TABLE sb78.media_assets ADD COLUMN IF NOT EXISTS cleanup_state text NOT NULL DEFAULT 'live' CHECK(cleanup_state IN ('live','queued','deleted'));
+ALTER TABLE sb78.media_assets ADD COLUMN IF NOT EXISTS cleanup_attempts integer NOT NULL DEFAULT 0 CHECK(cleanup_attempts>=0);
+ALTER TABLE sb78.media_assets ADD COLUMN IF NOT EXISTS cleanup_next_at timestamptz;
+ALTER TABLE sb78.media_assets ADD COLUMN IF NOT EXISTS cleanup_deleted_at timestamptz;
+CREATE INDEX IF NOT EXISTS media_cleanup_live_idx ON sb78.media_assets(created_at,id) WHERE cleanup_state='live' AND provider='supabase_storage' AND metadata->>'purpose' IN ('avatar','portfolio','feed-image');
+CREATE INDEX IF NOT EXISTS media_cleanup_queue_idx ON sb78.media_assets(cleanup_next_at,id) WHERE cleanup_state='queued';
+CREATE INDEX IF NOT EXISTS media_cleanup_feed_ref_idx ON sb78.feed_posts(media_asset_id) WHERE media_asset_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS media_cleanup_chat_ref_idx ON sb78.chat_messages(media_asset_id) WHERE media_asset_id IS NOT NULL;
+COMMIT;

@@ -87,6 +87,7 @@ export function createRussianStorageClient({env=process.env,fetchImpl=fetch}={})
    return Buffer.concat(chunks,size);
   },
   async remove(key){
+   if(typeof key!=='string'||!objectKey.test(key))throw failure('MEDIA_INVALID_KEY');
    // Supabase Storage object removal API accepts an array of object keys.
    await request(base+'object/'+encodeURIComponent(bucket),{
     method:'DELETE',headers:{'Content-Type':'application/json'},
@@ -134,7 +135,7 @@ export function createRussianMediaService({pool,storage}={}){
    if(typeof id!=='string'||!uuid.test(id))throw failure('MEDIA_INVALID_ID');
    await active(uid);
    const {rows}=await pool.query(
-    "SELECT provider_key,mime_type,bytes,sha256 FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND metadata->>'visibility'='private'",
+    "SELECT provider_key,mime_type,bytes,sha256 FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND metadata->>'visibility'='private' AND cleanup_state='live'",
     [id,uid]
    );
    if(rows.length!==1)throw failure('MEDIA_NOT_FOUND',404);

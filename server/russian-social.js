@@ -58,7 +58,7 @@ async function loadPosts(db,rows){
 }
 const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,p.media_asset_id,u.display_name,u.avatar_url,u.subscription_plan
  FROM sb78.feed_posts p JOIN sb78.users u ON u.id=p.author_user_id AND u.status='active'
- WHERE p.status='active' AND p.publication_consent_version=$1 AND p.legacy_media_url IS NULL AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND (p.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM sb78.media_assets a WHERE a.id=p.media_asset_id AND a.owner_user_id=p.author_user_id AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'='feed-image'))`;
+ WHERE p.status='active' AND p.publication_consent_version=$1 AND p.legacy_media_url IS NULL AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND (p.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM sb78.media_assets a WHERE a.id=p.media_asset_id AND a.owner_user_id=p.author_user_id AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'='feed-image' AND a.cleanup_state='live'))`;
 async function onePost(db,id,lock=false){
  const {rows}=await db.query(postSelect+' AND p.id=$2'+(lock?' FOR UPDATE OF p':''),[FEED_PUBLICATION_CONSENT_VERSION,id]);
  if(rows.length!==1)throw err('SOCIAL_POST_NOT_FOUND',404);return rows[0];
@@ -111,7 +111,7 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false}
    if(body.mediaUrl||body.mediaType||body.mediaAssetId&&!allowImages)throw err('SOCIAL_MEDIA_NOT_READY',409);
    const asset=body.mediaAssetId??null;
    if(asset!==null){if(typeof asset!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(asset))throw err('SOCIAL_INVALID_POST');
-    const found=await db.query("SELECT id FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' AND metadata->>'purpose'='feed-image' FOR SHARE",[asset,uid]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);
+    const found=await db.query("SELECT id FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' AND metadata->>'purpose'='feed-image' AND cleanup_state='live' FOR SHARE",[asset,uid]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);
    }
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
    const id='post_'+randomUUID(),date=new Date(now()).toISOString();

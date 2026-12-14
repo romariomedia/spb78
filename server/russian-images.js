@@ -16,7 +16,7 @@ export function createRussianImageService({pool,media,now=Date.now}={}){
  if(!pool||!media)throw fail('MEDIA_NOT_CONFIGURED',503);
  async function access(viewer,id){
   const actor=await active(pool,viewer);
-  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.metadata->>'purpose' AS purpose,u.raw_profile,c.active AS consent_active,c.version AS consent_version,c.groups FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' LEFT JOIN sb78.public_dissemination_consents c ON c.user_id=u.id WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'=ANY($2::text[]) AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,purposes]);
+  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.metadata->>'purpose' AS purpose,u.raw_profile,c.active AS consent_active,c.version AS consent_version,c.groups FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' LEFT JOIN sb78.public_dissemination_consents c ON c.user_id=u.id WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.cleanup_state='live' AND a.metadata->>'purpose'=ANY($2::text[]) AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,purposes]);
   if(!r)throw fail('MEDIA_NOT_FOUND',404);
   if(r.owner_user_id===viewer)return r.owner_user_id;
   if(r.raw_profile?.blockedUserIds?.includes?.(viewer)||actor.raw_profile?.blockedUserIds?.includes?.(r.owner_user_id))throw fail('MEDIA_NOT_FOUND',404);
@@ -45,7 +45,7 @@ export function createRussianImageService({pool,media,now=Date.now}={}){
     const {rows:[lock]}=await db.query("SELECT pg_try_advisory_xact_lock(hashtext($1)) AS locked",['image-upload:'+uid]);
     if(!lock.locked)throw fail('MEDIA_UPLOAD_BUSY',429);
     await active(db,uid,true);
-    const {rows:[q]}=await db.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=ANY($3::text[])",[uid,new Date(now()-86400000),purposes]);
+    const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=ANY($3::text[])",[uid,new Date(now()-86400000),purposes]);
     if(q.total>=100||q.recent>=20)throw fail('MEDIA_QUOTA_EXCEEDED',429);
     const r=await media.upload(uid,normalized,'image/jpeg',{purpose,db});
     return {...r,purpose};
@@ -59,7 +59,7 @@ export function createRussianImageService({pool,media,now=Date.now}={}){
     const user=await active(db,uid,true),before=refs(user);
     if(before.revision!==revision)throw fail('MEDIA_PROFILE_STALE',409);
     const ids=[...(avatarAssetId?[avatarAssetId]:[]),...portfolioAssetIds];
-    const {rows}=await db.query("SELECT id,metadata->>'purpose' AS purpose FROM sb78.media_assets WHERE id=ANY($1::uuid[]) AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' FOR SHARE",[ids,uid]);
+    const {rows}=await db.query("SELECT id,metadata->>'purpose' AS purpose FROM sb78.media_assets WHERE id=ANY($1::uuid[]) AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' AND cleanup_state='live' FOR SHARE",[ids,uid]);
     if(avatarAssetId&&!rows.some(x=>x.id===avatarAssetId&&x.purpose==='avatar')||portfolioAssetIds.some(id=>!rows.some(x=>x.id===id&&x.purpose==='portfolio')))throw fail('MEDIA_NOT_FOUND',404);
     const patch={avatarAssetId,portfolioAssetIds,photoRevision:revision+1};
     await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
