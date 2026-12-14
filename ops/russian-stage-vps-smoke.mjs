@@ -41,6 +41,21 @@ export function stageInputFromEnv(env=process.env){
 }
 export const newTestPassword=()=>`Sb78Test9-${randomBytes(24).toString('hex')}`;
 
+/** The same fresh credential is kept across bounded pooler-cache retries.
+ * Never retry other errors, use a different password, or weaken role checks. */
+export async function connectStagePool(env,{createPool=createRussianPostgresPool,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),onRetry=()=>{}}={}){
+ for(let attempt=0;attempt<3;attempt++){
+  const pool=createPool(env);
+  try{await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');return pool;}
+  catch(error){
+   await pool.end().catch(()=>{});
+   if(error?.code!=='28P01'||attempt===2)throw error;
+   onRetry(attempt+1);await wait(20000*(attempt+1));
+  }
+ }
+ fail('STAGE_POOLER_CONNECTION_FAILED');
+}
+
 export function scramVerifier(password,salt=randomBytes(16)){
  const it=4096,salted=pbkdf2Sync(password,salt,it,32,'sha256');
  const client=createHmac('sha256',salted).update('Client Key').digest();
@@ -52,6 +67,16 @@ export function scramVerifier(password,salt=randomBytes(16)){
 function docker(args,input){
  try{return execFileSync('docker',args,{encoding:'utf8',input,stdio:[input===undefined?'ignore':'pipe','pipe','pipe'],timeout:20000,maxBuffer:4*1024*1024}).trim();}
  catch{fail('STAGE_DOCKER_COMMAND_FAILED');}
+}
+function verifyDirectRuntimeLogin(password){
+ // Docker inherits the secret through the client environment (not command
+ // arguments). The DB container's loopback remains unpublished; this does not
+ // modify pg_hba, the DB port, or Supavisor configuration.
+ try{
+  const identity=execFileSync('docker',['exec','-e','PGPASSWORD','-u','postgres','supabase-db','psql','-h','127.0.0.1','-p','5432','-X','-w','-U','sb78_api','-d','postgres','-At','-v','ON_ERROR_STOP=1','-c','SELECT current_user;'],{
+   env:{...process.env,PGPASSWORD:password},encoding:'utf8',stdio:['ignore','pipe','pipe'],timeout:10000,maxBuffer:1024*1024}).trim();
+  if(identity!=='sb78_api')fail('STAGE_DIRECT_LOGIN_FAILED');
+ }catch{fail('STAGE_DIRECT_LOGIN_FAILED');}
 }
 const inspect=name=>JSON.parse(docker(['inspect',name]))[0];
 const envOf=container=>Object.fromEntries(container.Config.Env.map(value=>{const i=value.indexOf('=');return [value.slice(0,i),value.slice(i+1)];}));
@@ -106,8 +131,9 @@ async function main(){
   const password=random(),stageKey=random();
   // Only the salted SCRAM verifier is sent to PostgreSQL, not the password.
   sql(`ALTER ROLE sb78_api LOGIN PASSWORD '${scramVerifier(password)}';`);enabled=true;
-  pool=createRussianPostgresPool({SB_POSTGRES_URL:`postgres://sb78_api.${tenant}:${password}@127.0.0.1:5432/postgres`});
-  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
+  verifyDirectRuntimeLogin(password);
+  console.log('Direct restricted PostgreSQL login verified.');
+  pool=await connectStagePool({SB_POSTGRES_URL:`postgres://sb78_api.${tenant}:${password}@127.0.0.1:5432/postgres`},{onRetry:()=>console.log('Supavisor возвращает прежние данные авторизации. Повторяем с тем же паролем после паузы...')});
   console.log('Restricted runtime connection via local Supavisor verified.');
   const registration=createFreshRegistrationService({pool,auth,secret:random()});
   const app=createRussianStageApp({pool,auth,registration,stageKey,allowedEmail:email});

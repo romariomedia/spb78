@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseEmailConfirmation,scramVerifier,stageInputFromEnv,newTestPassword} from '../ops/russian-stage-vps-smoke.mjs';
+import {parseEmailConfirmation,scramVerifier,stageInputFromEnv,newTestPassword,connectStagePool} from '../ops/russian-stage-vps-smoke.mjs';
 import {createHash,createHmac,pbkdf2Sync} from 'node:crypto';
 
 test('default confirmation URL is parsed locally; no request to its host is needed',()=>{
@@ -31,4 +31,17 @@ test('operator can pass email and explicit confirmation before stdin prompt with
 });
 test('random test password fits actual Supabase bcrypt limit and has sufficient entropy',()=>{
  const pw=newTestPassword();assert.ok(Buffer.byteLength(pw,'utf8')<=72);assert.match(pw,/^Sb78Test9-[a-f0-9]{48}$/);assert.notEqual(pw,newTestPassword());
+});
+test('pooler cache retries reuse the same credential and close each failed pool',async()=>{
+ const env={SB_POSTGRES_URL:'fixture'},attempts=[],waits=[];let closed=0;
+ const result=await connectStagePool(env,{createPool:passed=>{
+  attempts.push(passed);const fail=attempts.length<3;
+  return {query:async()=>{if(fail)throw Object.assign(Error('private'),{code:'28P01'});},end:async()=>{closed++;}};
+ },wait:async ms=>{waits.push(ms);}});
+ assert.equal(attempts.length,3);assert.ok(attempts.every(value=>value===env));assert.deepEqual(waits,[20000,40000]);assert.equal(closed,2);assert.equal(typeof result.query,'function');
+});
+test('pooler connection does not retry permission errors or retry indefinitely',async()=>{
+ for(const [code,count] of [['42501',1],['28P01',3]]){
+  let attempts=0;await assert.rejects(connectStagePool({}, {createPool:()=>{attempts++;return {query:async()=>{throw Object.assign(Error('private'),{code});},end:async()=>{}};},wait:async()=>{}}),{code});assert.equal(attempts,count);
+ }
 });
