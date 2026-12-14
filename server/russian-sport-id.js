@@ -5,7 +5,22 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async state(uid){
+ return {async updatePassport(uid,input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input))throw fail('SOCIAL_INVALID_INPUT',400);
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const {rows:[u]}=await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
+   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const raw=u.raw_profile||{},sports=Array.isArray(raw.sports)?raw.sports:[];
+   let profile;
+   try{profile=sanitizeSportPassportDraft({...input,publicEnabled:false,publicSlug:''},sports);}
+   catch{throw fail('SOCIAL_INVALID_INPUT',400);}
+   await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportPassport}',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify(profile)]);
+   await db.query('COMMIT');
+   return {profile:{...profile,levelLabel:levelLabel(profile.level)}};
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ },async state(uid){
   const {rows:[u]}=await pool.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
   const raw=u.raw_profile||{},progress=raw.medalProgress||initial();
