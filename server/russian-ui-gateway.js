@@ -1,8 +1,8 @@
 import express from 'express';
 const port=3013,host='127.0.0.1:'+port,origin='http://'+host;
 const upstream='http://127.0.0.1:3011';
-const jsonPosts=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh','/profile/update','/profile/consent','/feed/list','/feed/create','/feed/mutate','/images/profile','/profiles/discover','/matches/mutate','/friends/mutate','/chats/direct/history','/chats/direct/send','/chats/direct/read','/chats/direct/remove','/notifications/read','/trainings/list','/trainings/create','/trainings/update','/trainings/membership','/trainings/checkin','/trainings/complete','/trainings/cancel','/trainings/credit','/trainings/rate','/trainings/messages','/trainings/send-message']);
-const jsonGets=new Set(['/auth/me','/profile/me','/images/profile','/friends/list','/chats/direct/list','/notifications/list']);
+const jsonPosts=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh','/profile/update','/profile/consent','/feed/list','/feed/create','/feed/mutate','/images/profile','/profiles/discover','/matches/mutate','/friends/mutate','/chats/direct/history','/chats/direct/send','/chats/direct/read','/chats/direct/remove','/notifications/read','/trainings/list','/trainings/create','/trainings/update','/trainings/membership','/trainings/checkin','/trainings/complete','/trainings/cancel','/trainings/credit','/trainings/rate','/trainings/messages','/trainings/send-message','/places/list','/business/event']);
+const jsonGets=new Set(['/auth/me','/profile/me','/images/profile','/friends/list','/chats/direct/list','/notifications/list','/matches/state']);
 const unauth=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh']);
 const read=/^\/(?:images|videos)\/read\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const uploads=/^\/images\/upload\/(?:avatar|portfolio|feed-image)$/;
@@ -10,7 +10,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
  if(typeof stageKey!=='string'||!/^[a-f0-9]{64}$/i.test(stageKey))throw Error('STAGE_UI_KEY_REQUIRED');
  const app=express();app.disable('x-powered-by');app.disable('etag');app.set('trust proxy',false);
  app.use((req,res,next)=>{
-  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});
   if(req.get('host')!==host||req.get('x-forwarded-for')||req.get('x-forwarded-host')||req.get('forwarded')||(req.get('origin')&&req.get('origin')!==origin)||req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
   next();
  });

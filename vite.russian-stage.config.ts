@@ -1,12 +1,13 @@
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import {resolve} from 'node:path';
+import {resolve,dirname} from 'node:path';
+import {copyFile,mkdir} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('.',import.meta.url));
 export default defineConfig({
  root:resolve(root,'stage-ui'),publicDir:false,
- plugins:[react(),tailwindcss(),{name:'sb78-stage-isolation',generateBundle(_options,bundle){
+ plugins:[react(),tailwindcss(),{name:'sb78-city-static-assets',async closeBundle(){for(const name of ['city-hero','city-places','city-trainers','city-recovery','city-leisure','city-rink','city-events']){const file='elite/'+name+'.webp',target=resolve(root,'dist-russian-stage',file);await mkdir(dirname(target),{recursive:true});await copyFile(resolve(root,'public',file),target);}}},{name:'sb78-stage-isolation',generateBundle(_options,bundle){
   for(const entry of Object.values(bundle))if(entry.type==='chunk')for(const id of Object.keys(entry.modules)){
    const normalized=id.replaceAll('\\','/');
    if(/\/node_modules\/(?:firebase|@firebase|firebase-admin)\//.test(normalized)||/\/src\/(?:App\.tsx|main\.tsx|services\/(?:nativePush|auth|firebase)\.[^/]+)$/.test(normalized))this.error('Legacy module in isolated stage: '+normalized);
