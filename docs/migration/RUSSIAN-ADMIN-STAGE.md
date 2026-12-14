@@ -1,0 +1,24 @@
+# Russian administrator stage
+
+Separate manual runner: `ops/russian-admin-stage.mjs`, binds only to 127.0.0.1:3012. Never mount on nginx, PM2, user API or production. Apply migration 010 only as part of the reviewed migration procedure.
+
+Required private stage env (no real values in Git):
+- SB_RUSSIAN_ADMIN_STAGE_ENABLED=yes
+- SB_POSTGRES_URL (restricted loopback runtime)
+- SB_ADMIN_STAGE_KEY (independent random 32 bytes hex)
+- SB_ADMIN_STAGE_EMAIL (one controlled test mailbox)
+- SB_ADMIN_STAGE_PASSWORD (at least 12 chars, separate from production)
+- SB_ADMIN_STAGE_PEPPER (at least 32 chars, independent random secret)
+- SB_ADMIN_SMTP_HOST, SB_ADMIN_SMTP_PORT (465 or 587), SB_ADMIN_SMTP_USER, SB_ADMIN_SMTP_PASS, optional SB_ADMIN_SMTP_FROM (bare email)
+
+SMTP verifies TLS and credentials at startup, sends only to the configured mailbox; code is not in subject or HTTP response. No fallback to legacy Firebase or production SMTP environment. Actual delivery requires a controlled VPS smoke, not CI.
+
+All routes require X-SB78-Admin-Stage-Key and reject browser origins/forwarded requests:
+- GET /health
+- POST /auth/request-otp (email,password)
+- POST /auth/verify-otp (email,code)
+- GET /auth/session, POST /auth/revoke
+- POST /verification/list (status,claimType,limit,cursor)
+- POST /verification/review (operation,userId,requestId,expectedVersion,note)
+
+Session and verification routes require Authorization: Bearer <admin sessionId>, not a Supabase user JWT or body session ID. Do not copy tokens or secrets to logs. CI uses disposable data and fake SMTP; production admin UI and trainer/document workflows remain separate gates.

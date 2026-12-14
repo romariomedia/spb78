@@ -1,0 +1,27 @@
+#!/usr/bin/env node
+import {createRussianPostgresPool} from '../server/russian-postgres.js';
+import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
+import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
+import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
+import {createRussianAdminSmtp} from '../server/russian-admin-smtp.js';
+
+if(process.env.SB_RUSSIAN_ADMIN_STAGE_ENABLED!=='yes')throw Error('ADMIN_STAGE_EXPLICIT_ENABLE_REQUIRED');
+const pool=createRussianPostgresPool();
+try{
+ const stageKey=process.env.SB_ADMIN_STAGE_KEY;
+ if(!stageKey||stageKey===process.env.SB_STAGE_OPERATOR_KEY||stageKey===process.env.SB_ADMIN_STAGE_PASSWORD||stageKey===process.env.SB_ADMIN_STAGE_PEPPER)throw Error('ADMIN_STAGE_KEY_INVALID');
+ const smtp=createRussianAdminSmtp();
+ const auth=createRussianAdminAuth({pool,email:process.env.SB_ADMIN_STAGE_EMAIL,
+  password:process.env.SB_ADMIN_STAGE_PASSWORD,pepper:process.env.SB_ADMIN_STAGE_PEPPER,sendOtp:smtp.sendOtp});
+ const verification=createRussianSportVerificationAdmin({pool,requireAdmin:auth.requireAdmin});
+ const app=createRussianAdminStageApp({auth,verification,stageKey});
+ await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
+ await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
+ await smtp.verify();
+ const server=app.listen(3012,'127.0.0.1',()=>console.log('Russian admin stage: 127.0.0.1:3012 (operator only)'));
+ server.on('error',()=>{console.error('ADMIN_STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
+ const stop=()=>server.close(()=>{void pool.end();});
+ process.once('SIGINT',stop);process.once('SIGTERM',stop);
+}catch{
+ await pool.end();console.error('ADMIN_STAGE_STARTUP_FAILED');process.exitCode=1;
+}

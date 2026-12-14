@@ -1,0 +1,51 @@
+import express from 'express';
+import {timingSafeEqual} from 'node:crypto';
+const fail=(code,status)=>Object.assign(Error(code),{code,status});
+const tokenFrom=req=>{
+ const match=/^Bearer ([a-f0-9]{64})$/.exec(req.get('authorization')||'');
+ if(!match)throw fail('ADMIN_ACCESS_DENIED',401);
+ return match[1];
+};
+const errors=new Set([400,401,403,404,409,410,413,429,503]);
+/** Separate loopback-only administrator stage. Never mount on the user API. */
+export function createRussianAdminStageApp({auth,verification,stageKey,now=Date.now}={}){
+ if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
+ const key=Buffer.from(stageKey),app=express();
+ app.disable('x-powered-by');app.set('trust proxy',false);
+ let windowStart=now(),attempts=0;
+ app.use((req,res,next)=>{
+  res.set({'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
+  const supplied=Buffer.from(req.get('x-sb78-admin-stage-key')||'');
+  if(supplied.length!==key.length||!timingSafeEqual(supplied,key))return res.status(404).json({error:'NOT_FOUND'});
+  if(req.get('origin')||req.get('forwarded')||req.get('x-forwarded-for')||req.get('x-forwarded-host')||req.get('x-forwarded-proto'))return res.status(403).json({error:'ADMIN_STAGE_LOCAL_ONLY'});
+  if(now()-windowStart>=60000){windowStart=now();attempts=0;}
+  if(++attempts>60)return res.status(429).json({error:'ADMIN_STAGE_RATE_LIMITED'});
+  next();
+ });
+ app.use(express.json({limit:'16kb',strict:true}));
+ app.get('/health',(req,res)=>res.json({status:'ok',stage:'russian-admin',production:false}));
+ app.post('/auth/request-otp',async(req,res)=>{
+  const result=await auth.requestOtp(req.body);
+  res.status(result.status).json(result.status===200?{expiresAt:result.payload.expiresAt,retryAfterSeconds:result.payload.retryAfterSeconds}:{error:result.payload.error});
+ });
+ app.post('/auth/verify-otp',async(req,res)=>{
+  const result=await auth.verifyOtp(req.body);
+  res.status(result.status).json(result.status===200?{sessionId:result.payload.sessionId,expiresAt:result.payload.expiresAt}:{error:result.payload.error});
+ });
+ app.get('/auth/session',async(req,res)=>{
+  const session=await auth.requireAdmin(tokenFrom(req));
+  res.json({authorized:true,email:session.email,expiresAt:session.expiresAt});
+ });
+ app.post('/auth/revoke',async(req,res)=>res.json(await auth.revoke(tokenFrom(req))));
+ app.post('/verification/list',async(req,res)=>res.json(await verification.list(tokenFrom(req),req.body)));
+ app.post('/verification/review',async(req,res)=>res.json(await verification.review(tokenFrom(req),req.body)));
+ app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
+ app.use((err,req,res,next)=>{
+  if(res.headersSent)return next(err);
+  if(err?.type==='entity.too.large')return res.status(413).json({error:'ADMIN_STAGE_PAYLOAD_TOO_LARGE'});
+  if(err?.type==='entity.parse.failed')return res.status(400).json({error:'ADMIN_STAGE_INVALID_JSON'});
+  const known=typeof err?.code==='string'&&/^ADMIN_[A-Z_]+$/.test(err.code)&&errors.has(err.status);
+  res.status(known?err.status:503).json({error:known?err.code:'ADMIN_STAGE_UNAVAILABLE'});
+ });
+ return app;
+}
