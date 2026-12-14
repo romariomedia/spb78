@@ -41,7 +41,7 @@ function own(v:unknown,uid:string){
  for(const key of ['friendIds','likedUserIds','matchIds'])if(r[key]!=null)out[key]=uniqueIds(r[key]);
  if(r.dailyMedalStreak!=null)out.dailyMedalStreak=count(r.dailyMedalStreak);
  if(r.cityId!=='spb'&&r.cityId!=='khb')throw invalidSocial();
- return {...out,id:uid,name:string(r.name,180),cityId:r.cityId as 'spb'|'khb',bio:typeof out.bio==='string'?out.bio:''};
+ return {...out,id:uid,name:string(r.name,180),cityId:r.cityId as 'spb'|'khb',bio:typeof out.bio==='string'?out.bio:'',...(r.matchIds!=null?{matchIds:uniqueIds(r.matchIds)}:{}),...(r.likedUserIds!=null?{likedUserIds:uniqueIds(r.likedUserIds)}:{})};
 }
 function consent(v:unknown){
  const r=object(v),selected=stringArray(r.groups,7,30),active=boolean(r.active),version=string(r.version,100,true);

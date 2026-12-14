@@ -48,6 +48,10 @@ try{
  await deny(service.messages(other,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()}),'TRAINING_ACCESS_DENIED');
  await deny(service.messages(owner,{trainingId,beforeId:'orphan'}),'TRAINING_INVALID_REQUEST');
 
+ clock=Date.parse('2026-12-14T12:01:00Z');
+ assert.ok((await service.list(owner,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
+ assert.ok((await service.list(joined,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
+ assert.ok(!(await service.list(other,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
  await deny(service.complete(owner,{trainingId}),'TRAINING_CHECKIN_REQUIRED');
  await deny(service.checkin(other,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ACCESS_DENIED');
  await deny(service.checkin(owner,{trainingId,lat:training.lat+0.01,lng:training.lng}),'TRAINING_TOO_FAR');
