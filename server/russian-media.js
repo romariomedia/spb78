@@ -16,7 +16,7 @@ const pathEncoded=key=>key.split('/').map(encodeURIComponent).join('/');
 
 function inspect(bytes,contentType){
  const mime=typeof contentType==='string'?contentType.split(';',1)[0].trim().toLowerCase():'';
- const type=signatures[mime];
+ const type=Object.hasOwn(signatures,mime)?signatures[mime]:null;
  if(!type)throw failure('MEDIA_UNSUPPORTED_TYPE',415);
  if(!Buffer.isBuffer(bytes)||bytes.length===0||!type.valid(bytes))throw failure('MEDIA_INVALID_FILE',400);
  if(bytes.length>RUSSIAN_MEDIA_LIMITS[type.kind])throw failure('MEDIA_TOO_LARGE',413);
@@ -132,7 +132,7 @@ export function createRussianMediaService({pool,storage}={}){
    if(typeof id!=='string'||!uuid.test(id))throw failure('MEDIA_INVALID_ID');
    await active(uid);
    const {rows}=await pool.query(
-    "SELECT provider_key,mime_type,bytes FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND metadata->>'visibility'='private'",
+    "SELECT provider_key,mime_type,bytes,sha256 FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND metadata->>'visibility'='private'",
     [id,uid]
    );
    if(rows.length!==1)throw failure('MEDIA_NOT_FOUND',404);
@@ -143,7 +143,8 @@ export function createRussianMediaService({pool,storage}={}){
    const expected=Number(row.bytes);
    if(!Number.isSafeInteger(expected)||expected<1||expected>maximum)throw failure('MEDIA_NOT_FOUND',404);
    const bytes=await storage.get(row.provider_key,maximum);
-   if(!Buffer.isBuffer(bytes)||bytes.length!==expected||!signatures[row.mime_type].valid(bytes))
+   if(!Buffer.isBuffer(bytes)||bytes.length!==expected||!signatures[row.mime_type].valid(bytes)||
+      createHash('sha256').update(bytes).digest('hex')!==row.sha256)
     throw failure('MEDIA_STORAGE_INTEGRITY_FAILED',503);
    return {bytes,mimeType:row.mime_type};
   }
