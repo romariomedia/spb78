@@ -42,9 +42,12 @@ export function createRussianStageApp({pool,auth,registration,stageKey,allowedEm
   res.status(202).json(await registration.begin(req.body));
  });
  app.post('/auth/confirm',async(req,res)=>{
-  const {email,otp,intentId}=req.body||{};allowEmail(email);
+  const {email,otp,tokenHash,intentId}=req.body||{};allowEmail(email);
+  if((typeof otp==='string')===(typeof tokenHash==='string'))throw stageError('STAGE_CONFIRMATION_REQUIRED',400);
   await registration.checkPendingIntent({intentId,email});
-  const session=await auth.verifyEmailOtp(email,otp);
+  // TokenHash is an operator-only bridge for the default self-hosted template.
+  // The actual production UX will use an OTP template, not a public gateway.
+  const session=typeof otp==='string'?await auth.verifyEmailOtp(email,otp):await auth.verifyEmailTokenHash(tokenHash);
   await verify(session.accessToken);
   const result=await registration.complete({intentId,accessToken:session.accessToken});
   res.json({...session,uid:result.uid});

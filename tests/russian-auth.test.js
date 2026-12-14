@@ -62,3 +62,11 @@ test('email OTP uses only local verification and rejects malformed tokens',async
  await assert.rejects(c.verifyEmailOtp('test@example.test','12x456'),{code:'LOCAL_AUTH_INVALID_OTP'});
  assert.equal(calls.length,1);
 });
+test('confirmation hash can be verified locally without visiting the email link',async()=>{
+ const hash='abcdef1234567890'.repeat(4),calls=[];
+ const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({access_token:'access-fixture',refresh_token:'refresh-fixture',token_type:'bearer',expires_in:3600});}});
+ assert.equal((await c.verifyEmailTokenHash(hash)).accessToken,'access-fixture');
+ assert.deepEqual(calls,[['http://127.0.0.1:8000/auth/v1/verify',{token_hash:hash,type:'email'}]]);
+ await assert.rejects(c.verifyEmailTokenHash('https://example.test/verify'),{code:'LOCAL_AUTH_INVALID_OTP'});
+ assert.equal(calls.length,1);
+});

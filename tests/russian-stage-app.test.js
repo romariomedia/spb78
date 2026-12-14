@@ -10,7 +10,7 @@ test('operator-only auth stage enforces mailbox, pending intent, verified identi
  const registration={begin:async()=>{calls.push('begin');return {intentId:uid,status:'confirmation_required'};},checkPendingIntent:async({intentId})=>{
   calls.push('check');if(intentId!==uid)throw Object.assign(Error('private error'),{code:'FRESH_INVALID_INTENT',status:400});
  },complete:async()=>{calls.push('complete');return {uid};}};
- const auth={verifyEmailOtp:async()=>{calls.push('otp');return session;},signIn:async()=>session,refresh:async()=>session,
+ const auth={verifyEmailOtp:async()=>{calls.push('otp');return session;},verifyEmailTokenHash:async()=>{calls.push('hash');return session;},signIn:async()=>session,refresh:async()=>session,
   verifyUserToken:async token=>{if(token!=='access')throw Object.assign(Error('private error'),{code:'LOCAL_AUTH_DENIED',status:401});calls.push('verify');return identity;}};
  const app=createRussianStageApp({pool,auth,registration,stageKey:key,allowedEmail:email});
  const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
@@ -26,6 +26,9 @@ test('operator-only auth stage enforces mailbox, pending intent, verified identi
  assert.deepEqual(calls,['begin','check']);
  assert.deepEqual(await (await request('/auth/confirm',{body:{email,otp:'123456',intentId:uid}})).json(),{...session,uid});
  assert.deepEqual(calls,['begin','check','check','otp','verify','complete']);
+ assert.equal((await request('/auth/confirm',{body:{email,otp:'123456',tokenHash:'hash',intentId:uid}})).status,400);
+ assert.deepEqual(await (await request('/auth/confirm',{body:{email,tokenHash:'a'.repeat(56),intentId:uid}})).json(),{...session,uid});
+ assert.deepEqual(calls.slice(-4),['check','hash','verify','complete']);
  assert.equal((await request('/auth/me')).status,401);
  assert.deepEqual(await (await request('/auth/me',{headers:{authorization:'Bearer access'}})).json(),{uid,name:'Synthetic Athlete',city:'Хабаровск'});
  assert.deepEqual(await (await request('/auth/login',{body:{email,password:'fixture'}})).json(),{...session,uid});
