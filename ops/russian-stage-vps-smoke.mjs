@@ -32,6 +32,14 @@ export function parseEmailConfirmation(value){
  return {tokenHash:token};
 }
 
+export function stageInputFromEnv(env=process.env){
+ const email=String(env.SB_STAGE_TEST_EMAIL||'').trim().toLowerCase();
+ if(email&&(!emailPattern.test(email)||email.length>320))fail('STAGE_INVALID_TEST_EMAIL');
+ const confirmation=env.SB_STAGE_TEST_CONFIRM;
+ if(confirmation!==undefined&&confirmation!=='TEST')fail('STAGE_CANCELLED');
+ return {email,confirmed:confirmation==='TEST'};
+}
+
 export function scramVerifier(password,salt=randomBytes(16)){
  const it=4096,salted=pbkdf2Sync(password,salt,it,32,'sha256');
  const client=createHmac('sha256',salted).update('Client Key').digest();
@@ -54,6 +62,7 @@ function ensureLoopback(container,port){
 
 async function main(){
  if(process.platform!=='linux'||process.getuid?.()!==0||!process.stdin.isTTY||fs.realpathSync(ROOT)!==ROOT)fail('STAGE_EXPECTED_ROOT_VPS_TTY');
+ const input=stageInputFromEnv();
  const db=inspect('supabase-db'),pooler=inspect('supabase-pooler'),gateway=inspect('supabase-envoy'),authContainer=inspect('supabase-auth');
  for(const c of [db,pooler,gateway,authContainer]){
   if(c.Config.Labels['com.docker.compose.project']!=='supabase'||!c.State.Running)fail('STAGE_WRONG_SUPABASE_PROJECT');
@@ -82,9 +91,17 @@ async function main(){
  const stop=()=>{try{disable();}catch{console.error('STAGE_REVOKE_FAILED: manually disable sb78_api login');}process.exit(130);};
  process.once('SIGINT',stop);process.once('SIGTERM',stop);rl.once('SIGINT',stop);
  try{
-  const email=(await hidden('Твой тестовый email (на него будет отправлено одно письмо): ')).toLowerCase();
-  if(!emailPattern.test(email)||email.length>320)fail('STAGE_INVALID_TEST_EMAIL');
-  const confirmation=await rl.question('Введи TEST для создания одного тестового аккаунта: ');if(confirmation!=='TEST')fail('STAGE_CANCELLED');
+  let email=input.email;
+  while(!email){
+   const value=(await rl.question('Твой тестовый email (адрес не скрыт): ')).trim().toLowerCase();
+   if(emailPattern.test(value)&&value.length<=320)email=value;
+   else console.log('Адрес не распознан. Введи email и нажми Enter (Ctrl+C отменяет тест).');
+  }
+  if(!input.confirmed){
+   let confirmation='';
+   while(!confirmation)confirmation=(await rl.question('Введи TEST для создания одного тестового аккаунта: ')).trim();
+   if(confirmation!=='TEST')fail('STAGE_CANCELLED');
+  }
   const password=random(),stageKey=random();
   // Only the salted SCRAM verifier is sent to PostgreSQL, not the password.
   sql(`ALTER ROLE sb78_api LOGIN PASSWORD '${scramVerifier(password)}';`);enabled=true;
@@ -106,8 +123,12 @@ async function main(){
   const {intentId}=await request('/auth/register',{email,password:userPassword,name:'Тестовый Атлет',gender:'male',city:'khb',adultConfirmed:true,termsAccepted:true,personalDataAccepted:true,legalVersion:USER_LEGAL_VERSION});
   console.log('Регистрация принята. Проверь входящие и спам. НЕ переходи по ссылке из письма.');
   console.log('Скопируй код или полную ссылку из письма в скрытый локальный ввод; не присылай их в чат.');
-  const raw=await hidden('Код или ссылка: ');
-  const result=await request('/auth/confirm',{email,intentId,...parseEmailConfirmation(raw)});
+  let proof;
+  while(!proof){
+   const raw=await hidden('Код или ссылка (символы не отображаются): ');
+   try{proof=parseEmailConfirmation(raw);}catch{console.log('Код или ссылка не распознаны. Повтори ввод; письмо заново не отправляется. Ctrl+C — выход.');}
+  }
+  const result=await request('/auth/confirm',{email,intentId,...proof});
   const me=await request('/auth/me',undefined,result.accessToken);
   if(me.uid!==result.uid||me.city!=='Хабаровск')fail('STAGE_PROFILE_MISMATCH');
   const login=await request('/auth/login',{email,password:userPassword});

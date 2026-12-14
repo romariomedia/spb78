@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseEmailConfirmation,scramVerifier} from '../ops/russian-stage-vps-smoke.mjs';
+import {parseEmailConfirmation,scramVerifier,stageInputFromEnv} from '../ops/russian-stage-vps-smoke.mjs';
 import {createHash,createHmac,pbkdf2Sync} from 'node:crypto';
 
 test('default confirmation URL is parsed locally; no request to its host is needed',()=>{
@@ -22,4 +22,10 @@ test('runtime role provisioning generates a PostgreSQL-compatible SCRAM verifier
  const server=createHmac('sha256',salted).update('Server Key').digest('base64');
  assert.equal(values,`${stored}:${server}`);assert.equal(verifier.includes(password),false);
  assert.notEqual(scramVerifier(password),scramVerifier(password));
+});
+test('operator can pass email and explicit confirmation before stdin prompt without exposing the email in logs',()=>{
+ assert.deepEqual(stageInputFromEnv({}),{email:'',confirmed:false});
+ assert.deepEqual(stageInputFromEnv({SB_STAGE_TEST_EMAIL:' Test@Example.Test ',SB_STAGE_TEST_CONFIRM:'TEST'}),{email:'test@example.test',confirmed:true});
+ assert.throws(()=>stageInputFromEnv({SB_STAGE_TEST_EMAIL:'invalid'}),/STAGE_INVALID_TEST_EMAIL/);
+ assert.throws(()=>stageInputFromEnv({SB_STAGE_TEST_CONFIRM:'yes'}),/STAGE_CANCELLED/);
 });

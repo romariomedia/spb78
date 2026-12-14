@@ -31,4 +31,6 @@ VPS inspection confirmed email signup + mandatory confirmation and nonempty SMTP
 
 The future branded OTP-only template is `ops/auth-mail-templates/confirmation.html`. It is deliberately not installed by the smoke runner. Deploy it separately via an internal template HTTP service per the official self-hosted Supabase instructions, before making the client email-confirmation screen public.
 
+For web terminals where interactive input is awkward, pass `SB_STAGE_TEST_EMAIL` and `SB_STAGE_TEST_CONFIRM=TEST` as local environment variables when launching the smoke runner. The explicit TEST authorizes one signup only. The email is no longer hidden when prompted; empty inputs are retried. The confirmation link/OTP remains a hidden input and is never printed or accepted through an environment variable.
+
 Official reference: https://supabase.com/docs/reference/javascript/auth-verifyotp and https://supabase.com/docs/guides/self-hosting/custom-email-templates.
