@@ -1,0 +1,47 @@
+import express from 'express';
+const port=3013,host='127.0.0.1:'+port,origin='http://'+host;
+const upstream='http://127.0.0.1:3011';
+const jsonPosts=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh','/profile/update','/profile/consent','/feed/list','/feed/create','/feed/mutate','/images/profile']);
+const jsonGets=new Set(['/auth/me','/profile/me','/images/profile']);
+const unauth=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh']);
+const read=/^\/(?:images|videos)\/read\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const uploads=/^\/images\/upload\/(?:avatar|portfolio|feed-image)$/;
+export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
+ if(typeof stageKey!=='string'||!/^[a-f0-9]{64}$/i.test(stageKey))throw Error('STAGE_UI_KEY_REQUIRED');
+ const app=express();app.disable('x-powered-by');app.disable('etag');app.set('trust proxy',false);
+ app.use((req,res,next)=>{
+  res.set({'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob:; media-src blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"});
+  if(req.get('host')!==host||req.get('x-forwarded-for')||req.get('x-forwarded-host')||req.get('forwarded')||(req.get('origin')&&req.get('origin')!==origin)||req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
+  next();
+ });
+ let uploading=false;
+ app.use('/stage-api',async(req,res)=>{
+  const path=req.path,method=req.method,mime=req.get('content-type')||'';
+  if(req.get('x-sb78-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-stage-key'))return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
+  const video=method==='POST'&&path==='/videos/upload',image=method==='POST'&&uploads.test(path),binary=video||image;
+  if(!(method==='GET'&&(jsonGets.has(path)||read.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
+  const authorization=req.get('authorization')||'';
+  if(!unauth.has(path)&&!/^Bearer [^\s]{1,8192}$/.test(authorization))return res.status(401).json({error:'STAGE_AUTH_REQUIRED'});
+  if(method==='POST'&&(video?mime!=='video/mp4':image?!['image/jpeg','image/png','image/webp'].includes(mime):mime!=='application/json'))return res.status(415).json({error:'MEDIA_UNSUPPORTED_TYPE'});
+  if(binary&&uploading)return res.status(429).json({error:'MEDIA_UPLOAD_BUSY'});
+  if(binary)uploading=true;
+  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,video?140000:35000);
+  res.once('close',abort);
+  try{
+   if(method==='POST')await new Promise((ok,bad)=>express.raw({type:()=>true,limit:video?25*1024*1024:image?10*1024*1024:16*1024,inflate:false})(req,res,e=>e?bad(e):ok()));
+   if(controller.signal.aborted)return;
+   const headers={'X-SB78-Stage-Key':stageKey,...(authorization?{Authorization:authorization}:{}),...(method==='POST'?{'Content-Type':mime}:{})};
+   const response=await fetchImpl(upstream+path,{method,headers,...(method==='POST'?{body:req.body}:{}),redirect:'error',signal:controller.signal});
+   const type=response.headers.get('content-type')||'';
+   if(!/^(application\/json|image\/jpeg|video\/mp4)(?:;|$)/i.test(type)||!response.body)return res.status(502).json({error:'STAGE_UI_UPSTREAM_INVALID'});
+   const maximum=type.startsWith('application/json')?8*1024*1024:10*1024*1024;
+   let size=0;const chunks=[];
+   for await(const part of response.body){size+=part.byteLength;if(size>maximum){abort();throw Error('RESPONSE_TOO_LARGE');}chunks.push(Buffer.from(part));}
+   if(!controller.signal.aborted)res.status(response.status).type(type).send(Buffer.concat(chunks,size));
+  }catch(e){if(!res.headersSent&&!res.destroyed)res.status(e?.status===413?413:503).json({error:e?.status===413?'MEDIA_TOO_LARGE':'STAGE_UI_UNAVAILABLE'});}
+  finally{clearTimeout(timer);res.removeListener('close',abort);if(binary)uploading=false;}
+ });
+ if(dist)app.use(express.static(dist,{index:'index.html',dotfiles:'deny',redirect:false,fallthrough:false,cacheControl:false}));
+ app.use((_req,res)=>res.status(404).json({error:'NOT_FOUND'}));
+ return app;
+}
