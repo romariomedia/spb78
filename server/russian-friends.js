@@ -12,6 +12,17 @@ async function state(db,uid){
 }
 export function createRussianFriendService({pool,now=Date.now}){
  return {
+ async notifications(uid){
+  if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
+  const {rows}=await pool.query("SELECT n.id,n.actor_user_id,n.kind,n.request_id,n.created_at,n.read_at FROM sb78.notifications n JOIN sb78.users u ON u.id=n.recipient_user_id WHERE n.recipient_user_id=$1 AND u.status='active' ORDER BY n.created_at DESC,n.id DESC LIMIT 100",[uid]);
+  return {notifications:rows.map(n=>({id:n.id,actorId:n.actor_user_id,kind:n.kind,requestId:n.request_id,createdAt:n.created_at,readAt:n.read_at}))};
+ },
+ async readNotification(uid,{notificationId}={}){
+  if(!valid(uid)||typeof notificationId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(notificationId))throw fail('SOCIAL_INVALID_INPUT');
+  const {rows}=await pool.query("UPDATE sb78.notifications n SET read_at=COALESCE(n.read_at,now()) WHERE n.id=$1 AND n.recipient_user_id=$2 AND EXISTS(SELECT 1 FROM sb78.users u WHERE u.id=$2 AND u.status='active') RETURNING read_at",[notificationId,uid]);
+  if(!rows.length)throw fail('SOCIAL_NOTIFICATION_NOT_FOUND',404);
+  return {id:notificationId,readAt:rows[0].read_at};
+ },
  async list(uid){
   if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
   const db=await pool.connect();
