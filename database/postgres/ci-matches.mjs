@@ -1,4 +1,5 @@
 import {createRussianFriendService} from '../../server/russian-friends.js';
+import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -39,6 +40,12 @@ try{
   assert.deepEqual(await inbox.readNotification(recipient,{notificationId:events[0].id}),receipt);
  }
  assert.deepEqual((await inbox.notifications(c)).notifications,[]);
+ const delivered=[];
+ const worker=createRussianPushOutbox({pool,now:()=>clock,deliver:async event=>{delivered.push(event);return {delivered:1};}});
+ const jobs=await pool.query("SELECT status FROM sb78.push_outbox WHERE recipient_user_id=ANY($1::varchar[]) AND kind='match'",[[a,b]]);
+ assert.equal(jobs.rowCount,2);
+ for(let i=0;i<100&&await worker.runOnce();i++){}
+ assert.equal(delivered.filter(e=>e.kind==='match').length,0);
  await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Synthetic match message'});
  assert.equal((await chats.list(b)).chats.length,1);
  await matches.mutate(a,{targetUserId:b,operation:'remove'});
@@ -49,5 +56,10 @@ try{
  assert.deepEqual((await inbox.notifications(c)).notifications,[]);
  clock+=8*86400000;
  assert.equal((await like(c,a)).isNewMatch,true);
+ for(let i=0;i<100&&await worker.runOnce();i++){}
+ const matchEvents=delivered.filter(e=>e.kind==='match');
+ assert.equal(matchEvents.length,2);
+ assert.deepEqual(matchEvents.map(e=>e.recipientUserId).sort(),[a,c].sort());
+ assert.ok(matchEvents.every(e=>e.notificationId&&!e.messageId));
  console.log('Match integration passed');
 }finally{await pool.end();}
