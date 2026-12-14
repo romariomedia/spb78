@@ -49,6 +49,24 @@ export function createRussianTrainingService({pool,now=Date.now}){
   const rows=(await pool.query("SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND starts_at>now() AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published'))) ORDER BY starts_at DESC,id LIMIT 100",[cityId,history,uid])).rows;
   return {trainings:await Promise.all(rows.map(async r=>view(r,await members(pool,r.id))))};
  },
+ async update(uid,{trainingId,training}={}){
+  if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
+  const d=normalizeTraining(training);
+  return tx(pool,async db=>{
+   await user(db,uid);
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.owner_user_id!==uid||r.organizer_type==='official')throw fail('TRAINING_ACCESS_DENIED',403);
+   if(r.status!=='active'||Date.parse(r.starts_at)<=now()||trainingStart(d)<=now())throw fail('TRAINING_CLOSED',409);
+   const ids=await members(db,trainingId);
+   if(d.participantsMax<ids.length)throw fail('TRAINING_FULL',409);
+   // Do not invalidate existing participants by changing eligibility or city.
+   if(ids.length>1&&(d.participantGender!==r.gender_filter||d.cityId!==r.source_payload.cityId))throw fail('TRAINING_ACCESS_DENIED',409);
+   const payload={...d,requestFingerprint:r.source_payload.requestFingerprint};
+   const updated=(await db.query("UPDATE sb78.trainings SET title=$2,sport=$3,description=$4,starts_at=$5,venue_id=$6,latitude=$7,longitude=$8,gender_filter=$9,source_payload=$10::jsonb,updated_at=now() WHERE id=$1 RETURNING *",[trainingId,d.title,d.sport,d.description,new Date(trainingStart(d)),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify(payload)])).rows[0];
+   return {training:view(updated,ids)};
+  });
+ },
  async cancel(uid,{trainingId}={}){
   if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
   return tx(pool,async db=>{
