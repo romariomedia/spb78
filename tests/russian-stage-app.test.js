@@ -71,3 +71,45 @@ test('training HTTP routes require verified identity and never trust body uid',a
  assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{error:'TRAINING_ACCESS_DENIED'});
  assert.equal(calls.length,12);
 });
+
+test('Sport ID verification stage routes bind requests to authenticated owner',async t=>{
+ const calls=[];
+ const pool={query:async sql=>({rows:sql.includes('user_identities')?[{id:uid,status:'active'}]:[]})};
+ const auth={verifyUserToken:async token=>{
+  if(token==='foreign')return {...identity,email:'other@example.test'};
+  if(token!=='access')throw Object.assign(Error('private'),{code:'LOCAL_AUTH_DENIED',status:401});
+  return identity;
+ }};
+ const sportId={
+  verificationRequests:async subject=>{calls.push(['history',subject]);return {requests:[]};},
+  requestVerification:async(subject,body)=>{
+   calls.push(['submit',subject]);
+   if(body.claimType==='invalid')throw Object.assign(Error('private'),{code:'SOCIAL_INVALID_INPUT',status:400});
+   return {request:{status:'pending'}};
+  },
+  publicPassport:async slug=>({sportId:{public:{slug}}})
+ };
+ const app=createRussianStageApp({pool,auth,registration:{},sportId,stageKey:key,allowedEmail:email});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));t.after(()=>new Promise(resolve=>server.close(resolve)));
+ const request=(route,token,body,stageKey=key)=>fetch('http://127.0.0.1:'+server.address().port+'/sport-id/'+route,{method:body?'POST':'GET',headers:{'x-sb78-stage-key':stageKey,...(token?{authorization:'Bearer '+token}:{}),...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});
+ const body={uid:'forged',userId:'forged',claimType:'rank'};
+ for(const [route,payload] of [['verification/requests?uid=forged',undefined],['verification/request',body]]){
+  assert.equal((await request(route,'access',payload,'wrong')).status,404);
+  assert.equal((await request(route,undefined,payload)).status,401);
+  assert.equal((await request(route,'expired',payload)).status,401);
+  assert.equal((await request(route,'foreign',payload)).status,403);
+ }
+ assert.deepEqual(calls,[]);
+ assert.deepEqual(await (await request('verification/requests?uid=forged','access')).json(),{requests:[]});
+ assert.deepEqual(await (await request('verification/request','access',body)).json(),{request:{status:'pending'}});
+ assert.deepEqual(calls,[['history',uid],['submit',uid]]);
+ const denied=await request('verification/request','access',{claimType:'invalid'});
+ assert.equal(denied.status,400);
+ assert.deepEqual(await denied.json(),{error:'SOCIAL_INVALID_INPUT'});
+ assert.equal((await request('verification/requests','access',{})).status,404);
+ assert.equal((await request('public/test',undefined,undefined,'wrong')).status,404);
+ const publicResponse=await request('public/test');
+ assert.equal(publicResponse.status,200);
+ assert.equal(publicResponse.headers.get('cache-control'),'no-store');
+ assert.deepEqual(await publicResponse.json(),{sportId:{public:{slug:'test'}}});
+});
