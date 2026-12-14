@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianRewards} from '../server/russian-rewards.js';
 import {createRussianPremiumService} from '../server/russian-premium.js';
 import {createRussianRunService} from '../server/russian-runs.js';
 import {createRussianSportIdService} from '../server/russian-sport-id.js';
@@ -72,7 +73,13 @@ try{
  if(runs)await pool.query('SELECT 1 FROM sb78.personal_runs LIMIT 1');
  const premium=process.env.SB_RUSSIAN_PREMIUM_STAGE_ENABLED==='yes'?createRussianPremiumService({pool}):undefined;
  if(premium)await pool.query("SELECT 1 FROM sb78.premium_settings WHERE id='main'");
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ let rewards;
+ if(process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'){
+  if(!premium||!sportId)throw Error('REWARDS_REQUIRES_PREMIUM_AND_SPORT_ID');
+  await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
+  rewards=createRussianRewards({pool,sportId});
+ }
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
