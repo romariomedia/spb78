@@ -13,6 +13,7 @@ export function createRussianCityMeetingClient(options:RussianClientOptions){
  const api=createRussianSessionTransport(options);
  const call=async(path:string,body:Record<string,unknown>,s?:AbortSignal)=>object(await api.post(options.uid,options.sessionId,'/city/meetings/'+path,body,s));
  return Object.freeze({
+ async archive(s?:AbortSignal){const r=await call('archive',{},s),meetings=array(r.meetings,100,meeting);if(meetings.some(x=>!x.joined||!x.archived))throw invalidSocial();return {meetings,hasMore:boolean(r.hasMore)};},
  async list(kind:DirectoryKind,catalogId:string,s?:AbortSignal){const r=await call('list',{kind,catalogId},s),meetings=array(r.meetings,100,meeting);if(meetings.some(x=>x.kind!==kind||x.catalogId!==catalogId))throw invalidSocial();return {meetings,canAttend:boolean(r.canAttend)};},
  async create(kind:DirectoryKind,catalogId:string,draft:MeetingDraft,requestId:string,s?:AbortSignal){const r=meeting((await call('create',{...draft,kind,catalogId,requestId},s)).meeting);if(r.kind!==kind||r.catalogId!==catalogId||!r.owner||!r.joined)throw invalidSocial();return r;},
  async attend(catalogId:string,joined:boolean,s?:AbortSignal){const v=(await call('attend',{catalogId,joined},s)).meeting;if(v===null&&!joined)return null;const r=meeting(v);if(r.kind!=='event'||r.catalogId!==catalogId||r.joined!==joined)throw invalidSocial();return r;},

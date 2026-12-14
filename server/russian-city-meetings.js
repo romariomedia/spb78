@@ -32,6 +32,12 @@ async function change(db,r,uid,joined,at){
 }
 export function createRussianCityMeetings({pool,now=Date.now}={}){
  return Object.freeze({
+ async archive(uid){
+  return tx(pool,async db=>{const u=await actor(db,uid),at=now();
+   const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND c.published AND NOT c.archived AND (m.status<>'open' OR m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END <= $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at DESC,m.id DESC LIMIT 101",[uid,new Date(at),blocked(u)]);
+   return {meetings:await Promise.all(rows.slice(0,100).map(r=>view(db,r,uid,at))),hasMore:rows.length>100};
+  });
+ },
  async list(uid,{kind,catalogId}={}){
   return tx(pool,async db=>{const u=await actor(db,uid),c=await catalog(db,kind,catalogId),at=now();
    if(kind==='event'){const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',['fan_'+hash(c.id)]);if(r&&Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);return {meetings:r?[await view(db,r,uid,at)]:[],canAttend:Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000};}
