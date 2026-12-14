@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -39,6 +39,11 @@ export function createRussianAdminStageApp({auth,verification,stageKey,now=Date.
  app.post('/auth/revoke',async(req,res)=>res.json(await auth.revoke(tokenFrom(req))));
  app.post('/verification/list',async(req,res)=>res.json(await verification.list(tokenFrom(req),req.body)));
  app.post('/verification/review',async(req,res)=>res.json(await verification.review(tokenFrom(req),req.body)));
+ if(evidence)app.post('/verification/evidence',async(req,res)=>{
+  const item=await evidence.readForAdmin(tokenFrom(req),req.body);
+  res.set('Content-Disposition','attachment; filename="sport-verification.jpg"');
+  res.type(item.mimeType).send(item.bytes);
+ });
  app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
  app.use((err,req,res,next)=>{
   if(res.headersSent)return next(err);

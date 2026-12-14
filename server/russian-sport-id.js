@@ -21,8 +21,10 @@ export function createRussianSportIdService({pool,now=Date.now}){
  },async requestVerification(uid,input={}){
   if(!['rank','achievement'].includes(input?.claimType))throw fail('SOCIAL_INVALID_INPUT',400);
   const officialUrl=typeof input.officialUrl==='string'?input.officialUrl.trim():'';
+  const evidenceIds=input.evidenceIds??[];
+  if(!Array.isArray(evidenceIds)||evidenceIds.length>5||new Set(evidenceIds).size!==evidenceIds.length||evidenceIds.some(id=>typeof id!=='string'||! /^(?:[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(id)))throw fail('SOCIAL_INVALID_INPUT',400);
   let url;try{url=new URL(officialUrl);}catch{}
-  if(!url||url.protocol!=='https:'||url.username||url.password||officialUrl.length>1500)throw fail('SOCIAL_INVALID_INPUT',400);
+  if((officialUrl&&(!url||url.protocol!=='https:'||url.username||url.password||officialUrl.length>1500))||(!officialUrl&&!evidenceIds.length))throw fail('SOCIAL_INVALID_INPUT',400);
   const db=await pool.connect();
   try{
    await db.query('BEGIN');
@@ -30,12 +32,16 @@ export function createRussianSportIdService({pool,now=Date.now}){
    if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    const raw=u.raw_profile||{};
    let claim;try{claim=claimFromPassport(raw.sportPassport||{},input);}catch(e){throw fail('SOCIAL_INVALID_INPUT',e.status||400);}
+   if(evidenceIds.length){
+    const assets=await db.query("SELECT id FROM sb78.media_assets WHERE id=ANY($1::uuid[]) AND owner_user_id=$2 AND provider='supabase_storage' AND media_type='image' AND public_url='' AND metadata->>'visibility'='private' AND metadata->>'purpose'='sport-verification' FOR SHARE",[evidenceIds,uid]);
+    if(assets.rowCount!==evidenceIds.length)throw fail('SOCIAL_EVIDENCE_NOT_FOUND',404);
+   }
    const id=verificationRequestId(uid,claim),fingerprint=claimFingerprint(claim);
    const requests=raw.sportVerificationRequests||{};
    const prior=requests[id];
    if(prior?.status==='pending'&&prior.requestVersion&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_PENDING',409);
    if(prior?.status==='approved'&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_ALREADY_APPROVED',409);
-   const request={id,...claim,fingerprint,requestVersion:randomUUID(),officialUrl,note:typeof input.note==='string'?input.note.trim().slice(0,800):'',status:'pending',createdAt:new Date(now()).toISOString()};
+   const request={id,...claim,fingerprint,requestVersion:randomUUID(),officialUrl,evidenceIds,note:typeof input.note==='string'?input.note.trim().slice(0,800):'',status:'pending',createdAt:new Date(now()).toISOString()};
    await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportVerificationRequests}',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify({...requests,[id]:request})]);
    await db.query('COMMIT');
    return {request};

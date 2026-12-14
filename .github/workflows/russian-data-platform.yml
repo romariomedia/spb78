@@ -68,3 +68,4 @@ jobs:
           node database/postgres/ci-matches.mjs
           node database/postgres/ci-sport-id.mjs
           node database/postgres/ci-admin-auth.mjs
+          node database/postgres/ci-sport-evidence.mjs

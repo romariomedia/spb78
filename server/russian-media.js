@@ -109,7 +109,8 @@ export function createRussianMediaService({pool,storage}={}){
   if(rows.length!==1)throw failure('MEDIA_ACCOUNT_UNAVAILABLE',403);
  }
  return Object.freeze({
-  async upload(uid,bytes,contentType){
+  async upload(uid,bytes,contentType,{purpose='general'}={}){
+   if(!['general','sport-verification'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
    const info=inspect(bytes,contentType);
    await active(uid);
    const id=randomUUID(),key='private/'+uid+'/'+id+'.'+info.extension;
@@ -119,7 +120,7 @@ export function createRussianMediaService({pool,storage}={}){
     await storage.put(key,bytes,info.mime);stored=true;
     await pool.query(
      "INSERT INTO sb78.media_assets(id,owner_user_id,provider,provider_key,public_url,media_type,mime_type,bytes,sha256,metadata) VALUES($1,$2,'supabase_storage',$3,'',$4,$5,$6,$7,$8::jsonb)",
-     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true})]
+     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true,...(purpose==='sport-verification'?{purpose}:{})})]
     );
    }catch(error){
     if(stored&&typeof storage.remove==='function')await storage.remove(key).catch(()=>{});

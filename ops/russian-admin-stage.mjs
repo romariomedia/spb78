@@ -4,6 +4,8 @@ import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
 import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
 import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
 import {createRussianAdminSmtp} from '../server/russian-admin-smtp.js';
+import {createRussianStorageClient,createRussianMediaService} from '../server/russian-media.js';
+import {createRussianSportEvidence} from '../server/russian-sport-evidence.js';
 
 if(process.env.SB_RUSSIAN_ADMIN_STAGE_ENABLED!=='yes')throw Error('ADMIN_STAGE_EXPLICIT_ENABLE_REQUIRED');
 const pool=createRussianPostgresPool();
@@ -14,7 +16,12 @@ try{
  const auth=createRussianAdminAuth({pool,email:process.env.SB_ADMIN_STAGE_EMAIL,
   password:process.env.SB_ADMIN_STAGE_PASSWORD,pepper:process.env.SB_ADMIN_STAGE_PEPPER,sendOtp:smtp.sendOtp});
  const verification=createRussianSportVerificationAdmin({pool,requireAdmin:auth.requireAdmin});
- const app=createRussianAdminStageApp({auth,verification,stageKey});
+ let evidence;
+ if(process.env.SB_RUSSIAN_EVIDENCE_STAGE_ENABLED==='yes'){
+  const storage=createRussianStorageClient();await storage.verifyPrivateBucket();
+  evidence=createRussianSportEvidence({pool,media:createRussianMediaService({pool,storage}),requireAdmin:auth.requireAdmin});
+ }
+ const app=createRussianAdminStageApp({auth,verification,evidence,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

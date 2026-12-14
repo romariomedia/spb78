@@ -1,0 +1,6 @@
+# Private verification evidence stage
+The user may submit up to five private JPEG/PNG/WebP screenshots or an HTTPS official URL (or both). Images are decoded with a pixel limit, normalized to static JPEG, resized to at most 2400 pixels and stripped of metadata. PDF and video are not supported in this stage. No public object URLs or arbitrary provider keys are accepted.
+
+Enable SB_RUSSIAN_EVIDENCE_STAGE_ENABLED=yes separately in the user and admin stage env, with the same verified private Supabase bucket. The user stage also requires media and Sport ID flags. POST /sport-id/verification/evidence accepts raw image bytes and returns a private asset id. Submit evidenceIds in POST /sport-id/verification/request. POST /verification/evidence on the admin stage requires the administrator bearer token plus userId, requestId, requestVersion and evidenceId. Downloads are attachment-only, audited and limited to the exact current request. The public passport never includes evidence IDs.
+
+Synthetic CI uses real PostgreSQL and in-memory storage, not real Supabase Storage. Real bucket policy testing, storage cleanup/retention, per-account quotas, document policy and UI integration are still launch gates. Do not enable on production or nginx.

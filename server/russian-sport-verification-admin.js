@@ -25,7 +25,7 @@ function queueItem(row){
   id:r.id,userId:row.user_id,userName:row.display_name||'Спортсмен',userAvatar:'',
   claimType:r.claimType,claimId:r.claimId,title:r.title||'',sport:r.sport||'',
   date:r.date||'',placement:r.placement||'',rankTitle:r.rankTitle||'',level:r.level||'',
-  evidenceUrl:'',officialUrl:r.officialUrl||'',note:r.note||'',status:r.status,
+  evidenceUrl:'',evidenceIds:Array.isArray(r.evidenceIds)?r.evidenceIds:[],officialUrl:r.officialUrl||'',note:r.note||'',status:r.status,
   requestVersion:r.requestVersion||'',reviewNote:r.reviewNote||'',createdAt:r.createdAt,
   updatedAt:r.reviewedAt||r.createdAt,reviewedAt:r.reviewedAt||'',reviewedBy:''
  };

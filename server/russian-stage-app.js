@@ -2,6 +2,7 @@ import express from 'express';
 import {timingSafeEqual} from 'node:crypto';
 import {resolveRussianIdentity} from './russian-auth.js';
 import {RUSSIAN_MEDIA_LIMITS} from './russian-media.js';
+import {EVIDENCE_MAX_BYTES} from './russian-sport-evidence.js';
 
 const stageError=(code,status)=>Object.assign(new Error(code),{code,status});
 const normalizeEmail=value=>typeof value==='string'?value.trim().toLowerCase():'';
@@ -14,7 +15,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -82,6 +83,12 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/feed/list',async(req,res)=>res.json(await social.listFeed(await subject(req),req.body?.cursor)));
   app.post('/feed/create',async(req,res)=>res.json(await social.createPost(await subject(req),req.body)));
   app.post('/feed/mutate',async(req,res)=>res.json(await social.mutateFeed(await subject(req),req.body)));
+ }
+ if(evidence&&sportId){
+  app.post('/sport-id/verification/evidence',async(req,res,next)=>{await account(tokenFrom(req));next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:EVIDENCE_MAX_BYTES}),async(req,res)=>{
+   const {uid}=await account(tokenFrom(req));
+   res.status(201).json(await evidence.upload(uid,req.body,req.get('content-type')));
+  });
  }
  if(sportId){
   app.get('/sport-id/verification/requests',async(req,res)=>res.json(await sportId.verificationRequests((await account(tokenFrom(req))).uid)));
