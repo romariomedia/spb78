@@ -38,11 +38,12 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  const [type,setType]=useState<AdminPlaceType>('venue'),[city,setCity]=useState<AdminPlaceCity>('spb'),[status,setStatus]=useState<AdminPlaceStatus>('all'),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[after,setAfter]=useState<string|null>(null),[rev,setRev]=useState(0);
  const [page,setPage]=useState<Awaited<ReturnType<RussianAdminClient['places']>>|null>(null),[draft,setDraft]=useState<Draft|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [lat,setLat]=useState(''),[lng,setLng]=useState('');
+ const [multiline,setMultiline]=useState({sports:'',amenities:'',photos:'',media:''});
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[source]);
  function fail(e:unknown){if(!source.getSession())onExpired();else setError(e instanceof Error?e.message:'Ошибка каталога.');}
  useEffect(()=>{let live=true;const c=new AbortController();setPage(null);source.places({subjectType:type,city,status,search:query,after},c.signal).then(p=>{if(live)setPage(p);}).catch(e=>{if(live)fail(e);});return()=>{live=false;c.abort();};},[source,type,city,status,query,after,rev]);
- function open(d:Draft){setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');}
+ function open(d:Draft){setMultiline({sports:lines(d.card.sports),amenities:lines(d.card.amenities),photos:lines(d.card.photos),media:mediaLines(d.card.media)});setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');}
  function patch(k:string,v:unknown){setDraft(d=>d?{...d,card:{...d.card,[k]:v}}:d);setConsent(false);}
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted)fail(e);}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  function save(){
@@ -66,15 +67,15 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  <fieldset disabled={busy} className="space-y-2">{common.map(([k,label])=>edit(k,label,k==='name'?(draft.subjectType==='venue'?160:100):k==='address'?300:k==='priceText'?(draft.subjectType==='venue'?180:1500):k==='phone'?(draft.subjectType==='venue'?80:40):draft.subjectType==='venue'?180:300))}
  {draft.subjectType==='venue'?<>
  {venueFields.map(([k,label])=>edit(k,label,k==='note'?1000:k==='website'?1800:k==='networkId'?80:k==='checkedAt'?10:160))}
- <label className="block text-xs">Виды спорта (по одному на строку)<textarea className={field} value={lines(draft.card.sports)} onChange={e=>patch('sports',split(e.target.value))}/></label>
- <label className="block text-xs">Удобства<textarea className={field} value={lines(draft.card.amenities)} onChange={e=>patch('amenities',split(e.target.value))}/></label>
- <label className="block text-xs">Фото (до 8 HTTPS-ссылок или путей ресурсов)<textarea rows={4} className={field} value={lines(draft.card.photos)} onChange={e=>patch('photos',split(e.target.value))}/></label>
+ <label className="block text-xs">Виды спорта (по одному на строку)<textarea className={field} value={multiline.sports} onChange={e=>{setMultiline(v=>({...v,sports:e.target.value}));patch('sports',split(e.target.value));}}/></label>
+ <label className="block text-xs">Удобства<textarea className={field} value={multiline.amenities} onChange={e=>{setMultiline(v=>({...v,amenities:e.target.value}));patch('amenities',split(e.target.value));}}/></label>
+ <label className="block text-xs">Фото (до 8 HTTPS-ссылок или путей ресурсов)<textarea rows={4} className={field} value={multiline.photos} onChange={e=>{setMultiline(v=>({...v,photos:e.target.value}));patch('photos',split(e.target.value));}}/></label>
  <div className="grid grid-cols-2 gap-2"><label className="text-xs">Широта<input className={field} inputMode="decimal" value={lat} onChange={e=>setLat(e.target.value)}/></label><label className="text-xs">Долгота<input className={field} inputMode="decimal" value={lng} onChange={e=>setLng(e.target.value)}/></label></div>
  <select className={field} value={text(draft.card.status)||'needs_confirmation'} onChange={e=>patch('status',e.target.value)}><option value="needs_confirmation">Требует проверки</option><option value="curated">Проверенная подборка</option><option value="restricted">Ограниченный доступ</option></select>
  </>:<>
  <select className={field} value={text(draft.card.providerType)} onChange={e=>patch('providerType',e.target.value)}><option value="salon">Салон / SPA</option><option value="private">Частный специалист</option></select>
  {wellnessFields.map(([k,label])=>edit(k,label,k==='description'?5000:k==='services'?2000:k==='district'?100:1800))}
- <label className="block text-xs">Медиа: image HTTPS-ссылка или video HTTPS-ссылка, по одному на строку<textarea rows={4} className={field} value={mediaLines(draft.card.media)} onChange={e=>patch('media',parseMedia(e.target.value))}/></label>
+ <label className="block text-xs">Медиа: image HTTPS-ссылка или video HTTPS-ссылка, по одному на строку<textarea rows={4} className={field} value={multiline.media} onChange={e=>{setMultiline(v=>({...v,media:e.target.value}));patch('media',parseMedia(e.target.value));}}/></label>
  </>}
  <label className="flex gap-2"><input type="checkbox" checked={draft.card.isPublished===true} onChange={e=>patch('isPublished',e.target.checked)}/>Опубликовать</label>
  {draft.subjectType==='massage'&&draft.card.providerType==='private'&&draft.card.isPublished===true&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Подтверждаю наличие согласия специалиста на публикацию данных.</label>}</fieldset>
