@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianRunService} from '../server/russian-runs.js';
 import {createRussianSportIdService} from '../server/russian-sport-id.js';
 import {createRussianSportEvidence} from '../server/russian-sport-evidence.js';
 import {createRussianTrainerService} from '../server/russian-trainers.js';
@@ -66,7 +67,9 @@ try{
  }
  const matches=process.env.SB_RUSSIAN_MATCHES_STAGE_ENABLED==='yes'?createRussianMatchService({pool}):undefined;
  if(matches)await pool.query('SELECT 1 FROM sb78.match_pairs LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const runs=process.env.SB_RUSSIAN_RUN_STAGE_ENABLED==='yes'?createRussianRunService({pool}):undefined;
+ if(runs)await pool.query('SELECT 1 FROM sb78.personal_runs LIMIT 1');
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

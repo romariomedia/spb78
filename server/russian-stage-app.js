@@ -11,11 +11,11 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|TRAINING_[A-Z_]+|MEDIA_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|TRAINING_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+)$/;
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -30,10 +30,15 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   if(++attempts>40)return res.status(429).json({error:'STAGE_RATE_LIMITED'});
   next();
  });
- app.use(express.json({limit:'16kb',strict:true}));
  const allowEmail=email=>{if(normalizeEmail(email)!==mailbox)throw stageError('STAGE_EMAIL_NOT_ALLOWED',403);};
  const verify=async token=>{const identity=await auth.verifyUserToken(token);allowEmail(identity.email);return identity;};
  const account=async token=>resolveRussianIdentity(pool,await verify(token));
+ if(runs){
+  // Authenticate before accepting the larger GPS payload; all other JSON routes retain 16 KiB.
+  app.post('/run/personal',async(req,res,next)=>{res.locals.runUid=(await account(tokenFrom(req))).uid;next();},express.json({limit:'2mb',strict:true,inflate:false}),async(req,res)=>res.json(await runs.action(res.locals.runUid,req.body)));
+  app.get('/run/courses',async(req,res)=>res.json(await runs.courses((await account(tokenFrom(req))).uid)));
+ }
+ app.use(express.json({limit:'16kb',strict:true}));
  app.get('/health',async(req,res)=>{
   await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
   await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
@@ -175,9 +180,9 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
  app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
  app.use((error,req,res,next)=>{
   if(res.headersSent)return next(error);
-  if(error?.type==='entity.too.large')return res.status(413).json({error:'MEDIA_TOO_LARGE'});
+  if(error?.type==='entity.too.large')return res.status(413).json({error:req.path==='/run/personal'?'RUN_BODY_LIMIT':'MEDIA_TOO_LARGE'});
   if(error?.type==='entity.parse.failed')return res.status(400).json({error:'STAGE_INVALID_JSON'});
-  const known=allowedErrors.test(error?.code||'')&&[400,401,403,404,409,413,415,429,503].includes(error.status);
+  const known=allowedErrors.test(error?.code||'')&&[400,401,403,404,409,410,413,415,422,428,429,503].includes(error.status);
   res.status(known?error.status:503).json({error:known?error.code:'STAGE_UNAVAILABLE'});
  });
  return app;
