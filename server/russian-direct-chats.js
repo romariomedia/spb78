@@ -14,7 +14,7 @@ export function createRussianDirectChatService({pool,now=Date.now}){
    const {rows:users}=await db.query('SELECT id,status,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',[pair]);
    if(users.length!==2||users.some(u=>u.status!=='active'||u.raw_profile?.isSuspended===true||u.raw_profile?.blockedUserIds?.includes?.(u.id===uid?target:uid)))throw fail('SOCIAL_ACCESS_DENIED',403);
    const {rowCount}=await db.query('SELECT 1 FROM sb78.friendships WHERE (user_id=$1 AND friend_user_id=$2) OR (user_id=$2 AND friend_user_id=$1)',pair);
-   if(rowCount!==2)throw fail('SOCIAL_ACCESS_DENIED',403);
+   if(rowCount!==2&&!(await db.query('SELECT 1 FROM sb78.match_pairs WHERE first_user_id=$1 AND second_user_id=$2 AND active',pair)).rowCount)throw fail('SOCIAL_ACCESS_DENIED',403);
    const result=await fn(db,id,pair);
    await db.query('COMMIT');return result;
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
@@ -77,10 +77,10 @@ export function createRussianDirectChatService({pool,now=Date.now}){
     FROM sb78.chats c JOIN sb78.chat_members mine ON mine.chat_id=c.id AND mine.user_id=$1 AND mine.left_at IS NULL
     JOIN sb78.chat_members other ON other.chat_id=c.id AND other.user_id<>$1 AND other.left_at IS NULL
     JOIN sb78.users u ON u.id=$1 JOIN sb78.users v ON v.id=other.user_id
-    JOIN sb78.friendships f ON f.user_id=$1 AND f.friend_user_id=v.id
-    JOIN sb78.friendships g ON g.user_id=v.id AND g.friend_user_id=$1
+    LEFT JOIN sb78.friendships f ON f.user_id=$1 AND f.friend_user_id=v.id
+    LEFT JOIN sb78.friendships g ON g.user_id=v.id AND g.friend_user_id=$1
     LEFT JOIN LATERAL (SELECT * FROM sb78.chat_messages WHERE chat_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) last ON true
-    WHERE c.kind='direct' AND u.status='active' AND v.status='active'
+    WHERE ((f.user_id IS NOT NULL AND g.user_id IS NOT NULL) OR EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id)))) AND c.kind='direct' AND u.status='active' AND v.status='active'
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND v.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? v.id,false) AND NOT COALESCE((v.raw_profile->'blockedUserIds') ? u.id,false)
     ORDER BY c.updated_at DESC,c.id DESC LIMIT 100`,[uid]);
