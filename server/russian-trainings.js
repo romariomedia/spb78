@@ -1,0 +1,68 @@
+import {createHash} from 'node:crypto';
+import {CITIES,cityFromPoint,trainingStart} from '../shared/cities.js';
+import {validateDistrictId,getDistrict} from '../shared/districts.js';
+import {hasPremiumAccess} from '../shared/access-policy.js';
+const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
+const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
+const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
+export function normalizeTraining(input){
+ const d=input||{},title=str(d.title,121),max=d.participantsMax;
+ if(title.length<2||title.length>120||!Number.isInteger(max)||max<2||max>100)throw fail('TRAINING_INVALID_INPUT');
+ if(!Number.isFinite(d.lat)||!Number.isFinite(d.lng)||Math.abs(d.lat)>90||Math.abs(d.lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
+ const city=cityFromPoint(d.lat,d.lng)||'spb';
+ let districtId;try{districtId=validateDistrictId(d.districtId||'');}catch{throw fail('TRAINING_INVALID_DISTRICT');}
+ if(districtId&&(getDistrict(districtId)?.region==='khb'?'khb':'spb')!==city)throw fail('TRAINING_INVALID_DISTRICT');
+ const participantGender=d.participantGender??'any';
+ if(!['any','male','female'].includes(participantGender))throw fail('TRAINING_INVALID_GENDER');
+ const venueId=str(d.venueId,120);
+ if(venueId&&d.venueRentalConfirmed!==true)throw fail('TRAINING_VENUE_CONFIRMATION_REQUIRED');
+ if(d.runningRouteId)throw fail('TRAINING_ROUTE_NOT_READY',409);
+ const result={title,participantsMax:max,cityId:city,districtId,participantGender,lat:d.lat,lng:d.lng,dateKey:str(d.dateKey,10),time:str(d.time,5),locationName:CITIES[city].name,address:str(d.address,300),sport:str(d.sport,120),description:str(d.description,2000),level:['amateur','semi-pro','pro'].includes(d.level)?d.level:'amateur',venueId,venueName:str(d.venueName,160),venueRentalConfirmed:!!venueId};
+ if(!Number.isFinite(trainingStart(result)))throw fail('TRAINING_INVALID_DATE');
+ return result;
+}
+async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
+async function user(db,uid){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);if(rows.length!==1)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
+async function members(db,id){return (await db.query("SELECT user_id FROM sb78.training_members WHERE training_id=$1 AND status='joined' ORDER BY joined_at,user_id",[id])).rows.map(r=>r.user_id);}
+const view=(r,participantIds)=>({...r.source_payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status});
+export function createRussianTrainingService({pool,now=Date.now}){
+ return {
+ async create(uid,body){
+  const d=normalizeTraining(body?.training),request=body?.requestId;
+  if(typeof request!=='string'||!/^[a-zA-Z0-9_-]{8,100}$/.test(request))throw fail('TRAINING_INVALID_REQUEST');
+  const id='tr_'+createHash('sha256').update(uid+':'+request).digest('hex').slice(0,40),fingerprint=createHash('sha256').update(JSON.stringify(d)).digest('hex');
+  return tx(pool,async db=>{
+   const u=await user(db,uid);
+   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
+   const old=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1',[id])).rows[0];
+   if(old){if(old.source_payload.requestFingerprint!==fingerprint)throw fail('TRAINING_REQUEST_CONFLICT',409);return {training:view(old,await members(db,id))};}
+   if(!hasPremiumAccess({premiumUntil:u.premium_until},now()))throw fail('TRAINING_PREMIUM_REQUIRED',403);
+   const start=trainingStart(d);if(start<=now())throw fail('TRAINING_INVALID_DATE');
+   const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
+   await db.query("INSERT INTO sb78.training_members(training_id,user_id,role) VALUES($1,$2,'organizer')",[id,uid]);
+   return {training:view(row,[uid])};
+  });
+ },
+ async membership(uid,{trainingId,joined}={}){
+  if(!idOk(trainingId)||typeof joined!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
+  return tx(pool,async db=>{
+   const u=await user(db,uid);
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   const ids=await members(db,trainingId),present=ids.includes(uid);
+   if(present===joined)return {joined,participantIds:ids};
+   if(r.status!=='active')throw fail('TRAINING_CLOSED',409);
+   if(!joined&&r.owner_user_id===uid)throw fail('TRAINING_OWNER_CANNOT_LEAVE',409);
+   if(joined){
+    if(!r.starts_at||Date.parse(r.starts_at)<=now())throw fail('TRAINING_CLOSED',409);
+    if(r.organizer_type==='official'){if(r.source_payload.officialStatus!=='published')throw fail('TRAINING_CLOSED',409);}
+    else {const owner=await user(db,r.owner_user_id);if((u.raw_profile?.blockedUserIds||[]).includes(owner.id)||(owner.raw_profile?.blockedUserIds||[]).includes(uid))throw fail('TRAINING_ACCESS_DENIED',403);}
+    if(r.gender_filter&&r.gender_filter!=='any'&&(u.gender!==r.gender_filter||u.raw_profile?.genderSet===false))throw fail('TRAINING_ACCESS_DENIED',403);
+    const max=r.source_payload.participantsMax;if(!Number.isInteger(max)||ids.length>=max)throw fail('TRAINING_FULL',409);
+    await db.query("INSERT INTO sb78.training_members(training_id,user_id) VALUES($1,$2) ON CONFLICT(training_id,user_id) DO UPDATE SET status='joined',joined_at=now()",[trainingId,uid]);
+   }else await db.query("UPDATE sb78.training_members SET status='left' WHERE training_id=$1 AND user_id=$2",[trainingId,uid]);
+   return {joined,participantIds:await members(db,trainingId)};
+  });
+ }
+ };
+}
