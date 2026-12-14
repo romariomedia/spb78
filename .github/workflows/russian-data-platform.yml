@@ -40,6 +40,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/001_sportbuddy_core.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/002_prepare_runtime_login.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/003_fresh_registration.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/004_social_core.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.
@@ -54,3 +55,4 @@ jobs:
         run: |
           node database/postgres/ci-integration.mjs
           node database/postgres/ci-fresh-registration.mjs
+          node database/postgres/ci-social.mjs

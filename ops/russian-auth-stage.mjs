@@ -3,6 +3,7 @@ import {createRussianAuthClient} from '../server/russian-auth.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
+import {createRussianSocialService} from '../server/russian-social.js';
 import {createServer} from 'node:http';
 
 // Run manually with a separate private env file. Do not add to PM2, nginx, or
@@ -12,7 +13,9 @@ const pool=createRussianPostgresPool();
 try{
  const auth=createRussianAuthClient();
  const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET});
- const app=createRussianStageApp({pool,auth,registration,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const social=process.env.SB_RUSSIAN_SOCIAL_STAGE_ENABLED==='yes'?createRussianSocialService({pool}):undefined;
+ if(social)await pool.query('SELECT 1 FROM sb78.public_consent_events LIMIT 1');
+ const app=createRussianStageApp({pool,auth,registration,social,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

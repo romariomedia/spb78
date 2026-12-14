@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianSocialService,FEED_PUBLICATION_CONSENT_VERSION} from '../../server/russian-social.js';
+import {PUBLIC_DISSEMINATION_VERSION} from '../../server/public-consent.js';
+import {createRussianStageApp} from '../../server/russian-stage-app.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Integration test must run only in synthetic CI');
+const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID();
+const now=()=>Date.parse('2027-01-03T00:00:00Z'),service=createRussianSocialService({pool,now});
+const consent={operation:'grant',confirmed:true,version:PUBLIC_DISSEMINATION_VERSION,groups:['identity','profile']};
+const publication={publicConsentConfirmed:true,publicConsentVersion:FEED_PUBLICATION_CONSENT_VERSION};
+async function fixture(id,name,city,verified,premium){
+ await pool.query(`INSERT INTO sb78.users(id,email_normalized,display_name,gender,location_name,is_verified,subscription_plan,premium_until,raw_profile)
+ VALUES($1,$2,$3,'male',$4,$5,$6,$7,$8::jsonb)`,[id,id+'@example.test',name,city==='khb'?'Хабаровск':'Санкт-Петербург',verified,premium?'premium':'free',premium?'2027-02-01T00:00:00Z':null,JSON.stringify({cityId:city,bio:'',sports:[],phone:'private-fixture-phone',hiddenFixture:'never-return'})]);
+ await pool.query("INSERT INTO sb78.user_identities(user_id,provider,provider_user_id) VALUES($1,'supabase',$1)",[id]);
+}
+try{
+ await fixture(a,'Synthetic A','khb',true,true);await fixture(b,'Synthetic B','khb',false,true);await fixture(c,'Synthetic C','spb',true,false);
+ assert.equal((await service.profile(a)).profile.email,a+'@example.test');assert.equal((await service.profile(a)).profile.hiddenFixture,undefined);
+ await assert.rejects(service.updateProfile(a,{isVerified:true}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
+ await assert.rejects(service.updateProfile(a,{gender:'female'}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
+ await assert.rejects(service.updateProfile(a,{districtId:'khb-centralny',cityId:'spb'}),{code:'SOCIAL_DISTRICT_CITY_MISMATCH'});
+ const p=(await service.updateProfile(a,{bio:'Synthetic training',sports:['Бег'],cityId:'khb',districtId:'khb-centralny',themeAccent:'lime'})).profile;
+ assert.equal(p.bio,'Synthetic training');assert.equal(p.locationName,'Хабаровск');assert.equal(p.districtId,'khb-centralny');
+ assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
+ await assert.rejects(service.consent(a,{...consent,confirmed:false}),{code:'SOCIAL_CONSENT_REQUIRED'});
+ await service.consent(a,consent);await service.consent(c,consent);
+ const nearby=(await service.discover(b,'khb')).profiles;assert.equal(nearby.some(x=>x.id===c),false);
+ const found=nearby.find(x=>x.id===a);assert.equal(found.name,'Synthetic A');assert.equal(found.bio,'Synthetic training');assert.equal(found.email,undefined);assert.equal(found.phone,undefined);assert.equal(found.districtId,undefined);
+ await service.consent(a,{operation:'revoke'});assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
+ assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,2);
+ await assert.rejects(pool.query('UPDATE sb78.public_consent_events SET action=\'revoke\' WHERE user_id=$1',[a]),{code:'42501'});
+ await assert.rejects(service.createPost(b,{...publication,content:'test'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
+ await assert.rejects(service.createPost(c,{...publication,content:'test'}),{code:'SOCIAL_PREMIUM_REQUIRED'});
+ await assert.rejects(service.createPost(a,{content:'test'}),{code:'SOCIAL_PUBLICATION_CONSENT_REQUIRED'});
+ await assert.rejects(service.createPost(a,{...publication,content:'test',mediaUrl:'https://example.test/image.jpg'}),{code:'SOCIAL_MEDIA_NOT_READY'});
+ const {post}=await service.createPost(a,{...publication,content:'A new synthetic post',sportTag:'Бег',authorId:b,authorName:'forged'});
+ assert.equal(post.authorId,a);assert.equal(post.authorName,'Synthetic A');assert.equal(post.content,'A new synthetic post');
+ assert.ok((await service.listFeed(b)).posts.some(x=>x.id===post.id));
+ assert.equal((await service.mutateFeed(b,{operation:'like',postId:post.id})).liked,true);
+ assert.equal((await service.mutateFeed(b,{operation:'like',postId:post.id})).liked,false);
+ await assert.rejects(service.mutateFeed(b,{operation:'comment',postId:post.id,content:'comment'}),{code:'SOCIAL_PUBLICATION_CONSENT_REQUIRED'});
+ const result=await service.mutateFeed(b,{...publication,operation:'comment',postId:post.id,content:'Synthetic comment'});assert.equal(result.post.commentsCount,1);assert.equal(result.comment.authorId,b);
+ await assert.rejects(service.mutateFeed(b,{operation:'remove',postId:post.id}),{code:'SOCIAL_POST_OWNER_REQUIRED'});
+ // Exercise the real HTTP adapter and ensure it ignores a forged subject.
+ const key='c'.repeat(64),app=createRussianStageApp({pool,auth:{verifyUserToken:async token=>{assert.equal(token,'local-fixture');return {provider:'supabase',providerUserId:b,email:b+'@example.test'};}},registration:{},social:service,stageKey:key,allowedEmail:b+'@example.test'});
+ const server=app.listen(0,'127.0.0.1');await new Promise(resolve=>server.once('listening',resolve));
+ try{
+  const base=`http://127.0.0.1:${server.address().port}`,headers={'X-SB78-Stage-Key':key,Authorization:'Bearer local-fixture','Content-Type':'application/json'};
+  const self=await fetch(base+'/profile/me',{headers});assert.equal((await self.json()).profile.id,b);
+  const update=await fetch(base+'/profile/update',{method:'POST',headers,body:JSON.stringify({uid:a,updates:{bio:'B own edit'}})});assert.equal((await update.json()).profile.id,b);
+  assert.equal((await service.profile(a)).profile.bio,'Synthetic training');
+  const feed=await fetch(base+'/feed/list',{method:'POST',headers,body:'{}'});assert.equal(feed.status,200);assert.ok((await feed.json()).posts.some(x=>x.id===post.id));
+ }finally{await new Promise(resolve=>server.close(resolve));}
+ await service.mutateFeed(a,{operation:'remove',postId:post.id});assert.equal((await service.listFeed(b)).posts.some(x=>x.id===post.id),false);
+ console.log('Russian social PostgreSQL: own profile, city filtering, separate consent/revocation, text feed, like/comment, owner removal, HTTP identity boundaries verified.');
+}finally{await pool.end();}

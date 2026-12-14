@@ -9,11 +9,11 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+)$/;
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -72,6 +72,16 @@ export function createRussianStageApp({pool,auth,registration,stageKey,allowedEm
   if(rows.length!==1)throw stageError('STAGE_ACCOUNT_NOT_FOUND',404);
   res.json({uid:rows[0].id,name:rows[0].display_name,city:rows[0].location_name});
  });
+ if(social){
+  const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.get('/profile/me',async(req,res)=>res.json(await social.profile(await subject(req))));
+  app.post('/profile/update',async(req,res)=>res.json(await social.updateProfile(await subject(req),req.body?.updates)));
+  app.post('/profile/consent',async(req,res)=>res.json(await social.consent(await subject(req),req.body)));
+  app.post('/profiles/discover',async(req,res)=>res.json(await social.discover(await subject(req),req.body?.city)));
+  app.post('/feed/list',async(req,res)=>res.json(await social.listFeed(await subject(req),req.body?.cursor)));
+  app.post('/feed/create',async(req,res)=>res.json(await social.createPost(await subject(req),req.body)));
+  app.post('/feed/mutate',async(req,res)=>res.json(await social.mutateFeed(await subject(req),req.body)));
+ }
  app.use((req,res)=>res.status(404).json({error:'NOT_FOUND'}));
  app.use((error,req,res,next)=>{
   if(res.headersSent)return next(error);

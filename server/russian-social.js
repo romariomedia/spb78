@@ -1,0 +1,137 @@
+import {randomUUID} from 'node:crypto';
+import {CITIES} from '../shared/cities.js';
+import {getDistrict,validateDistrictId} from '../shared/districts.js';
+import {hasPremiumAccess} from '../shared/access-policy.js';
+import {validateProfileInput} from './profile-input.js';
+import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION,publicConsentDocument,revokedPublicConsentDocument,publicConsentState,consentedPublicProfile} from './public-consent.js';
+
+export const FEED_PUBLICATION_CONSENT_VERSION='SB78-FEED-2026-10-26';
+const err=(code,status=400)=>Object.assign(new Error(code),{code,status});
+const pick=(data,keys)=>Object.fromEntries(keys.filter(k=>Object.hasOwn(data,k)).map(k=>[k,data[k]]));
+const iso=value=>value?new Date(value).toISOString():undefined;
+const editable=['bio','sports','trainingLevel','trainingTimes','activeLooking','themeAccent','themeSurface','cityId','districtId','birthDate','hideBirthDate','phone','hidePhone'];
+const ownFields=[...editable,'age','genderSet','adultConfirmed','avatar','photoPortfolio','hasRealPhoto','hasUsedGeolocation','rating','ratingCount','totalWorkouts','totalDailyMedals','dailyMedalStreak','medalTier','friendIds','likedUserIds','matchIds','trialPremiumEndsAt','welcomeTrialGrantedAt','registeredAt','provider'];
+const record=row=>({
+ ...pick(row.raw_profile||{},ownFields),id:row.id,name:row.display_name||'Спортсмен',email:row.email_normalized,
+ gender:row.gender,bio:row.bio??row.raw_profile?.bio??'',districtId:row.district_id??row.raw_profile?.districtId??'',
+ locationName:row.location_name,subscriptionPlan:row.subscription_plan,premiumUntil:iso(row.premium_until),isVerified:row.is_verified===true
+});
+const consentRaw=row=>row?{active:row.active,version:row.version,groups:row.groups,grantedAt:iso(row.granted_at),revokedAt:iso(row.revoked_at),purpose:row.purpose,recipients:row.recipients,conditions:row.conditions,prohibitions:row.prohibitions}:{};
+
+async function active(db,uid,lock=false){
+ const {rows}=await db.query(`SELECT * FROM sb78.users WHERE id=$1 AND status='active'${lock?' FOR UPDATE':''}`,[uid]);
+ if(rows.length!==1)throw err('SOCIAL_ACCOUNT_UNAVAILABLE',403);
+ return rows[0];
+}
+async function tx(pool,work){
+ const client=await pool.connect();
+ try{await client.query('BEGIN');const result=await work(client);await client.query('COMMIT');return result;}
+ catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}finally{client.release();}
+}
+function checkedPatch(input,current){
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!editable.includes(k)))throw err('SOCIAL_PROFILE_FIELDS_NOT_ALLOWED');
+ let patch;try{patch=validateProfileInput(input);}catch{throw err('SOCIAL_INVALID_PROFILE');}
+ if('cityId' in patch&&!Object.hasOwn(CITIES,patch.cityId))throw err('SOCIAL_INVALID_CITY');
+ if('districtId' in patch){try{patch.districtId=validateDistrictId(patch.districtId);}catch{throw err('SOCIAL_INVALID_DISTRICT');}}
+ const targetCity=patch.cityId??current.cityId;
+ if(!Object.hasOwn(CITIES,targetCity))throw err('SOCIAL_INVALID_CITY');
+ if(patch.districtId){const d=getDistrict(patch.districtId);if((d.region==='khb'?'khb':'spb')!==targetCity)throw err('SOCIAL_DISTRICT_CITY_MISMATCH');}
+ if('cityId' in patch){patch.locationName=CITIES[targetCity].name;if(!('districtId' in patch)&&targetCity!==current.cityId)patch.districtId='';}
+ if('birthDate' in patch&&patch.birthDate==='')patch.age=null;
+ return patch;
+}
+const text=(value,max)=>typeof value==='string'&&value.trim().length<=max?value.trim():null;
+const publicationConfirmed=body=>body?.publicConsentConfirmed===true&&body.publicConsentVersion===FEED_PUBLICATION_CONSENT_VERSION;
+const checkId=id=>{if(typeof id!=='string'||!/^post_[a-f0-9-]{36}$/.test(id))throw err('SOCIAL_INVALID_POST');return id;};
+async function loadPosts(db,rows){
+ if(!rows.length)return [];
+ const ids=rows.map(row=>row.id);
+ const likes=(await db.query(`SELECT l.post_id,l.user_id FROM sb78.feed_likes l JOIN sb78.users u ON u.id=l.user_id AND u.status='active' WHERE l.post_id=ANY($1::varchar[]) ORDER BY l.created_at,l.user_id`,[ids])).rows;
+ const comments=(await db.query(`SELECT c.id,c.post_id,c.author_user_id,c.content,c.created_at,u.display_name,u.avatar_url FROM sb78.feed_comments c
+ JOIN sb78.users u ON u.id=c.author_user_id AND u.status='active'
+ WHERE c.status='active' AND c.publication_consent_version=$2 AND c.post_id=ANY($1::varchar[]) ORDER BY c.created_at,c.id`,[ids,FEED_PUBLICATION_CONSENT_VERSION])).rows;
+ return rows.map(row=>{
+  const ownComments=comments.filter(c=>c.post_id===row.id).map(c=>({id:c.id,postId:c.post_id,authorId:c.author_user_id,authorName:c.display_name||'Спортсмен',authorAvatar:c.avatar_url||'',content:c.content,createdAt:iso(c.created_at)}));
+  return {id:row.id,authorId:row.author_user_id,authorName:row.display_name||'Спортсмен',authorAvatar:row.avatar_url||'',authorPlan:row.subscription_plan,sportTag:row.sport_tag||'',content:row.content||'',createdAt:iso(row.created_at),likes:likes.filter(l=>l.post_id===row.id).map(l=>l.user_id),commentsCount:ownComments.length,comments:ownComments};
+ });
+}
+const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,u.display_name,u.avatar_url,u.subscription_plan
+ FROM sb78.feed_posts p JOIN sb78.users u ON u.id=p.author_user_id AND u.status='active'
+ WHERE p.status='active' AND p.publication_consent_version=$1 AND p.media_asset_id IS NULL AND p.legacy_media_url IS NULL`;
+async function onePost(db,id,lock=false){
+ const {rows}=await db.query(postSelect+' AND p.id=$2'+(lock?' FOR UPDATE OF p':''),[FEED_PUBLICATION_CONSENT_VERSION,id]);
+ if(rows.length!==1)throw err('SOCIAL_POST_NOT_FOUND',404);return rows[0];
+}
+
+/** Stage-only profile, discovery and text feed service. All methods take a uid
+ * established by verified local Auth, never a client-provided subject. */
+export function createRussianSocialService({pool,now=Date.now}={}){
+ if(!pool)throw err('SOCIAL_NOT_CONFIGURED',503);
+ return Object.freeze({
+  async profile(uid){return {profile:record(await active(pool,uid))};},
+  async updateProfile(uid,updates){return tx(pool,async db=>{
+   const row=await active(db,uid,true),patch=checkedPatch(updates,record(row));
+   const next={...row.raw_profile,...patch};
+   const birthDate=Object.hasOwn(patch,'birthDate')?(patch.birthDate||null):row.birth_date;
+   const {rows}=await db.query(`UPDATE sb78.users SET raw_profile=$2::jsonb,bio=$3,district_id=$4,location_name=$5,birth_date=$6,updated_at=now() WHERE id=$1 RETURNING *`,[uid,JSON.stringify(next),next.bio??row.bio,next.districtId??row.district_id,next.locationName??row.location_name,birthDate]);
+   return {profile:record(rows[0])};
+  });},
+  async consent(uid,body={}){
+   const op=body.operation||'get';
+   if(op==='get'){await active(pool,uid);const {rows}=await pool.query('SELECT * FROM sb78.public_dissemination_consents WHERE user_id=$1',[uid]);return {version:PUBLIC_DISSEMINATION_VERSION,availableGroups:PUBLIC_CONSENT_GROUP_IDS,consent:publicConsentState({publicDissemination:consentRaw(rows[0])})};}
+   if(!['grant','revoke'].includes(op))throw err('SOCIAL_INVALID_CONSENT_OPERATION');
+   if(op==='grant'&&(body.confirmed!==true||body.version!==PUBLIC_DISSEMINATION_VERSION))throw err('SOCIAL_CONSENT_REQUIRED',409);
+   return tx(pool,async db=>{
+    await active(db,uid,true);
+    const prior=(await db.query('SELECT * FROM sb78.public_dissemination_consents WHERE user_id=$1',[uid])).rows[0];
+    let doc;try{doc=op==='grant'?publicConsentDocument(uid,body.groups,new Date(now())):revokedPublicConsentDocument(uid,consentRaw(prior),new Date(now()));}catch{throw err('SOCIAL_INVALID_CONSENT_GROUPS');}
+    await db.query(`INSERT INTO sb78.public_dissemination_consents(user_id,active,version,groups,granted_at,revoked_at,purpose,recipients,conditions,prohibitions)
+     VALUES($1,$2,$3,$4::jsonb,$5,$6,$7,$8,$9,$10) ON CONFLICT(user_id) DO UPDATE SET active=excluded.active,version=excluded.version,groups=excluded.groups,granted_at=excluded.granted_at,revoked_at=excluded.revoked_at,purpose=excluded.purpose,recipients=excluded.recipients,conditions=excluded.conditions,prohibitions=excluded.prohibitions,updated_at=now()`,
+     [uid,doc.active,doc.version,JSON.stringify(doc.groups),doc.grantedAt||null,doc.revokedAt||null,doc.purpose,doc.recipients,doc.conditions,doc.prohibitions]);
+    await db.query('INSERT INTO sb78.public_consent_events(id,user_id,action,version,groups,evidence,occurred_at) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb,$7)',[randomUUID(),uid,op,doc.version,JSON.stringify(doc.groups),JSON.stringify(doc),new Date(now()).toISOString()]);
+    return {ok:true,consent:publicConsentState({publicDissemination:doc})};
+   });
+  },
+  async discover(uid,city){
+   await active(pool,uid);if(!Object.hasOwn(CITIES,city))throw err('SOCIAL_INVALID_CITY');
+   const {rows}=await pool.query(`SELECT u.*,c.active AS consent_active,c.version AS consent_version,c.groups AS consent_groups,c.granted_at AS consent_granted FROM sb78.users u JOIN sb78.public_dissemination_consents c ON c.user_id=u.id
+    WHERE u.status='active' AND u.id<>$1 AND u.raw_profile->>'cityId'=$2 AND c.active AND c.version=$3 ORDER BY u.id LIMIT 100`,[uid,city,PUBLIC_DISSEMINATION_VERSION]);
+   return {profiles:rows.map(row=>consentedPublicProfile(row.id,{...record(row),publicDissemination:{active:row.consent_active,version:row.consent_version,groups:row.consent_groups,grantedAt:iso(row.consent_granted)}})).filter(Boolean)};
+  },
+  async listFeed(uid,cursor){
+   await active(pool,uid);if(cursor!==undefined&&cursor!==null)checkId(cursor);
+   const {rows}=await pool.query(postSelect+' AND ($2::varchar IS NULL OR p.id>$2) ORDER BY p.id LIMIT 50',[FEED_PUBLICATION_CONSENT_VERSION,cursor??null]);
+   return {posts:await loadPosts(pool,rows),nextCursor:rows.length===50?rows.at(-1).id:null};
+  },
+  async createPost(uid,body={}){return tx(pool,async db=>{
+   const user=await active(db,uid,true);if(!user.is_verified)throw err('SOCIAL_VERIFICATION_REQUIRED',403);
+   if(!hasPremiumAccess(record(user),now()))throw err('SOCIAL_PREMIUM_REQUIRED',403);
+   if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
+   if(body.mediaUrl||body.mediaAssetId||body.mediaType)throw err('SOCIAL_MEDIA_NOT_READY',409);
+   const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(!content||sportTag===null)throw err('SOCIAL_INVALID_POST');
+   const id='post_'+randomUUID(),date=new Date(now()).toISOString();
+   await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at) VALUES($1,$2,$3,$4,$5,$6,$6)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date]);
+   return {ok:true,post:(await loadPosts(db,[await onePost(db,id)]))[0]};
+  });},
+  async mutateFeed(uid,body={}){return tx(pool,async db=>{
+   const user=await active(db,uid,true),id=checkId(body.postId),post=await onePost(db,id,true);
+   if(body.operation==='like'){
+    const removed=await db.query('DELETE FROM sb78.feed_likes WHERE post_id=$1 AND user_id=$2',[id,uid]);
+    if(!removed.rowCount)await db.query('INSERT INTO sb78.feed_likes(post_id,user_id) VALUES($1,$2)',[id,uid]);
+    return {liked:!removed.rowCount,post:(await loadPosts(db,[post]))[0]};
+   }
+   if(body.operation==='comment'){
+    if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
+    const content=text(body.content,500);if(!content)throw err('SOCIAL_INVALID_COMMENT');
+    const commentId='c_'+randomUUID(),createdAt=new Date(now()).toISOString();
+    await db.query('INSERT INTO sb78.feed_comments(id,post_id,author_user_id,content,created_at,publication_consent_version,publication_consent_at) VALUES($1,$2,$3,$4,$5,$6,$5)',[commentId,id,uid,content,createdAt,FEED_PUBLICATION_CONSENT_VERSION]);
+    return {comment:{id:commentId,postId:id,authorId:uid,authorName:user.display_name||'Спортсмен',authorAvatar:user.avatar_url||'',content,createdAt},post:(await loadPosts(db,[post]))[0]};
+   }
+   if(body.operation==='remove'){
+    if(post.author_user_id!==uid)throw err('SOCIAL_POST_OWNER_REQUIRED',403);
+    await db.query("UPDATE sb78.feed_posts SET status='removed',updated_at=now() WHERE id=$1",[id]);return {ok:true};
+   }
+   throw err('SOCIAL_INVALID_FEED_OPERATION');
+  });}
+ });
+}
