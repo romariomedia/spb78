@@ -3,6 +3,7 @@ import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
 import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
 import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
+import {createRussianBusinessAdmin} from '../server/russian-business.js';
 import {createRussianRewardsAdmin} from '../server/russian-rewards.js';
 import {createRussianPremiumAdmin} from '../server/russian-premium.js';
 import {createRussianAdminSmtp} from '../server/russian-admin-smtp.js';
@@ -27,7 +28,9 @@ try{
  if(premium)await pool.query("SELECT 1 FROM sb78.premium_settings WHERE id='main'");
  const rewards=process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'?createRussianRewardsAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(rewards)await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,stageKey});
+ const business=process.env.SB_RUSSIAN_BUSINESS_STAGE_ENABLED==='yes'?createRussianBusinessAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
