@@ -32,7 +32,7 @@ async function change(db,r,uid,joined,at){
  if(!joined&&r.owner_user_id===uid)throw fail('DENIED',403);
  if(joined&&(r.status!=='open'||Date.parse(r.starts_at)<=at))throw fail('CLOSED',409);
  if(joined&&old.count>=r.capacity)throw fail('FULL',409);
- await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id,joined,last_read_seq) VALUES($1,$2,$3,COALESCE((SELECT max(message_seq) FROM sb78.city_meeting_messages WHERE meeting_id=$1),0)) ON CONFLICT(meeting_id,user_id) DO UPDATE SET joined=EXCLUDED.joined,last_read_seq=GREATEST(sb78.city_meeting_members.last_read_seq,EXCLUDED.last_read_seq)',[r.id,uid,joined]);return view(db,r,uid,at);
+ await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id,joined,last_read_seq) VALUES($1::varchar,$2::varchar,$3,COALESCE((SELECT max(message_seq) FROM sb78.city_meeting_messages WHERE meeting_id=$1::varchar),0)) ON CONFLICT(meeting_id,user_id) DO UPDATE SET joined=EXCLUDED.joined,last_read_seq=GREATEST(sb78.city_meeting_members.last_read_seq,EXCLUDED.last_read_seq)',[r.id,uid,joined]);return view(db,r,uid,at);
 }
 export function createRussianCityMeetings({pool,now=Date.now}={}){
  return Object.freeze({
@@ -105,7 +105,9 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
    const id='cm_'+hash(r.id+':'+uid+':'+requestId),{rows:[old]}=await db.query('SELECT * FROM sb78.city_meeting_messages WHERE id=$1',[id]);if(old){if(old.content!==content)throw fail('CONFLICT',409);return {message:{id:old.id,text:old.content,createdAt:new Date(old.created_at).toISOString(),mine:true}};}
    const at=now();if(archived(r,at))throw fail('CLOSED',409);await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['city-send:'+uid]);
    const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.city_meeting_messages WHERE sender_user_id=$1 AND created_at>$2',[uid,new Date(at-60000)]);if(q.n>=10)throw fail('LIMIT',429);
-   const {rows:[m]}=await db.query('INSERT INTO sb78.city_meeting_messages(id,meeting_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,r.id,uid,content,new Date(at)]);return {message:{id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:true}};
+   const {rows:[m]}=await db.query('INSERT INTO sb78.city_meeting_messages(id,meeting_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,r.id,uid,content,new Date(at)]);
+   await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,city_message_id,kind) SELECT 'citypush_'||md5($1::varchar||':'||x.user_id),x.user_id,$1::varchar,'city_message' FROM sb78.city_meeting_members x JOIN sb78.users u ON u.id=x.user_id WHERE x.meeting_id=$2::varchar AND x.joined AND x.user_id<>$3::varchar AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? $3::varchar,false) AND NOT (u.id=ANY($4::varchar[])) ON CONFLICT DO NOTHING",[m.id,r.id,uid,blocked(u)]);
+   return {message:{id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:true}};
   });
  }
  });

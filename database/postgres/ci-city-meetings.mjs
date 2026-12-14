@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import {createRussianCityMeetings} from '../../server/russian-city-meetings.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),ids=Array.from({length:3},()=>randomUUID()),[owner,a,b]=ids,catalogId='fixture-'+randomUUID(),eventId='event-'+randomUUID();
@@ -26,8 +27,17 @@ try{
  assert.equal((await svc.read(owner,{meetingId:m.id,messageId:sent.id})).unreadCount,1);
  assert.equal((await svc.history(owner,{meetingId:m.id})).readThroughId,sent2.id);
  assert.equal((await svc.read(owner,{meetingId:m.id,messageId:sent2.id})).unreadCount,0);
+ const sent3=(await svc.send(member,{...msg,requestId:randomUUID()})).message;
+ const queued=await pool.query("SELECT recipient_user_id,status FROM sb78.push_outbox WHERE city_message_id=$1",[sent3.id]);assert.deepEqual(queued.rows,[{recipient_user_id:owner,status:'pending'}]);
+ const delivered=[],worker=createRussianPushOutbox({pool,now:()=>at,deliver:async e=>{delivered.push(e);return {delivered:1};}});
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ const status=async id=>(await pool.query("SELECT status FROM sb78.push_outbox WHERE city_message_id=$1",[id])).rows[0]?.status;
+ assert.equal(await status(sent.id),'skipped');assert.equal(await status(sent2.id),'skipped');assert.equal(await status(sent3.id),'sent');
+ const push=delivered.find(e=>e.messageId===sent3.id);assert.equal(push?.kind,'city_message');assert.equal(push?.meetingId,m.id);assert.equal(push?.message,'Новое сообщение в группе');assert.ok(!('text' in push));
+ const sent4=(await svc.send(owner,{...msg,requestId:randomUUID()})).message;
+
  await assert.rejects(svc.read(owner,{meetingId:m.id,messageId:randomUUID()}),{code:'CITY_MEETING_NOT_FOUND'});
- await svc.membership(member,{meetingId:m.id,joined:false});await assert.rejects(svc.history(member,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});assert.ok(!(await svc.inbox(member)).meetings.some(x=>x.id===m.id));
+ await svc.membership(member,{meetingId:m.id,joined:false});for(let i=0;i<200;i++){if(!await worker.runOnce())break;}assert.equal(await status(sent4.id),'skipped');await assert.rejects(svc.history(member,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});assert.ok(!(await svc.inbox(member)).meetings.some(x=>x.id===m.id));
  await svc.membership(member,{meetingId:m.id,joined:true});await svc.cancel(owner,{meetingId:m.id});assert.equal((await svc.history(member,{meetingId:m.id})).archived,true);await assert.rejects(svc.send(member,{...msg,requestId:randomUUID()}),{code:'CITY_MEETING_CLOSED'});
  const {meeting:f}=await svc.attend(a,{catalogId:eventId,joined:true});assert.equal(f.count,1);await assert.rejects(svc.history(b,{meetingId:f.id}),{code:'CITY_MEETING_DENIED'});await svc.attend(b,{catalogId:eventId,joined:true});assert.equal((await svc.history(b,{meetingId:f.id})).archived,false);at+=31*3600000;assert.equal((await svc.history(b,{meetingId:f.id})).archived,true);await assert.rejects(svc.attend(owner,{catalogId:eventId,joined:true}),{code:'CITY_MEETING_CLOSED'});
  assert.ok(!(await svc.inbox(owner)).meetings.some(x=>x.id===m.id));assert.ok(!(await svc.inbox(b)).meetings.some(x=>x.id===f.id));
