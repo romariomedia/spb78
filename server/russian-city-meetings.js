@@ -1,0 +1,87 @@
+import {createHash} from 'node:crypto';
+import {hasPremiumAccess} from '../shared/access-policy.js';
+const fail=(code,status=400)=>Object.assign(Error('CITY_MEETING_'+code),{code:'CITY_MEETING_'+code,status});
+const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(v);
+const kinds=['destination','rink','event'],hash=v=>createHash('sha256').update(v).digest('hex');
+const field=(v,max,min=0)=>{if(typeof v!=='string'||v.trim().length<min||v.trim().length>max)throw fail('INVALID');return v.trim();};
+const blocked=u=>Array.isArray(u.raw_profile?.blockedUserIds)?u.raw_profile.blockedUserIds.filter(idOk):[];
+async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const r=await fn(db);await db.query('COMMIT');return r;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
+async function actor(db,uid){const {rows:[u]}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[uid]);if(!u)throw fail('DENIED',403);return u;}
+async function catalog(db,kind,id){if(!kinds.includes(kind)||!idOk(id))throw fail('INVALID');const {rows:[r]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 AND city='spb' AND published AND NOT archived FOR SHARE",[kind,id]);if(!r)throw fail('NOT_FOUND',404);return r;}
+function archived(r,at){return r.status!=='open'||Date.parse(r.starts_at)+(r.kind==='event'?6:24)*3600000<=at;}
+async function row(db,id,u){
+ if(!idOk(id))throw fail('INVALID');
+ const {rows:[key]}=await db.query('SELECT kind,catalog_id FROM sb78.city_meetings WHERE id=$1',[id]);if(!key)throw fail('NOT_FOUND',404);
+ const c=await catalog(db,key.kind,key.catalog_id);
+ const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1 FOR UPDATE',[id]);if(!r)throw fail('NOT_FOUND',404);
+ if(r.kind==='event'&&Date.parse(c.starts_at)!==Date.parse(r.starts_at))throw fail('CONFLICT',409);
+ if(r.owner_user_id&&r.owner_user_id!==u.id){const o=await actor(db,r.owner_user_id);if(blocked(u).includes(o.id)||blocked(o).includes(u.id))throw fail('DENIED',403);}
+ return r;
+}
+async function view(db,r,uid,at){
+ const {rows:[m]}=await db.query("SELECT count(*) FILTER(WHERE joined)::int AS count,COALESCE(bool_or(joined AND user_id=$2),false) AS joined FROM sb78.city_meeting_members WHERE meeting_id=$1",[r.id,uid]);
+ return {id:r.id,kind:r.kind,catalogId:r.catalog_id,title:r.title,startsAt:new Date(r.starts_at).getTime(),capacity:r.capacity,count:m.count,joined:m.joined,owner:r.owner_user_id===uid,archived:archived(r,at),status:r.status,...r.details};
+}
+async function requireJoined(db,id,uid){if(!(await db.query('SELECT 1 FROM sb78.city_meeting_members WHERE meeting_id=$1 AND user_id=$2 AND joined',[id,uid])).rowCount)throw fail('DENIED',403);}
+async function change(db,r,uid,joined,at){
+ const old=await view(db,r,uid,at);if(old.joined===joined)return old;
+ if(!joined&&r.owner_user_id===uid)throw fail('DENIED',403);
+ if(joined&&(r.status!=='open'||Date.parse(r.starts_at)<=at))throw fail('CLOSED',409);
+ if(joined&&old.count>=r.capacity)throw fail('FULL',409);
+ await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id,joined) VALUES($1,$2,$3) ON CONFLICT(meeting_id,user_id) DO UPDATE SET joined=EXCLUDED.joined',[r.id,uid,joined]);return view(db,r,uid,at);
+}
+export function createRussianCityMeetings({pool,now=Date.now}={}){
+ return Object.freeze({
+ async list(uid,{kind,catalogId}={}){
+  return tx(pool,async db=>{const u=await actor(db,uid),c=await catalog(db,kind,catalogId),at=now();
+   if(kind==='event'){const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',['fan_'+hash(c.id)]);if(r&&Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);return {meetings:r?[await view(db,r,uid,at)]:[],canAttend:Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000};}
+   const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.users o ON o.id=m.owner_user_id WHERE m.kind=$1 AND m.catalog_id=$2 AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $3,false) AND NOT (o.id=ANY($4::varchar[])) AND ((m.status='open' AND m.starts_at>$5) OR EXISTS(SELECT 1 FROM sb78.city_meeting_members x WHERE x.meeting_id=m.id AND x.user_id=$3 AND x.joined)) ORDER BY m.starts_at,m.id LIMIT 100",[kind,catalogId,uid,blocked(u),new Date(at)]);
+   return {meetings:await Promise.all(rows.map(r=>view(db,r,uid,at))),canAttend:false};
+  });
+ },
+ async create(uid,b={}){
+  if(!['destination','rink'].includes(b.kind)||!idOk(b.catalogId)||!idOk(b.requestId)||b.requestId.length<8)throw fail('INVALID');
+  const date=field(b.date,10,10),time=field(b.time,5,5),start=Date.parse(date+'T'+time+':00+03:00'),capacity=b.capacity,gender=b.participantGender??'any';
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Number.isFinite(start)||new Date(start+3*3600000).toISOString().slice(0,10)!==date||!Number.isInteger(capacity)||capacity<2||capacity>30||!['any','male','female'].includes(gender))throw fail('INVALID');
+  const title=field(b.title,120,3),details={meetingPoint:field(b.meetingPoint,300,5),description:field(b.description??'',2000),transport:field(b.transport,300,3),costs:field(b.costs,300,3)},id='out_'+hash(uid+':'+b.requestId),fingerprint=hash(JSON.stringify([b.kind,b.catalogId,title,start,capacity,gender,details]));
+  return tx(pool,async db=>{const u=await actor(db,uid);await catalog(db,b.kind,b.catalogId);await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['city-create:'+uid]);
+   const {rows:[old]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',[id]);if(old){if(old.fingerprint!==fingerprint)throw fail('CONFLICT',409);return {meeting:await view(db,old,uid,now())};}
+   const at=now();if(start<=at||start>at+366*86400000)throw fail('INVALID');if(!hasPremiumAccess({premiumUntil:u.premium_until},at))throw fail('PREMIUM_REQUIRED',403);
+   const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meetings WHERE owner_user_id=$1 AND (created_at AT TIME ZONE 'Europe/Moscow')::date=$2::date",[uid,new Date(at+3*3600000).toISOString().slice(0,10)]);if(q.n>=5)throw fail('LIMIT',429);
+   const {rows:[r]}=await db.query('INSERT INTO sb78.city_meetings(id,kind,catalog_id,owner_user_id,title,starts_at,capacity,gender_filter,details,fingerprint,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11) RETURNING *',[id,b.kind,b.catalogId,uid,title,new Date(start),capacity,gender,JSON.stringify(details),fingerprint,new Date(at)]);
+   await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id) VALUES($1,$2)',[id,uid]);return {meeting:await view(db,r,uid,at)};
+  });
+ },
+ async attend(uid,{catalogId,joined}={}){
+  if(typeof joined!=='boolean')throw fail('INVALID');
+  return tx(pool,async db=>{await actor(db,uid);const c=await catalog(db,'event',catalogId),at=now(),id='fan_'+hash(c.id);
+   if(joined&&Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000)await db.query("INSERT INTO sb78.city_meetings(id,kind,catalog_id,title,starts_at,capacity) VALUES($1,'event',$2,$3,$4,100) ON CONFLICT DO NOTHING",[id,c.id,c.card.title,c.starts_at]);
+   const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1 FOR UPDATE',[id]);if(!r){if(!joined)return {meeting:null};throw fail('CLOSED',409);}if(Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);
+   return {meeting:await change(db,r,uid,joined,at)};
+  });
+ },
+ async membership(uid,{meetingId,joined}={}){
+  if(typeof joined!=='boolean')throw fail('INVALID');return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);if(r.kind==='event')throw fail('INVALID');
+   if(joined&&r.gender_filter!=='any'&&r.owner_user_id!==uid&&(u.gender!==r.gender_filter||u.raw_profile?.genderSet!==true))throw fail('DENIED',403);
+   return {meeting:await change(db,r,uid,joined,now())};
+  });
+ },
+ async cancel(uid,{meetingId}={}){return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);if(r.owner_user_id!==uid)throw fail('DENIED',403);const {rows:[x]}=await db.query("UPDATE sb78.city_meetings SET status='cancelled' WHERE id=$1 RETURNING *",[r.id]);return {meeting:await view(db,x,uid,now())};});},
+ async history(uid,{meetingId,cursor=null}={}){
+  if(cursor!==null&&(!cursor||!idOk(cursor.id)||typeof cursor.at!=='string'||!Number.isFinite(Date.parse(cursor.at))))throw fail('INVALID');
+  return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
+   const {rows}=await db.query("SELECT m.* FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4::timestamptz,$5::varchar)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51",[r.id,uid,blocked(u),cursor?.at??null,cursor?.id??null]);
+   const page=rows.slice(0,50),last=page.at(-1);return {archived:archived(r,now()),messages:page.reverse().map(m=>({id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:m.sender_user_id===uid})),nextCursor:rows.length>50?{id:last.id,at:new Date(last.created_at).toISOString()}:null};
+  });
+ },
+ async send(uid,{meetingId,requestId,text}={}){
+  if(!idOk(requestId)||requestId.length<8)throw fail('INVALID');const content=field(text,2000,1);
+  return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
+   const id='cm_'+hash(r.id+':'+uid+':'+requestId),{rows:[old]}=await db.query('SELECT * FROM sb78.city_meeting_messages WHERE id=$1',[id]);if(old){if(old.content!==content)throw fail('CONFLICT',409);return {message:{id:old.id,text:old.content,createdAt:new Date(old.created_at).toISOString(),mine:true}};}
+   const at=now();if(archived(r,at))throw fail('CLOSED',409);await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['city-send:'+uid]);
+   const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.city_meeting_messages WHERE sender_user_id=$1 AND created_at>$2',[uid,new Date(at-60000)]);if(q.n>=10)throw fail('LIMIT',429);
+   const {rows:[m]}=await db.query('INSERT INTO sb78.city_meeting_messages(id,meeting_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,r.id,uid,content,new Date(at)]);return {message:{id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:true}};
+  });
+ }
+ });
+}

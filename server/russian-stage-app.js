@@ -12,11 +12,11 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|TRAINING_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+)$/;
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,cityDirectory,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,cityDirectory,cityMeetings,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -40,6 +40,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.get('/run/courses',async(req,res)=>res.json(await runs.courses((await account(tokenFrom(req))).uid)));
  }
  app.use(express.json({limit:'16kb',strict:true}));
+ if(cityMeetings)for(const method of ['list','create','attend','membership','cancel','history','send'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
  if(cityDirectory)app.post('/city/catalog',async(req,res)=>res.json(await cityDirectory.list((await account(tokenFrom(req))).uid,req.body)));
  if(places)app.post('/places/list',async(req,res)=>res.json(await places.list((await account(tokenFrom(req))).uid,req.body)));
  if(businessCrm){

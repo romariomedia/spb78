@@ -16,6 +16,7 @@ import {createRussianTrainerCatalog} from '../server/russian-trainer-catalog.js'
 import {createRussianAuthClient} from '../server/russian-auth.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
+import {createRussianCityMeetings} from '../server/russian-city-meetings.js';
 import {createRussianCityDirectory} from '../server/russian-city-directory.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
@@ -117,6 +118,8 @@ try{
  }
  const cityDirectory=process.env.SB_RUSSIAN_CITY_DIRECTORY_STAGE_ENABLED==='yes'?createRussianCityDirectory({pool}):undefined;
  if(cityDirectory)await pool.query('SELECT 1 FROM sb78.city_public_catalog LIMIT 1');
+ const cityMeetings=process.env.SB_RUSSIAN_CITY_MEETINGS_STAGE_ENABLED==='yes'?createRussianCityMeetings({pool}):undefined;
+ if(cityMeetings){if(!cityDirectory)throw Error('MEETINGS_REQUIRE_DIRECTORY');await pool.query('SELECT 1 FROM sb78.city_meetings LIMIT 1');}
  const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceCatalog({pool}):undefined;
  if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
  let businessCrm;
@@ -129,7 +132,7 @@ try{
  if(complaints){if(!directChats)throw Error('COMPLAINTS_REQUIRE_DIRECT_CHATS');await pool.query('SELECT 1 FROM sb78.chat_reports LIMIT 1');}
  const analytics=process.env.SB_RUSSIAN_ANALYTICS_STAGE_ENABLED==='yes'?createRussianAnalytics({pool,adminEmail:process.env.SB_ADMIN_STAGE_EMAIL}):undefined;
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,cityDirectory,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,cityDirectory,cityMeetings,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
