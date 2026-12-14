@@ -28,4 +28,13 @@ REVOKE ALL ON sb78.match_likes,sb78.match_pairs,sb78.match_history FROM PUBLIC,a
 GRANT SELECT,INSERT,DELETE ON sb78.match_likes TO sb78_runtime;
 GRANT SELECT,INSERT,UPDATE ON sb78.match_pairs TO sb78_runtime;
 GRANT SELECT,INSERT ON sb78.match_history TO sb78_runtime;
+ALTER TABLE sb78.notifications ALTER COLUMN request_id DROP NOT NULL;
+ALTER TABLE sb78.notifications ADD COLUMN IF NOT EXISTS match_version uuid;
+ALTER TABLE sb78.notifications DROP CONSTRAINT IF EXISTS notifications_kind_check;
+ALTER TABLE sb78.notifications ADD CONSTRAINT notifications_kind_check CHECK(kind IN ('friend_request','friend_accepted','match'));
+ALTER TABLE sb78.notifications DROP CONSTRAINT IF EXISTS notifications_reference_check;
+ALTER TABLE sb78.notifications ADD CONSTRAINT notifications_reference_check CHECK(
+ (kind='match' AND match_version IS NOT NULL AND request_id IS NULL) OR
+ (kind IN ('friend_request','friend_accepted') AND request_id IS NOT NULL AND match_version IS NULL));
+CREATE UNIQUE INDEX IF NOT EXISTS notifications_match_version_idx ON sb78.notifications(recipient_user_id,match_version) WHERE kind='match';
 COMMIT;
