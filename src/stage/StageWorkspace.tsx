@@ -1,6 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import type {RussianAccount} from '../services/russianAuth';
 import type {RussianModules} from '../services/russianModules';
+import {StageCommunity} from './StageCommunity';
 import {FEED_RETENTION_NOTICE} from '../services/russianSocial';
 type Post=Awaited<ReturnType<RussianModules['social']['feed']>>['posts'][number];
 type Profile=Awaited<ReturnType<RussianModules['social']['profile']>>;
@@ -44,6 +45,6 @@ function StageFeed({modules,account}:{modules:RussianModules;account:RussianAcco
  {cursor&&<button disabled={busy} onClick={()=>void act(s=>load(s,true))}>Ещё публикации</button>}</section>;
 }
 export function StageWorkspace({account,modules}:{account:RussianAccount;modules:RussianModules}){
- const [section,setSection]=useState<'feed'|'profile'>('feed');
- return <><nav className="tabs"><button aria-pressed={section==='feed'} onClick={()=>setSection('feed')}>Лента</button><button aria-pressed={section==='profile'} onClick={()=>setSection('profile')}>Профиль</button></nav>{section==='feed'?<StageFeed account={account} modules={modules}/>:<StageProfile modules={modules}/>}</>;
+ const [section,setSection]=useState<'feed'|'profile'|'people'>('feed');
+ return <><nav className="tabs"><button aria-pressed={section==='feed'} onClick={()=>setSection('feed')}>Лента</button><button aria-pressed={section==='people'} onClick={()=>setSection('people')}>Люди</button><button aria-pressed={section==='profile'} onClick={()=>setSection('profile')}>Профиль</button></nav>{section==='feed'?<StageFeed account={account} modules={modules}/>:section==='profile'?<StageProfile modules={modules}/>:<StageCommunity account={account} modules={modules}/>}</>;
 }

@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {request as httpRequest} from 'node:http';
+function localFetch(url,{headers={},method='GET'}={}){return new Promise((resolve,reject)=>{const req=httpRequest(url,{headers,method},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode}));});req.on('error',reject);req.end();});}
 import {createRussianUiGateway} from '../server/russian-ui-gateway.js';
 test('stage gateway only forwards explicit local UI paths and never forwards browser origin or caller key',async()=>{
  const key='a'.repeat(64),calls=[];
@@ -7,13 +9,16 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  try{
   const base='http://127.0.0.1:'+server.address().port,headers={Host:'127.0.0.1:3013','X-SB78-UI':'1',Authorization:'Bearer fixture'};
-  const ok=await fetch(base+'/stage-api/profile/me',{headers});assert.equal(ok.status,200);assert.equal(calls[0].url,'http://127.0.0.1:3011/profile/me');assert.equal(calls[0].init.headers['X-SB78-Stage-Key'],key);
-  assert.equal((await fetch(base+'/stage-api/profile/me',{headers:{...headers,Origin:'https://example.test'}})).status,403);
-  assert.equal((await fetch(base+'/stage-api/profile/me',{headers:{...headers,'X-SB78-Stage-Key':'forged'}})).status,403);
-  assert.equal((await fetch(base+'/stage-api/admin/auth/session',{headers})).status,404);
-  assert.equal((await fetch(base+'/stage-api/media/upload',{method:'POST',headers})).status,404);
-  assert.equal((await fetch(base+'/stage-api/profile/me',{headers:{Host:'127.0.0.1:3013'}})).status,403);
-  assert.equal((await fetch(base+'/stage-api/profile/me',{headers:{...headers,Host:'example.test'}})).status,403);
-  assert.equal(calls.length,1);
+  const ok=await localFetch(base+'/stage-api/profile/me',{headers});assert.equal(ok.status,200);assert.equal(calls[0].url,'http://127.0.0.1:3011/profile/me');assert.equal(calls[0].init.headers['X-SB78-Stage-Key'],key);
+  assert.equal((await localFetch(base+'/stage-api/profile/me',{headers:{...headers,Origin:'https://example.test'}})).status,403);
+  assert.equal((await localFetch(base+'/stage-api/profile/me',{headers:{...headers,'X-SB78-Stage-Key':'forged'}})).status,403);
+  assert.equal((await localFetch(base+'/stage-api/admin/auth/session',{headers})).status,404);
+  assert.equal((await localFetch(base+'/stage-api/media/upload',{method:'POST',headers})).status,404);
+  assert.equal((await localFetch(base+'/stage-api/profile/me',{headers:{Host:'127.0.0.1:3013'}})).status,403);
+  assert.equal((await localFetch(base+'/stage-api/profile/me',{headers:{...headers,Host:'example.test'}})).status,403);
+  const people=await localFetch(base+'/stage-api/friends/list',{headers});assert.equal(people.status,200);
+  assert.equal(calls[1].url,'http://127.0.0.1:3011/friends/list');
+  assert.equal((await localFetch(base+'/stage-api/chats/direct/list',{headers:{...headers,Authorization:''}})).status,401);
+  assert.equal(calls.length,2);
  }finally{await new Promise(r=>server.close(r));}
 });

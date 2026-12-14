@@ -33,7 +33,8 @@ export function ElitePeopleControls({sports, sport, mode, onSport, onMode}: {spo
   </div>;
 }
 
-export function EliteCandidateCard({user, image, location, distance, busy=false, onLike, onSkip, onOpen}: {user:UserProfile;image:string;location:string;distance?:number;busy?:boolean;onLike:()=>void;onSkip:()=>void;onOpen:()=>void}) {
+export type CandidateCardProfile=Pick<UserProfile,'id'|'name'|'age'|'sports'|'bio'|'rating'|'totalWorkouts'|'isDemo'|'subscriptionPlan'>;
+export function EliteCandidateCard({user, image, location, distance, busy=false, onLike, onSkip, onOpen}: {user:CandidateCardProfile;image:string;location:string;distance?:number;busy?:boolean;onLike:()=>void;onSkip:()=>void;onOpen:()=>void}) {
   const x=useMotionValue(0), reduced=useReducedMotion();
   const rotate=useTransform(x,[-200,200],[-8,8]), like=useTransform(x,[20,150],[0,1]), skip=useTransform(x,[-150,-20],[1,0]);
   const rating=Number.isFinite(user.rating)&&user.rating>0?user.rating.toFixed(1):null;
