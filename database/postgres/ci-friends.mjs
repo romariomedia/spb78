@@ -1,3 +1,5 @@
+import {createRussianPushDevices} from '../../server/russian-push-devices.js';
+import {randomBytes} from 'node:crypto';
 import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import {createRussianDirectChatService} from '../../server/russian-direct-chats.js';
 import assert from 'node:assert/strict';
@@ -12,6 +14,19 @@ const service=createRussianFriendService({pool,now:()=>clock});
 const act=(uid,operation,targetUserId)=>service.mutate(uid,{operation,targetUserId});
 try{
  for(const id of [a,b,c])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic friend','active')",[id]);
+ const devices=createRussianPushDevices({pool,key:randomBytes(32).toString('hex')});
+ const token='synthetic-'+randomUUID();
+ await devices.register(a,{token,platform:'android'});
+ assert.deepEqual(await devices.tokens(a),[{token,platform:'android'}]);
+ assert.deepEqual(await devices.tokens(b),[]);
+ await devices.revoke(b,{token});
+ assert.equal((await devices.tokens(a)).length,1);
+ await devices.register(b,{token,platform:'android'});
+ assert.deepEqual(await devices.tokens(a),[]);
+ assert.deepEqual(await devices.tokens(b),[{token,platform:'android'}]);
+ await devices.revoke(b,{token});
+ assert.deepEqual(await devices.tokens(b),[]);
+ await assert.rejects(devices.register(a,{token:'short',platform:'android'}),{code:'SOCIAL_INVALID_INPUT'});
  await assert.rejects(act(a,'accept',b),{code:'SOCIAL_REQUEST_NOT_FOUND'});
  await assert.rejects(act(a,'send',a),{code:'SOCIAL_INVALID_INPUT'});
  await Promise.all([act(a,'send',b),act(a,'send',b)]);
