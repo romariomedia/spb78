@@ -85,6 +85,8 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
  }
  if(friends){
   const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.get('/notifications/list',async(req,res)=>res.json(await friends.notifications(await subject(req))));
+  app.post('/notifications/read',async(req,res)=>res.json(await friends.readNotification(await subject(req),req.body)));
   app.get('/friends/list',async(req,res)=>res.json(await friends.list(await subject(req))));
   app.post('/friends/mutate',async(req,res)=>res.json(await friends.mutate(await subject(req),req.body)));
  }
