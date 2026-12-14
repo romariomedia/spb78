@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import {findRunCourse,RUN_COURSES} from '../shared/run-courses.js';
-import {MAX_RUN_POINTS} from '../shared/run-limits.js';
+import {MAX_RUN_POINTS,RUN_RANKING_CONSENT_VERSION} from '../shared/run-limits.js';
 import {compileVerifiedCourse} from './run-course-policy.js';
 import {RUN_CHUNK_POINTS,MAX_PERSONAL_RUNS,MAX_RUN_IDS,MAX_RUN_BODY_BYTES,PAGE_SIZE,MAX_KNOWN_IDS,fail,safeId,idOrFail,summary,preparePersonalRun,nextRunRate} from './run-record-policy.js';
 const digest=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -35,7 +35,7 @@ export function createRussianRunService({pool,now=Date.now,lookup=findRunCourse}
   if(counts.runs+counts.deleted>=MAX_RUN_IDS)throw fail('Лимит идентификаторов',409,'RUN_ID_QUOTA');
   if(counts.runs>=MAX_PERSONAL_RUNS)throw fail('Хранилище заполнено',409,'RUN_QUOTA');
   if(record.rankingEligible){
-   const {rowCount}=await db.query("SELECT 1 FROM sb78.personal_runs WHERE user_id=$1 AND trace_hash=$2 AND record->>'courseId'=$3 AND record->>'courseRevision'=$4 AND record->>'rankingEligible'='true'",[uid,traceHash,record.courseId,record.courseRevision]);
+   const {rowCount}=await db.query("SELECT 1 FROM sb78.personal_runs WHERE user_id=$1 AND trace_hash=$2 AND record->>'courseId'=$3 AND record->>'courseRevision'=$4 AND record->>'rankingEligible'='true' AND record->>'rankingConsent'=$5",[uid,traceHash,record.courseId,record.courseRevision,RUN_RANKING_CONSENT_VERSION]);
    if(rowCount){record.rankingEligible=false;record.courseStatus='duplicate';}
   }
   await db.query('INSERT INTO sb78.personal_runs(user_id,id,record,ended_at,trace_hash) VALUES($1,$2,$3::jsonb,$4,$5)',[uid,id,JSON.stringify(record),record.endedAt,traceHash]);
@@ -85,7 +85,7 @@ export function createRussianRunService({pool,now=Date.now,lookup=findRunCourse}
   if(!safeId(courseId)||!safeId(courseRevision))throw bad();
   const course=lookup(courseId);
   if(course?.revision!==courseRevision||!compileVerifiedCourse(course))return {available:false,entries:[]};
-  const {rows}=await db.query("SELECT r.user_id,min((r.record->>'elapsedMs')::bigint) AS elapsed FROM sb78.personal_runs r JOIN sb78.users u ON u.id=r.user_id WHERE r.record->>'courseId'=$1 AND r.record->>'courseRevision'=$2 AND r.record->>'rankingEligible'='true' AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb GROUP BY r.user_id ORDER BY elapsed,r.user_id LIMIT 50",[courseId,courseRevision]);
+  const {rows}=await db.query("SELECT r.user_id,min((r.record->>'elapsedMs')::bigint) AS elapsed FROM sb78.personal_runs r JOIN sb78.users u ON u.id=r.user_id WHERE r.record->>'courseId'=$1 AND r.record->>'courseRevision'=$2 AND r.record->>'rankingEligible'='true' AND r.record->>'rankingConsent'=$3 AND r.record->>'activity'='run' AND r.record->>'courseStatus'='passed' AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb GROUP BY r.user_id ORDER BY elapsed,r.user_id LIMIT 50",[courseId,courseRevision,RUN_RANKING_CONSENT_VERSION]);
   return {available:true,entries:rows.map((r,i)=>({rank:i+1,alias:'Атлет '+digest([r.user_id,courseId,courseRevision]).slice(0,10).toUpperCase(),elapsedMs:Number(r.elapsed),isMine:r.user_id===uid}))};
  }
  return Object.freeze({

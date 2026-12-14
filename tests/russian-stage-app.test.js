@@ -113,3 +113,39 @@ test('Sport ID verification stage routes bind requests to authenticated owner',a
  assert.equal(publicResponse.headers.get('cache-control'),'no-store');
  assert.deepEqual(await publicResponse.json(),{sportId:{public:{slug:'test'}}});
 });
+
+test('RUN HTTP stage authenticates before GPS parsing and keeps other JSON limits',async t=>{
+ const calls=[];
+ const pool={query:async sql=>({rows:sql.includes('user_identities')?[{id:uid,status:'active'}]:[]})};
+ const auth={verifyUserToken:async token=>{
+  if(token==='foreign')return {...identity,email:'other@example.test'};
+  if(token!=='access')throw Object.assign(Error('private'),{code:'LOCAL_AUTH_DENIED',status:401});
+  return identity;
+ }};
+ const runs={courses:async subject=>{calls.push(['courses',subject]);return {courses:[]};},action:async(subject,body)=>{
+  calls.push(['action',subject,body.action]);
+  if(body.action==='consent')throw Object.assign(Error('private'),{code:'RUN_CONSENT_REQUIRED',status:428});
+  if(body.action==='trace')throw Object.assign(Error('private'),{code:'RUN_TRACE_SPEED',status:422});
+  if(body.action==='deleted')throw Object.assign(Error('private'),{code:'RUN_DELETED',status:410});
+  return {ok:true};
+ }};
+ const app=createRussianStageApp({pool,auth,registration:{},runs,stageKey:key,allowedEmail:email});
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
+ const request=(path,token,body,stageKey=key)=>fetch('http://127.0.0.1:'+server.address().port+path,{method:body===undefined?'GET':'POST',headers:{'x-sb78-stage-key':stageKey,...(token?{authorization:'Bearer '+token}:{}),...(body===undefined?{}:{'content-type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+ const large={action:'save',points:'x'.repeat(30000)};
+ assert.equal((await request('/run/personal',undefined,large)).status,401);
+ assert.equal((await request('/run/personal','foreign',large)).status,403);
+ assert.equal((await request('/run/personal','access',large,'bad')).status,404);
+ assert.deepEqual(calls,[]);
+ assert.equal((await request('/run/personal','access',large)).status,200);
+ assert.deepEqual(calls.at(-1),['action',uid,'save']);
+ assert.equal((await request('/run/courses','access')).status,200);
+ assert.deepEqual(calls.at(-1),['courses',uid]);
+ for(const [action,status,code] of [['consent',428,'RUN_CONSENT_REQUIRED'],['trace',422,'RUN_TRACE_SPEED'],['deleted',410,'RUN_DELETED']]){
+  const r=await request('/run/personal','access',{action});assert.equal(r.status,status);assert.deepEqual(await r.json(),{error:code});
+ }
+ const oversized=await request('/run/personal','access',{action:'save',points:'x'.repeat(2*1024*1024)});
+ assert.equal(oversized.status,413);assert.deepEqual(await oversized.json(),{error:'RUN_BODY_LIMIT'});
+ assert.equal((await request('/auth/login','access',large)).status,413);
+ assert.equal(calls.length,5);
+});

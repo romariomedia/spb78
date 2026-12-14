@@ -76,3 +76,4 @@ jobs:
           node database/postgres/ci-trainers.mjs
           node database/postgres/ci-trainer-bookings.mjs
           node database/postgres/ci-runs.mjs
+          node database/postgres/ci-run-ranking.mjs
