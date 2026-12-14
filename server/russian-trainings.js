@@ -43,6 +43,25 @@ export function createRussianTrainingService({pool,now=Date.now}){
    return {training:view(row,[uid])};
   });
  },
+ async list(uid,{cityId,history=false}={}){
+  await user(pool,uid);
+  if(!Object.hasOwn(CITIES,cityId)||typeof history!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
+  const rows=(await pool.query("SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND starts_at>now() AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published'))) ORDER BY starts_at DESC,id LIMIT 100",[cityId,history,uid])).rows;
+  return {trainings:await Promise.all(rows.map(async r=>view(r,await members(pool,r.id))))};
+ },
+ async cancel(uid,{trainingId}={}){
+  if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
+  return tx(pool,async db=>{
+   await user(db,uid);
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.owner_user_id!==uid||r.organizer_type==='official')throw fail('TRAINING_ACCESS_DENIED',403);
+   if(r.status==='cancelled')return {training:view(r,await members(db,trainingId))};
+   if(r.status!=='active')throw fail('TRAINING_CLOSED',409);
+   const updated=(await db.query("UPDATE sb78.trainings SET status='cancelled',updated_at=now() WHERE id=$1 RETURNING *",[trainingId])).rows[0];
+   return {training:view(updated,await members(db,trainingId))};
+  });
+ },
  async membership(uid,{trainingId,joined}={}){
   if(!idOk(trainingId)||typeof joined!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
   return tx(pool,async db=>{
