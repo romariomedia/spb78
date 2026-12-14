@@ -6,11 +6,12 @@ export function createRussianFcmDelivery({devices,messaging}){
  return async function deliver(event){
   const entries=(await devices.tokens(event.recipientUserId)).filter(d=>d.platform==='android'||d.platform==='web');
   if(!entries.length)return {delivered:0};
+  const kind=event.kind==='match'?'match':'direct_message';
   const result=await messaging.sendEachForMulticast({
    tokens:entries.map(d=>d.token),
-   notification:{title:'SportBuddy78',body:'Новое сообщение'},
-   data:{eventId:String(event.eventId),messageId:String(event.messageId),kind:'direct_message'},
-   android:{collapseKey:'direct_message',ttl:86400000,notification:{tag:String(event.eventId)}},
+   notification:{title:'SportBuddy78',body:kind==='match'?'Новая взаимная симпатия':'Новое сообщение'},
+   data:{eventId:String(event.eventId),kind,...(kind==='match'?{notificationId:String(event.notificationId)}:{messageId:String(event.messageId)})},
+   android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId)}},
    webpush:{notification:{tag:String(event.eventId)}}
   });
   let retry=false;
