@@ -6,6 +6,7 @@ import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
 import {createRussianMediaService,createRussianStorageClient} from '../server/russian-media.js';
 import {createRussianTrainingService} from '../server/russian-trainings.js';
+import {createRussianPushDevices} from '../server/russian-push-devices.js';
 import {createRussianDirectChatService} from '../server/russian-direct-chats.js';
 import {createRussianFriendService} from '../server/russian-friends.js';
 import {createServer} from 'node:http';
@@ -31,7 +32,9 @@ try{
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');
  const directChats=process.env.SB_RUSSIAN_DIRECT_CHATS_STAGE_ENABLED==='yes'?createRussianDirectChatService({pool}):undefined;
  if(directChats){await pool.query('SELECT 1 FROM sb78.chat_messages LIMIT 1');await pool.query('SELECT 1 FROM sb78.push_outbox LIMIT 1');}
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const pushDevices=process.env.SB_RUSSIAN_PUSH_DEVICES_STAGE_ENABLED==='yes'?createRussianPushDevices({pool,key:process.env.SB_PUSH_ENCRYPTION_KEY}):undefined;
+ if(pushDevices)await pool.query('SELECT 1 FROM sb78.push_devices LIMIT 1');
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
