@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import {createRussianSportIdService} from '../server/russian-sport-id.js';
 import {createRussianSportEvidence} from '../server/russian-sport-evidence.js';
+import {createRussianTrainerService} from '../server/russian-trainers.js';
 import {createRussianAuthClient} from '../server/russian-auth.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
@@ -44,9 +45,14 @@ try{
   if(!sportId||!media)throw Error('EVIDENCE_REQUIRES_MEDIA_AND_SPORT_ID');
   evidence=createRussianSportEvidence({pool,media});
  }
+ let trainer;
+ if(process.env.SB_RUSSIAN_TRAINER_STAGE_ENABLED==='yes'){
+  if(!sportId||!evidence)throw Error('TRAINER_REQUIRES_SPORT_ID_AND_EVIDENCE');
+  trainer=createRussianTrainerService({pool});
+ }
  const matches=process.env.SB_RUSSIAN_MATCHES_STAGE_ENABLED==='yes'?createRussianMatchService({pool}):undefined;
  if(matches)await pool.query('SELECT 1 FROM sb78.match_pairs LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

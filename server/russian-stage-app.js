@@ -15,7 +15,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -83,6 +83,14 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/feed/list',async(req,res)=>res.json(await social.listFeed(await subject(req),req.body?.cursor)));
   app.post('/feed/create',async(req,res)=>res.json(await social.createPost(await subject(req),req.body)));
   app.post('/feed/mutate',async(req,res)=>res.json(await social.mutateFeed(await subject(req),req.body)));
+ }
+ if(trainer){
+  const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.get('/sport-id/trainer',async(req,res)=>res.json(await trainer.read(await subject(req))));
+  app.post('/sport-id/trainer/save',async(req,res)=>res.json(await trainer.save(await subject(req),req.body)));
+  app.post('/sport-id/trainer/submit',async(req,res)=>res.json(await trainer.submit(await subject(req),req.body)));
+  app.post('/sport-id/trainer/cancel',async(req,res)=>res.json(await trainer.cancel(await subject(req))));
+  app.post('/sport-id/trainer/services',async(req,res)=>res.json(await trainer.services(await subject(req),req.body)));
  }
  if(evidence&&sportId){
   app.post('/sport-id/verification/evidence',async(req,res,next)=>{await account(tokenFrom(req));next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:EVIDENCE_MAX_BYTES}),async(req,res)=>{

@@ -1,11 +1,12 @@
 import {randomUUID} from 'node:crypto';
+import {isTrainerLevel} from '../shared/trainer-levels.js';
 import {claimFingerprint,claimFromPassport,verificationRequestId} from './sport-id-verification.js';
 
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 const clean=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
-const transitions={approve:['pending','approved'],reject:['pending','rejected'],revoke:['approved','revoked']};
-const statuses=new Set(['all','pending','approved','rejected','revoked']);
-const claimTypes=new Set(['all','rank','achievement']);
+const transitions={approve:['pending','approved'],reject:['pending','rejected'],revoke:['approved','revoked'],setTrainerLevel:['approved','approved']};
+const statuses=new Set(['all','pending','approved','rejected','revoked','cancelled']);
+const claimTypes=new Set(['all','rank','achievement','trainer']);
 const validId=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const validDate=value=>typeof value==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)&&Number.isFinite(Date.parse(value))&&new Date(value).toISOString()===value;
 function decodeCursor(cursor,status,claimType){
@@ -23,7 +24,7 @@ function queueItem(row){
  const r=row.request;
  return {
   id:r.id,userId:row.user_id,userName:row.display_name||'Спортсмен',userAvatar:'',
-  claimType:r.claimType,claimId:r.claimId,title:r.title||'',sport:r.sport||'',
+  claimType:r.claimType,claimId:r.claimId,...(r.claimType==='trainer'?{sports:r.sports||[],trainerLevel:r.trainerLevel||''}:{}),title:r.title||'',sport:r.sport||'',
   date:r.date||'',placement:r.placement||'',rankTitle:r.rankTitle||'',level:r.level||'',
   evidenceUrl:'',evidenceIds:Array.isArray(r.evidenceIds)?r.evidenceIds:[],officialUrl:r.officialUrl||'',note:r.note||'',status:r.status,
   requestVersion:r.requestVersion||'',reviewNote:r.reviewNote||'',createdAt:r.createdAt,
@@ -58,8 +59,8 @@ export function createRussianSportVerificationAdmin({pool,requireAdmin,now=Date.
       THEN u.raw_profile->'sportVerificationRequests' ELSE '{}'::jsonb END
     ) AS r(key,value)
     WHERE r.key=r.value->>'id' AND r.key ~ '^[a-f0-9]{64}$'
-     AND r.value->>'claimType' IN ('rank','achievement')
-     AND r.value->>'status' IN ('pending','approved','rejected','revoked')
+     AND r.value->>'claimType' IN ('rank','achievement','trainer')
+     AND r.value->>'status' IN ('pending','approved','rejected','revoked','cancelled')
      AND r.value->>'createdAt' IS NOT NULL
      AND ($1='all' OR r.value->>'status'=$1)
      AND ($2='all' OR r.value->>'claimType'=$2)
@@ -83,23 +84,29 @@ export function createRussianSportVerificationAdmin({pool,requireAdmin,now=Date.
     const {rows:[u]}=await db.query('SELECT raw_profile,status FROM sb78.users WHERE id=$1 FOR UPDATE',[userId]);
     if(!u)throw fail('ADMIN_VERIFICATION_NOT_FOUND',404);
     const raw=u.raw_profile||{},requests=raw.sportVerificationRequests||{},request=requests[requestId];
-    if(!request||request.id!==requestId||!['rank','achievement'].includes(request.claimType)||
+    if(!request||request.id!==requestId||!['rank','achievement','trainer'].includes(request.claimType)||
        verificationRequestId(userId,request)!==requestId)throw fail('ADMIN_VERIFICATION_NOT_FOUND',404);
     const [from,to]=transitions[operation];
     if(request.requestVersion!==expectedVersion||request.status!==from)throw fail('ADMIN_VERIFICATION_STALE',409);
-    if(operation==='approve'){
+    const isTrainer=request.claimType==='trainer',trainer=raw.personalTrainer||{};
+    if(operation==='setTrainerLevel'&&!isTrainer)throw fail('ADMIN_INVALID_INPUT',400);
+    const trainerLevel=isTrainer&&['approve','setTrainerLevel'].includes(operation)?input.trainerLevel:'';
+    if(isTrainer&&['approve','setTrainerLevel'].includes(operation)&&(!isTrainerLevel(trainerLevel)||((trainerLevel==='pro'||operation==='setTrainerLevel')&&note.length<10)))throw fail('ADMIN_INVALID_INPUT',400);
+    if(operation==='approve'||operation==='setTrainerLevel'){
      if(u.status!=='active'||raw.isSuspended===true)throw fail('ADMIN_ACCOUNT_UNAVAILABLE',409);
      let current;
-     try{current=claimFromPassport(raw.sportPassport||{},request);}catch{throw fail('ADMIN_VERIFICATION_STALE',409);}
+     try{current=claimFromPassport(raw.sportPassport||{},request,trainer);}catch{throw fail('ADMIN_VERIFICATION_STALE',409);}
      if(claimFingerprint(current)!==request.fingerprint)throw fail('ADMIN_VERIFICATION_STALE',409);
     }
     const reviewedAt=new Date(now()).toISOString();
-    const next={...request,status:to,requestVersion:randomUUID(),reviewNote:note,reviewedAt};
-    await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportVerificationRequests}',$2::jsonb),updated_at=now() WHERE id=$1",[userId,JSON.stringify({...requests,[requestId]:next})]);
+    const next={...request,status:to,requestVersion:randomUUID(),reviewNote:note,reviewedAt,...(isTrainer?{trainerLevel}:{})};
+    const patch={sportVerificationRequests:{...requests,[requestId]:next}};
+    if(isTrainer)patch.personalTrainer={...trainer,status:to==='approved'?'verified':to,trainerLevel,verifiedAt:to==='approved'?reviewedAt:''};
+    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[userId,JSON.stringify(patch)]);
     // Do not duplicate private evidence links or uploaded documents in audit.
     await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,request_id,before_snapshot,after_snapshot,created_at) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb,$9)',[
      randomUUID(),email,'sportId.verification.'+operation,'sportVerificationRequest',requestId,request.requestVersion,
-     JSON.stringify({status:from,version:request.requestVersion}),JSON.stringify({status:to,version:next.requestVersion,note}),reviewedAt
+     JSON.stringify({status:from,version:request.requestVersion,...(isTrainer?{trainerLevel:request.trainerLevel||''}:{})}),JSON.stringify({status:to,version:next.requestVersion,note,...(isTrainer?{trainerLevel}:{})}),reviewedAt
     ]);
     await db.query('COMMIT');
     return {ok:true,request:next};

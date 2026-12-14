@@ -88,7 +88,7 @@ try{
  const admin=createRussianSportVerificationAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture-admin'?{authorized:true,email:'admin@example.test'}:null});
  // Admin queue uses the same independent authorization as review.
  await assert.rejects(admin.list('ordinary-user',{authorized:true}),{code:'ADMIN_ACCESS_DENIED'});
- for(const invalid of [{limit:0},{limit:51},{limit:'2'},{status:'unknown'},{claimType:'trainer'}]){
+ for(const invalid of [{limit:0},{limit:51},{limit:'2'},{status:'unknown'},{claimType:'unknown'}]){
   await assert.rejects(admin.list('fixture-admin',invalid),{code:'ADMIN_INVALID_INPUT'});
  }
  await assert.rejects(admin.list('fixture-admin',{cursor:'invalid'}),{code:'ADMIN_INVALID_CURSOR'});
