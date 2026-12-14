@@ -17,13 +17,20 @@ export function normalizeTraining(input){
  const venueId=str(d.venueId,120);
  if(venueId&&d.venueRentalConfirmed!==true)throw fail('TRAINING_VENUE_CONFIRMATION_REQUIRED');
  if(d.runningRouteId)throw fail('TRAINING_ROUTE_NOT_READY',409);
- const result={title,participantsMax:max,cityId:city,districtId,participantGender,lat:d.lat,lng:d.lng,dateKey:str(d.dateKey,10),time:str(d.time,5),locationName:CITIES[city].name,address:str(d.address,300),sport:str(d.sport,120),description:str(d.description,2000),level:['amateur','semi-pro','pro'].includes(d.level)?d.level:'amateur',venueId,venueName:str(d.venueName,160),venueRentalConfirmed:!!venueId};
+ const result={title,participantsMax:max,cityId:city,districtId,participantGender,lat:d.lat,lng:d.lng,dateKey:typeof d.dateKey==='string'?d.dateKey:'',time:typeof d.time==='string'?d.time:'',locationName:CITIES[city].name,address:str(d.address,300),sport:str(d.sport,120),description:str(d.description,2000),level:['amateur','semi-pro','pro'].includes(d.level)?d.level:'amateur',venueId,venueName:str(d.venueName,160),venueRentalConfirmed:!!venueId};
  if(!Number.isFinite(trainingStart(result)))throw fail('TRAINING_INVALID_DATE');
  return result;
 }
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
 async function user(db,uid){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);if(rows.length!==1)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
 async function members(db,id){return (await db.query("SELECT user_id FROM sb78.training_members WHERE training_id=$1 AND status='joined' ORDER BY joined_at,user_id",[id])).rows.map(r=>r.user_id);}
+async function syncChat(db,id,archive=false){
+ const chatId='training_'+id;
+ await db.query("INSERT INTO sb78.chats(id,kind,training_id,source_payload) VALUES($1,'group',$2,'{}'::jsonb) ON CONFLICT(id) DO NOTHING",[chatId,id]);
+ await db.query("INSERT INTO sb78.chat_members(chat_id,user_id) SELECT $1,user_id FROM sb78.training_members WHERE training_id=$2 AND status='joined' ON CONFLICT(chat_id,user_id) DO UPDATE SET left_at=NULL",[chatId,id]);
+ await db.query("UPDATE sb78.chat_members SET left_at=now() WHERE chat_id=$1 AND left_at IS NULL AND NOT EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=$2 AND m.user_id=chat_members.user_id AND m.status='joined')",[chatId,id]);
+ if(archive)await db.query("UPDATE sb78.chats SET source_payload=source_payload || jsonb_build_object('archivedAt',now()),updated_at=now() WHERE id=$1",[chatId]);
+}
 const view=(r,participantIds)=>({...r.source_payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status});
 export function createRussianTrainingService({pool,now=Date.now}){
  return {
@@ -40,6 +47,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const start=trainingStart(d);if(start<=now())throw fail('TRAINING_INVALID_DATE');
    const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
    await db.query("INSERT INTO sb78.training_members(training_id,user_id,role) VALUES($1,$2,'organizer')",[id,uid]);
+   await syncChat(db,id);
    return {training:view(row,[uid])};
   });
  },
@@ -81,6 +89,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at)throw fail('TRAINING_CHECKIN_REQUIRED',409);
    const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(now()).toISOString()})])).rows[0];
+   await syncChat(db,trainingId,true);
    return {training:view(updated,ids)};
   });
  },
@@ -112,6 +121,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(r.status==='cancelled')return {training:view(r,await members(db,trainingId))};
    if(r.status!=='active')throw fail('TRAINING_CLOSED',409);
    const updated=(await db.query("UPDATE sb78.trainings SET status='cancelled',updated_at=now() WHERE id=$1 RETURNING *",[trainingId])).rows[0];
+   await syncChat(db,trainingId,true);
    return {training:view(updated,await members(db,trainingId))};
   });
  },
@@ -133,6 +143,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
     const max=r.source_payload.participantsMax;if(!Number.isInteger(max)||ids.length>=max)throw fail('TRAINING_FULL',409);
     await db.query("INSERT INTO sb78.training_members(training_id,user_id) VALUES($1,$2) ON CONFLICT(training_id,user_id) DO UPDATE SET status='joined',joined_at=now()",[trainingId,uid]);
    }else await db.query("UPDATE sb78.training_members SET status='left' WHERE training_id=$1 AND user_id=$2",[trainingId,uid]);
+   await syncChat(db,trainingId);
    return {joined,participantIds:await members(db,trainingId)};
   });
  }
