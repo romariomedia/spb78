@@ -1,3 +1,4 @@
+import {createRussianDirectChatService} from '../../server/russian-direct-chats.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -36,7 +37,17 @@ try{
  await act(b,'accept',a);
  const accepted=[...(await service.notifications(a)).notifications,...(await service.notifications(b)).notifications].filter(n=>n.kind==='friend_accepted');
  assert.equal(accepted.length,1);
+ const chats=createRussianDirectChatService({pool});
+ const payload={targetUserId:b,requestId:randomUUID(),text:'Synthetic message'};
+ const [m1,m2]=await Promise.all([chats.send(a,payload),chats.send(a,payload)]);
+ assert.deepEqual(m1,m2);
+ assert.equal((await chats.history(b,{targetUserId:a})).messages.length,1);
+ await assert.rejects(chats.send(a,{...payload,text:'Different'}),{code:'SOCIAL_REQUEST_CONFLICT'});
+ await assert.rejects(chats.history(c,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
  await act(a,'remove',b);
+ await assert.rejects(chats.send(a,payload),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(chats.history(b,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
+ await pool.query('DELETE FROM sb78.chats WHERE id=$1',[m1.chatId]);
  assert.deepEqual((await service.list(b)).friendIds,[]);
  await pool.query("UPDATE sb78.users SET raw_profile=$2::jsonb WHERE id=$1",[c,JSON.stringify({blockedUserIds:[a]})]);
  await assert.rejects(act(a,'send',c),{code:'SOCIAL_ACCESS_DENIED'});
