@@ -20,4 +20,16 @@ CREATE TABLE IF NOT EXISTS sb78.medal_rewards (
 REVOKE ALL ON sb78.daily_medal_claims,sb78.medal_rewards FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
 GRANT SELECT,INSERT ON sb78.daily_medal_claims,sb78.medal_rewards TO sb78_runtime;
 GRANT UPDATE (redeemed_at) ON sb78.medal_rewards TO sb78_runtime;
+CREATE TABLE IF NOT EXISTS sb78.sport_passport_consent_events (
+ id uuid PRIMARY KEY,
+ user_id varchar(128) NOT NULL REFERENCES sb78.users(id) ON DELETE CASCADE,
+ action text NOT NULL CHECK(action IN ('grant','revoke')),
+ version text NOT NULL,
+ public_slug varchar(80),
+ occurred_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS sport_passport_consent_user_idx ON sb78.sport_passport_consent_events(user_id,occurred_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS sport_passport_slug_idx ON sb78.users ((raw_profile#>>'{sportPassport,publicSlug}')) WHERE COALESCE(raw_profile#>>'{sportPassport,publicSlug}','')<>'';
+REVOKE ALL ON sb78.sport_passport_consent_events FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
+GRANT SELECT,INSERT ON sb78.sport_passport_consent_events TO sb78_runtime;
 COMMIT;
