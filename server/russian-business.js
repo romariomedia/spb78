@@ -12,14 +12,14 @@ const iso=v=>v?new Date(v).toISOString():null;
 const txt=(v,n)=>typeof v==='string'&&v.trim().length<=n?v.trim():'';
 const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
 const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true;
-async function config(db){
+export async function russianBusinessConfig(db){
  const {rows:[s]}=await db.query("SELECT commercial_enabled FROM sb78.business_listing_settings WHERE id='main'");
  if(!s)throw fail('SOCIAL_NOT_CONFIGURED',503);
  const {rows}=await db.query('SELECT * FROM sb78.business_prices ORDER BY subject_type');
  if(rows.length!==3)throw fail('SOCIAL_NOT_CONFIGURED',503);
  return {enabled:s.commercial_enabled,commercialLaunchAt:COMMERCIAL_LAUNCH_AT,plans:rows.map(r=>({subjectType:r.subject_type,label:DEFAULT_BILLING_CONFIG.plans[r.subject_type].label,monthlyRub:r.monthly_rub,yearlyRub:r.yearly_rub,promotionRub:r.promotion_rub,promotionDays:7,revision:r.revision}))};
 }
-function project(r,enabled,at){
+export function projectRussianBusiness(r,enabled,at){
  const commercial=enabled&&at>=LAUNCH,activeUntil=Math.max(ms(r.paid_until),ms(r.complimentary_until),ms(r.founding_coach_until));
  const eligible=r.subject_type==='trainer'?r.verified===true:true;
  const allowed=eligible&&!r.admin_paused&&(!commercial||(!r.owner_user_id&&r.subject_type!=='trainer')||activeUntil>at);
@@ -41,10 +41,10 @@ export function createRussianBusinessService({pool,now=Date.now}={}){
  return Object.freeze({async state(uid){
   if(!uidOk(uid))throw fail('SOCIAL_INVALID_INPUT');
   const {rows:[u]}=await pool.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1',[uid]);if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
-  const cfg=await config(pool),at=now();
+  const cfg=await russianBusinessConfig(pool),at=now();
   const {rows}=await pool.query('SELECT * FROM sb78.business_listing_accounts WHERE owner_user_id=$1 ORDER BY subject_type,subject_id',[uid]);
   if(verifiedRussianTrainer(u.raw_profile))rows.unshift(await resolveRussianBusinessSubject(pool,'trainer',uid));
-  return {...cfg,commercialOpen:cfg.enabled&&at>=LAUNCH,checkoutAvailable:false,subscriptions:rows.map(r=>project(r,cfg.enabled,at))};
+  return {...cfg,commercialOpen:cfg.enabled&&at>=LAUNCH,checkoutAvailable:false,subscriptions:rows.map(r=>projectRussianBusiness(r,cfg.enabled,at))};
  }});
 }
 export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
@@ -80,12 +80,12 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[key]);
     const {rows:[prior]}=await db.query('SELECT payload FROM sb78.billing_ledger WHERE id=$1',[key]);
     if(prior){if(prior.payload.signature!==signature)throw fail('ADMIN_BUSINESS_CONFLICT',409);return {...prior.payload.result,created:false};}
-    const r=await resolveRussianBusinessSubject(db,type,id,true),at=now(),cfg=await config(db);
+    const r=await resolveRussianBusinessSubject(db,type,id,true),at=now(),cfg=await russianBusinessConfig(db);
     if(!r.owner_user_id&&['grant','founding','promote'].includes(operation))throw fail('ADMIN_BUSINESS_OWNER_REQUIRED',409);
     const next={...r};
     if(operation==='pause'||operation==='resume')next.admin_paused=operation==='pause';
     else if(operation==='promote'){
-     if(!project(r,cfg.enabled,at).allowed)throw fail('ADMIN_BUSINESS_UNAVAILABLE',409);
+     if(!projectRussianBusiness(r,cfg.enabled,at).allowed)throw fail('ADMIN_BUSINESS_UNAVAILABLE',409);
      next.promoted_until=new Date(Math.max(at,ms(r.promoted_until))+days*DAY);
     }else{
      const expiry=new Date(Math.max(at,ms(r.paid_until),ms(r.complimentary_until),ms(r.founding_coach_until))+days*DAY);
@@ -93,9 +93,9 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
     }
     if(type==='trainer')await db.query('UPDATE sb78.trainer_listing_entitlements SET complimentary_until=$2,founding_coach_until=$3,promoted_until=$4,admin_paused=$5,updated_at=now() WHERE trainer_user_id=$1',[id,next.complimentary_until??null,next.founding_coach_until??null,next.promoted_until??null,next.admin_paused??false]);
     else await db.query('UPDATE sb78.business_listing_accounts SET complimentary_until=$3,promoted_until=$4,admin_paused=$5,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,next.complimentary_until??null,next.promoted_until??null,next.admin_paused??false]);
-    const result=project(next,cfg.enabled,at);
+    const result=projectRussianBusiness(next,cfg.enabled,at);
     await db.query("INSERT INTO sb78.billing_ledger(id,event_type,owner_user_id,subject_type,subject_id,amount_rub,created_at,payload) VALUES($1,$2,$3,$4,$5,0,$6,$7::jsonb)",[key,'business_admin_'+operation,r.owner_user_id,type,id,new Date(at),JSON.stringify({signature,reason,days:days??null,result})]);
-    await audit(db,email,'business.'+operation,type+':'+id,project(r,cfg.enabled,at),result,requestId);return {...result,created:true};
+    await audit(db,email,'business.'+operation,type+':'+id,projectRussianBusiness(r,cfg.enabled,at),result,requestId);return {...result,created:true};
    });
   }
  });

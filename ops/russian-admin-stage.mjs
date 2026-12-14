@@ -3,6 +3,7 @@ import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
 import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
 import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
+import {createRussianBusinessCrmAdmin} from '../server/russian-business-crm.js';
 import {createRussianBusinessAdmin} from '../server/russian-business.js';
 import {createRussianRewardsAdmin} from '../server/russian-rewards.js';
 import {createRussianPremiumAdmin} from '../server/russian-premium.js';
@@ -30,7 +31,9 @@ try{
  if(rewards)await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
  const business=process.env.SB_RUSSIAN_BUSINESS_STAGE_ENABLED==='yes'?createRussianBusinessAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,stageKey});
+ const businessCrm=process.env.SB_RUSSIAN_BUSINESS_CRM_STAGE_ENABLED==='yes'?createRussianBusinessCrmAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(businessCrm&&!business)throw Error('CRM_REQUIRES_BUSINESS');
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

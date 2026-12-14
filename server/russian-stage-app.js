@@ -15,7 +15,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -39,6 +39,11 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.get('/run/courses',async(req,res)=>res.json(await runs.courses((await account(tokenFrom(req))).uid)));
  }
  app.use(express.json({limit:'16kb',strict:true}));
+ if(businessCrm){
+  const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/business/event',async(req,res)=>res.json(await businessCrm.record(await subject(req),req.body)));
+  app.post('/business/dashboard',async(req,res)=>res.json(await businessCrm.dashboard(await subject(req),req.body)));
+ }
  if(businessPayments){
   const subject=async req=>(await account(tokenFrom(req))).uid;
   app.post('/business/checkout-test',async(req,res)=>res.json(await businessPayments.checkout(await subject(req),req.body)));
