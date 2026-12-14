@@ -60,6 +60,20 @@ try{
  await deny(service.rate(other,{trainingId,targetUserId:owner,stars:5}),'TRAINING_ACCESS_DENIED');
  const p=(await pool.query('SELECT raw_profile FROM sb78.users WHERE id=$1',[joined])).rows[0].raw_profile;
  assert.equal(p.totalWorkouts,1);assert.equal(p.medalProgress.cycleWorkouts,1);assert.equal(p.rating,5);
+ // At 15:00 UTC, Khabarovsk is already on the next calendar day.
+ clock=Date.parse('2026-12-14T15:00:00Z');
+ const eastern={...training,lat:48.4802,lng:135.0719,dateKey:'2026-12-15',time:'09:00'};
+ const east=(await service.create(owner,{training:eastern,requestId:randomUUID()})).training;ids.push(east.id);
+ const west=(await service.create(owner,{training:{...training,time:'20:00'},requestId:randomUUID()})).training;ids.push(west.id);
+ const starts=(await pool.query('SELECT id,starts_at FROM sb78.trainings WHERE id=ANY($1::varchar[])',[[east.id,west.id]])).rows;
+ assert.equal(new Date(starts.find(x=>x.id===east.id).starts_at).toISOString(),'2026-12-14T23:00:00.000Z');
+ assert.equal(new Date(starts.find(x=>x.id===west.id).starts_at).toISOString(),'2026-12-14T17:00:00.000Z');
+ await service.checkin(owner,{trainingId:east.id,lat:eastern.lat,lng:eastern.lng});
+ await service.checkin(owner,{trainingId:west.id,lat:training.lat,lng:training.lng});
+ clock=Date.parse('2026-12-14T21:00:00Z');
+ await deny(service.complete(owner,{trainingId:west.id}),'TRAINING_CLOSED');
+ await service.complete(owner,{trainingId:east.id});
+ clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
  await service.cancel(owner,{trainingId:cancelled.id});
  assert.equal((await service.messages(owner,{trainingId:cancelled.id})).archived,true);
