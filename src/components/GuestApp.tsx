@@ -47,7 +47,7 @@ export function GuestApp({onSignIn,initialTab='feed',city,onCity}:{city:CityId;o
  const signIn=()=>onSignIn(tab,'login',homeMode);
  const register=()=>onSignIn(tab,'register',homeMode);
  return <div className="sb-entry-shell sb-guest-shell sb-elite-shell min-h-[100dvh] pb-24">
-  <header className="sb-entry-header sb-guest-header pt-safe"><EntryBrand guest/><div className="sb-guest-header-actions"><button type="button" aria-label="Войти" className={primary} onClick={signIn}>Войти <ArrowRight size={16}/></button></div></header>
+  <header className="sb-entry-header sb-guest-header pt-safe"><EntryBrand/><div className="sb-guest-header-actions"><button type="button" aria-label="Войти" className={primary} onClick={signIn}>Войти <ArrowRight size={16}/></button></div></header>
   <main className="sb-guest-main">
    <label className="sb-entry-panel flex items-center justify-between gap-3 p-3 text-sm"><span className="flex items-center gap-2"><MapPin size={18}/> Город</span><select aria-label="Выбрать город" className="sb-guest-search" value={city} onChange={e=>{setPlaces(false);onCity(e.target.value as CityId);}}>{Object.values(CITIES).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
    {tab==='feed'&&<>

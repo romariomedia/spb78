@@ -25,3 +25,10 @@ test('entry intent is explicit and logout returns to guest overview without chan
 });
 
 test('entry metadata and first launch have no city-specific marketing and do not force install prompt',()=>{for(const file of ['index.html','public/manifest.webmanifest','src/components/EliteSplash.tsx','src/components/EntryBrand.tsx'])assert.doesNotMatch(read(file),/Санкт-Петербург|Петербург/);for(const file of ['src/components/GuestApp.tsx','src/components/AuthScreen.tsx'])assert.match(read(file),/InstallApp entryMode autoPromptEnabled=\{false\}/);});
+test('guest, registration and login share the wordmark-only national ecosystem header',()=>{
+ const entry=read('src/components/EntryBrand.tsx');
+ assert.match(entry,/SPORTBUDDY<span>78<\/span>/);
+ assert.match(entry,/Спортивная экосистема РФ/);
+ assert.doesNotMatch(entry,/<img|sportbuddy78-logo|Экосистема · Гость/);
+ for(const page of ['src/components/GuestApp.tsx','src/components/AuthScreen.tsx'])assert.match(read(page),/<EntryBrand\s*\/>/);
+});
