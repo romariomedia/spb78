@@ -1,3 +1,4 @@
+import { trainingStart, trainingDay } from '../../shared/cities.js';
 import { Training } from '../lib/types';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,10 +45,10 @@ export function isPastDay(key: string): boolean {
   return fromDayKey(key).getTime() < new Date(toDayKey(new Date())).getTime();
 }
 
-export function formatDayLabel(key: string): string {
+export function formatDayLabel(key: string,today=toDayKey(new Date())): string {
   const d = fromDayKey(key);
-  const today = toDayKey(new Date());
-  const tomorrow = toDayKey(new Date(Date.now() + DAY_MS));
+  const tomorrowDate=fromDayKey(today);tomorrowDate.setDate(tomorrowDate.getDate()+1);
+  const tomorrow=toDayKey(tomorrowDate);
   if (key === today) return 'Сегодня';
   if (key === tomorrow) return 'Завтра';
   return `${d.getDate()} ${MONTHS_GENITIVE[d.getMonth()]}`;
@@ -91,11 +92,7 @@ export function hasValidTrainingDate(t: Training): boolean {
 }
 
 export function getTrainingStart(t: Training): Date {
-  const key = getTrainingDayKey(t);
-  const [h, m] = (t.time || '00:00').split(':').map(Number);
-  const d = fromDayKey(key);
-  d.setHours(h ?? 0, m ?? 0, 0, 0);
-  return d;
+  return new Date(trainingStart({...t,dateKey:getTrainingDayKey(t),time:t.time||'00:00'}));
 }
 
 export function msUntilStart(t: Training): number {
@@ -144,11 +141,10 @@ export function getMyUpcoming(trainings: Training[], userId: string): Training[]
 
 /** Active training list: only future starts are shown in the main UI. */
 export function getActiveTrainings(trainings: Training[]): Training[] {
-  const today = toDayKey(new Date());
   return trainings
     .filter((t) => !t.isCompleted)
     .filter((t) => !t.isOfficial || t.officialStatus === 'published')
-    .filter((t) => getTrainingDayKey(t) >= today)
+    .filter((t) => getTrainingDayKey(t) >= trainingDay(t))
     .sort((a, b) => getTrainingStart(a).getTime() - getTrainingStart(b).getTime());
 }
 

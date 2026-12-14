@@ -1,3 +1,4 @@
+import {trainingStart,cityFromRecord,cityFromPoint} from '../shared/cities.js';
 import {adminCreateReceipt} from '../server/admin-create-receipt.js';
 import {officialTrainingNotification} from '../server/official-training-notification.js';
 import {enqueueNotification} from '../server/notification-policy.js';
@@ -39,8 +40,6 @@ function sanitize(input={},existing={}){
   const time=timeValue(input.time??existing.time);
   if(input.officialStatus!==undefined&&!statuses.has(input.officialStatus))throw Object.assign(new Error('Для завершения или отмены используйте отдельную операцию.'),{status:400});
   const status=input.officialStatus??existing.officialStatus??'draft';
-  const startsAt=Date.parse(`${date}T${time}:00+03:00`);
-  if((status==='published'||status==='draft')&&startsAt<=Date.now())throw Object.assign(new Error('Официальная тренировка должна быть запланирована на будущее время (МСК).'),{status:400});
   const lat=input.lat===undefined?existing.lat:input.lat,lng=input.lng===undefined?existing.lng:input.lng;
   if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw Object.assign(new Error('Выберите корректную площадку или координаты.'),{status:400});
   const participantsMax=Number(input.participantsMax??existing.participantsMax);
@@ -49,6 +48,9 @@ function sanitize(input={},existing={}){
   const participantGender=genders.has(input.participantGender)?input.participantGender:(existing.participantGender||'any');
   const level=levels.has(input.level)?input.level:(existing.level||'amateur');
   const districtId=input.districtId===undefined?(existing.districtId||''):validateDistrictId(input.districtId);
+  if(districtId&&(cityFromRecord({districtId})==='khb')!==(cityFromPoint(lat,lng)==='khb'))throw Object.assign(new Error('Район не соответствует городу точки на карте'),{status:400});
+  const startsAt=trainingStart({districtId,dateKey:date,time,locationName:input.locationName??existing.locationName,address:input.address??existing.address,lat,lng});
+  if(startsAt<=Date.now())throw Object.assign(new Error('Укажите будущее местное время тренировки.'),{status:400});
   return {
     title,sport,dateKey:date,dateLabel:clean(input.dateLabel??existing.dateLabel,80)||date,time,
     districtId,locationName:clean(input.locationName??existing.locationName,160),

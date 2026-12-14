@@ -1,3 +1,4 @@
+import { CITIES,cityFromRecord,trainingStart } from '../shared/cities.js';
 import { createHash } from 'node:crypto';
 export const notificationId = value => createHash('sha256').update(value).digest('hex');
 export const DEFAULT_NOTIFICATION_SETTINGS = Object.freeze({messages:true,friends:true,trainings:true,events:true,quiet:false,quietStart:23,quietEnd:8,radiusKm:25});
@@ -9,16 +10,17 @@ export function cleanSettings(input={}) {
   if([5,10,25,50,100].includes(input.radiusKm))p.radiusKm=input.radiusKm;
   return p;
 }
-export function isQuiet(settings,now=Date.now()) {
+export function isQuiet(settings,now=Date.now(),city='spb') {
   if(!settings.quiet || settings.quietStart===settings.quietEnd)return false;
-  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',hour:'2-digit',hourCycle:'h23'}).format(now));
+  const hour=Number(new Intl.DateTimeFormat('en-GB',{timeZone:(CITIES[city]||CITIES.spb).timeZone,hour:'2-digit',hourCycle:'h23'}).format(now));
   return settings.quietStart<settings.quietEnd ? hour>=settings.quietStart&&hour<settings.quietEnd : hour>=settings.quietStart||hour<settings.quietEnd;
 }
 export function matchesTraining(user,t,radiusKm=25) {
   if(!user || !t || user.isSuspended===true || t.isCompleted || t.cancelledAt || (t.isOfficial===true && t.officialStatus!=='published') || user.id===t.createdBy || (t.participantIds||[]).includes(user.id))return false;
+  if(cityFromRecord(user)!==cityFromRecord(t))return false;
   const max=Number(t.participantsMax);
   if(!Number.isInteger(max)||max<1||(t.participantIds||[]).length>=max)return false;
-  const starts=Date.parse(`${t.dateKey}T${t.time}:00+03:00`);
+  const starts=trainingStart(t);
   if(!Number.isFinite(starts)||starts<=Date.now())return false;
   if(t.participantGender&&t.participantGender!=='any'&&(user.genderSet===false||user.gender!==t.participantGender))return false;
   if(!Array.isArray(user.sports)||!user.sports.includes(t.sport))return false;

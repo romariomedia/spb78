@@ -48,6 +48,12 @@ export const VENUE_SPORT_FILTERS = [
  * Наличие карточки НЕ означает договор или подтвержденную бронь.
  * Статус "verified" появится только после прямого подтверждения площадкой.
  */
+export const KHB_VENUES:SportVenue[]=[
+ {id:'khb-lenin-park',name:'Спортивно-парковый комплекс «Стадион имени Ленина»',sports:['Бег','Плавание'],address:'Хабаровск, Амурский бульвар, стадион имени Ленина',status:'needs_confirmation',website:'https://dsshk.ru/object/sportivno-parkovyj-kompleks-stadion-imeni-lenina/',note:'Уточните доступ к бассейну и спортивным зонам на сайте дирекции.'},
+ {id:'khb-uksk',name:'Универсальный краевой спортивный комплекс',sports:['Теннис','Баскетбол','Волейбол','Футбол','Бадминтон'],address:'Хабаровск, Амурский бульвар, 1А, здание Спорткомплекс',status:'needs_confirmation',website:'https://dsshk.ru/object/uksk/',note:'Администрация согласовывает допуск и расписание групп.'},
+ {id:'khb-lenin-football',name:'Стадион имени Ленина — футбольная арена',sports:['Футбол'],address:'Хабаровск, Амурский бульвар, стадион имени Ленина',status:'restricted',website:'https://fcska.ru/stadion/',note:'Домашняя арена футбольного клуба. Любительская аренда не подтверждена.'},
+ {id:'khb-erofey',name:'Арена «Ерофей»',sports:['Хоккей','Коньки'],address:'Хабаровск, улица Павла Морозова, 83',status:'needs_confirmation',website:'https://ticket.erofey-arena.ru/',note:'Перед катанием проверьте актуальное расписание и доступность билетов.'}
+];
 export const SPB_VENUES: SportVenue[] = [
   ...(gymBranches as SportVenue[]),
   { id:'fabrika-futbola', isPublished:true, name:'Фабрика Футбола', sports:['Футбол'], address:'Софийская ул., 14, Санкт-Петербург', phone:'+7 812 322-65-55', hours:'24/7', rating:4.7, reviews:1088, website:'https://xn--80aaacb4bok0apzlgg.xn--p1ai/', status:'curated', note:'Аренда футбольных и мини-футбольных полей.' },

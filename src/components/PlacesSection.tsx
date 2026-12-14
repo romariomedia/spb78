@@ -1,3 +1,4 @@
+import { CITIES, inCity, type CityId } from '../../shared/cities.js';
 import { VENUE_NETWORKS, venueNetworkGroups } from '../lib/venueNetworks';
 import { useBackLayer } from '../hooks/useMobileNavigation';
 import React, { lazy, Suspense, useEffect, useMemo, useState, useRef, useDeferredValue } from 'react';
@@ -18,6 +19,7 @@ const VenuesMap = lazy(() => import('./VenuesMap'));
 
 interface PlacesSectionProps {
   isOpen: boolean;
+  city?:CityId;
   selectionMode?: boolean;
   guestMode?: boolean;
   initialVenueId?: string;
@@ -179,7 +181,7 @@ const VenueGallery: React.FC<{ venue: SportVenue }> = ({ venue }) => {
 };
 
 
-export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false }) => {
+export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb' }) => {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -204,13 +206,13 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
     let cancelled = false;
     setCatalogLoading(true);setInitialMissing(false);
     void refreshVenues(false)
-      .then(items => { if (!cancelled) { setCatalog(items); if(initialVenueId&&!selectionMode){ const venue=items.find(v=>v.id===initialVenueId); if(venue){ void trackBusinessEvent('venue',venue.id,'view','profile');setSelected(venue); } else setInitialMissing(true); } } })
+      .then(items => { if (!cancelled) { setCatalog(items); if(initialVenueId&&!selectionMode){ const venue=items.find(v=>v.id===initialVenueId&&inCity(v,city)); if(venue){ void trackBusinessEvent('venue',venue.id,'view','profile');setSelected(venue); } else setInitialMissing(true); } } })
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => {
       cancelled = true;
       document.body.style.overflow = previousOverflow;
     };
-  }, [isOpen,initialVenueId,selectionMode]);
+  }, [isOpen,initialVenueId,selectionMode,city]);
 
   useEffect(() => {
     if (!isOpen) { setSelected(null); setNetwork(null); }
@@ -219,6 +221,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
   const venues = useMemo(() => {
     const q = deferredQuery.trim().toLocaleLowerCase('ru-RU');
     const list = catalog.filter(venue => {
+      if(!inCity(venue,city))return false;
       if (network && venue.networkId !== network) return false;
       if (showOnlyReady && venue.status !== 'curated') return false;
       if (sport !== 'Все' && !venue.sports.includes(sport)) return false;
@@ -234,7 +237,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
       const promotion = Number(b.isPromoted === true) - Number(a.isPromoted === true);
       return promotion || venueScore(b) - venueScore(a);
     });
-  }, [catalog, deferredQuery, sport, sort, showOnlyReady, network]);
+  }, [catalog, deferredQuery, sport, sort, showOnlyReady, network, city]);
 
   const networkGroups = useMemo(() => venueNetworkGroups(venues), [venues]);
   const listVenues = network ? venues : venues.filter(venue => !VENUE_NETWORKS[venue.networkId || '']);
@@ -257,7 +260,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
           </button>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] uppercase tracking-[0.16em] text-emerald-400 font-black">SportBuddy Places</p>
-            <h2 className="text-base font-black truncate">{selected ? selected.name : network ? VENUE_NETWORKS[network] : selectionMode ? 'Выберите площадку' : 'Площадки Санкт-Петербурга'}</h2>
+            <h2 className="text-base font-black truncate">{selected ? selected.name : network ? VENUE_NETWORKS[network] : selectionMode ? 'Выберите площадку' : 'Площадки · '+CITIES[city].name}</h2>
           </div>
           {!selected && (
             <span className="text-[11px] font-black px-2.5 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300">
@@ -423,7 +426,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
                 <Building2 className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="font-black">{network ? 'Выберите клуб для совместной тренировки' : 'Одна база спортивных площадок Петербурга'}</h3>
+                <h3 className="font-black">{network ? 'Выберите клуб для совместной тренировки' : 'Спортивные площадки · '+CITIES[city].name}</h3>
                 <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
                   {network ? 'Найдите удобный адрес, откройте карточку клуба и нажмите «Создать тренировку здесь». Абонемент или гостевой визит оформляется отдельно у клуба.' : 'Сравнивайте площадки, цены и контакты. Выберите сеть фитнес-клубов, чтобы увидеть её адреса.'}
                 </p>
@@ -488,7 +491,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
             </button>)}
           </div>
           {view === 'map' && <Suspense fallback={<p role="status" className="p-8 text-center text-sm text-slate-400">Загружаем карту…</p>}>
-            <VenuesMap venues={venues} onSelect={openVenue} />
+            <VenuesMap city={city} venues={venues} onSelect={openVenue} />
           </Suspense>}
           <div className="space-y-3">
             {catalogLoading && (

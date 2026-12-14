@@ -1,3 +1,4 @@
+import {CITIES,inCity,type CityId} from '../../shared/cities.js';
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { BadgeCheck, Calendar, MapPin, Trophy, Users as UsersIcon, Ticket, Shield } from 'lucide-react';
@@ -7,6 +8,7 @@ import { triggerHapticImpact } from '../services/native';
 import { CollapsibleCard } from './CollapsibleCard';
 
 interface OfficialEventsProps {
+  city?:CityId;
   currentUser: UserProfile;
   onOpenEvent: (event: OfficialEvent) => void;
   isAdminUser: boolean;
@@ -16,12 +18,13 @@ interface OfficialEventsProps {
 }
 
 export const OfficialEvents: React.FC<OfficialEventsProps> = ({
-  currentUser, onOpenEvent, isAdminUser, onOpenAdmin, refreshKey, elite=false
+  currentUser, onOpenEvent, isAdminUser, onOpenAdmin, refreshKey, elite=false,city='spb'
 }) => {
   const [filter, setFilter] = useState<'all' | 'mine'>('all');
-  const [events, setEvents] = useState(() => getEvents().filter(event=>event.category!=='spectator'));
+  const [allEvents, setEvents] = useState(() => getEvents().filter(event=>event.category!=='spectator'));
   useEffect(() => { void refreshEvents().then(items=>setEvents(items.filter(event=>event.category!=='spectator'))).catch(() => {}); }, [refreshKey]);
 
+  const events=allEvents.filter(e=>inCity(e,city));
   const visible = filter === 'mine'
     ? events.filter((e) => isRegistered(e, currentUser.id))
     : events;
@@ -40,7 +43,7 @@ export const OfficialEvents: React.FC<OfficialEventsProps> = ({
         </div>
       }
       title="Мероприятия SportBuddy"
-      subtitle="Официальные события платформы в СПб"
+      subtitle={'Официальные события · '+CITIES[city].name}
       collapsedSummary={`${events.length} событий${myCount > 0 ? ` • вы участвуете в ${myCount}` : ''}`}
       badge={
         <span className="text-[10px] font-black bg-emerald-500/20 text-emerald-300 px-2 py-1 rounded-lg border border-emerald-500/40">

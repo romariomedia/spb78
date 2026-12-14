@@ -1,3 +1,4 @@
+import {CITIES,cityFromRecord,inCity,type CityId} from '../../shared/cities.js';
 import {EventCover} from './EventCover';
 import React, { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ChevronDown, ExternalLink, MapPin, Ticket, Users } from 'lucide-react';
@@ -9,6 +10,7 @@ import { effectiveEventCover, presetEventCover } from '../lib/eventCoverPresets'
 type Filter='all'|'Хоккей'|'Футбол'|'Баскетбол'|'Волейбол'|'media'|'mine';
 
 interface Props {
+  city?:CityId;
   currentUser: UserProfile;
   refreshKey?: number;
   onOpenChat?: (event:OfficialEvent)=>void;
@@ -28,10 +30,10 @@ const filters:Array<{id:Filter;label:string}>=[
 function when(event:OfficialEvent){
   const ts=Number(event.startsAt||0);
   if(!Number.isFinite(ts)||!ts)return event.dateLabel;
-  return new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Europe/Moscow'}).format(ts);
+  return new Intl.DateTimeFormat('ru-RU',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:CITIES[cityFromRecord(event)].timeZone}).format(ts);
 }
 
-export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenChat,expandRequested=false})=>{
+export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenChat,expandRequested=false,city='spb'})=>{
   const [events,setEvents]=useState<OfficialEvent[]>(()=>getUpcomingCityEvents(30));
   const [filter,setFilter]=useState<Filter>('all');
   const [days,setDays]=useState<7|30>(30);
@@ -47,12 +49,13 @@ export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenCha
   },[refreshKey]);
 
   const visible=useMemo(()=>(Array.isArray(events)?events:[]).filter(event=>{
+    if(!inCity(event,city))return false;
     if(Number(event.startsAt)>Date.now()+days*86400000)return false;
     if(filter==='all')return true;
     if(filter==='mine')return isRegistered(event,currentUser.id);
     if(filter==='media')return event.isMediaLeague===true;
     return event.sport===filter;
-  }),[events,filter,currentUser.id,days]);
+  }),[events,filter,currentUser.id,days,city]);
 
   const attend=async(event:OfficialEvent)=>{
     if(busy)return;
@@ -72,7 +75,7 @@ export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenCha
     <button type="button" aria-expanded={expanded} onClick={()=>setExpanded(value=>!value)}
       className="flex w-full items-center gap-2 text-left">
       <Ticket className="h-4 w-4 shrink-0 text-sky-400"/>
-      <span className="sb-feed-events-title min-w-0 flex-1"><strong>Спортивная афиша</strong><small>Петербург · события и компания</small></span>
+      <span className="sb-feed-events-title min-w-0 flex-1"><strong>Спортивная афиша</strong><small>{CITIES[city].name} · события и компания</small></span>
       <span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300" aria-label={loaded?"Событий: "+visible.length:"Обновление"}>{loaded?visible.length:"—"}</span>
       <ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${expanded?'rotate-180':''}`}/>
     </button>

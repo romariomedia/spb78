@@ -137,7 +137,7 @@ export function AdminPushPanel(){
           <label className="text-[10px] text-slate-400">Район
             <select value={audience.districtId} onChange={e=>changeAudience('districtId',e.target.value)} className="mt-1 w-full rounded-xl border border-slate-800 bg-slate-900 px-2 py-2 text-[10px] text-white outline-none">
               <option value="">Все</option>
-              {DISTRICTS.map(d=><option key={d.id} value={d.id}>{d.name} · {d.region==='spb'?'СПб':'ЛО'}</option>)}
+              {DISTRICTS.map(d=><option key={d.id} value={d.id}>{d.name} · {d.region==='khb'?'Хабаровск':d.region==='spb'?'СПб':'ЛО'}</option>)}
             </select>
           </label>
           <label className="text-[10px] text-slate-400">Вид спорта

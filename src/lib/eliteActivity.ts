@@ -1,5 +1,5 @@
 import type { Training, UserProfile } from './types';
-import { getTrainingStart, toDayKey, formatFullDate } from '../services/schedule';
+import { getTrainingStart, formatFullDate } from '../services/schedule';
 import { trainingGenderError } from './trainingEligibility';
 
 export type ActivitySection='catalog'|'personal'|'ranking';
@@ -10,7 +10,7 @@ export type TrainingStatus='upcoming'|'completed'|'cancelled'|'other';
 export function trainingStartMs(t:Training):number|null {
   if(!t.dateKey||!/^\d{4}-\d{2}-\d{2}$/.test(t.dateKey)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(t.time))return null;
   const date=getTrainingStart(t);
-  return Number.isFinite(date.getTime())&&toDayKey(date)===t.dateKey?date.getTime():null;
+  return Number.isFinite(date.getTime())?date.getTime():null;
 }
 export function trainingStatus(t:Training,now=Date.now()):TrainingStatus{
   if(t.cancelledAt||t.officialStatus==='cancelled')return 'cancelled';

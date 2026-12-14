@@ -1,3 +1,4 @@
+import { CITIES, cityFromRecord, type CityId } from '../../shared/cities.js';
 import { DistrictSelect } from './DistrictSelect';
 import { getDistrict } from '../../shared/districts.js';
 import React, { useState } from 'react';
@@ -34,6 +35,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({ user, onUpdateUser
   const [repairName, setRepairName] = useState(() => isUsablePersonName(user.name, user.email) ? user.name : '');
   const [birthDate, setBirthDate] = useState(user.birthDate || '');
   const [hideBirthDate, setHideBirthDate] = useState(!!user.hideBirthDate);
+  const [city,setCity]=useState<CityId>(()=>cityFromRecord(user));
   const [districtId, setDistrictId] = useState(getDistrict(user.districtId)?.id || '');
   const [sports, setSports] = useState<string[]>(user.sports || []);
   const [activeLooking, setActiveLooking] = useState(user.activeLooking);
@@ -69,6 +71,7 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({ user, onUpdateUser
       birthDate: birthDate || undefined,
       hideBirthDate,
       districtId,
+      ...(city!==cityFromRecord(user)?{locationName:CITIES[city].name}:{}),
       sports,
       activeLooking,
       ...(age !== null ? { age } : {})
@@ -298,7 +301,8 @@ export const ProfileEditor: React.FC<ProfileEditorProps> = ({ user, onUpdateUser
         </div>
 
         <div className="rounded-2xl border border-slate-800 bg-slate-950/40 p-3.5 space-y-2">
-          <DistrictSelect value={districtId} onChange={setDistrictId} label="Район проживания" emptyLabel="Не указывать район" />
+          <label className="block text-xs font-bold text-slate-300">Город<select aria-label="Город проживания" className="mt-1 w-full min-h-11 rounded-xl bg-slate-950 border border-slate-700 p-2" value={city} onChange={e=>{setCity(e.target.value as CityId);setDistrictId('');}}>{Object.values(CITIES).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+          <DistrictSelect city={city} value={districtId} onChange={setDistrictId} label="Район проживания" emptyLabel="Не указывать район" />
           <p className="text-xs text-slate-400">Поможет находить тренировки поблизости. Район виден в профиле, точный адрес не нужен.</p>
           {!user.districtId && user.locationName && <p className="text-xs text-slate-500">Ранее указано: {user.locationName}</p>}
         </div>

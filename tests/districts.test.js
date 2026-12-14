@@ -2,9 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DISTRICTS, districtLabel, matchesDistrict, validateDistrictId } from '../shared/districts.js';
 test('district catalog keeps city and oblast names separate',()=>{
-  assert.equal(DISTRICTS.length,36);
-  assert.equal(new Set(DISTRICTS.map(d=>d.id)).size,36);
+  assert.equal(DISTRICTS.length,41);
+  assert.equal(new Set(DISTRICTS.map(d=>d.id)).size,41);
   assert.equal(DISTRICTS.filter(d=>d.region==='spb').length,18);
+  assert.equal(DISTRICTS.filter(d=>d.region==='khb').length,5);
+  assert.equal(validateDistrictId('khb-centralny'),'khb-centralny');
+  assert.notEqual(districtLabel('spb-kirovsky'),districtLabel('khb-kirovsky'));
   assert.notEqual(districtLabel('spb-vyborgsky'),districtLabel('lo-vyborgsky'));
   assert.notEqual(districtLabel('spb-kirovsky'),districtLabel('lo-kirovsky'));
   assert.equal(validateDistrictId(null),'');

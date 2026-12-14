@@ -1,10 +1,11 @@
+import {CITIES,type CityId} from '../../shared/cities.js';
 import { Bell, Lock, MapPin, MessageCircle, RefreshCw, Sparkles, WifiOff } from 'lucide-react';
 import { AvatarImage } from './AvatarImage';
 import { InstallApp } from './InstallApp';
 import type { UserProfile } from '../lib/types';
 
-type Props = {currentUser:UserProfile|null; userLocationLabel:string; isOffline:boolean; isRefreshing:boolean; isPremium:boolean; messagesActive:boolean; unreadNotifCount:number; chatUnreadCount:number; installAutoPrompt:boolean; onNotifications:()=>void; onMessages:()=>void; onProfile:()=>void; onGuide:()=>void; onRefresh:()=>void};
-export function EliteHeader({currentUser,userLocationLabel,isOffline,isRefreshing,isPremium,messagesActive,unreadNotifCount,chatUnreadCount,installAutoPrompt,onNotifications,onMessages,onProfile,onGuide,onRefresh}:Props){
+type Props = {city:CityId;onCity:()=>void;currentUser:UserProfile|null; userLocationLabel:string; isOffline:boolean; isRefreshing:boolean; isPremium:boolean; messagesActive:boolean; unreadNotifCount:number; chatUnreadCount:number; installAutoPrompt:boolean; onNotifications:()=>void; onMessages:()=>void; onProfile:()=>void; onGuide:()=>void; onRefresh:()=>void};
+export function EliteHeader({city,onCity,currentUser,userLocationLabel,isOffline,isRefreshing,isPremium,messagesActive,unreadNotifCount,chatUnreadCount,installAutoPrompt,onNotifications,onMessages,onProfile,onGuide,onRefresh}:Props){
   return (
       <header className="sb-app-header sb-elite-header sticky top-0 z-40 pt-safe">
         <div className="sb-elite-header-inner mx-auto max-w-md lg:max-w-5xl">
@@ -20,7 +21,7 @@ export function EliteHeader({currentUser,userLocationLabel,isOffline,isRefreshin
             </div>
           </div>
           <div className="sb-elite-header-secondary">
-            <div className="sb-elite-location"><MapPin/><span>{userLocationLabel}</span>{isOffline&&<WifiOff aria-label="Офлайн"/>}</div>
+            <button type="button" className="sb-elite-location" onClick={onCity} aria-label="Изменить город" title={userLocationLabel}><MapPin/><span>{CITIES[city].name} ▾</span>{isOffline&&<WifiOff aria-label="Офлайн"/>}</button>
             <div className="sb-elite-utility-actions">
               <button type="button" onClick={()=>onGuide()} aria-label="Возможности SportBuddy" title="Что умеет SportBuddy"><Sparkles/></button>
               <button type="button" onClick={onRefresh} disabled={isRefreshing} aria-label="Обновить данные"><RefreshCw className={isRefreshing?'animate-spin':''}/></button>

@@ -39,7 +39,10 @@ const VK_APP_ID = VKID_WEB_APP_ID;
 const VK_REDIRECT_URL = isNativeApp ? VKID_ANDROID_REDIRECT_URL : VKID_WEB_REDIRECT_URL;
 const VK_PENDING_CALLBACK_KEY = 'sportbuddy_vk_pending_callback';
 
+import { CITIES,type CityId } from '../../shared/cities.js';
 interface Props {
+  city:CityId;
+  onCity:(city:CityId)=>void;
   /** `vkAvatar` передаётся, когда вход выполнен через VK ID */
   onAuthenticated: (account: AuthAccount, isNewAccount: boolean, vkAvatar?: string) => void;
   /** Shown after a security-triggered logout, e.g. missed verification deadline. */
@@ -48,7 +51,7 @@ interface Props {
   initialMode?: 'login' | 'register';
 }
 
-export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse, initialMode='login' }: Props) {
+export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse, initialMode='login',city,onCity }: Props) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState(initialNotice);
   const [vkBusy, setVkBusy] = useState(false);
@@ -438,6 +441,7 @@ export function AuthScreen({ onAuthenticated, initialNotice = '', onBrowse, init
 
           {showEmail && (
             <form onSubmit={handleEmailSubmit} className="space-y-2.5">
+              {isRegister&&<label className="block text-sm font-bold text-slate-300">Ваш город<select aria-label="Ваш город" value={city} onChange={e=>onCity(e.target.value as CityId)} className="mt-2 w-full min-h-12 rounded-2xl border border-slate-700 bg-slate-950 px-3 text-white">{Object.values(CITIES).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label>}
               {isRegister && (
                 <div className="relative">
                   <UserIcon className="absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />

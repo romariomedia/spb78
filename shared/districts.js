@@ -181,12 +181,13 @@ export const DISTRICTS = [
     "id": "lo-sosnovoborsky",
     "name": "Сосновый Бор",
     "region": "lo"
-  }
+  },
+  ...[["zheleznodorozhny","Железнодорожный"],["industrialny","Индустриальный"],["kirovsky","Кировский"],["krasnoflotsky","Краснофлотский"],["centralny","Центральный"]].map(([id,name])=>({id:"khb-"+id,name,region:"khb"}))
 ];
 export function getDistrict(id) { return DISTRICTS.find(item => item.id === id); }
 export function districtLabel(id) {
   const item = getDistrict(id);
-  return item ? `${item.name} · ${item.region === 'spb' ? 'Санкт-Петербург' : 'Ленинградская область'}` : '';
+  return item ? `${item.name} · ${item.region === 'khb' ? 'Хабаровск' : item.region === 'spb' ? 'Санкт-Петербург' : 'Ленинградская область'}` : '';
 }
 export function validateDistrictId(value) {
   if (value === '' || value === null) return '';

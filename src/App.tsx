@@ -18,6 +18,7 @@ import { useDeferredFeed } from './services/useDeferredFeed';
 import { socialIdentityKey } from './services/identityLoading';
 import { useMobileNavigation, useBackLayer } from './hooks/useMobileNavigation';
 import {useOperationalConfig} from './services/operationalConfig';
+import { CITIES, cityFromRecord, cityFromPoint, cityId, inCity, trainingDay, type CityId } from '../shared/cities.js';
 import { DistrictSelect } from './components/DistrictSelect';
 import { districtLabel, getDistrict, matchesDistrict } from '../shared/districts.js';
 import { Stories } from './components/Stories';
@@ -207,6 +208,8 @@ export default function App(): JSX.Element {
   const [authNotice, setAuthNotice] = useState('');
   const [showAuth,setShowAuth]=useState(()=>{try{return needsAuthScreen(window.location.href,sessionStorage);}catch{return needsAuthScreen(window.location.href);}});
   const [guestTab,setGuestTab]=useState<TabType>('feed');
+  const [guestCity,setGuestCity]=useState<CityId>(()=>{try{return cityId(localStorage.getItem('sb78_guest_city'));}catch{return 'spb';}});
+  const selectGuestCity=(city:CityId)=>{setGuestCity(city);try{localStorage.setItem('sb78_guest_city',city);}catch{/* choice is still retained for session */}};
   const [authMode,setAuthMode]=useState<'login'|'register'>('login');
   useBackLayer(!account && (showAuth || !!authNotice),()=>{setShowAuth(false);setAuthNotice('');});
   const [loadError, setLoadError] = useState('');
@@ -227,7 +230,7 @@ export default function App(): JSX.Element {
   const [welcomeTrialShown, setWelcomeTrialShown] = useState<boolean>(false);
   // Set before async loading starts so a fresh registration can never inherit
   // stale cache/Firestore aggregates from a previous device user.
-  const freshAccountRef = useRef<{ account: AuthAccount; vkAvatar?: string } | null>(null);
+  const freshAccountRef = useRef<{ account: AuthAccount; vkAvatar?: string; city:CityId } | null>(null);
 
   // App Core State
   const [activeTab, setActiveTab] = useState<TabType>('feed');
@@ -250,6 +253,7 @@ export default function App(): JSX.Element {
 
   // Data Store
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  const activeCity=cityFromRecord(currentUser||{locationName:CITIES[guestCity].name});
   useEffect(()=>{setRunView(null);},[currentUser?.id]);
   useEffect(()=>{if(currentUser?.id)void stopOtherNativeRuns(currentUser.id).catch(()=>{});else if(!account)void stopOtherNativeRuns().catch(()=>{});},[currentUser?.id,account]);
   useEffect(()=>{const uid=currentUser?.id;if(!uid)return;let active=true;
@@ -264,6 +268,7 @@ export default function App(): JSX.Element {
     currentUser?.id ?? null, activeTab === 'feed' && homeMode==='feed' && !isRefreshing && !isLoading && !isOffline, setFeedPosts);
   const [userCoords, setUserCoords] = useState<Coords>(DEFAULT_COORDS);
   const [hasCurrentLocation, setHasCurrentLocation] = useState(false);
+  const hasLocalLocation=hasCurrentLocation&&((activeCity==='khb')===(cityFromPoint(userCoords.lat,userCoords.lng)==='khb'));
   const [userLocationLabel, setUserLocationLabel] = useState<string>('Определение локации...');
 
   // Discovery Filter & View State
@@ -487,6 +492,9 @@ export default function App(): JSX.Element {
         profile = createFreshProfile(CURRENT_USER_ID, {
           ...data.currentUser,
           name: freshAccount.account.name,
+          locationName:CITIES[freshAccount.city].name,
+          districtId:'',
+          ...CITIES[freshAccount.city].center,
           email: freshAccount.account.email,
           avatar: freshAccount.vkAvatar || '',
           hasRealPhoto: Boolean(freshAccount.vkAvatar),
@@ -714,7 +722,7 @@ export default function App(): JSX.Element {
     setAdminSessionVersion((v) => v + 1);
     setCurrentUserId(authAccount.firebaseUid ?? authAccount.id);
     if (isNewAccount) {
-      freshAccountRef.current = { account: authAccount, vkAvatar };
+      freshAccountRef.current = { account: authAccount, vkAvatar,city:guestCity };
     }
     setShowAuth(false);
     setAccount(authAccount);
@@ -816,7 +824,7 @@ export default function App(): JSX.Element {
       setAllUsers(prev => (prev.length > 0 ? seedPresence(prev, coords) : prev));
       try {
         const addr = await getAddressFromCoords(coords.lat, coords.lng);
-        setUserLocationLabel(addr.shortAddress || 'Санкт-Петербург');
+        setUserLocationLabel(addr.shortAddress || 'Местоположение определено');
       } catch {
         setUserLocationLabel('Местоположение определено');
       }
@@ -1281,31 +1289,33 @@ export default function App(): JSX.Element {
     // genderSet flag are treated as confirmed as long as gender is present.
     const blocked = currentUser.blockedUserIds || [];
     return (Array.isArray(allUsers) ? allUsers : []).filter(u => {
-      if (u.relationshipOnly || u.id === currentUser.id) return false;
+      if (u.relationshipOnly || u.id === currentUser.id || !inCity(u,activeCity)) return false;
       if (blocked.includes(u.id)) return false;
       if (u.genderSet === false || u.gender === currentUser.gender) return false;
       // Never surface faceless profiles: a personal photo is mandatory.
       if (!hasPersonalPhoto(u)) return false;
       if (swipedIds.includes(u.id) || currentUser.likedUserIds.includes(u.id) || currentUser.matchIds.includes(u.id)) return false;
-      if (!matchesDiscoveryFilters(u,discoveryFilters,hasCurrentLocation?userCoords:null)) return false;
+      if (!matchesDiscoveryFilters(u,discoveryFilters,hasLocalLocation?userCoords:null)) return false;
       if (discoverSportFilter !== 'Все' && !u.sports.includes(discoverSportFilter)) return false;
       return u.activeLooking;
     });
-  }, [allUsers, currentUser, swipedIds, discoverSportFilter, discoveryFilters, hasCurrentLocation, userCoords]);
+  }, [allUsers, currentUser, swipedIds, discoverSportFilter, discoveryFilters, hasLocalLocation, userCoords,activeCity]);
 
   const currentCandidate = discoverCandidates[0];
 
   // All filters remain composable; the calendar uses the same list before date selection.
   const calendarTrainings = useMemo(() => {
     const matching=(Array.isArray(trainings)?trainings:[]).filter(tr=>{
-      if(!matchesDistrict(tr,trainingDistrictFilter))return false;
+      if(!inCity(tr,activeCity)||!matchesDistrict(tr,trainingDistrictFilter))return false;
       if(trainingSportFilter!=='Все'&&tr.sport!==trainingSportFilter)return false;
       if(trainingLevelFilter!=='all'&&tr.level!==trainingLevelFilter)return false;
       if(onlyMyTrainings&&!tr.participantIds.includes(currentUser?.id||''))return false;
       return true;
     });
     return selectActivityTrainings(matching,activityScope,activitySource);
-  },[trainings,trainingDistrictFilter,trainingSportFilter,trainingLevelFilter,onlyMyTrainings,activityScope,activitySource,currentUser?.id]);
+  },[trainings,trainingDistrictFilter,trainingSportFilter,trainingLevelFilter,onlyMyTrainings,activityScope,activitySource,currentUser?.id,activeCity]);
+  const cityTrainings=useMemo(()=>trainings.filter(t=>inCity(t,activeCity)),[trainings,activeCity]);
+  useEffect(()=>{setTrainingDistrictFilter('');setCalendarDay(null);setCitySection('hub');setCityTargetId('');},[activeCity]);
   const filteredTrainings=useMemo(()=>calendarDay?calendarTrainings.filter(tr=>getTrainingDayKey(tr)===calendarDay):calendarTrainings,[calendarTrainings,calendarDay]);
   const personalTrainings=useMemo(()=>currentUser?selectActivityTrainings(trainings,personalActivityScope,'all',currentUser.id):[],[trainings,personalActivityScope,currentUser?.id]);
   const resetActivityFilters=()=>{setActivityScope('all');setActivitySource('all');setOnlyMyTrainings(false);setTrainingDistrictFilter('');setTrainingSportFilter('Все');setTrainingLevelFilter('all');setCalendarDay(null);};
@@ -1428,6 +1438,7 @@ export default function App(): JSX.Element {
     if (newTrDesc.length>2000) {notify('Описание: не более 2000 символов','err');return;}
     if (!getDistrict(newTrDistrict)) { notify('Выберите район места встречи', 'err'); return; }
     if (!newTrLocationSelected) { notify('Выберите место встречи на карте', 'err'); return; }
+    if(!inCity({districtId:newTrDistrict},activeCity)||(activeCity==='khb')!==(cityFromPoint(newTrCoords.lat,newTrCoords.lng)==='khb')){notify('Район и точка встречи должны соответствовать выбранному городу','err');return;}
     if (selectedVenueForTraining && !venueRentalConfirmed) {
       notify(selectedVenueForTraining.sports.includes('Фитнес-зал') ? 'Подтвердите, что условия посещения клуба уточнены' : 'Подтвердите, что аренда площадки согласована с владельцем', 'err');
       return;
@@ -1452,7 +1463,7 @@ export default function App(): JSX.Element {
         dateKey: newTrDate,
         time: newTrTime,
         districtId: newTrDistrict,
-        locationName: newTrCity,
+        locationName: CITIES[activeCity].name,
         address: newTrAddress,
         lat: newTrCoords.lat,
         lng: newTrCoords.lng,
@@ -1508,10 +1519,10 @@ export default function App(): JSX.Element {
     setSelectedVenueForTraining(venue);
     setVenueRentalConfirmed(false);
     setNewTrAddress(venue.address);
-    setNewTrCity('Санкт-Петербург');
+    setNewTrCity(CITIES[activeCity].name);
     setNewTrDistrict('');
     const point = venueLocation(venue);
-    setNewTrCoords(point || DEFAULT_COORDS);
+    setNewTrCoords(point || CITIES[activeCity].center);
     setNewTrLocationSelected(!!point);
 
     const compatibleSport = venue.sports.includes(newTrSport) ? newTrSport : venue.sports.find(item => SPORTS.includes(item));
@@ -1531,10 +1542,12 @@ export default function App(): JSX.Element {
     }
     setSelectedVenueForTraining(null);
     setVenueRentalConfirmed(false);
+    setNewTrCity(CITIES[activeCity].name);setNewTrDistrict('');setNewTrCoords(CITIES[activeCity].center);setNewTrLocationSelected(false);setNewTrAddress('Локация на карте');setNewTrDate(trainingDay({locationName:CITIES[activeCity].name},Date.now()+86400000));
     setIsCreateTrainingOpen(true);
   };
 
   const handleCreateTrainingFromCourse=(course:VerifiedCourse)=>{
+    if(activeCity==='khb'){notify('Официальные трассы пока доступны в Санкт-Петербурге','err');return;}
     setRunView(null);handleOpenCreateTraining();if(!isPremium)return;
     const start=course.geometry[0];if(!start)return;
     setNewTrSport('Бег');setNewTrTitle(`SB78 RUN — ${course.name}`);setNewTrAddress(course.name);setNewTrCity('Санкт-Петербург');setNewTrDistrict(course.district);
@@ -1631,7 +1644,7 @@ export default function App(): JSX.Element {
 
       try {
         const addr = await getAddressFromCoords(coords.lat, coords.lng);
-        setUserLocationLabel(addr.shortAddress || 'Санкт-Петербург');
+        setUserLocationLabel(addr.shortAddress || 'Местоположение определено');
       } catch {
         /* keep previous label */
       }
@@ -1927,10 +1940,10 @@ export default function App(): JSX.Element {
 
   // Guests use a separate read-only shell; authenticated state is never simulated.
   if (!account) {
-    if (showAuth || authNotice) return <AuthScreen initialMode={authMode} initialNotice={authNotice} onAuthenticated={handleAuthenticated}
+    if (showAuth || authNotice) return <AuthScreen city={guestCity} onCity={selectGuestCity} initialMode={authMode} initialNotice={authNotice} onAuthenticated={handleAuthenticated}
       onBrowse={()=>{setShowAuth(false);setAuthNotice('');}} />;
     return <Suspense fallback={<EliteSplash />}>
-      <GuestApp initialTab={guestTab} onSignIn={(tab,mode='login',guestHomeMode='overview')=>{setGuestTab(tab);setActiveTab(tab);if(tab==='feed')setHomeMode(guestHomeMode);setAuthMode(mode);setShowAuth(true);}} />
+      <GuestApp city={guestCity} onCity={selectGuestCity} initialTab={guestTab} onSignIn={(tab,mode='login',guestHomeMode='overview')=>{setGuestTab(tab);setActiveTab(tab);if(tab==='feed')setHomeMode(guestHomeMode);setAuthMode(mode);setShowAuth(true);}} />
     </Suspense>;
   }
 
@@ -2034,7 +2047,7 @@ export default function App(): JSX.Element {
     setSelectedUserModal(user);
   };
   const openCityCategory = (category:CityCategory,id?:string) => {
-    if(['leisure','rinks','recovery'].includes(category)&&!operations.featureFlags.activeLeisureEnabled)return;
+    if(['leisure','rinks','recovery'].includes(category)&&(activeCity==='khb'||!operations.featureFlags.activeLeisureEnabled))return;
     if(category==='places'){setPlacesInitialId(id||'');setIsPlacesOpen(true);return;}
     if(category==='events'){
       handleTabChange('feed');setHomeMode('feed');setShowHomeEvents(true);
@@ -2067,7 +2080,7 @@ export default function App(): JSX.Element {
       <AmbientBackdrop />
 
       {/* 1. Header Bar */}
-      <EliteHeader currentUser={currentUser} userLocationLabel={userLocationLabel} isOffline={isOffline} isRefreshing={isRefreshing} isPremium={isPremium}
+      <EliteHeader city={activeCity} onCity={()=>{setProfileSection('edit');handleTabChange('profile');}} currentUser={currentUser} userLocationLabel={userLocationLabel} isOffline={isOffline} isRefreshing={isRefreshing} isPremium={isPremium}
         messagesActive={activeTab==='chats'} unreadNotifCount={unreadNotifCount} chatUnreadCount={chatUnreadCount} installAutoPrompt={!welcomeTrialShown&&!isGuideOpen}
         onNotifications={()=>setIsNotifModalOpen(true)} onMessages={()=>handleTabChange('chats')}
         onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onGuide={()=>{triggerHapticImpact('light');setIsGuideOpen(true);}} onRefresh={fetchAllData}/>
@@ -2147,8 +2160,8 @@ export default function App(): JSX.Element {
                 {discoverViewMode === 'nearby' && currentUser ? (
                   <NearbyRadar
                     currentUser={currentUser}
-                    allUsers={allUsers.filter(u=>!u.relationshipOnly)}
-                    myCoords={hasCurrentLocation ? userCoords : null}
+                    allUsers={allUsers.filter(u=>!u.relationshipOnly&&inCity(u,activeCity))}
+                    myCoords={hasLocalLocation ? userCoords : null}
                     locationLabel={userLocationLabel}
                     onSelectUser={(u) => setSelectedUserModal(u)}
                     onRefreshLocation={handleRefreshLocation}
@@ -2161,15 +2174,15 @@ export default function App(): JSX.Element {
                     <div className="bg-slate-900/60 p-3 rounded-2xl border border-slate-800 flex items-center justify-between text-xs">
                       <span className="text-slate-300">Спортсмены, поделившиеся местоположением</span>
                       <span className="text-emerald-400 font-semibold flex items-center gap-1">
-                        <CheckCircle2 className="w-3.5 h-3.5" /> {hasCurrentLocation ? 'Местоположение определено' : 'Обзор Санкт-Петербурга'}
+                        <CheckCircle2 className="w-3.5 h-3.5" /> {hasLocalLocation ? 'Местоположение определено' : 'Обзор '+CITIES[activeCity].name}
                       </span>
                     </div>
                     <Suspense fallback={<MapFallback height="460px" />}>
                       <LeafletMap
-                        center={userCoords}
-                        showCurrentLocation={hasCurrentLocation}
+                        center={hasLocalLocation?userCoords:CITIES[activeCity].center}
+                        showCurrentLocation={hasLocalLocation}
                         zoom={12}
-                        users={allUsers.filter(u => !u.relationshipOnly && u.id !== CURRENT_USER_ID && u.hasUsedGeolocation)}
+                        users={allUsers.filter(u => !u.relationshipOnly && u.id !== CURRENT_USER_ID && u.hasUsedGeolocation&&inCity(u,activeCity)&&((activeCity==='khb')===(cityFromPoint(u.lat,u.lng)==='khb')))}
                         onSelectUser={(u) => setSelectedUserModal(u)}
                         height="460px"
                       />
@@ -2180,7 +2193,7 @@ export default function App(): JSX.Element {
                     {currentCandidate ? <EliteCandidateCard key={currentCandidate.id} user={currentCandidate}
                       image={photoUrl(getDiscoveryPhoto(currentCandidate),800)}
                       location={districtLabel(currentCandidate.districtId)||currentCandidate.locationName}
-                      distance={hasCurrentLocation&&currentCandidate.hasUsedGeolocation?calculateDistanceKm(userCoords.lat,userCoords.lng,currentCandidate.lat,currentCandidate.lng):undefined}
+                      distance={hasLocalLocation&&currentCandidate.hasUsedGeolocation&&((activeCity==='khb')===(cityFromPoint(currentCandidate.lat,currentCandidate.lng)==='khb'))?calculateDistanceKm(userCoords.lat,userCoords.lng,currentCandidate.lat,currentCandidate.lng):undefined}
                       busy={matchBusy} onLike={()=>void handleLikeCandidate(currentCandidate)} onSkip={()=>handleSkipCandidate(currentCandidate.id)} onOpen={()=>setSelectedUserModal(currentCandidate)}/>
                     : <ElitePeopleEmpty
                       title={publicProfilesStale?'Анкеты пока не загрузились':profilesNextCursor?'Посмотрим следующие анкеты?':'Вы просмотрели всех кандидатов!'}
@@ -2231,12 +2244,12 @@ export default function App(): JSX.Element {
                 </div>}
                 {activitySection==='catalog'&&<>
                   <div className="sb-activity-section-head"><div><h2 className="sb-elite-heading">КАТАЛОГ ТРЕНИРОВОК</h2><p>Официальные SB78 и спортивное сообщество</p></div></div>
-                  <TrainingCalendar trainings={calendarTrainings} selectedDay={calendarDay} onSelectDay={setCalendarDay}/>
+                  <TrainingCalendar city={activeCity} key={activeCity} trainings={calendarTrainings} selectedDay={calendarDay} onSelectDay={setCalendarDay}/>
                   <div className="sb-elite-card sb-activity-filters">
                     <EliteActivityScope scope={activityScope} onChange={setActivityScope} source={activitySource} onSource={setActivitySource}/>
                     <div className="sb-activity-filter-head"><span><Filter size={15}/> Вид спорта</span><button type="button" aria-pressed={onlyMyTrainings} onClick={()=>setOnlyMyTrainings(value=>!value)}>Мои записи</button></div>
                     <div className="sb-activity-chips" aria-label="Фильтр по виду спорта">{SPORT_FILTERS.map(sport=><button type="button" key={sport} aria-pressed={trainingSportFilter===sport} onClick={()=>setTrainingSportFilter(sport)}>{sport}</button>)}</div>
-                    <DistrictSelect value={trainingDistrictFilter} onChange={setTrainingDistrictFilter} label="Район места встречи" emptyLabel="Все районы"/>
+                    <DistrictSelect city={activeCity} value={trainingDistrictFilter} onChange={setTrainingDistrictFilter} label="Район места встречи" emptyLabel="Все районы"/>
                     <div className="sb-activity-filter-quick">{getDistrict(currentUser?.districtId)&&<button type="button" onClick={()=>setTrainingDistrictFilter(currentUser?.districtId||'')}>Мой район</button>}{trainingDistrictFilter&&<button type="button" onClick={()=>setTrainingDistrictFilter('')}>Все районы</button>}</div>
                     {trainingDistrictFilter&&<p className="sb-activity-note">Тренировки без указанного района доступны в разделе «Все районы».</p>}
                     <div className="sb-activity-chips" aria-label="Уровень тренировки">{([{id:'all',label:'Любой уровень'},{id:'amateur',label:'Начинающие'},{id:'semi-pro',label:'Любители+'},{id:'pro',label:'Профи'}] as const).map(item=><button type="button" key={item.id} aria-pressed={trainingLevelFilter===item.id} onClick={()=>setTrainingLevelFilter(item.id)}>{item.label}</button>)}</div>
@@ -2244,6 +2257,7 @@ export default function App(): JSX.Element {
                 {/* Official SportBuddy events */}
                 {currentUser && (
                   <OfficialEvents
+                    city={activeCity}
                     elite
                     currentUser={currentUser}
                     onOpenEvent={(e) => setSelectedEvent(e)}
@@ -2256,7 +2270,7 @@ export default function App(): JSX.Element {
                   />
                 )}
 
-                <PersonalTrainers userId={CURRENT_USER_ID} onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={CURRENT_USER_ID} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>
+                <PersonalTrainers city={activeCity} userId={CURRENT_USER_ID} onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={CURRENT_USER_ID} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>
 
                 <TrainerBookings key={`trainer-out-${CURRENT_USER_ID}`} refreshKey={trainerRequestsVersion} onChat={id=>setPendingNotificationLink('#chat='+encodeURIComponent(id))}/>
                 </>}
@@ -2300,10 +2314,10 @@ export default function App(): JSX.Element {
             {/* ==================== TAB 3: CHATS (ЧАТЫ) — PREMIUM ONLY ==================== */}
             {activeTab === 'leisure' && currentUser && (
               <div className="sb-city-container">
-                <div hidden={citySection!=='hub'}><Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем город…</p>}><CityHub leisureEnabled={operations.featureFlags.activeLeisureEnabled} onOpen={openCityCategory}/></Suspense>{citySection==='hub'&&<PartnerFeedSection key={currentUser.id+':city'} placement="city"/>}</div>
+                <div hidden={citySection!=='hub'}><Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем город…</p>}><CityHub city={activeCity} leisureEnabled={operations.featureFlags.activeLeisureEnabled} onOpen={openCityCategory}/></Suspense>{citySection==='hub'&&activeCity==='spb'&&<PartnerFeedSection key={currentUser.id+':city'} placement="city"/>}</div>
                 {citySection!=='hub'&&<div className="sb-city-subsection">
                   <button type="button" className="sb-elite-card sb-city-back" onClick={backToCity}><ChevronRight className="rotate-180" size={19}/> Город</button>
-                  {citySection==='trainers'&&<PersonalTrainers userId={CURRENT_USER_ID} initialOpen onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={`city-trainers-${CURRENT_USER_ID}`} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>}
+                  {citySection==='trainers'&&<PersonalTrainers city={activeCity} userId={CURRENT_USER_ID} initialOpen onBooked={()=>setTrainerRequestsVersion(v=>v+1)} key={`city-trainers-${CURRENT_USER_ID}`} refreshKey={rankingRefreshKey} onSelectUser={candidate=>openCityTrainer(candidate.id)}/>}
                   {citySection==='recovery'&&operations.featureFlags.activeLeisureEnabled&&<Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем восстановление…</p>}><CityMassage key={`city-massage-${cityTargetId}`} initialItemId={cityTargetId}/></Suspense>}
                   {(citySection==='leisure'||citySection==='rinks')&&operations.featureFlags.activeLeisureEnabled&&<Suspense fallback={<p role="status" className="p-8 text-slate-400">Загружаем активный отдых…</p>}>
                     <LeisureSection key={currentUser.id+citySection+cityTargetId} user={currentUser} users={allUsers} isPremium={isPremium} initialEventId={leisureEventId} initialCategory={citySection==='rinks'?'rink':'destination'} initialDestinationId={cityTargetId}
@@ -2339,12 +2353,12 @@ export default function App(): JSX.Element {
                   <button type="button" aria-pressed={homeMode==='overview'} onClick={()=>setHomeMode('overview')}>Обзор</button>
                   <button type="button" aria-pressed={homeMode==='feed'} onClick={()=>setHomeMode('feed')}>Лента</button>
                 </div>
-                {homeMode==='overview'&&currentUser&&<EliteHome user={currentUser} trainings={trainings} joinedIds={actualJoinedTrainingIds} runRevision={runRevision}
+                {homeMode==='overview'&&currentUser&&<EliteHome user={currentUser} trainings={cityTrainings} joinedIds={actualJoinedTrainingIds} runRevision={runRevision}
                   onRun={()=>setRunView('start')} onRoutes={()=>setRunView('routes')} onCreate={handleOpenCreateTraining}
                   onTrainings={()=>{setActivitySection('catalog');resetActivityFilters();handleTabChange('trainings');}}
                   onPlaces={()=>setIsPlacesOpen(true)} onEvents={()=>{setHomeMode('feed');setShowHomeEvents(true);}}
                   onProfile={()=>{setProfileSection('overview');handleTabChange('profile');}} onTraining={setSelectedTraining}/>}
-                {homeMode==='overview'&&currentUser&&<PartnerFeedSection key={currentUser.id+':home'} placement="home"/>}
+                {homeMode==='overview'&&currentUser&&activeCity==='spb'&&<PartnerFeedSection key={currentUser.id+':home'} placement="home"/>}
                 {homeMode==='overview'&&currentUser&&<details className="sb-elite-card p-4">
                   <summary className="cursor-pointer font-bold">Мой порядок быстрых переходов</summary>
                   <DashboardSections key={currentUser.id} userId={currentUser.id} visible sections={[
@@ -2364,14 +2378,14 @@ export default function App(): JSX.Element {
 
                 {/* Спортивная афиша — медиа и поиск компании, не тренировки */}
                 {currentUser && (
-                  <div id="sb-home-events"><CitySportsEvents currentUser={currentUser} expandRequested={showHomeEvents}
+                  <div id="sb-home-events"><CitySportsEvents city={activeCity} currentUser={currentUser} expandRequested={showHomeEvents}
                     onOpenChat={(event)=>void openEventGroupChat(event)}
                     refreshKey={eventsRefreshKey} /></div>
                 )}
 
 
 
-                <PartnerFeedSection key={currentUser?.id} />
+                {activeCity==='spb'&&<PartnerFeedSection key={currentUser?.id} />}
 
                 <div className="sb-feed-stream-heading"><h2 className="sb-elite-heading">ПУБЛИКАЦИИ</h2><button type="button" onClick={refreshFeed} disabled={feedLoading}>Обновить <span aria-hidden>↻</span></button></div>
                 {feedLoading && <p role="status" className="sb-feed-status">Обновляем публикации…</p>}
@@ -2881,7 +2895,7 @@ export default function App(): JSX.Element {
           </div>
 
           <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
-            Культ спорта и здоровых отношений • Санкт-Петербург
+            Культ спорта и здоровых отношений • {CITIES[activeCity].name}
           </p>
         </div>
       </Modal>
@@ -2945,6 +2959,7 @@ export default function App(): JSX.Element {
 
       {(isPlacesOpen || isVenuePickerOpen) && <Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950 text-emerald-300">Загружаем площадки…</div>}>
         <PlacesSection
+          city={activeCity}
           isOpen={true}
           selectionMode={isVenuePickerOpen}
           eliteMode
@@ -2966,7 +2981,7 @@ export default function App(): JSX.Element {
         />
       )}
 
-      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">{runView==='bike'?'Загрузка SB78 BIKE…':'Загрузка SB78 RUN…'}</div>}><RunPanel key={currentUser.id+runView} userId={currentUser.id} initialView={runView==='routes'?'routes':'start'} initialActivity={runView==='bike'?'bike':'run'} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
+      {runView&&currentUser&&<Suspense fallback={<div role="status" className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/90">{runView==='bike'?'Загрузка SB78 BIKE…':'Загрузка SB78 RUN…'}</div>}><RunPanel city={activeCity} key={currentUser.id+runView} userId={currentUser.id} initialView={runView==='routes'?'routes':'start'} initialActivity={runView==='bike'?'bike':'run'} onCreateCourseTraining={handleCreateTrainingFromCourse} onClose={()=>setRunView(null)} onSaved={()=>setRunRevision(value=>value+1)}/></Suspense>}
 
       {/* 4. MODALS */}
 
@@ -3197,7 +3212,7 @@ export default function App(): JSX.Element {
             </div>
           </div>
 
-          <DistrictSelect value={newTrDistrict} onChange={setNewTrDistrict} label="Район места встречи" emptyLabel="Выберите район" required />
+          <DistrictSelect city={activeCity} value={newTrDistrict} onChange={setNewTrDistrict} label="Район места встречи" emptyLabel="Выберите район" required />
           <p className="text-xs text-slate-400">Укажите район тренировки, даже если живёте в другом. Для похода — район старта.</p>
 
           <div className="grid grid-cols-3 gap-2">
@@ -3206,7 +3221,7 @@ export default function App(): JSX.Element {
               <input
                 type="date"
                 value={newTrDate}
-                min={toDayKey(new Date())}
+                min={trainingDay({locationName:CITIES[activeCity].name})}
                 onChange={e => setNewTrDate(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-800 rounded-xl px-2.5 py-2.5 text-slate-100 focus:outline-none focus:border-emerald-500"
               />
@@ -3344,7 +3359,7 @@ export default function App(): JSX.Element {
                 setNewTrCoords(coords);
                 setNewTrLocationSelected(true);
                 setNewTrAddress(addr.shortAddress);
-                setNewTrCity(addr.city);
+                setNewTrCity(CITIES[activeCity].name);
               }}
               height="380px"
             />

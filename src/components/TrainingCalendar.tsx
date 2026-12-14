@@ -1,9 +1,10 @@
+import {CITIES,trainingDay,type CityId} from '../../shared/cities.js';
 import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, CalendarDays, X, ChevronDown } from 'lucide-react';
 import { Training } from '../lib/types';
 import {
-  buildMonthGrid, toDayKey, fromDayKey, countByDay, isToday, isPastDay,
+  buildMonthGrid, toDayKey, fromDayKey, countByDay,
   WEEKDAYS_SHORT, MONTHS_RU, formatDayLabel, getTrainingDayKey
 } from '../services/schedule';
 import { triggerHapticImpact } from '../services/native';
@@ -12,16 +13,18 @@ type CalendarView = 'collapsed' | 'strip' | 'month';
 const VIEW_KEY = 'sportbuddy_calendar_view_v1';
 
 interface TrainingCalendarProps {
+  city?:CityId;
   trainings: Training[];
   selectedDay: string | null;
   onSelectDay: (day: string | null) => void;
 }
 
 const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
-  trainings, selectedDay, onSelectDay
+  trainings, selectedDay, onSelectDay,city='spb'
 }) => {
+  const today=trainingDay({locationName:CITIES[city].name});
   const [anchor, setAnchor] = useState(() =>
-    selectedDay ? fromDayKey(selectedDay) : new Date()
+    fromDayKey(selectedDay||today)
   );
 
   // Remember the user's preferred density between sessions
@@ -47,12 +50,12 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
   const strip = useMemo(() => {
     const out: string[] = [];
     for (let i = 0; i < 14; i++) {
-      const d = new Date();
+      const d = fromDayKey(today);
       d.setDate(d.getDate() + i);
       out.push(toDayKey(d));
     }
     return out;
-  }, []);
+  }, [today]);
 
   const shiftMonth = (delta: number) => {
     triggerHapticImpact('light');
@@ -93,12 +96,12 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
           <div className="min-w-0">
             <h3 className="text-xs font-extrabold text-white truncate">
               {isCollapsed && selectedDay
-                ? `📅 ${formatDayLabel(selectedDay)}`
+                ? `📅 ${formatDayLabel(selectedDay,today)}`
                 : 'Календарь тренировок'}
             </h3>
             <p className="text-[10px] text-slate-400 truncate">
               {selectedDay
-                ? `${totalOnSelected} событий${isCollapsed ? '' : ` • ${formatDayLabel(selectedDay)}`}`
+                ? `${totalOnSelected} событий${isCollapsed ? '' : ` • ${formatDayLabel(selectedDay,today)}`}`
                 : isCollapsed
                 ? 'Нажмите, чтобы выбрать дату'
                 : 'Выберите дату для фильтра'}
@@ -166,11 +169,11 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
                     return (
                       <button
                         key={key}
-                        aria-pressed={active} aria-label={formatDayLabel(key)+`, тренировок: ${count}`} onClick={() => pick(key)}
+                        aria-pressed={active} aria-label={formatDayLabel(key,today)+`, тренировок: ${count}`} onClick={() => pick(key)}
                         className={`shrink-0 w-[52px] rounded-2xl border py-2 flex flex-col items-center gap-0.5 transition active:scale-95 ${
                           active
                             ? 'bg-emerald-500 border-emerald-400 text-slate-950 shadow-[0_0_14px_rgba(16,185,129,0.45)]'
-                            : isToday(key)
+                            : key===today
                             ? 'bg-slate-950 border-emerald-500/50 text-white'
                             : 'bg-slate-950 border-slate-800 text-slate-400'
                         }`}
@@ -226,15 +229,15 @@ const TrainingCalendarInner: React.FC<TrainingCalendarProps> = ({
                     {grid.map((cell) => {
                       const count = counts[cell.key] || 0;
                       const active = selectedDay === cell.key;
-                      const past = isPastDay(cell.key);
+                      const past = cell.key<today;
                       return (
                         <button
                           key={cell.key}
-                          aria-pressed={active} aria-label={formatDayLabel(cell.key)+`, тренировок: ${count}`} onClick={() => pick(cell.key)}
+                          aria-pressed={active} aria-label={formatDayLabel(cell.key,today)+`, тренировок: ${count}`} onClick={() => pick(cell.key)}
                           className={`aspect-square rounded-lg border text-[11px] font-bold flex flex-col items-center justify-center gap-0.5 transition active:scale-90 ${
                             active
                               ? 'bg-emerald-500 border-emerald-400 text-slate-950'
-                              : isToday(cell.key)
+                              : cell.key===today
                               ? 'bg-slate-900 border-emerald-500/60 text-emerald-400'
                               : cell.inMonth
                               ? `bg-slate-900 border-slate-800 ${past ? 'text-slate-600' : 'text-slate-200'}`

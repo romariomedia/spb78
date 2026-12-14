@@ -1,4 +1,5 @@
 import { Activity, CalendarPlus, ChevronRight, Dumbbell, Footprints, MapPin, Route, Ticket, Users } from 'lucide-react';
+import {trainingDay} from '../../shared/cities.js';
 import { AvatarImage } from './AvatarImage';
 import type { Training, UserProfile } from '../lib/types';
 import { formatDayLabel } from '../services/schedule';
@@ -8,7 +9,7 @@ import { getRunSummary } from '../lib/runTracking';
 import { getHomeUpcoming } from '../lib/homeOverview';
 
 function RunningIcon(){return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="17" cy="4" r="2"/><path d="m14 8-4 4 4 3-4 6M10 12l-4 1-3 5M13 9l4 3 4-1M14 8l-6-1-4 4"/></svg>;}
-const dateText = (t: Training) => t.dateKey ? formatDayLabel(t.dateKey) : t.dateLabel;
+const dateText = (t: Training) => t.dateKey ? formatDayLabel(t.dateKey,trainingDay(t)) : t.dateLabel;
 
 type Props = {
   user: UserProfile;

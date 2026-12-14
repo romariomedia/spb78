@@ -1,7 +1,7 @@
 import { venueLocation } from '../lib/venueLocation';
 import { apiFetch } from './apiEndpoint';
 import { validVenueCoordinates } from '../../shared/venue-location.js';
-import { SPB_VENUES, SportVenue } from '../lib/venues';
+import { SPB_VENUES,KHB_VENUES, SportVenue } from '../lib/venues';
 import { getAdminSession } from './adminAuth';
 
 const CACHE_KEY = 'sportbuddy_places_cache_v2';
@@ -49,7 +49,7 @@ function readCache(): SportVenue[] | null {
 }
 
 export function mergeVenueCatalog(managed: Array<Partial<SportVenue> & {id:string}>, includeUnpublished = false): SportVenue[] {
-  const map = new Map<string, SportVenue>(SPB_VENUES.map(venue => [venue.id, normalizeVenue(venue)]));
+  const map = new Map<string, SportVenue>([...SPB_VENUES,...KHB_VENUES].map(venue => [venue.id, normalizeVenue(venue)]));
   for (const raw of managed) {
     const id = String(raw.id || '').trim();
     if (!id) continue;
@@ -86,7 +86,7 @@ async function loadManagedVenues(includeUnpublished:boolean): Promise<Array<Part
 /** Public cache only; the private admin catalog must never be persisted here. */
 export function getCachedVenues(): SportVenue[] {
   const cached = readCache();
-  return (cached ?? SPB_VENUES).filter(v => v.isPublished !== false);
+  return (cached ?? [...SPB_VENUES,...KHB_VENUES]).filter(v => v.isPublished !== false);
 }
 
 let publicRequest: Promise<SportVenue[]> | null = null;
@@ -127,7 +127,7 @@ export async function adminMutateVenue(payload: {
 }
 
 export async function seedVenueCatalog(): Promise<void> {
-  await adminMutateVenue({ operation: 'seed', venues: SPB_VENUES });
+  await adminMutateVenue({ operation: 'seed', venues: [...SPB_VENUES,...KHB_VENUES] });
 }
 
 /** Full administrative catalog; never place unpublished entries in the public cache. */

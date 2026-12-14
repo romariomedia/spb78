@@ -47,7 +47,7 @@ function sanitizeEvent(input, id, existing = null) {
   const ticketVerified = input?.ticketVerified === true;
   const dateKey = text(input?.dateKey, 10);
   const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(input?.time || '')) ? String(input.time) : '';
-  const startsAt = eventStart({dateKey, time, startsAt:input?.startsAt});
+  const startsAt = eventStart({dateKey,time,startsAt:input?.startsAt,locationName:input?.locationName,address:input?.address,lat:input?.lat,lng:input?.lng});
 
   const event = {
     id,

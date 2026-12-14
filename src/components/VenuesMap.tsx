@@ -1,3 +1,4 @@
+import {CITIES,type CityId} from '../../shared/cities.js';
 import { useEffect, useMemo, useState } from 'react';
 import { MapContainer, TileLayer, Marker, Popup, useMap } from 'react-leaflet';
 import L from 'leaflet';
@@ -6,17 +7,17 @@ import type { SportVenue } from '../lib/venues';
 import { venueLocation } from '../lib/venueLocation';
 import { venuePrice } from '../lib/venuePricing';
 
-function FitVenues({ points }: { points: [number, number][] }) {
+function FitVenues({ points,city }: { points: [number, number][];city:CityId }) {
   const map = useMap();
   useEffect(() => {
     map.invalidateSize();
     if (points.length) map.fitBounds(L.latLngBounds(points), { padding: [35, 35], maxZoom: 15 });
-    else map.setView([59.9386, 30.3141], 11);
-  }, [map, points]);
+    else map.setView([CITIES[city].center.lat,CITIES[city].center.lng], 11);
+  }, [map, points,city]);
   return null;
 }
 
-export default function VenuesMap({ venues, onSelect }: { venues: SportVenue[]; onSelect: (venue: SportVenue) => void }) {
+export default function VenuesMap({ venues, onSelect,city='spb' }: { city?:CityId;venues: SportVenue[]; onSelect: (venue: SportVenue) => void }) {
   const [tileError, setTileError] = useState(false);
   const groups = useMemo(() => {
     const grouped = new Map<string, { point: [number, number]; venues: SportVenue[] }>();
@@ -38,9 +39,9 @@ export default function VenuesMap({ venues, onSelect }: { venues: SportVenue[]; 
     </div>
     {tileError && <p role="status" className="rounded-xl bg-amber-500/10 p-3 text-xs text-amber-200">Не удалось загрузить часть карты. Проверьте соединение или перейдите к списку площадок.</p>}
     <div className="relative isolate z-0 overflow-hidden rounded-3xl border border-slate-700" style={{height:'min(62dvh, 560px)', minHeight:320}}>
-      <MapContainer center={[59.9386,30.3141]} zoom={11} scrollWheelZoom={false} style={{height:'100%',width:'100%'}}>
+      <MapContainer center={[CITIES[city].center.lat,CITIES[city].center.lng]} zoom={11} scrollWheelZoom={false} style={{height:'100%',width:'100%'}}>
         <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' eventHandlers={{tileerror:()=>setTileError(true)}} />
-        <FitVenues points={points} />
+        <FitVenues city={city} points={points} />
         {groups.map(group => <Marker key={group.venues.map(v=>v.id).join('|')} position={group.point}
           title={group.venues.map(v=>v.name).join(', ')}
           icon={L.divIcon({className:'sportbuddy-venue-marker',html:`<div style="width:36px;height:36px;border-radius:12px;background:var(--sb-elite-accent,#bef264);color:#0f172a;border:2px solid white;display:grid;place-items:center;font-weight:900;box-shadow:0 3px 12px #0006">${group.venues.length > 1 ? group.venues.length : '●'}</div>`,iconSize:[36,36],iconAnchor:[18,36],popupAnchor:[0,-32]})}>

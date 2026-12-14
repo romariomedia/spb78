@@ -1,3 +1,4 @@
+import {cityFromRecord} from '../shared/cities.js';
 import {notificationPayload} from '../shared/native-push.js';
 import {readOperations} from './operational-config.js';
 import { getFirestore,FieldPath,FieldValue } from 'firebase-admin/firestore';
@@ -52,12 +53,13 @@ export async function deliverNotification(db,messaging,job,uid,pushEnabled=true)
     const latest=await db.collection('leisureEvents').doc(job.entityId).get();
     const event=latest.data();
     if(!event || event.status!=='open' || event.startsAt<=Date.now() || event.participantIds.includes(uid) || event.participantIds.length>=event.capacity) return;
+    if(cityFromRecord(user)==='khb')return;
     if(!(user.sports||[]).includes('Активный отдых')) return;
     if(event.participantGender!=='any' && (user.genderSet===false || user.gender!==event.participantGender)) return;
   }
   if(job.kind==='event_new') {
     const latest=await db.collection('events').doc(job.entityId).get();
-    if(!latest.exists||latest.data().status!=='published')return;
+    if(!latest.exists||latest.data().status!=='published'||(job.broadcast&&cityFromRecord(user)!==cityFromRecord(latest.data())))return;
   }
   const inbox=db.collection('notificationInboxes').doc(uid);
   const item={id:job.eventId,title:job.title,message:job.message,link:job.link,type:job.kind,createdAt:job.createdAt,read:false,pushDone:false};
@@ -68,7 +70,7 @@ export async function deliverNotification(db,messaging,job,uid,pushEnabled=true)
   });
   if(!shouldSend)return;
   // Quiet hours suppress the external alert; the inbox still receives the event.
-  if(pushEnabled && (job.kind==='push_test'||!isQuiet(prefs))) {
+  if(pushEnabled && (job.kind==='push_test'||!isQuiet(prefs,Date.now(),cityFromRecord(user)))) {
     const devices=await db.collection('pushDevices').where('uid','==',uid).limit(20).get();
     for(const device of devices.docs) {
       const expected=device.data();

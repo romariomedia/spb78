@@ -1,0 +1,9 @@
+export type CityId='spb'|'khb';
+export type CityRecord={districtId?:string;locationName?:string;address?:string;lat?:number;lng?:number;coordinates?:{lat:number;lng:number}|null;dateKey?:string;time?:string};
+export const CITIES:Record<CityId,{id:CityId;name:string;timeZone:string;offset:string;center:{lat:number;lng:number}}>;
+export function cityId(value:unknown):CityId;
+export function cityFromPoint(lat:unknown,lng:unknown):'khb'|null;
+export function cityFromRecord(record?:CityRecord):CityId;
+export function inCity(record:CityRecord,city:CityId):boolean;
+export function trainingDay(record:CityRecord,now?:number):string;
+export function trainingStart(record:CityRecord):number;

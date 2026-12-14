@@ -1,3 +1,4 @@
+import {cityFromRecord,trainingDay} from '../shared/cities.js';
 import {districtLabel} from '../shared/districts.js';
 import {LEISURE_CATALOG} from '../shared/leisure-destinations.js';
 import {businessListingStates,getBillingConfig} from './business-billing.js';
@@ -9,22 +10,22 @@ export function guestItem(section,id,v,now=Date.now()){
  if(!v||v.archived===true||v.isHidden===true||v.adminHidden===true||v.isPublished===false)return null;
  if(section==='trainings'){
   if(v.isCompleted||v.cancelledAt||(v.isOfficial===true&&v.officialStatus!=='published'))return null;
-  if(typeof v.dateKey==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.dateKey)&&v.dateKey<new Date(now+3*3600000).toISOString().slice(0,10))return null;
-  return {id,title:text(v.title,160),sport:text(v.sport,60),date:text(v.dateLabel,80),time:text(v.time,30),label:v.isOfficial?'Тренировка SportBuddy78':'Тренировка сообщества',address:text(v.venueName||districtLabel(v.districtId),160),description:'Точное место встречи и участие доступны после входа.',participantCount:Array.isArray(v.participantIds)?v.participantIds.length:0,capacity:Number.isFinite(v.participantsMax)?v.participantsMax:0};
+  if(typeof v.dateKey==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v.dateKey)&&v.dateKey<trainingDay(v,now))return null;
+  return {id,city:cityFromRecord(v),title:text(v.title,160),sport:text(v.sport,60),date:text(v.dateLabel,80),time:text(v.time,30),label:v.isOfficial?'Тренировка SportBuddy78':'Тренировка сообщества',address:text(v.venueName||districtLabel(v.districtId),160),description:'Точное место встречи и участие доступны после входа.',participantCount:Array.isArray(v.participantIds)?v.participantIds.length:0,capacity:Number.isFinite(v.participantsMax)?v.participantsMax:0};
  }
  if(section==='events'){
   if(v.status!=='published'||(Number(v.startsAt)>0&&Number(v.startsAt)<now))return null;
-  return {id,title:text(v.title,160),description:text(v.description,2500),photo:image(v.coverUrl),date:text(v.dateLabel,80),time:text(v.time,30),address:text(v.locationName||v.address),sport:text(v.sport,60),label:'Афиша Петербурга'};
+  return {id,city:cityFromRecord(v),title:text(v.title,160),description:text(v.description,2500),photo:image(v.coverUrl),date:text(v.dateLabel,80),time:text(v.time,30),address:text(v.locationName||v.address),sport:text(v.sport,60),label:cityFromRecord(v)==='khb'?'Афиша Хабаровска':'Афиша Петербурга'};
  }
  if(section==='massage'){
   if(v.isPublished!==true)return null;
-  return {id,title:text(v.name,100),description:text(v.description,5000),services:text(v.services,2000),price:text(v.priceText,1500),address:text(v.address),label:v.providerType==='private'?'Частный специалист':'Массажный салон',photo:image(v.media?.find(m=>m.type==='image')?.url),isPromoted:v.isPromoted===true};
+  return {id,city:cityFromRecord(v),title:text(v.name,100),description:text(v.description,5000),services:text(v.services,2000),price:text(v.priceText,1500),address:text(v.address),label:v.providerType==='private'?'Частный специалист':'Массажный салон',photo:image(v.media?.find(m=>m.type==='image')?.url),isPromoted:v.isPromoted===true};
  }
  if(section==='partners'){
   if(v.businessOwnerId||v.isActive!==true||(v.startAt&&(!Number.isFinite(Date.parse(v.startAt))||Date.parse(v.startAt)>now))||(v.endAt&&(!Number.isFinite(Date.parse(v.endAt))||Date.parse(v.endAt)<=now)))return null;
-  return {id,title:text(v.offerTitle,160),description:text(v.description,700),photo:image(v.coverUrl||v.logoUrl),label:text(v.name,100)};
+  return {id,city:'spb',title:text(v.offerTitle,160),description:text(v.description,700),photo:image(v.coverUrl||v.logoUrl),label:text(v.name,100)};
  }
- if(section==='leisure')return {id,title:text(v.name,160),description:text(v.description,2500),photo:image(v.photo),label:text(v.format||'Активный отдых',100),address:text(v.address||v.region),price:text(v.priceText,500),services:text(v.plan,1800)};
+ if(section==='leisure')return {id,city:'spb',title:text(v.name,160),description:text(v.description,2500),photo:image(v.photo),label:text(v.format||'Активный отдых',100),address:text(v.address||v.region),price:text(v.priceText,500),services:text(v.plan,1800)};
  if(section==='venues'){
   const result={id};for(const key of ['name','networkId','sports','address','coordinates','hours','priceText','photos','status','isPublished','checkedAt','isPromoted'])if(v[key]!==undefined)result[key]=v[key];return result;
  }

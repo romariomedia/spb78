@@ -1,3 +1,4 @@
+import {CITIES,trainingStart,trainingDay,cityFromRecord,cityFromPoint} from '../shared/cities.js';
 import {matchMutation} from '../server/match-service.js';
 import runningRoutes from '../shared/running-routes.json' with {type:'json'};
 import { withoutLegacyLoginAvatar } from '../server/avatar-policy.js';
@@ -622,6 +623,7 @@ async function trainingMutation(db, uid, body) {
     const venueRentalConfirmed = data.venueRentalConfirmed === true;
     if (venueId && !venueRentalConfirmed) throw Object.assign(new Error('Подтвердите условия посещения выбранной площадки'), { status: 400 });
     const districtId = data.districtId === undefined ? '' : validateDistrictId(data.districtId);
+    if(districtId&&(cityFromRecord({districtId})==='khb')!==(cityFromPoint(lat,lng)==='khb'))throw Object.assign(new Error('Район не соответствует городу точки на карте'),{status:400});
     const runningRoute = data.runningRouteId ? runningRoutes.find(r=>r.id===data.runningRouteId) : null;
     if(data.runningRouteId && (!runningRoute || data.sport!=='Бег'))throw Object.assign(new Error('Некорректный беговой маршрут'),{status:400});
     const training = { ...(runningRoute?{runningRouteId:runningRoute.id,runningRouteVersion:runningRoute.version}:{}), id, districtId, participantGender, title:data.title.trim(), sport:String(data.sport || ''), dateKey, time,
@@ -639,8 +641,8 @@ async function trainingMutation(db, uid, body) {
         if(value.requestFingerprint!==fingerprint)throw Object.assign(new Error('Этот запрос уже использован для другой тренировки'),{status:409});
         return value;
       }
-      const startsAt=Date.parse(`${dateKey}T${time}:00+03:00`);
-      if(startsAt<=Date.now())throw Object.assign(new Error('Выберите будущее время тренировки (МСК)'),{status:400});
+      const startsAt=trainingStart(training);
+      if(startsAt<=Date.now())throw Object.assign(new Error('Выберите будущее местное время тренировки'),{status:400});
       const current=await tx.get(db.collection('users').doc(uid));
       if(!current.exists||current.data().isSuspended===true||!premiumActive(current.data()))throw Object.assign(new Error('Создание тренировки недоступно'),{status:403});
       const value={...training,requestFingerprint:fingerprint};
@@ -696,7 +698,7 @@ async function trainingMutation(db, uid, body) {
     const dateKey=String(t.dateKey||''), time=String(t.time||'');
     const parsedDate=new Date(`${dateKey}T00:00:00Z`);
     if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!Number.isFinite(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==dateKey||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Object.assign(new Error('Некорректная дата или время тренировки'),{status:409});
-    const startsAt=Date.parse(`${dateKey}T${time}:00+03:00`);
+    const startsAt=trainingStart(t);
     if(!Number.isFinite(startsAt)||startsAt<=Date.now())throw Object.assign(new Error('Запись на начавшуюся тренировку закрыта'),{status:409});
     const userSnap=await tx.get(db.collection('users').doc(uid));
     const user=userSnap.exists?userSnap.data():null;
@@ -735,7 +737,7 @@ async function workoutCredit(db, uid, body) {
     if (creditSnap.exists) throw Object.assign(new Error('Сегодня тренировка уже засчитана'), { status: 409, code: 'ALREADY_CREDITED' });
     const user = userSnap.data(), training = trainingSnap.data();
     const dateKey = String(training.dateKey || '');
-    if (dateKey !== dayKey()) throw Object.assign(new Error('Тренировка не относится к сегодняшнему дню'), { status: 409 });
+    if (dateKey !== trainingDay(training)) throw Object.assign(new Error('Тренировка не относится к сегодняшнему дню'), { status: 409 });
     if (training.isCompleted !== true) throw Object.assign(new Error('Тренировка ещё не завершена'), { status: 409 });
     if (source === 'organizer-completion' && training.createdBy !== uid) throw Object.assign(new Error('Только организатор может получить это начисление'), { status: 403 });
     if (source === 'participant-completion') {
@@ -781,10 +783,10 @@ async function dailyMedal(db, uid) {
 async function checkinMutation(db, uid, body) {
   const trainingId=String(body.trainingId||''), lat=body.lat, lng=body.lng; if(!trainingId||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw Object.assign(new Error('Некорректные координаты'),{status:400});
   const trainingRef=db.collection('trainings').doc(trainingId),checkRef=db.collection('checkins').doc(`chk_${trainingId}_${uid}`);
-  return db.runTransaction(async tx=>{const tSnap=await tx.get(trainingRef),cSnap=await tx.get(checkRef);if(!tSnap.exists)throw Object.assign(new Error('Тренировка не найдена'),{status:404});if(cSnap.exists)throw Object.assign(new Error('Вы уже отметились на этой тренировке'),{status:409});const t=tSnap.data();if(t.isCompleted)throw Object.assign(new Error('Тренировка уже завершена — отметка недоступна'),{status:409});if(String(t.dateKey||'')!==dayKey())throw Object.assign(new Error('Отметиться можно только в календарный день тренировки'),{status:409});if(uid!==t.createdBy&&!cleanArray(t.participantIds).includes(uid))throw Object.assign(new Error('Отметка доступна только записанным участникам и организатору'),{status:403});
+  return db.runTransaction(async tx=>{const tSnap=await tx.get(trainingRef),cSnap=await tx.get(checkRef);if(!tSnap.exists)throw Object.assign(new Error('Тренировка не найдена'),{status:404});if(cSnap.exists)throw Object.assign(new Error('Вы уже отметились на этой тренировке'),{status:409});const t=tSnap.data();if(t.isCompleted)throw Object.assign(new Error('Тренировка уже завершена — отметка недоступна'),{status:409});if(String(t.dateKey||'')!==trainingDay(t))throw Object.assign(new Error('Отметиться можно только в календарный день тренировки'),{status:409});if(uid!==t.createdBy&&!cleanArray(t.participantIds).includes(uid))throw Object.assign(new Error('Отметка доступна только записанным участникам и организатору'),{status:403});
     if(!Number.isFinite(Number(t.lat))||!Number.isFinite(Number(t.lng))||Math.abs(Number(t.lat))>90||Math.abs(Number(t.lng))>180)throw Object.assign(new Error('У тренировки не заданы корректные координаты'),{status:409});
     const toRad=x=>x*Math.PI/180, dLat=toRad(Number(t.lat)-lat), dLng=toRad(Number(t.lng)-lng), a=Math.sin(dLat/2)**2+Math.cos(toRad(lat))*Math.cos(toRad(Number(t.lat)))*Math.sin(dLng/2)**2, distance=Math.round(6371000*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a))); if(!Number.isFinite(distance)||distance>300)throw Object.assign(new Error(`Вы слишком далеко от места тренировки — ${distance} м. Подойдите ближе (не более 300 м).`),{status:409});
-    const userSnap=await tx.get(db.collection('users').doc(uid));const user=userSnap.data()||{};const timestamp=Date.now(),check={id:checkRef.id,trainingId,userId:uid,userName:String(user.name||''),userAvatar:String(user.avatar||''),distanceMeters:distance,arrivedAt:new Date(timestamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit'}),timestamp,...(String(body.note||'').trim()?{note:String(body.note).trim()}:{}),verified:true};const checked=[...cleanArray(t.checkedInUserIds),uid];tx.create(checkRef,check);tx.update(trainingRef,{checkedInUserIds:checked});return {checkIn:check,training:{...t,checkedInUserIds:checked},distanceMeters:distance};});
+    const userSnap=await tx.get(db.collection('users').doc(uid));const user=userSnap.data()||{};const timestamp=Date.now(),check={id:checkRef.id,trainingId,userId:uid,userName:String(user.name||''),userAvatar:String(user.avatar||''),distanceMeters:distance,arrivedAt:new Date(timestamp).toLocaleTimeString('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:CITIES[cityFromRecord(t)].timeZone}),timestamp,...(String(body.note||'').trim()?{note:String(body.note).trim()}:{}),verified:true};const checked=[...cleanArray(t.checkedInUserIds),uid];tx.create(checkRef,check);tx.update(trainingRef,{checkedInUserIds:checked});return {checkIn:check,training:{...t,checkedInUserIds:checked},distanceMeters:distance};});
 }
 
 async function completeTraining(db, uid, trainingId) {
@@ -795,7 +797,7 @@ async function completeTraining(db, uid, trainingId) {
     const t=snap.data();
     if(t.createdBy!==uid)throw Object.assign(new Error('Только организатор может завершить тренировку'),{status:403});
     if(t.isCompleted===true)return {training:t};
-    if(String(t.dateKey||'')!==dayKey())throw Object.assign(new Error('Тренировка не относится к сегодняшнему дню'),{status:409});
+    if(String(t.dateKey||'')!==trainingDay(t))throw Object.assign(new Error('Тренировка не относится к сегодняшнему дню'),{status:409});
     if(!(Array.isArray(t.checkedInUserIds)&&t.checkedInUserIds.includes(uid)))throw Object.assign(new Error('Организатор должен подтвердить присутствие'),{status:409});
     const completedAt=new Date().toISOString();
     const updated={isCompleted:true,completedAt,ratedParticipantIds:Array.isArray(t.ratedParticipantIds)?t.ratedParticipantIds:[],organizerRatedByParticipantIds:Array.isArray(t.organizerRatedByParticipantIds)?t.organizerRatedByParticipantIds:[]};
