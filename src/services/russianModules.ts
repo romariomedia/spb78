@@ -1,0 +1,18 @@
+import type {RussianAuthController,RussianAccount} from './russianAuth';
+import type {RussianTransport} from './russianSessionTransport';
+import {createRussianPlaceClient} from './russianPlaces';
+import {createRussianEconomyClient} from './russianEconomy';
+import {createRussianBusinessClient} from './russianBusiness';
+import {createRussianComplaintClient} from './russianComplaints';
+import {createRussianAnalyticsClient} from './russianAnalytics';
+import {createRussianRunClient} from './russianRuns';
+import {createRussianPushClient} from './russianPush';
+/** One module bundle per login, not per token rotation. Stale bundles
+ * cannot silently adopt a later login, even for the same user. */
+export function createRussianModules({auth,account,request,analyticsAllowed=()=>false}:{auth:RussianAuthController;account:RussianAccount;request:RussianTransport;analyticsAllowed?:()=>boolean}){
+ const {uid,sessionId}=account;
+ const session=async()=>{const s=await auth.session();return s?.uid===uid&&s.sessionId===sessionId?s:null;};
+ const options={uid,sessionId,session,request};
+ return Object.freeze({scopeKey:'supabase:'+uid+':'+sessionId,places:createRussianPlaceClient(options),economy:createRussianEconomyClient(options),business:createRussianBusinessClient(options),complaint:createRussianComplaintClient(options),analytics:createRussianAnalyticsClient({...options,allowed:analyticsAllowed}),runs:createRussianRunClient(options),push:createRussianPushClient(options),session});
+}
+export type RussianModules=ReturnType<typeof createRussianModules>;
