@@ -19,4 +19,5 @@ CREATE TABLE IF NOT EXISTS sb78.medal_rewards (
 );
 REVOKE ALL ON sb78.daily_medal_claims,sb78.medal_rewards FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
 GRANT SELECT,INSERT ON sb78.daily_medal_claims,sb78.medal_rewards TO sb78_runtime;
+GRANT UPDATE (redeemed_at) ON sb78.medal_rewards TO sb78_runtime;
 COMMIT;
