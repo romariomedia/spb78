@@ -41,6 +41,8 @@ try{
  const payload={targetUserId:b,requestId:randomUUID(),text:'Synthetic message'};
  const [m1,m2]=await Promise.all([chats.send(a,payload),chats.send(a,payload)]);
  assert.deepEqual(m1,m2);
+ const queued=await pool.query("SELECT recipient_user_id,status FROM sb78.push_outbox WHERE message_id=$1",[m1.message.id]);
+ assert.deepEqual(queued.rows,[{recipient_user_id:b,status:'pending'}]);
  assert.equal((await chats.unread(b,{targetUserId:a})).unreadCount,1);
  assert.equal((await chats.unread(a,{targetUserId:b})).unreadCount,0);
  await chats.read(b,{targetUserId:a,messageId:m1.message.id});
