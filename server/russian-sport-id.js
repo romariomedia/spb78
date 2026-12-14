@@ -4,7 +4,10 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async redeem(uid,{code}={}){
+ return {async rewards(uid){
+  const {rows}=await pool.query("SELECT r.code,r.tier,r.premium_days,r.created_at,r.redeemed_at FROM sb78.medal_rewards r JOIN sb78.users u ON u.id=r.user_id WHERE r.user_id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY r.created_at DESC,r.code LIMIT 100",[uid]);
+  return {rewards:rows.map(r=>({code:r.code,tier:r.tier,days:r.premium_days,createdAt:r.created_at,redeemedAt:r.redeemed_at}))};
+ },async redeem(uid,{code}={}){
   if(typeof code!=='string'||!/^SB-[A-F0-9]{16}$/.test(code))throw fail('SOCIAL_INVALID_INPUT',400);
   const at=now();
   if(at<Date.parse('2027-01-01T00:00:00+03:00'))throw fail('SOCIAL_REWARD_NOT_AVAILABLE',409);
