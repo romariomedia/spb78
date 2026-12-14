@@ -1,10 +1,19 @@
+import {sanitizeSportPassportDraft,levelLabel} from './sport-passport.js';
 import {randomUUID} from 'node:crypto';
 import {trainingDay} from '../shared/cities.js';
 const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workouts:5,days:30}};
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async rewards(uid){
+ return {async state(uid){
+  const {rows:[u]}=await pool.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
+  if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+  const raw=u.raw_profile||{},progress=raw.medalProgress||initial();
+  const draft=raw.sportPassport||{};
+  const sports=Array.isArray(raw.sports)?raw.sports:[];
+  const profile=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:'',publicEnabled:false,publicSlug:''},sports);
+  return {profile:{...profile,levelLabel:levelLabel(profile.level)},progress,medals:Object.values(progress.totals).reduce((a,b)=>a+Number(b||0),0),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
+ },async rewards(uid){
   const {rows}=await pool.query("SELECT r.code,r.tier,r.premium_days,r.created_at,r.redeemed_at FROM sb78.medal_rewards r JOIN sb78.users u ON u.id=r.user_id WHERE r.user_id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY r.created_at DESC,r.code LIMIT 100",[uid]);
   return {rewards:rows.map(r=>({code:r.code,tier:r.tier,days:r.premium_days,createdAt:r.created_at,redeemedAt:r.redeemed_at}))};
  },async redeem(uid,{code}={}){
