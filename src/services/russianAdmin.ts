@@ -15,6 +15,17 @@ function reportRow(v:unknown):ReportRow{
  const reason=str(r.reason,20);if(!['unsafe','harassment','spam','fake','other'].includes(reason))throw invalid();
  return {id:hex64(r.id),reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
+export type AdminPlaceType='venue'|'massage';
+export type AdminPlaceCity='spb'|'khb';
+export type AdminPlaceStatus='all'|'published'|'draft'|'archived';
+export type AdminPlace={subjectType:AdminPlaceType;subjectId:string;city:AdminPlaceCity;revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
+function placeRow(v:unknown):AdminPlace{
+ const r=obj(v),type=r.subject_type,city=r.city;
+ if(type!=='venue'&&type!=='massage'||city!=='spb'&&city!=='khb')throw invalid();
+ const card=obj(r.card),published=bool(r.published),archived=bool(r.archived);
+ if(published&&archived||typeof card.name!=='string'||!card.name.trim())throw invalid();
+ return {subjectType:type,subjectId:id(r.subject_id),city,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),published,archived,card};
+}
 type Session={token:string;email:string;expiresAt:string};
 type Cursor={subjectType:AdminSubject;subjectId:string};
 const invalid=()=>Error('Некорректный ответ администратора.');
@@ -142,6 +153,27 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(!(row.status==='new'&&status==='reviewing'||row.status==='reviewing'&&['resolved','dismissed'].includes(status))||note.trim().length<5)throw invalid();
    const r=await admin('/reports/review',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER),status,note:str(note.trim(),500)},signal),next=reportRow(r.report);
    if(r.ok!==true||next.id!==row.id||next.status!==status||next.revision!==row.revision+1)throw invalid();return next;
+  },
+  async places(input:{subjectType:AdminPlaceType;city:AdminPlaceCity;status:AdminPlaceStatus;search:string;after:string|null},signal?:AbortSignal){
+   const r=await admin('/places/list',{...input,limit:20},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(placeRow);
+   if(items.some(p=>p.subjectType!==input.subjectType||p.city!==input.city)||new Set(items.map(p=>p.subjectId)).size!==items.length)throw invalid();
+   const nextCursor=r.nextCursor===null?null:id(r.nextCursor);
+   if(nextCursor&&nextCursor!==items.at(-1)?.subjectId)throw invalid();
+   return {items,nextCursor};
+  },
+  async savePlace(input:{subjectType:AdminPlaceType;subjectId:string;city:AdminPlaceCity;revision:number;card:Record<string,unknown>;confirmedPublicConsent?:boolean},signal?:AbortSignal){
+   const card=obj(input.card);
+   if(typeof card.isPublished!=='boolean'||input.subjectType!=='venue'&&input.subjectType!=='massage'||input.city!=='spb'&&input.city!=='khb')throw invalid();
+   if(input.subjectType==='massage'&&card.providerType==='private'&&card.isPublished&&input.confirmedPublicConsent!==true)throw Error('Подтвердите согласие специалиста на публикацию.');
+   const next=placeRow(await admin('/places/mutate',{subjectType:input.subjectType,subjectId:id(input.subjectId),city:input.city,revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER),operation:'save',card,...(input.confirmedPublicConsent===true?{confirmedPublicConsent:true}:{})},signal));
+   if(next.subjectType!==input.subjectType||next.subjectId!==input.subjectId||next.city!==input.city||next.revision!==input.revision+1||next.archived||next.published!==card.isPublished)throw invalid();
+   return next;
+  },
+  async archivePlace(place:AdminPlace,signal?:AbortSignal){
+   const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
+   if(next.subjectType!==place.subjectType||next.subjectId!==place.subjectId||!next.archived||next.published||next.revision!==place.revision+1)throw invalid();return next;
   },
   async moderationUsers(input:{status:'all'|'active'|'suspended';search:string;cursor:string|null},signal?:AbortSignal){
    const r=await admin('/moderation/users',{...input,limit:20},signal);

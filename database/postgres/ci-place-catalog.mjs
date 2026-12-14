@@ -42,5 +42,14 @@ try{
  assert.equal(await find(),undefined);
  await business.setEnabled('fixture',{enabled:false});assert.equal(await find(),undefined);
  assert.equal((await admin.list('fixture',{subjectType:'venue'})).items.some(v=>v.subject_id===id),true);
+ assert.equal((await admin.list('fixture',{subjectType:'venue',search:id,status:'published'})).items.length,1);
+ assert.equal((await admin.list('fixture',{subjectType:'venue',search:id,status:'archived'})).items.length,0);
+ await admin.mutate('fixture',{subjectType:'venue',subjectId:id,operation:'archive',revision:3});
+ assert.equal((await admin.list('fixture',{subjectType:'venue',search:id,status:'archived'})).items.length,1);
+ const privateId='wellness-'+randomUUID(),privateCard={providerType:'private',name:'Synthetic practitioner',description:'Synthetic description',priceText:'1000',address:'Synthetic address',bookingUrl:'https://example.test/book',media:[],isPublished:true};
+ await assert.rejects(admin.mutate('fixture',{subjectType:'massage',subjectId:privateId,city:'spb',revision:0,operation:'save',card:privateCard}),{code:'ADMIN_PUBLIC_CONSENT_REQUIRED'});
+ const savedPrivate=await admin.mutate('fixture',{subjectType:'massage',subjectId:privateId,city:'spb',revision:0,operation:'save',card:privateCard,confirmedPublicConsent:true});
+ assert.equal(savedPrivate.published,true);
+ assert.equal((await pool.query("SELECT after_snapshot FROM sb78.admin_audit WHERE entity_id=$1 AND action='place.save'",[privateId])).rows[0].after_snapshot.confirmedPublicConsent,true);
  console.log('Place catalogue import, archive, ownership, city visibility and CRM integration passed');
 }finally{await pool.end();}

@@ -49,3 +49,13 @@ test('verification sends exact request version and private evidence identifier',
  await assert.rejects(f.client.evidence(row,'not-owned'));assert.equal((await f.client.evidence(row,row.evidenceIds[0])).size,4);
  await assert.rejects(f.client.review(row,'approve','short','pro'));assert.equal((await f.client.review(row,'approve','Verified fixture evidence','pro')).status,'approved');
 });
+
+test('catalogue admin preserves revision and publication consent',async()=>{
+ const row={subject_type:'massage',subject_id:'spa-fixture',city:'spb',revision:1,published:false,archived:false,card:{name:'Synthetic spa',providerType:'private',isPublished:false}};
+ const f=fixture({'/places/list':()=>json({items:[row],nextCursor:null}),'/places/mutate':i=>{const b=JSON.parse(i.body);assert.equal(b.revision,1);if(b.operation==='archive')return json({...row,revision:2,archived:true});assert.equal(b.confirmedPublicConsent,true);return json({...row,revision:2,published:true,card:b.card});}});
+ await f.login();const p=(await f.client.places({subjectType:'massage',city:'spb',status:'all',search:'spa',after:null})).items[0];
+ const input={...p,card:{...p.card,isPublished:true}};
+ await assert.rejects(f.client.savePlace(input),/согласие/);
+ assert.equal((await f.client.savePlace({...input,confirmedPublicConsent:true})).published,true);
+ assert.equal((await f.client.archivePlace(p)).archived,true);
+});

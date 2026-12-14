@@ -82,9 +82,9 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
  async function auth(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  return Object.freeze({
   async list(token,input={}){
-   await auth(token);const {subjectType:type,city='spb',limit=50,after=null}=input||{};
-   if(!types.includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||after!==null&&!idOk(after))throw fail('ADMIN_INVALID_INPUT');
-   const {rows}=await pool.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND city=$2 AND ($3::varchar IS NULL OR subject_id>$3) ORDER BY subject_id LIMIT $4',[type,city,after,limit+1]);
+   await auth(token);const {subjectType:type,city='spb',limit=50,after=null,search='',status='all'}=input||{};
+   if(!types.includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||after!==null&&!idOk(after)||typeof search!=='string'||search.length>100||!['all','published','draft','archived'].includes(status))throw fail('ADMIN_INVALID_INPUT');
+   const {rows}=await pool.query("SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND city=$2 AND ($3::varchar IS NULL OR subject_id>$3) AND ($5='' OR strpos(lower(COALESCE(card->>'name','')),lower($5))>0 OR strpos(lower(COALESCE(card->>'address','')),lower($5))>0 OR subject_id=$5) AND ($6='all' OR ($6='published' AND published AND NOT archived) OR ($6='draft' AND NOT published AND NOT archived) OR ($6='archived' AND archived)) ORDER BY subject_id LIMIT $4",[type,city,after,limit+1,search.trim(),status]);
    return {items:rows.slice(0,limit),nextCursor:rows.length>limit?rows[limit-1].subject_id:null};
   },
   async mutate(token,input={}){
@@ -109,7 +109,7 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
      await db.query('UPDATE sb78.business_listing_accounts SET label=$3,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,card.name]);
      next=(await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2',[type,id])).rows[0];
     }
-    await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'place.'+operation,type,id,JSON.stringify(old?{revision:old.revision,published:old.published,archived:old.archived}:null),JSON.stringify({revision:next.revision,published:next.published,archived:next.archived})]);
+    await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'place.'+operation,type,id,JSON.stringify(old?{revision:old.revision,published:old.published,archived:old.archived}:null),JSON.stringify({revision:next.revision,published:next.published,archived:next.archived,...(operation==='save'&&type==='massage'&&next.card.providerType==='private'&&next.published?{confirmedPublicConsent:true}:{})})]);
     return next;
    });
   }
