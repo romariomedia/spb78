@@ -15,6 +15,16 @@ try{
  await Promise.all([act(a,'send',b),act(a,'send',b)]);
  assert.deepEqual((await service.list(a)).friendRequestsSent,[b]);
  assert.deepEqual((await service.list(b)).friendRequestsReceived,[a]);
+ const inbox=(await service.notifications(b)).notifications;
+ assert.equal(inbox.length,1);
+ assert.equal(inbox[0].kind,'friend_request');
+ assert.equal(inbox[0].actorId,a);
+ assert.equal(inbox[0].readAt,null);
+ assert.deepEqual((await service.notifications(c)).notifications,[]);
+ await assert.rejects(service.readNotification(c,{notificationId:inbox[0].id}),{code:'SOCIAL_NOTIFICATION_NOT_FOUND'});
+ const first=await service.readNotification(b,{notificationId:inbox[0].id});
+ assert.ok(first.readAt);
+ assert.deepEqual(await service.readNotification(b,{notificationId:inbox[0].id}),first);
  await act(b,'decline',a);
  assert.deepEqual((await service.list(a)).friendRequestsSent,[]);
  await act(a,'send',b);await act(a,'cancel',b);
@@ -24,6 +34,8 @@ try{
  assert.deepEqual((await service.list(b)).friendIds,[a]);
  assert.deepEqual((await service.list(a)).friendRequestsSent,[]);
  await act(b,'accept',a);
+ const accepted=[...(await service.notifications(a)).notifications,...(await service.notifications(b)).notifications].filter(n=>n.kind==='friend_accepted');
+ assert.equal(accepted.length,1);
  await act(a,'remove',b);
  assert.deepEqual((await service.list(b)).friendIds,[]);
  await pool.query("UPDATE sb78.users SET raw_profile=$2::jsonb WHERE id=$1",[c,JSON.stringify({blockedUserIds:[a]})]);
