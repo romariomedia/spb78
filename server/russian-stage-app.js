@@ -15,7 +15,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -83,6 +83,13 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/feed/list',async(req,res)=>res.json(await social.listFeed(await subject(req),req.body?.cursor)));
   app.post('/feed/create',async(req,res)=>res.json(await social.createPost(await subject(req),req.body)));
   app.post('/feed/mutate',async(req,res)=>res.json(await social.mutateFeed(await subject(req),req.body)));
+ }
+ if(trainerBookings){
+  const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/sport-id/trainer/bookings/list',async(req,res)=>res.json(await trainerBookings.list(await subject(req),req.body)));
+  app.post('/sport-id/trainer/bookings/mutate',async(req,res)=>res.json(await trainerBookings.mutate(await subject(req),req.body?.operation,req.body)));
+  app.get('/sport-id/trainer/bookings/notifications',async(req,res)=>res.json(await trainerBookings.notifications(await subject(req))));
+  app.post('/sport-id/trainer/bookings/notifications/read',async(req,res)=>res.json(await trainerBookings.readNotification(await subject(req),req.body)));
  }
  if(trainerCatalog)app.post('/sport-id/trainers',async(req,res)=>res.json(await trainerCatalog.list((await account(tokenFrom(req))).uid,req.body)));
  if(trainer){

@@ -27,7 +27,7 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
     JOIN sb78.users u ON u.id=$2 JOIN sb78.users s ON s.id=m.sender_user_id
     LEFT JOIN sb78.friendships f ON f.user_id=u.id AND f.friend_user_id=s.id
     LEFT JOIN sb78.friendships g ON g.user_id=s.id AND g.friend_user_id=u.id
-    WHERE ((f.user_id IS NOT NULL AND g.user_id IS NOT NULL) OR EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=s.id) OR (p.first_user_id=s.id AND p.second_user_id=u.id)))) AND m.id=$1 AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')
+    WHERE ((f.user_id IS NOT NULL AND g.user_id IS NOT NULL) OR EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=s.id) OR (p.first_user_id=s.id AND p.second_user_id=u.id))) OR EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=m.chat_id AND ((b.trainer_user_id=u.id AND b.client_user_id=s.id) OR (b.trainer_user_id=s.id AND b.client_user_id=u.id)))) AND m.id=$1 AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')
     AND u.status='active' AND s.status='active'
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? s.id,false)
