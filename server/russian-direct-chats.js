@@ -18,7 +18,7 @@ export function createRussianDirectChatService({pool}){
    await db.query('COMMIT');return result;
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
  }
- const view=m=>({id:m.id,senderId:m.sender_user_id,text:m.deleted_at?null:m.content,createdAt:m.created_at,deletedAt:m.deleted_at});
+ const view=m=>({id:m.id,senderId:m.sender_user_id,text:m.deleted_at?null:m.content,createdAt:m.created_at,deletedAt:m.deleted_at,readAt:m.source_payload?.readAt??null});
  return {
   async send(uid,{targetUserId,requestId,text}={}){
    if(!valid(requestId)||typeof text!=='string'||!text.trim()||text.trim().length>2000)throw fail('SOCIAL_INVALID_INPUT');
@@ -31,6 +31,20 @@ export function createRussianDirectChatService({pool}){
     if(!m||m.content!==content)throw fail('SOCIAL_REQUEST_CONFLICT',409);
     if(inserted.rowCount)await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[id]);
     return {chatId:id,message:view(m)};
+   });
+  },
+  async read(uid,{targetUserId,messageId}={}){
+   if(typeof messageId!=='string'||!/^dm_[a-f0-9]{64}$/.test(messageId))throw fail('SOCIAL_INVALID_INPUT');
+   return transaction(uid,targetUserId,async(db,id)=>{
+    if(!(await db.query('SELECT 1 FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2',[messageId,id])).rowCount)throw fail('SOCIAL_INVALID_INPUT');
+    await db.query("UPDATE sb78.chat_messages SET source_payload=jsonb_set(source_payload,'{readAt}',to_jsonb(now()),true) WHERE chat_id=$1 AND sender_user_id=$2 AND NOT(source_payload ? 'readAt') AND (created_at,id)<=(SELECT created_at,id FROM sb78.chat_messages WHERE id=$3 AND chat_id=$1)",[id,targetUserId,messageId]);
+    return {chatId:id,readThrough:messageId};
+   });
+  },
+  async unread(uid,{targetUserId}={}){
+   return transaction(uid,targetUserId,async(db,id)=>{
+    const {rows}=await db.query("SELECT count(*)::int AS count FROM sb78.chat_messages WHERE chat_id=$1 AND sender_user_id=$2 AND deleted_at IS NULL AND NOT(source_payload ? 'readAt')",[id,targetUserId]);
+    return {chatId:id,unreadCount:rows[0].count};
    });
   },
   async history(uid,{targetUserId,beforeId}={}){
