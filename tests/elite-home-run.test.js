@@ -8,7 +8,7 @@ const point=(lat,lng,at,accuracy=5)=>({lat,lng,at,accuracy});
 const origin=point(59.94,30.3,1000);
 
 test('home overview lists upcoming public and joined sessions in chronological order, never canceled or undated records',()=>{
- const now=new Date(2027,0,10,12).getTime();
+ const now=Date.parse('2027-01-10T12:00:00+03:00');
  const t=(id,dateKey,time,extra={})=>({id,dateKey,time,...extra});
  const list=[t('late','2027-01-11','10:00'),t('first','2027-01-10','13:00'),t('past','2027-01-10','11:00'),t('legacy',undefined,'14:00'),t('cancel','2027-01-10','14:00',{cancelledAt:'2027-01-10'}),t('draft','2027-01-10','14:30',{isOfficial:true,officialStatus:'draft'}),t('published','2027-01-10','15:00',{isOfficial:true,officialStatus:'published'}),t('completed','2027-01-10','16:00',{isCompleted:true}),t('invalid','2027-02-30','11:00'),t('bad time','2027-01-10','24:00'),t('another','2027-01-12','12:00'),t('fifth','2027-01-13','12:00')];
  assert.deepEqual(getHomeUpcoming(list,now).map(t=>t.id),['first','published','late','another']);
@@ -76,3 +76,11 @@ test('pace is derived from GPS distance and active duration, and is withheld for
  const last=acceptRunPoint(points,point(59.9401,30.3,5000),1);
  assert.ok(last);assert.equal(acceptRunPoint([...points,last.point],point(59.9402,30.3,9000),1),null);
  });
+test('overview orders activities by actual start across local time zones',()=>{
+ const now=Date.parse('2027-01-10T00:00:00Z');
+ const dateKey='2027-01-10';
+ const west={id:'west',dateKey,time:'09:00',districtId:'spb-centralny'};
+ const east={id:'east',dateKey,time:'11:00',districtId:'khb-centralny'};
+ const ended={id:'ended',dateKey,time:'09:00',districtId:'khb-centralny'};
+ assert.deepEqual(getHomeUpcoming([west,east,ended],now).map(t=>t.id),['east','west']);
+});
