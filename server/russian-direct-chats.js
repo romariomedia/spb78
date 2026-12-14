@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {CHAT_DELETE_WINDOW_MS} from './chat-policy.js';
+import {CHAT_DELETE_WINDOW_MS,CHAT_RATE_LIMIT_MS} from './chat-policy.js';
 const valid=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(x);
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -19,15 +19,23 @@ export function createRussianDirectChatService({pool,now=Date.now}){
    await db.query('COMMIT');return result;
   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
  }
- const view=m=>({id:m.id,senderId:m.sender_user_id,text:m.deleted_at?null:m.content,createdAt:m.created_at,deletedAt:m.deleted_at,readAt:m.source_payload?.readAt??null});
+ const view=m=>({id:m.id,senderId:m.sender_user_id,text:m.deleted_at?null:m.content,createdAt:m.created_at,deletedAt:m.deleted_at,readAt:m.source_payload?.readAt??null,replyToId:m.deleted_at?null:m.source_payload?.replyToId??null});
  return {
-  async send(uid,{targetUserId,requestId,text}={}){
+  async send(uid,{targetUserId,requestId,text,replyToId}={}){
    if(!valid(requestId)||typeof text!=='string'||!text.trim()||text.trim().length>2000)throw fail('SOCIAL_INVALID_INPUT');
    return transaction(uid,targetUserId,async(db,id,pair)=>{
     const messageId='dm_'+hash([id,uid,requestId]),content=text.trim();
+    if(replyToId!==undefined&&(typeof replyToId!=='string'||!/^dm_[a-f0-9]{64}$/.test(replyToId)))throw fail('SOCIAL_INVALID_INPUT');
+    const existing=(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2',[messageId,id])).rows[0];
+    if(existing){
+     if((existing.deleted_at?existing.source_payload?.moderationText:existing.content)!==content||(existing.source_payload?.replyToId??null)!==(replyToId??null))throw fail('SOCIAL_REQUEST_CONFLICT',409);
+     return {chatId:id,message:view(existing)};
+    }
+    if(replyToId&&!(await db.query('SELECT 1 FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2 AND deleted_at IS NULL',[replyToId,id])).rowCount)throw fail('SOCIAL_INVALID_INPUT');
+    if((await db.query("SELECT 1 FROM sb78.chat_messages WHERE chat_id=$1 AND sender_user_id=$2 AND created_at>clock_timestamp()-($3::int * interval '1 millisecond') LIMIT 1",[id,uid,CHAT_RATE_LIMIT_MS])).rowCount)throw fail('SOCIAL_CHAT_RATE_LIMIT',429);
     await db.query("INSERT INTO sb78.chats(id,kind) VALUES($1,'direct') ON CONFLICT DO NOTHING",[id]);
     await db.query('INSERT INTO sb78.chat_members(chat_id,user_id) VALUES($1,$2),($1,$3) ON CONFLICT(chat_id,user_id) DO UPDATE SET left_at=NULL',[id,...pair]);
-    const inserted=await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,now()) ON CONFLICT DO NOTHING RETURNING *',[messageId,id,uid,content]);
+    const inserted=await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at,source_payload) VALUES($1,$2,$3,$4,clock_timestamp(),$5::jsonb) ON CONFLICT DO NOTHING RETURNING *',[messageId,id,uid,content,JSON.stringify({replyToId:replyToId??null})]);
     const m=inserted.rows[0]||(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2 AND sender_user_id=$3',[messageId,id,uid])).rows[0];
     if(!m||(m.deleted_at?m.source_payload?.moderationText:m.content)!==content)throw fail('SOCIAL_REQUEST_CONFLICT',409);
     if(inserted.rowCount)await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[id]);
