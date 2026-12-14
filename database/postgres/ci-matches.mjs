@@ -1,3 +1,4 @@
+import {createRussianFriendService} from '../../server/russian-friends.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -21,9 +22,23 @@ try{
  for(const id of [a,b,c])await social.consent(id,{operation:'grant',confirmed:true,version:PUBLIC_DISSEMINATION_VERSION,groups:['identity','profile']});
  assert.equal((await like(a,b)).isMatch,false);
  await assert.rejects(chats.history(a,{targetUserId:b}),{code:'SOCIAL_ACCESS_DENIED'});
+ const inbox=createRussianFriendService({pool,now:()=>clock});
+ assert.deepEqual((await inbox.notifications(b)).notifications,[]);
  const results=await Promise.all([like(b,a),like(b,a)]);
  assert.equal(results.filter(r=>r.isNewMatch).length,1);
  assert.ok(results.every(r=>r.isMatch));
+ for(const [recipient,actor] of [[a,b],[b,a]]){
+  const events=(await inbox.notifications(recipient)).notifications;
+  assert.equal(events.length,1);
+  assert.equal(events[0].kind,'match');
+  assert.equal(events[0].actorId,actor);
+  assert.equal(events[0].readAt,null);
+  await assert.rejects(inbox.readNotification(c,{notificationId:events[0].id}),{code:'SOCIAL_NOTIFICATION_NOT_FOUND'});
+  const receipt=await inbox.readNotification(recipient,{notificationId:events[0].id});
+  assert.ok(receipt.readAt);
+  assert.deepEqual(await inbox.readNotification(recipient,{notificationId:events[0].id}),receipt);
+ }
+ assert.deepEqual((await inbox.notifications(c)).notifications,[]);
  await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Synthetic match message'});
  assert.equal((await chats.list(b)).chats.length,1);
  await matches.mutate(a,{targetUserId:b,operation:'remove'});
@@ -31,6 +46,7 @@ try{
  assert.equal((await chats.list(b)).chats.length,0);
  await like(a,c);
  await assert.rejects(like(c,a),{code:'SOCIAL_MATCH_LIMIT'});
+ assert.deepEqual((await inbox.notifications(c)).notifications,[]);
  clock+=8*86400000;
  assert.equal((await like(c,a)).isNewMatch,true);
  console.log('Match integration passed');
