@@ -1,0 +1,36 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianBusinessLegal,prepareBusinessLegalSnapshot,insertBusinessContract} from '../../server/russian-business-legal.js';
+import {BUSINESS_OFFER_VERSION} from '../../server/business-legal.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
+const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),id=randomUUID(),at=Date.parse('2027-01-02T00:00:00+03:00');
+const api=createRussianBusinessLegal({pool});
+const profile={entityType:'self_employed',legalName:'Synthetic customer one',inn:'123456789012',email:'fixture@example.test'};
+const offer={offerAccepted:true,offerVersion:BUSINESS_OFFER_VERSION,profileRevision:1};
+const transaction=async fn=>{const db=await pool.connect();try{await db.query('BEGIN');const result=await fn(db);await db.query('COMMIT');return result;}catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}};
+try{
+ for(const uid of [a,b])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic legal user','active')",[uid]);
+ assert.equal((await api.get(a)).revision,0);assert.equal((await api.get(a)).profile.ready,false);
+ await assert.rejects(api.save(a,{revision:0,profile:{...profile,ownerUserId:b}}),{code:'SOCIAL_INVALID_INPUT'});
+ const pair=await Promise.allSettled([api.save(a,{revision:0,profile}),api.save(a,{revision:0,profile})]);
+ assert.equal(pair.filter(x=>x.status==='fulfilled').length,1);assert.equal(pair.find(x=>x.status==='rejected').reason.code,'SOCIAL_BUSINESS_PROFILE_STALE');
+ assert.equal((await api.get(a)).profile.ready,true);assert.equal((await api.get(b)).revision,0);
+ await assert.rejects(transaction(db=>prepareBusinessLegalSnapshot(db,a,{...offer,offerAccepted:false},at)),{code:'SOCIAL_BUSINESS_OFFER_REQUIRED'});
+ const saved=await transaction(db=>prepareBusinessLegalSnapshot(db,a,offer,at));
+ assert.equal(saved.legalProfileSnapshot.legalName,profile.legalName);
+ await api.save(a,{revision:1,profile:{...profile,legalName:'Synthetic customer two'}});
+ await assert.rejects(transaction(db=>prepareBusinessLegalSnapshot(db,a,offer,at)),{code:'SOCIAL_BUSINESS_PROFILE_STALE'});
+ const payment={...saved,paymentId:id,ownerUserId:a,subjectType:'venue',subjectId:'fixture',subjectLabel:'Synthetic venue',product:'business_subscription',interval:'monthly',months:1,amount:'1000.00',currency:'RUB'};
+ const contract=await transaction(db=>insertBusinessContract(db,{payment,createdAt:new Date(at+1000),serviceStart:new Date(at+1000),serviceUntil:new Date(at+31*86400000)}));
+ assert.equal(contract.customer.legalName,profile.legalName);
+ const list=await api.contracts(a);assert.equal(list.contracts.length,1);assert.equal('customer' in list.contracts[0],false);
+ assert.equal((await api.contracts(b)).contracts.length,0);
+ await assert.rejects(api.download(b,{contractId:id}),{code:'SOCIAL_BUSINESS_CONTRACT_NOT_FOUND'});
+ const file=await api.download(a,{contractId:id});assert.match(file.filename,/\.rtf$/);assert.match(file.bytes.toString(),/Synthetic customer one/);assert.doesNotMatch(file.bytes.toString(),/Synthetic customer two/);
+ await assert.rejects(pool.query('UPDATE sb78.business_contracts SET contract_snapshot=$2::jsonb WHERE id=$1',[id,'{}']),{code:'42501'});
+ await assert.rejects(pool.query('DELETE FROM sb78.business_contracts WHERE id=$1',[id]),{code:'42501'});
+ await pool.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{isSuspended}','true'::jsonb) WHERE id=$1",[a]);
+ await assert.rejects(api.download(a,{contractId:id}),{code:'SOCIAL_ACCESS_DENIED'});
+ console.log('Business legal profile, versioned offer snapshot and private immutable contract integration passed');
+}finally{await pool.end();}

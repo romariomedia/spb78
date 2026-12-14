@@ -42,6 +42,9 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.business_listing_accounts','DELETE') THEN
     RAISE EXCEPTION 'Business accounts must not be deleted by runtime';
   END IF;
+  IF has_table_privilege('sb78_runtime','sb78.business_contracts','UPDATE') OR has_table_privilege('sb78_runtime','sb78.business_contracts','DELETE') OR has_table_privilege('sb78_runtime','sb78.business_contracts','TRUNCATE') THEN
+    RAISE EXCEPTION 'Business contract snapshots must be append-only';
+  END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
   END IF;
