@@ -38,7 +38,10 @@ export function createRussianDirectChatService({pool,now=Date.now}){
     const inserted=await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at,source_payload) VALUES($1,$2,$3,$4,clock_timestamp(),$5::jsonb) ON CONFLICT DO NOTHING RETURNING *',[messageId,id,uid,content,JSON.stringify({replyToId:replyToId??null})]);
     const m=inserted.rows[0]||(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2 AND sender_user_id=$3',[messageId,id,uid])).rows[0];
     if(!m||(m.deleted_at?m.source_payload?.moderationText:m.content)!==content)throw fail('SOCIAL_REQUEST_CONFLICT',409);
-    if(inserted.rowCount)await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[id]);
+    if(inserted.rowCount){
+     await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[id]);
+     await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,message_id,kind) VALUES($1,$2,$3,'direct_message') ON CONFLICT DO NOTHING",['push_'+hash([messageId,targetUserId]),targetUserId,messageId]);
+    }
     return {chatId:id,message:view(m)};
    });
   },
