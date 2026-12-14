@@ -12,7 +12,7 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>42 THEN
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>43 THEN
     RAISE EXCEPTION 'Missing private tables';
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.public_consent_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.public_consent_events','DELETE') OR NOT has_table_privilege('sb78_runtime','sb78.public_consent_events','INSERT') THEN
@@ -29,6 +29,9 @@ BEGIN
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.run_trace_chunks','UPDATE') OR has_table_privilege('sb78_runtime','sb78.deleted_runs','DELETE') OR has_table_privilege('sb78_runtime','sb78.personal_runs','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected RUN storage privileges';
+  END IF;
+  IF has_table_privilege('sb78_runtime','sb78.billing_ledger','UPDATE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','DELETE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','TRUNCATE') THEN
+    RAISE EXCEPTION 'Billing ledger must be append-only for runtime';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';

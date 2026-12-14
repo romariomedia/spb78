@@ -112,7 +112,8 @@ export function createRussianSportIdService({pool,now=Date.now}){
    if(reward.redeemed_at)throw fail('SOCIAL_REWARD_ALREADY_REDEEMED',409);
    const until=new Date(Math.max(at,u.premium_until?new Date(u.premium_until).getTime():0)+reward.premium_days*86400000);
    await db.query('UPDATE sb78.medal_rewards SET redeemed_at=$3 WHERE code=$1 AND user_id=$2',[code,uid,new Date(at)]);
-   await db.query('UPDATE sb78.users SET premium_until=$2,updated_at=now() WHERE id=$1',[uid,until]);
+   await db.query("UPDATE sb78.users SET premium_until=$2,subscription_plan='premium',updated_at=now() WHERE id=$1",[uid,until]);
+   await db.query("INSERT INTO sb78.billing_ledger(id,event_type,owner_user_id,subject_type,subject_id,amount_rub,created_at,payload) VALUES($1,'premium_medal_redemption',$2,'premium',$2,0,$3,$4::jsonb)",['premium:medal:'+code,uid,new Date(at),JSON.stringify({days:reward.premium_days,premiumUntil:until.toISOString(),previousUntil:u.premium_until?new Date(u.premium_until).toISOString():null})]);
    await db.query('COMMIT');
    return {code,days:reward.premium_days,premiumUntil:until.toISOString()};
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
