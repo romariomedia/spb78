@@ -1,3 +1,4 @@
+import {uuid} from './russianSportId';
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../../shared/feed-publication.js';
 import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION} from '../../shared/public-consent-policy.js';
@@ -16,6 +17,8 @@ function profileFields(r:Record<string,unknown>){
  if(r.gender!=null){if(r.gender!=='male'&&r.gender!=='female')throw invalidSocial();out.gender=r.gender;}
  if(r.age!=null)out.age=number(r.age,18,100);
  if(r.avatar!=null)out.avatar=safePhoto(r.avatar);
+ if(r.avatarAssetId!=null)out.avatarAssetId=uuid(r.avatarAssetId);
+ if(r.portfolioAssetIds!=null){const ids=array(r.portfolioAssetIds,5,uuid);if(new Set(ids).size!==ids.length)throw invalidSocial();out.portfolioAssetIds=ids;}
  if(r.photoPortfolio!=null)out.photoPortfolio=array(r.photoPortfolio,5,safePhoto);
  if(r.sports!=null)out.sports=stringArray(r.sports,20,80);
  if(r.trainingTimes!=null)out.trainingTimes=stringArray(r.trainingTimes,4,20);
@@ -50,7 +53,7 @@ function comment(v:unknown,expected:string){
 function post(v:unknown){
  const r=object(v),id=postId(r.id),comments=array(r.comments,10000,x=>comment(x,id)),commentsCount=count(r.commentsCount);
  if(comments.length!==commentsCount||new Set(comments.map(c=>c.id)).size!==comments.length)throw invalidSocial();
- return {id,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),authorPlan:string(r.authorPlan,40),sportTag:string(r.sportTag,120,true),content:string(r.content,2000,true),createdAt:timestamp(r.createdAt),likes:uniqueIds(r.likes),comments,commentsCount};
+ return {id,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),authorPlan:string(r.authorPlan,40),sportTag:string(r.sportTag,120,true),content:string(r.content,2000,true),...(r.mediaAssetId?{mediaAssetId:uuid(r.mediaAssetId)}:{}),createdAt:timestamp(r.createdAt),likes:uniqueIds(r.likes),comments,commentsCount};
 }
 export function createRussianSocialClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);
@@ -85,6 +88,10 @@ export function createRussianSocialClient(options:RussianClientOptions){
   async createPost(content:string,sportTag:string,confirmed:boolean,signal?:AbortSignal){
    const r=await send('/feed/create',{content:string(content.trim(),2000),sportTag:string(sportTag.trim(),120,true),...publication(confirmed)},signal),p=post(r.post);
    if(r.ok!==true||p.authorId!==uid)throw invalidSocial();return p;
+  },
+  async createImagePost(input:{content:string;sportTag:string;mediaAssetId:string;confirmed:boolean},signal?:AbortSignal){
+   const r=await send('/feed/create',{content:string(input.content.trim(),2000,true),sportTag:string(input.sportTag.trim(),120,true),mediaAssetId:uuid(input.mediaAssetId),...publication(input.confirmed)},signal),p=post(r.post);
+   if(r.ok!==true||p.authorId!==uid||p.mediaAssetId!==input.mediaAssetId)throw invalidSocial();return p;
   },
   async toggleLike(id:string,signal?:AbortSignal){
    const r=await send('/feed/mutate',{operation:'like',postId:postId(id)},signal),p=post(r.post),liked=boolean(r.liked);

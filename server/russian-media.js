@@ -103,24 +103,25 @@ export function createRussianStorageClient({env=process.env,fetchImpl=fetch}={})
 export function createRussianMediaService({pool,storage}={}){
  if(!pool||!storage||typeof storage.put!=='function'||typeof storage.get!=='function')
   throw failure('MEDIA_NOT_CONFIGURED',503);
- async function active(uid){
+ async function active(uid,db=pool){
   if(typeof uid!=='string'||!/^[-a-zA-Z0-9_]{1,128}$/.test(uid))throw failure('MEDIA_ACCOUNT_UNAVAILABLE',403);
-  const {rows}=await pool.query("SELECT id FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
+  const {rows}=await db.query("SELECT id FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[uid]);
   if(rows.length!==1)throw failure('MEDIA_ACCOUNT_UNAVAILABLE',403);
  }
  return Object.freeze({
-  async upload(uid,bytes,contentType,{purpose='general'}={}){
-   if(!['general','sport-verification'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
+  async upload(uid,bytes,contentType,{purpose='general',db=pool}={}){
+   if(!['general','sport-verification','avatar','portfolio','feed-image'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
    const info=inspect(bytes,contentType);
-   await active(uid);
+   await active(uid,db);
+   if(['avatar','portfolio','feed-image'].includes(purpose)&&info.mime!=='image/jpeg')throw failure('MEDIA_UNSUPPORTED_TYPE',415);
    const id=randomUUID(),key='private/'+uid+'/'+id+'.'+info.extension;
    const hash=createHash('sha256').update(bytes).digest('hex');
    let stored=false;
    try{
     await storage.put(key,bytes,info.mime);stored=true;
-    await pool.query(
+    await db.query(
      "INSERT INTO sb78.media_assets(id,owner_user_id,provider,provider_key,public_url,media_type,mime_type,bytes,sha256,metadata) VALUES($1,$2,'supabase_storage',$3,'',$4,$5,$6,$7,$8::jsonb)",
-     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true,...(purpose==='sport-verification'?{purpose}:{})})]
+     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true,...(purpose!=='general'?{purpose}:{})})]
     );
    }catch(error){
     if(stored&&typeof storage.remove==='function')await storage.remove(key).catch(()=>{});

@@ -2,6 +2,7 @@ import express from 'express';
 import {timingSafeEqual} from 'node:crypto';
 import {resolveRussianIdentity} from './russian-auth.js';
 import {RUSSIAN_MEDIA_LIMITS} from './russian-media.js';
+import {IMAGE_MAX_BYTES} from './russian-images.js';
 import {EVIDENCE_MAX_BYTES} from './russian-sport-evidence.js';
 
 const stageError=(code,status)=>Object.assign(new Error(code),{code,status});
@@ -15,7 +16,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,images,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -201,12 +202,19 @@ export function createRussianStageApp({pool,auth,registration,social,media,train
   app.post('/trainings/send-message',async(req,res)=>res.json(await trainings.sendMessage(await subject(req),req.body)));
   app.post('/trainings/cancel',async(req,res)=>res.json(await trainings.cancel(await subject(req),req.body)));
  }
+ if(images){
+  const owner=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/images/upload/:purpose',async(req,res,next)=>{res.locals.imageUid=await owner(req);next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:IMAGE_MAX_BYTES,inflate:false}),async(req,res)=>res.status(201).json(await images.upload(res.locals.imageUid,req.body,req.get('content-type'),req.params.purpose)));
+  app.get('/images/profile',async(req,res)=>res.json(await images.profile(await owner(req))));
+  app.post('/images/profile',async(req,res)=>res.json(await images.setProfile(await owner(req),req.body)));
+  app.get('/images/read/:id',async(req,res)=>{const file=await images.read(await owner(req),req.params.id);res.type(file.mimeType).send(file.bytes);});
+ }
  if(media){
   // Private, operator-only test path. Never expose through nginx or PM2.
   const binary=express.raw({type:'*/*',limit:RUSSIAN_MEDIA_LIMITS.video});
   const owner=async req=>(await account(tokenFrom(req))).uid;
-  app.post('/media/upload',binary,async(req,res)=>{
-   const uid=await owner(req);
+  app.post('/media/upload',async(req,res,next)=>{res.locals.mediaUid=await owner(req);next();},binary,async(req,res)=>{
+   const uid=res.locals.mediaUid;
    res.status(201).json(await media.upload(uid,req.body,req.get('content-type')));
   });
   app.get('/media/:id',async(req,res)=>{
