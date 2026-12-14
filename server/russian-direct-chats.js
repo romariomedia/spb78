@@ -1,8 +1,9 @@
 import {createHash} from 'node:crypto';
+import {CHAT_DELETE_WINDOW_MS} from './chat-policy.js';
 const valid=x=>typeof x==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(x);
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const hash=x=>createHash('sha256').update(JSON.stringify(x)).digest('hex');
-export function createRussianDirectChatService({pool}){
+export function createRussianDirectChatService({pool,now=Date.now}){
  async function transaction(uid,target,fn){
   if(!valid(uid)||!valid(target)||uid===target)throw fail('SOCIAL_INVALID_INPUT');
   const pair=[uid,target].sort(),id='direct_'+hash(pair);
@@ -28,10 +29,38 @@ export function createRussianDirectChatService({pool}){
     await db.query('INSERT INTO sb78.chat_members(chat_id,user_id) VALUES($1,$2),($1,$3) ON CONFLICT(chat_id,user_id) DO UPDATE SET left_at=NULL',[id,...pair]);
     const inserted=await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,now()) ON CONFLICT DO NOTHING RETURNING *',[messageId,id,uid,content]);
     const m=inserted.rows[0]||(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2 AND sender_user_id=$3',[messageId,id,uid])).rows[0];
-    if(!m||m.content!==content)throw fail('SOCIAL_REQUEST_CONFLICT',409);
+    if(!m||(m.deleted_at?m.source_payload?.moderationText:m.content)!==content)throw fail('SOCIAL_REQUEST_CONFLICT',409);
     if(inserted.rowCount)await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[id]);
     return {chatId:id,message:view(m)};
    });
+  },
+  async remove(uid,{targetUserId,messageId}={}){
+   if(typeof messageId!=='string'||!/^dm_[a-f0-9]{64}$/.test(messageId))throw fail('SOCIAL_INVALID_INPUT');
+   return transaction(uid,targetUserId,async(db,id)=>{
+    const m=(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2 FOR UPDATE',[messageId,id])).rows[0];
+    if(!m||m.sender_user_id!==uid)throw fail('SOCIAL_ACCESS_DENIED',403);
+    if(m.deleted_at)return {chatId:id,message:view(m)};
+    if(now()-new Date(m.created_at).getTime()>CHAT_DELETE_WINDOW_MS)throw fail('SOCIAL_DELETE_WINDOW_EXPIRED',409);
+    const {rows}=await db.query("UPDATE sb78.chat_messages SET deleted_at=now(),source_payload=jsonb_set(source_payload,'{moderationText}',to_jsonb(content),true),content=NULL WHERE id=$1 RETURNING *",[messageId]);
+    return {chatId:id,message:view(rows[0])};
+   });
+  },
+  async list(uid){
+   if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
+   const {rows}=await pool.query(`SELECT c.id,c.updated_at,other.user_id AS target,
+    (SELECT count(*)::int FROM sb78.chat_messages m WHERE m.chat_id=c.id AND m.sender_user_id=other.user_id AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')) AS unread,
+    last.id AS message_id,last.sender_user_id,last.content,last.created_at,last.deleted_at,last.source_payload
+    FROM sb78.chats c JOIN sb78.chat_members mine ON mine.chat_id=c.id AND mine.user_id=$1 AND mine.left_at IS NULL
+    JOIN sb78.chat_members other ON other.chat_id=c.id AND other.user_id<>$1 AND other.left_at IS NULL
+    JOIN sb78.users u ON u.id=$1 JOIN sb78.users v ON v.id=other.user_id
+    JOIN sb78.friendships f ON f.user_id=$1 AND f.friend_user_id=v.id
+    JOIN sb78.friendships g ON g.user_id=v.id AND g.friend_user_id=$1
+    LEFT JOIN LATERAL (SELECT * FROM sb78.chat_messages WHERE chat_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) last ON true
+    WHERE c.kind='direct' AND u.status='active' AND v.status='active'
+    AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND v.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? v.id,false) AND NOT COALESCE((v.raw_profile->'blockedUserIds') ? u.id,false)
+    ORDER BY c.updated_at DESC,c.id DESC LIMIT 100`,[uid]);
+   return {chats:rows.map(r=>({chatId:r.id,targetUserId:r.target,updatedAt:r.updated_at,unreadCount:r.unread,lastMessage:r.message_id?view({...r,id:r.message_id}):null}))};
   },
   async read(uid,{targetUserId,messageId}={}){
    if(typeof messageId!=='string'||!/^dm_[a-f0-9]{64}$/.test(messageId))throw fail('SOCIAL_INVALID_INPUT');
