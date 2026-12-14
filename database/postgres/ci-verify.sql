@@ -12,7 +12,7 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>47 THEN
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>48 THEN
     RAISE EXCEPTION 'Missing private tables';
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.public_consent_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.public_consent_events','DELETE') OR NOT has_table_privilege('sb78_runtime','sb78.public_consent_events','INSERT') THEN
@@ -35,6 +35,9 @@ BEGIN
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.box_claims','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_stock','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected reward inventory privileges';
+  END IF;
+  IF has_table_privilege('sb78_runtime','sb78.premium_payment_intents','DELETE') OR has_column_privilege('sb78_runtime','sb78.premium_payment_intents','amount_rub','UPDATE') THEN
+    RAISE EXCEPTION 'Payment intent snapshot must be immutable';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianPremiumPayments,createRussianYooKassaTestProvider} from '../server/russian-premium-payments.js';
 import {createRussianRewards} from '../server/russian-rewards.js';
 import {createRussianPremiumService} from '../server/russian-premium.js';
 import {createRussianRunService} from '../server/russian-runs.js';
@@ -79,7 +80,14 @@ try{
   await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
   rewards=createRussianRewards({pool,sportId});
  }
- const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ let payments;
+ if(process.env.SB_RUSSIAN_PAYMENT_TEST_STAGE_ENABLED==='yes'){
+  if(!premium)throw Error('PAYMENTS_REQUIRE_PREMIUM');
+  await pool.query('SELECT 1 FROM sb78.premium_payment_intents LIMIT 1');
+  const provider=createRussianYooKassaTestProvider({shopId:process.env.SB_YOOKASSA_TEST_SHOP_ID,secret:process.env.SB_YOOKASSA_TEST_SECRET});
+  payments=createRussianPremiumPayments({pool,provider,enabled:true});
+ }
+ const app=createRussianStageApp({pool,auth,registration,social,media,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});
