@@ -7,7 +7,11 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async requestVerification(uid,input={}){
+ return {async verificationRequests(uid){
+  const {rows:[u]}=await pool.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
+  if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+  return {requests:Object.values(u.raw_profile?.sportVerificationRequests||{}).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt))).slice(0,100)};
+ },async requestVerification(uid,input={}){
   if(!['rank','achievement'].includes(input?.claimType))throw fail('SOCIAL_INVALID_INPUT',400);
   const officialUrl=typeof input.officialUrl==='string'?input.officialUrl.trim():'';
   let url;try{url=new URL(officialUrl);}catch{}
