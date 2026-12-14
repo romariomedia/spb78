@@ -39,10 +39,13 @@ jobs:
           for pass in 1 2; do
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/001_sportbuddy_core.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/002_prepare_runtime_login.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/003_fresh_registration.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
       - name: Test restricted runtime login and synthetic identity
         env:
           SB_MIGRATION_CI: "yes"
           SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres
-        run: node database/postgres/ci-integration.mjs
+        run: |
+          node database/postgres/ci-integration.mjs
+          node database/postgres/ci-fresh-registration.mjs

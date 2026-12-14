@@ -39,3 +39,5 @@ Owner verified Docker Engine 29.8.1, Compose v5.5.1 and UFW deny rules for 8000/
 - Only after an approved dry run: --apply backs up the existing override with restricted permissions, updates the normal override file so later Compose invocations retain the local bind, recreates ONLY api-gw / studio / supavisor with --no-deps and checks the live HostConfig bindings. The original database, volumes, Chinese Car and current SportBuddy release are not recreated.
 - If a recreation fails, do not restore an externally open configuration automatically: report, inspect locally, retain the protected backup. No Docker reset, down, prune or volume changes.
 - --verify reads live bindings only. An independent exterior connectivity check is still required before using real data.
+
+**Clean start (решение владельца):** см. [CLEAN-START-2026-12-14.md](./CLEAN-START-2026-12-14.md). Прежние пользовательские данные не импортируются и не удаляются автоматически. Смена инфраструктуры не должна смешивать старую и новую идентичность.

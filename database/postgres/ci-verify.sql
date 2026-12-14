@@ -12,7 +12,7 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>20 THEN
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>21 THEN
     RAISE EXCEPTION 'Missing private tables';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN

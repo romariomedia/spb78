@@ -74,6 +74,24 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
    if(!boundedToken(token))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
    return localUser(await call('user',{token}));
   },
+  async signUpEmail(email,password){
+   const normalized=typeof email==='string'?email.trim().toLowerCase():'';
+   if(!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalized)||normalized.length>320||
+      typeof password!=='string'||password.length<6||password.length>1024||
+      !/[a-zA-Zа-яА-ЯёЁ]/.test(password)||!/[0-9]/.test(password)){
+    throw failure('LOCAL_AUTH_INVALID_CREDENTIALS',400);
+   }
+   try{
+    const result=await call('signup',{method:'POST',body:{email:normalized,password}});
+    // A fresh application account must never be created using an automatically
+    // confirmed session. Actual email verification and SMTP are launch gates.
+    if(result?.access_token||result?.session?.access_token)throw failure('LOCAL_AUTH_EMAIL_CONFIRMATION_NOT_ENFORCED');
+   }catch(error){
+    // Do not disclose whether a valid address is already registered.
+    if(error?.code!=='LOCAL_AUTH_DENIED')throw error;
+   }
+   return {confirmationRequired:true};
+  },
   async signIn(email,password){
    const normalized=typeof email==='string'?email.trim().toLowerCase():'';
    if(!normalized||normalized.length>320||!normalized.includes('@')||

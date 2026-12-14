@@ -46,3 +46,12 @@ test('identity resolution requires an explicit link and never falls back to matc
  assert.doesNotMatch(calls[0][0],/email/);
  await assert.rejects(resolveRussianIdentity({query:async()=>({rows:[]})},{provider:'supabase',providerUserId:id}),{code:'LOCAL_AUTH_ACCOUNT_NOT_LINKED'});
 });
+test('sign up requests email confirmation without transferring an auto-confirmed session',async()=>{
+ const calls=[];const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json({id});}});
+ assert.deepEqual(await c.signUpEmail(' Test@example.test ','Password123'),{confirmationRequired:true});
+ assert.deepEqual(calls,[['http://127.0.0.1:8000/auth/v1/signup',{email:'test@example.test',password:'Password123'}]]);
+ const duplicate=createRussianAuthClient({env,fetchImpl:async()=>json({message:'existing'},400)});
+ assert.deepEqual(await duplicate.signUpEmail('test@example.test','Password123'),{confirmationRequired:true});
+ const insecure=createRussianAuthClient({env,fetchImpl:async()=>json({access_token:'token'})});
+ await assert.rejects(insecure.signUpEmail('test@example.test','Password123'),{code:'LOCAL_AUTH_EMAIL_CONFIRMATION_NOT_ENFORCED'});
+});
