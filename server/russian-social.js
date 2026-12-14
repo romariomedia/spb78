@@ -54,12 +54,12 @@ async function loadPosts(db,rows){
  WHERE c.status='active' AND c.publication_consent_version=$2 AND c.post_id=ANY($1::varchar[]) ORDER BY c.created_at,c.id`,[ids,FEED_PUBLICATION_CONSENT_VERSION])).rows;
  return rows.map(row=>{
   const ownComments=comments.filter(c=>c.post_id===row.id).map(c=>({id:c.id,postId:c.post_id,authorId:c.author_user_id,authorName:c.display_name||'Спортсмен',authorAvatar:c.avatar_url||'',content:c.content,createdAt:iso(c.created_at)}));
-  return {id:row.id,authorId:row.author_user_id,authorName:row.display_name||'Спортсмен',authorAvatar:row.avatar_url||'',authorPlan:row.subscription_plan,sportTag:row.sport_tag||'',content:row.content||'',...(row.media_asset_id?{mediaAssetId:row.media_asset_id}:{}),createdAt:iso(row.created_at),likes:likes.filter(l=>l.post_id===row.id).map(l=>l.user_id),commentsCount:ownComments.length,comments:ownComments};
+  return {id:row.id,authorId:row.author_user_id,authorName:row.display_name||'Спортсмен',authorAvatar:row.avatar_url||'',authorPlan:row.subscription_plan,sportTag:row.sport_tag||'',content:row.content||'',...(row.media_asset_id?{mediaAssetId:row.media_asset_id,mediaType:row.media_type}:{}),createdAt:iso(row.created_at),likes:likes.filter(l=>l.post_id===row.id).map(l=>l.user_id),commentsCount:ownComments.length,comments:ownComments};
  });
 }
-const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,p.media_asset_id,u.display_name,u.avatar_url,u.subscription_plan
+const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,p.media_asset_id,p.media_type,u.display_name,u.avatar_url,u.subscription_plan
  FROM sb78.feed_posts p JOIN sb78.users u ON u.id=p.author_user_id AND u.status='active'
- WHERE p.status='active' AND p.publication_consent_version=$1 AND p.legacy_media_url IS NULL AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND (p.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM sb78.media_assets a WHERE a.id=p.media_asset_id AND a.owner_user_id=p.author_user_id AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'='feed-image' AND a.cleanup_state='live'))`;
+ WHERE p.status='active' AND p.publication_consent_version=$1 AND p.legacy_media_url IS NULL AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND (p.media_asset_id IS NULL OR EXISTS (SELECT 1 FROM sb78.media_assets a WHERE a.id=p.media_asset_id AND a.owner_user_id=p.author_user_id AND a.provider='supabase_storage' AND a.public_url='' AND a.metadata->>'visibility'='private' AND a.cleanup_state='live' AND ((p.media_type='image' AND a.media_type='image' AND a.mime_type='image/jpeg' AND a.metadata->>'purpose'='feed-image') OR (p.media_type='video' AND a.media_type='video' AND a.mime_type='video/mp4' AND a.metadata->>'purpose'='feed-video' AND a.bytes<=8388608))))`;
 async function onePost(db,id,at,lock=false){
  const {rows}=await db.query(postSelect+' AND p.id=$2 AND p.created_at>$3 AND p.created_at<=$4'+(lock?' FOR UPDATE OF p':''),[FEED_PUBLICATION_CONSENT_VERSION,id,feedCutoff(at),new Date(at)]);
  if(rows.length!==1)throw err('SOCIAL_POST_NOT_FOUND',404);return rows[0];
@@ -67,7 +67,7 @@ async function onePost(db,id,at,lock=false){
 
 /** Stage-only profile, discovery and text feed service. All methods take a uid
  * established by verified local Auth, never a client-provided subject. */
-export function createRussianSocialService({pool,now=Date.now,allowImages=false}={}){
+export function createRussianSocialService({pool,now=Date.now,allowImages=false,allowVideos=false}={}){
  if(!pool)throw err('SOCIAL_NOT_CONFIGURED',503);
  return Object.freeze({
   async profile(uid){return {profile:record(await active(pool,uid))};},
@@ -110,14 +110,14 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false}
    const user=await active(db,uid,true);if(!user.is_verified)throw err('SOCIAL_VERIFICATION_REQUIRED',403);
    if(!hasPremiumAccess(record(user),now()))throw err('SOCIAL_PREMIUM_REQUIRED',403);
    if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
-   if(body.mediaUrl||body.mediaType||body.mediaAssetId&&!allowImages)throw err('SOCIAL_MEDIA_NOT_READY',409);
-   const asset=body.mediaAssetId??null;
+   if(body.mediaUrl||body.mediaType||body.mediaAssetId&&!allowImages&&!allowVideos)throw err('SOCIAL_MEDIA_NOT_READY',409);
+   const asset=body.mediaAssetId??null;let assetType=null;
    if(asset!==null){if(typeof asset!=='string'||! /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(asset))throw err('SOCIAL_INVALID_POST');
-    const found=await db.query("SELECT id FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'visibility'='private' AND metadata->>'purpose'='feed-image' AND cleanup_state='live' FOR SHARE",[asset,uid]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);
+    const found=await db.query("SELECT media_type FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND metadata->>'visibility'='private' AND cleanup_state='live' AND (($3 AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'purpose'='feed-image') OR ($4 AND media_type='video' AND mime_type='video/mp4' AND metadata->>'purpose'='feed-video' AND bytes<=8388608)) FOR SHARE",[asset,uid,allowImages,allowVideos]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);assetType=found.rows[0].media_type;
    }
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
    const at=now(),id='post_'+randomUUID(),date=new Date(at).toISOString();
-   await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,asset?'image':null]);
+   await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,assetType]);
    return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)]))[0]};
   });},
   async mutateFeed(uid,body={}){return tx(pool,async db=>{

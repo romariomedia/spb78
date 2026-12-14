@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianVideoService,normalizeRussianVideo,verifyRussianVideoTools} from '../../server/russian-videos.js';
+import {createRussianMediaService} from '../../server/russian-media.js';
+import {createRussianSocialService,FEED_PUBLICATION_CONSENT_VERSION} from '../../server/russian-social.js';
+import {createRussianFeedRetention} from '../../server/russian-feed-retention.js';
+import {createRussianMediaCleanup} from '../../server/russian-media-cleanup.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
+const pool=createRussianPostgresPool(),owner=randomUUID(),viewer=randomUUID(),objects=new Map(),assets=[];
+let at=Date.parse('2026-12-20T12:00:00Z');const now=()=>at;
+const storage={async put(k,b){objects.set(k,Buffer.from(b));},async get(k){return objects.get(k);},async remove(k){objects.delete(k);}};
+const media=createRussianMediaService({pool,storage}),videos=createRussianVideoService({pool,media,now}),social=createRussianSocialService({pool,now,allowVideos:true}),retention=createRussianFeedRetention({pool,now}),cleanup=createRussianMediaCleanup({pool,storage,now,feedOnly:true});
+const dir=await mkdtemp(join(tmpdir(),'sb78-ci-video-'));
+try{
+ await verifyRussianVideoTools();
+ const path=join(dir,'fixture.mp4');
+ execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=blue:s=360x640:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',path],{timeout:20000});
+ const data=await readFile(path);await assert.rejects(normalizeRussianVideo(Buffer.from('invalid')),{code:'MEDIA_INVALID_FILE'});
+ for(const uid of [owner,viewer])await pool.query("INSERT INTO sb78.users(id,display_name,status,is_verified) VALUES($1,'Synthetic video','active',true)",[uid]);
+ const saved=await videos.upload(owner,data,'video/mp4');assets.push(saved.id);
+ assert.equal(saved.purpose,'feed-video');assert.ok(saved.bytes<=8*1024*1024);
+ await assert.rejects(videos.read(viewer,saved.id),{code:'MEDIA_NOT_FOUND'});
+ const publication={publicConsentConfirmed:true,publicConsentVersion:FEED_PUBLICATION_CONSENT_VERSION,content:'Synthetic video',mediaAssetId:saved.id};
+ const p=(await social.createPost(owner,publication)).post;assert.equal(p.mediaType,'video');
+ assert.equal((await videos.read(viewer,saved.id)).mimeType,'video/mp4');
+ assert.ok((await social.listFeed(viewer)).posts.some(x=>x.id===p.id));
+ const raw=await media.upload(owner,data,'video/mp4');assets.push(raw.id);
+ await assert.rejects(social.createPost(owner,{...publication,mediaAssetId:raw.id}),{code:'MEDIA_NOT_FOUND'});
+ at+=30*86400000;
+ await assert.rejects(videos.read(viewer,saved.id),{code:'MEDIA_NOT_FOUND'});
+ await pool.query('UPDATE sb78.media_assets SET created_at=$2 WHERE id=$1',[saved.id,new Date(at-31*86400000)]);
+ for(let i=0;i<20;i++)if((await retention.purgeBatch()).deleted<50)break;
+ for(let i=0;i<5;i++)await cleanup.runBatch(50);
+ assert.equal(objects.has('private/'+owner+'/'+saved.id+'.mp4'),false);
+ assert.equal(objects.has('private/'+owner+'/'+raw.id+'.mp4'),true);
+ console.log('Real MP4 normalization, private scope, feed expiry and video cleanup passed');
+}finally{
+ await pool.query('DELETE FROM sb78.feed_posts WHERE author_user_id=$1',[owner]).catch(()=>{});
+ for(const id of assets)await pool.query('DELETE FROM sb78.media_assets WHERE id=$1',[id]).catch(()=>{});
+ await pool.query('DELETE FROM sb78.users WHERE id=ANY($1::varchar[])',[[owner,viewer]]).catch(()=>{});
+ await pool.end();await rm(dir,{recursive:true,force:true});
+}

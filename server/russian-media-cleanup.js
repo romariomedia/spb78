@@ -1,14 +1,13 @@
 // Deliberately limited to registered normalized images. No bucket enumeration,
 // no general media, verification evidence, deleted-account objects or arbitrary paths.
 const day=86400000;
-const purposes="a.metadata->>'purpose' IN ('avatar','portfolio','feed-image')";
-const baseCandidate="a.provider='supabase_storage' AND a.public_url='' AND a.media_type='image' AND a.mime_type='image/jpeg' AND a.metadata->>'visibility'='private' AND "+purposes+" AND a.owner_user_id IS NOT NULL AND a.provider_key='private/'||a.owner_user_id||'/'||a.id::text||'.jpg'";
+const baseCandidate="a.provider='supabase_storage' AND a.public_url='' AND a.metadata->>'visibility'='private' AND a.owner_user_id IS NOT NULL AND ((a.media_type='image' AND a.mime_type='image/jpeg' AND a.metadata->>'purpose' IN ('avatar','portfolio','feed-image') AND a.provider_key='private/'||a.owner_user_id||'/'||a.id::text||'.jpg') OR (a.media_type='video' AND a.mime_type='video/mp4' AND a.metadata->>'purpose'='feed-video' AND a.provider_key='private/'||a.owner_user_id||'/'||a.id::text||'.mp4'))";
 const unused="u.raw_profile->>'avatarAssetId' IS DISTINCT FROM a.id::text AND NOT (COALESCE(u.raw_profile->'portfolioAssetIds','[]'::jsonb) ? a.id::text) AND NOT EXISTS(SELECT 1 FROM sb78.feed_posts p WHERE p.media_asset_id=a.id AND p.status IS DISTINCT FROM 'removed') AND NOT EXISTS(SELECT 1 FROM sb78.chat_messages m WHERE m.media_asset_id=a.id)";
 const fail=()=>Error('MEDIA_CLEANUP_CONFIG_INVALID');
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const r=await fn(db);await db.query('COMMIT');return r;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
 export function createRussianMediaCleanup({pool,storage,now=Date.now,feedOnly=false}={}){
  if(!pool||typeof storage?.remove!=='function'||typeof feedOnly!=='boolean')throw fail();
- const candidate=baseCandidate+(feedOnly?" AND a.metadata->>'purpose'='feed-image'":"");
+ const candidate=baseCandidate+(feedOnly?" AND a.metadata->>'purpose' IN ('feed-image','feed-video')":"");
  const eligible=candidate+" AND a.cleanup_state='live' AND a.created_at<$1 AND "+unused;
  const clock=()=>{const t=now();if(!Number.isFinite(t))throw fail();return t;};
  const batchSize=v=>{if(!Number.isInteger(v)||v<1||v>50)throw fail();return v;};

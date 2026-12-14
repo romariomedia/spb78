@@ -111,10 +111,11 @@ export function createRussianMediaService({pool,storage}={}){
  }
  return Object.freeze({
   async upload(uid,bytes,contentType,{purpose='general',db=pool}={}){
-   if(!['general','sport-verification','avatar','portfolio','feed-image'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
+   if(!['general','sport-verification','avatar','portfolio','feed-image','feed-video'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
    const info=inspect(bytes,contentType);
    await active(uid,db);
    if(['avatar','portfolio','feed-image'].includes(purpose)&&info.mime!=='image/jpeg')throw failure('MEDIA_UNSUPPORTED_TYPE',415);
+   if(purpose==='feed-video'&&(info.mime!=='video/mp4'||info.bytes>8*MIB))throw failure('MEDIA_INVALID_FILE');
    const id=randomUUID(),key='private/'+uid+'/'+id+'.'+info.extension;
    const hash=createHash('sha256').update(bytes).digest('hex');
    let stored=false;

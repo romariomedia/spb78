@@ -29,6 +29,8 @@ jobs:
           node-version: 22
       - name: Install locked dependencies
         run: npm ci
+      - name: Install video tools for isolated integration tests
+        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - name: Apply and repeat private schema on disposable PostgreSQL only
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -103,4 +105,5 @@ jobs:
           node database/postgres/ci-chat-reports.mjs
           node database/postgres/ci-analytics.mjs
           node database/postgres/ci-feed-retention.mjs
+          node database/postgres/ci-feed-video.mjs
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs

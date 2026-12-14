@@ -16,7 +16,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,images,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -201,6 +201,11 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.post('/trainings/messages',async(req,res)=>res.json(await trainings.messages(await subject(req),req.body)));
   app.post('/trainings/send-message',async(req,res)=>res.json(await trainings.sendMessage(await subject(req),req.body)));
   app.post('/trainings/cancel',async(req,res)=>res.json(await trainings.cancel(await subject(req),req.body)));
+ }
+ if(videos){
+  const owner=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/videos/upload',async(req,res,next)=>{res.locals.videoUid=await owner(req);next();},express.raw({type:'video/mp4',limit:RUSSIAN_MEDIA_LIMITS.video,inflate:false}),async(req,res)=>res.status(201).json(await videos.upload(res.locals.videoUid,req.body,req.get('content-type'))));
+  app.get('/videos/read/:id',async(req,res)=>{const file=await videos.read(await owner(req),req.params.id);res.type(file.mimeType).send(file.bytes);});
  }
  if(images){
   const owner=async req=>(await account(tokenFrom(req))).uid;

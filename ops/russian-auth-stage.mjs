@@ -18,6 +18,7 @@ import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../server/russian-fresh-account.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
+import {createRussianVideoService,verifyRussianVideoTools} from '../server/russian-videos.js';
 import {createRussianImageService} from '../server/russian-images.js';
 import {createRussianMediaService,createRussianStorageClient} from '../server/russian-media.js';
 import {createRussianTrainingService} from '../server/russian-trainings.js';
@@ -37,7 +38,8 @@ try{
  const auth=createRussianAuthClient();
  const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET});
  const imageEnabled=process.env.SB_RUSSIAN_IMAGES_STAGE_ENABLED==='yes';
- const social=process.env.SB_RUSSIAN_SOCIAL_STAGE_ENABLED==='yes'?createRussianSocialService({pool,allowImages:imageEnabled}):undefined;
+ const videoEnabled=process.env.SB_RUSSIAN_VIDEOS_STAGE_ENABLED==='yes';
+ const social=process.env.SB_RUSSIAN_SOCIAL_STAGE_ENABLED==='yes'?createRussianSocialService({pool,allowImages:imageEnabled,allowVideos:videoEnabled}):undefined;
  if(social)await pool.query('SELECT 1 FROM sb78.public_consent_events LIMIT 1');
  let media;
  if(process.env.SB_RUSSIAN_MEDIA_STAGE_ENABLED==='yes'){
@@ -48,6 +50,9 @@ try{
  }
  if(imageEnabled&&(!media||!social))throw Error('IMAGES_REQUIRE_MEDIA_AND_SOCIAL');
  const images=imageEnabled?createRussianImageService({pool,media}):undefined;
+ if(videoEnabled&&(!media||!social))throw Error('VIDEOS_REQUIRE_MEDIA_AND_SOCIAL');
+ if(videoEnabled)await verifyRussianVideoTools();
+ const videos=videoEnabled?createRussianVideoService({pool,media}):undefined;
  const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool}):undefined;
  const friends=process.env.SB_RUSSIAN_FRIENDS_STAGE_ENABLED==='yes'?createRussianFriendService({pool}):undefined;
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');
@@ -121,7 +126,7 @@ try{
  if(complaints){if(!directChats)throw Error('COMPLAINTS_REQUIRE_DIRECT_CHATS');await pool.query('SELECT 1 FROM sb78.chat_reports LIMIT 1');}
  const analytics=process.env.SB_RUSSIAN_ANALYTICS_STAGE_ENABLED==='yes'?createRussianAnalytics({pool,adminEmail:process.env.SB_ADMIN_STAGE_EMAIL}):undefined;
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,images,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

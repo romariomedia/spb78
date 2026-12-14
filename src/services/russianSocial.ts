@@ -53,9 +53,10 @@ function comment(v:unknown,expected:string){
  return {id:identifier(r.id,180),postId:expected,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),content:string(r.content,500),createdAt:timestamp(r.createdAt)};
 }
 function post(v:unknown){
- const r=object(v),id=postId(r.id),comments=array(r.comments,10000,x=>comment(x,id)),commentsCount=count(r.commentsCount);
+ const r=object(v);if(r.mediaAssetId&&r.mediaType!==undefined&&r.mediaType!=='image'&&r.mediaType!=='video')throw invalidSocial();
+ const id=postId(r.id),comments=array(r.comments,10000,x=>comment(x,id)),commentsCount=count(r.commentsCount);
  if(comments.length!==commentsCount||new Set(comments.map(c=>c.id)).size!==comments.length)throw invalidSocial();
- return {id,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),authorPlan:string(r.authorPlan,40),sportTag:string(r.sportTag,120,true),content:string(r.content,2000,true),...(r.mediaAssetId?{mediaAssetId:uuid(r.mediaAssetId)}:{}),createdAt:timestamp(r.createdAt),expiresAt:new Date(Date.parse(timestamp(r.createdAt))+FEED_RETENTION_MS).toISOString(),likes:uniqueIds(r.likes),comments,commentsCount};
+ return {id,authorId:identifier(r.authorId),authorName:string(r.authorName,180),authorAvatar:safePhoto(r.authorAvatar),authorPlan:string(r.authorPlan,40),sportTag:string(r.sportTag,120,true),content:string(r.content,2000,true),...(r.mediaAssetId?{mediaAssetId:uuid(r.mediaAssetId),mediaType:r.mediaType==='video'?'video' as const:'image' as const}:{}),createdAt:timestamp(r.createdAt),expiresAt:new Date(Date.parse(timestamp(r.createdAt))+FEED_RETENTION_MS).toISOString(),likes:uniqueIds(r.likes),comments,commentsCount};
 }
 export function createRussianSocialClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);
@@ -93,7 +94,11 @@ export function createRussianSocialClient(options:RussianClientOptions){
   },
   async createImagePost(input:{content:string;sportTag:string;mediaAssetId:string;confirmed:boolean},signal?:AbortSignal){
    const r=await send('/feed/create',{content:string(input.content.trim(),2000,true),sportTag:string(input.sportTag.trim(),120,true),mediaAssetId:uuid(input.mediaAssetId),...publication(input.confirmed)},signal),p=post(r.post);
-   if(r.ok!==true||p.authorId!==uid||p.mediaAssetId!==input.mediaAssetId)throw invalidSocial();return p;
+   if(r.ok!==true||p.authorId!==uid||p.mediaAssetId!==input.mediaAssetId||p.mediaType!=='image')throw invalidSocial();return p;
+  },
+  async createVideoPost(input:{content:string;sportTag:string;mediaAssetId:string;confirmed:boolean},signal?:AbortSignal){
+   const r=await send('/feed/create',{content:string(input.content.trim(),2000,true),sportTag:string(input.sportTag.trim(),120,true),mediaAssetId:uuid(input.mediaAssetId),...publication(input.confirmed)},signal),p=post(r.post);
+   if(r.ok!==true||p.authorId!==uid||p.mediaAssetId!==input.mediaAssetId||p.mediaType!=='video')throw invalidSocial();return p;
   },
   async toggleLike(id:string,signal?:AbortSignal){
    const r=await send('/feed/mutate',{operation:'like',postId:postId(id)},signal),p=post(r.post),liked=boolean(r.liked);

@@ -11,9 +11,9 @@ function profile(v:unknown):PhotoProfile{
 }
 export function createRussianImageClient(options:RussianClientOptions){
  const {uid,sessionId,request}=options,api=createRussianSessionTransport(options);
- async function binary<T>(path:string,init:RequestInit,parse:(r:Response,check:()=>Promise<unknown>)=>Promise<T>,signal?:AbortSignal){
+ async function binary<T>(path:string,init:RequestInit,parse:(r:Response,check:()=>Promise<unknown>)=>Promise<T>,signal?:AbortSignal,timeout=30000){
   const c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
-  const timer=setTimeout(abort,30000);
+  const timer=setTimeout(abort,timeout);
   const check=async()=>{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const s=await api.requireSession(uid,sessionId);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');return s;};
   try{
    const s=await check(),r=await request(path,{...init,headers:{...init.headers,Authorization:'Bearer '+s.accessToken},signal:c.signal,cache:'no-store',redirect:'error'});
@@ -30,6 +30,24 @@ export function createRussianImageClient(options:RussianClientOptions){
     const x=object(await r.json());await check();
     if(x.purpose!==purpose||x.mediaType!=='image'||x.mimeType!=='image/jpeg'||'publicUrl' in x||'url' in x)throw invalidSocial();
     return {id:uuid(x.id),purpose,bytes:number(count(x.bytes),1,max),mimeType:'image/jpeg' as const};
+   },signal);
+  },
+  async uploadVideo(file:Blob,signal?:AbortSignal){
+   if(file.type!=='video/mp4'||!file.size||file.size>25*1024*1024)throw Error('Выберите MP4 до 25 МБ и 30 секунд.');
+   return binary('/videos/upload',{method:'POST',headers:{'Content-Type':'video/mp4'},body:file},async(r,check)=>{
+    if(!r.headers.get('content-type')?.includes('application/json'))throw invalidSocial();
+    const x=object(await r.json());await check();
+    if(x.purpose!=='feed-video'||x.mediaType!=='video'||x.mimeType!=='video/mp4'||'url' in x||'publicUrl' in x)throw invalidSocial();
+    return {id:uuid(x.id),purpose:'feed-video' as const,bytes:number(count(x.bytes),1,8*1024*1024),mimeType:'video/mp4' as const};
+   },signal,150000);
+  },
+  async readVideo(id:string,signal?:AbortSignal){
+   return binary('/videos/read/'+uuid(id),{method:'GET'},async(r,check)=>{
+    if(!/^video\/mp4(?:;|$)/i.test(r.headers.get('content-type')||''))throw invalidSocial();
+    const reader=r.body?.getReader();if(!reader)throw invalidSocial();let size=0;const chunks:BlobPart[]=[];
+    try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>8*1024*1024)throw invalidSocial();chunks.push(new Uint8Array(next.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+    await check();const blob=new Blob(chunks,{type:'video/mp4'});
+    if(blob.size<16||await blob.slice(4,8).text()!=='ftyp')throw invalidSocial();return blob;
    },signal);
   },
   async profile(signal?:AbortSignal){return profile(await api.get(uid,sessionId,'/images/profile',signal));},
