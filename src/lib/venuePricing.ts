@@ -16,7 +16,7 @@ export function venuePrice(venue: SportVenue): VenuePrice {
   if (venue.priceText && (!seed || venue.priceText !== seed.priceText)) {
     return { text: venue.priceText, condition: 'Условия уточняйте у площадки' };
   }
-  const price = prices[venue.id as keyof typeof prices];
+  const price = !venue.catalogAuthoritative || seed?.address === venue.address ? prices[venue.id as keyof typeof prices] : undefined;
   if (price) {
     return {
       text: `от ${price.amount.toLocaleString('ru-RU')} ₽ / ${price.unit}`,

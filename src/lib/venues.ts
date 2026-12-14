@@ -4,6 +4,8 @@ export type VenueCatalogStatus = 'curated' | 'needs_confirmation' | 'restricted'
 
 export interface SportVenue {
   id: string;
+  /** Server-authoritative migrated catalogue: never restore missing cards from seeds. */
+  catalogAuthoritative?: boolean;
   name: string;
   networkId?: string;
   checkedAt?: string;

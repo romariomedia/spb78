@@ -1,4 +1,4 @@
-import type { SportVenue } from './venues';
+import { SPB_VENUES, type SportVenue } from './venues';
 import photos from './venuePhotos.json';
 
 export type VenueCoverKind = 'real' | 'missing';
@@ -53,6 +53,7 @@ const MISSING_COVER: VenueCover = {
 };
 
 export function venueCover(venue: SportVenue): VenueCover {
+  if (venue.catalogAuthoritative && !SPB_VENUES.some(seed=>seed.id===venue.id&&seed.address===venue.address)) return MISSING_COVER;
   const photo = photos[venue.id as keyof typeof photos];
   if (photo) return {
     url: photo.url, kind: 'real', sourceUrl: photo.sourceUrl,

@@ -14,11 +14,13 @@ import { venueCover } from '../lib/venueCovers';
 import { venuePrice } from '../lib/venuePricing';
 import { triggerHapticImpact } from '../services/native';
 import {trackBusinessEvent} from '../services/businessBilling';
+import type {PlaceCatalogSource} from '../services/russianPlaces';
 
 const VenuesMap = lazy(() => import('./VenuesMap'));
 
 interface PlacesSectionProps {
   isOpen: boolean;
+  catalogSource?:PlaceCatalogSource;
   city?:CityId;
   selectionMode?: boolean;
   guestMode?: boolean;
@@ -181,38 +183,44 @@ const VenueGallery: React.FC<{ venue: SportVenue }> = ({ venue }) => {
 };
 
 
-export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb' }) => {
+export const PlacesSection: React.FC<PlacesSectionProps> = props => <PlacesSectionView key={props.catalogSource?.scopeKey??'legacy'} {...props}/>;
+const PlacesSectionView: React.FC<PlacesSectionProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb',catalogSource }) => {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [sport, setSport] = useState<string>('Все');
   const [sort, setSort] = useState<SortMode>('recommended');
   const [selected, setSelected] = useState<SportVenue | null>(null);
-  const openVenue = (venue: SportVenue) => { void trackBusinessEvent('venue',venue.id,'view','profile'); setSelected(venue); };
+  const track = catalogSource?.track ?? trackBusinessEvent;
+  const openVenue = (venue: SportVenue) => { void track('venue',venue.id,'view','profile'); setSelected(venue); };
   const scrollRoot = useRef<HTMLDivElement>(null);
   const [network, setNetwork] = useState<string | null>(null);
   useEffect(() => { scrollRoot.current?.scrollTo({top:0}); }, [selected?.id, network]);
   const goBack = () => { if (selected) setSelected(null); else if (network) { setNetwork(null); setQuery(''); } else onClose(); };
   useBackLayer(isOpen, goBack);
   const [showOnlyReady, setShowOnlyReady] = useState(false);
-  const [catalog, setCatalog] = useState<SportVenue[]>(getCachedVenues);
+  const [catalog, setCatalog] = useState<SportVenue[]>(()=>catalogSource?[]:getCachedVenues());
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [initialMissing,setInitialMissing]=useState(false);
+  const [catalogError,setCatalogError]=useState(false),[reload,setReload]=useState(0);
 
   useEffect(() => {
     if (!isOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     let cancelled = false;
-    setCatalogLoading(true);setInitialMissing(false);
-    void refreshVenues(false)
-      .then(items => { if (!cancelled) { setCatalog(items); if(initialVenueId&&!selectionMode){ const venue=items.find(v=>v.id===initialVenueId&&inCity(v,city)); if(venue){ void trackBusinessEvent('venue',venue.id,'view','profile');setSelected(venue); } else setInitialMissing(true); } } })
+    const controller=new AbortController();
+    setCatalogLoading(true);setInitialMissing(false);setCatalogError(false);
+    if(catalogSource){setCatalog([]);setSelected(null);setNetwork(null);}
+    void (catalogSource?catalogSource.loadVenues(city,controller.signal):refreshVenues(false))
+      .then(items => { if (!cancelled) { setCatalog(items); if(initialVenueId&&!selectionMode){ const venue=items.find(v=>v.id===initialVenueId&&inCity(v,city)); if(venue){ void track('venue',venue.id,'view','profile');setSelected(venue); } else setInitialMissing(true); } } })
+      .catch(()=>{if(!cancelled){setCatalog([]);setSelected(null);setCatalogError(true);}})
       .finally(() => { if (!cancelled) setCatalogLoading(false); });
     return () => {
-      cancelled = true;
+      cancelled = true;controller.abort();
       document.body.style.overflow = previousOverflow;
     };
-  }, [isOpen,initialVenueId,selectionMode,city]);
+  }, [isOpen,initialVenueId,selectionMode,city,catalogSource,reload]);
 
   useEffect(() => {
     if (!isOpen) { setSelected(null); setNetwork(null); }
@@ -352,7 +360,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
                 {selected.phone ? (
                   <a
                     href={`tel:${selected.phone.replace(/[^+\d]/g, '')}`}
-                    onClick={()=>void trackBusinessEvent('venue',selected.id,'click','phone')}
+                    onClick={()=>void track('venue',selected.id,'click','phone')}
                     className="min-h-12 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs py-3 flex items-center justify-center gap-1.5 active:scale-95"
                   >
                     <Phone className="w-4 h-4" /> Позвонить
@@ -362,7 +370,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
                 )}
                 <a
                   href={venueMapUrl(selected)}
-                  onClick={()=>void trackBusinessEvent('venue',selected.id,'click','directions')}
+                  onClick={()=>void track('venue',selected.id,'click','directions')}
                   target="_blank"
                   rel="noreferrer"
                   className="min-h-12 rounded-2xl bg-slate-800 border border-slate-700 text-white font-black text-xs py-3 flex items-center justify-center gap-1.5 active:scale-95"
@@ -373,7 +381,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
               {selected.website && (
                 <a
                   href={selected.website}
-                  onClick={()=>void trackBusinessEvent('venue',selected.id,'click','website')}
+                  onClick={()=>void track('venue',selected.id,'click','website')}
                   target="_blank"
                   rel="noreferrer"
                   className="w-full rounded-2xl bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs py-3 flex items-center justify-center gap-1.5"
@@ -405,8 +413,8 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
                 disabled={selected.status === 'restricted'}
                 onClick={() => {
                   triggerHapticImpact('medium');
-                  void trackBusinessEvent('venue',selected.id,'click','training');
-                  void trackBusinessEvent('venue',selected.id,'lead','training');
+                  void track('venue',selected.id,'click','training');
+                  void track('venue',selected.id,'lead','training');
                   onCreateTraining(selected);
                 }}
                 className="w-full min-h-14 rounded-2xl bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-sm px-4 flex items-center justify-center gap-2 active:scale-[0.99] shadow-[0_0_24px_rgba(16,185,129,0.25)]"
@@ -419,6 +427,7 @@ export const PlacesSection: React.FC<PlacesSectionProps> = ({ isOpen, onClose, o
         </div>
       ) : (
         <div className="mx-auto max-w-3xl px-4 py-4 pb-28 space-y-4">
+        {catalogError&&<div role="alert" className="sb-elite-card mb-3 p-3 text-sm">Не удалось загрузить актуальный каталог. <button className="text-lime-300" onClick={()=>setReload(v=>v+1)}>Повторить</button></div>}
         {initialMissing&&<p role="status" className="sb-elite-card mb-3 p-3 text-sm">Площадка больше недоступна. Выберите другой объект из актуального каталога.</p>}
           <section className="rounded-3xl border border-emerald-500/20 bg-gradient-to-br from-emerald-500/15 via-slate-900 to-slate-950 p-4">
             <div className="flex gap-3 items-start">
