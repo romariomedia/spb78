@@ -9,7 +9,7 @@ export function createRussianSessionTransport({session,request}:{session:()=>Pro
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||current?.uid!==uid||current.sessionId!==sessionId||!current.accessToken||!sessionId)throw Error('Аккаунт изменился.');
   return current;
  }
- async function call(uid:string,sessionId:string,path:string,body:Record<string,unknown>|null,signal?:AbortSignal):Promise<unknown>{
+ async function call(uid:string,sessionId:string,path:string,body:Record<string,unknown>|null,signal?:AbortSignal,rtf=false):Promise<unknown>{
   const current=await requireSession(uid,sessionId),controller=new AbortController();
   const abort=()=>controller.abort();
   if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
@@ -19,6 +19,12 @@ export function createRussianSessionTransport({session,request}:{session:()=>Pro
    await check();
    const response=await request(path,{method:body===null?'GET':'POST',headers:{Authorization:'Bearer '+current.accessToken,...(body===null?{}:{'Content-Type':'application/json'})},...(body===null?{}:{body:JSON.stringify(body)}),signal:controller.signal,cache:'no-store',redirect:'error'});
    await check();
+   if(rtf&&response.ok){
+    if(!/^application\/rtf(?:;|$)/i.test(response.headers.get('content-type')||''))throw Error('Некорректный формат договора.');
+    const blob=await response.blob();await check();
+    if(!blob.size||blob.size>1024*1024||!(await blob.slice(0,5).text()).startsWith('{\\rtf'))throw Error('Некорректный файл договора.');
+    await check();return blob;
+   }
    if(!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw Error('Некорректный ответ сервера.');
    const data:unknown=await response.json();await check();
    if(!response.ok){
@@ -28,5 +34,5 @@ export function createRussianSessionTransport({session,request}:{session:()=>Pro
    return data;
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
  }
- return {requireSession,post:(uid:string,sessionId:string,path:string,body:Record<string,unknown>,signal?:AbortSignal)=>call(uid,sessionId,path,body,signal),get:(uid:string,sessionId:string,path:string,signal?:AbortSignal)=>call(uid,sessionId,path,null,signal)};
+ return {requireSession,downloadRtf:async(uid:string,sessionId:string,path:string,body:Record<string,unknown>,signal?:AbortSignal):Promise<Blob>=>{const file=await call(uid,sessionId,path,body,signal,true);if(!(file instanceof Blob))throw Error('Некорректный файл договора.');return file;},post:(uid:string,sessionId:string,path:string,body:Record<string,unknown>,signal?:AbortSignal)=>call(uid,sessionId,path,body,signal),get:(uid:string,sessionId:string,path:string,signal?:AbortSignal)=>call(uid,sessionId,path,null,signal)};
 }

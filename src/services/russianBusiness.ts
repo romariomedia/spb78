@@ -1,0 +1,90 @@
+import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
+import {createRussianSessionTransport,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
+export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
+export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
+export type BusinessPlan={subjectType:BusinessSubjectType;label:string;monthlyRub:number;yearlyRub:number;promotionRub:number;promotionDays:7;revision:number};
+export type BusinessEntry={subjectType:BusinessSubjectType;subjectId:string;label:string;ownerUserId:string;activeUntil:string|null;paidUntil:string|null;complimentaryUntil:string|null;foundingCoachUntil:string|null;promotedUntil:string|null;adminPaused:boolean;allowed:boolean;isPromoted:boolean;expiresSoon:boolean;series:BusinessMetricRow[];metrics:BusinessMetricSummary;finance:{revenue30Rub:number;testVolume30Rub:number;testManualReview30:number}};
+export type CrmCursor={subjectType:BusinessSubjectType;subjectId:string};
+export type ContractCursor={createdAt:string;id:string};
+export type Contract={id:string;contractNumber:string;contractVersion:string;subjectType:BusinessSubjectType;subjectId:string;subjectLabel:string;product:'business_subscription'|'business_promotion';amountRub:number;currency:'RUB';createdAt:string;serviceStart:string;serviceUntil:string;test:boolean};
+const invalid=()=>Error('Некорректный ответ коммерческого сервиса.');
+const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
+const str=(v:unknown,max=300,empty=false):string=>{if(typeof v!=='string'||v.length>max||!empty&&!v.trim())throw invalid();return v;};
+const id=(v:unknown):string=>{const s=str(v,180);if(!/^[A-Za-z0-9_:-]+$/.test(s))throw invalid();return s;};
+const type=(v:unknown):BusinessSubjectType=>{if(v!=='trainer'&&v!=='venue'&&v!=='massage')throw invalid();return v;};
+const bool=(v:unknown):boolean=>{if(typeof v!=='boolean')throw invalid();return v;};
+const number=(v:unknown,max=Number.MAX_SAFE_INTEGER,integer=true):number=>{if(typeof v!=='number'||!Number.isFinite(v)||v<0||v>max||integer&&!Number.isSafeInteger(v))throw invalid();return v;};
+const date=(v:unknown):string=>{const s=str(v,64);if(!Number.isFinite(Date.parse(s)))throw invalid();return s;};
+const nullableDate=(v:unknown)=>v===null?null:date(v);
+const arr=(v:unknown,max:number):unknown[]=>{if(!Array.isArray(v)||v.length>max)throw invalid();return v;};
+const counts=(v:unknown)=>{const r=obj(v);return {views:number(r.views),clicks:number(r.clicks),leads:number(r.leads)};};
+const draftFields={legalName:220,inn:12,ogrn:15,address:300,email:180,phone:40,representative:180,basis:180} as const;
+export function legalDraft(profile:LegalDraft):LegalDraft{
+ const entityType=profile.entityType;
+ if(entityType!==''&&entityType!=='ip'&&entityType!=='self_employed'&&entityType!=='legal_entity')throw invalid();
+ return {entityType,legalName:str(profile.legalName,220,true),inn:str(profile.inn,12,true),ogrn:str(profile.ogrn,15,true),address:str(profile.address,300,true),email:str(profile.email,180,true),phone:str(profile.phone,40,true),representative:str(profile.representative,180,true),basis:str(profile.basis,180,true)};
+}
+function legal(v:unknown):LegalState{
+ const r=obj(v),p=obj(r.profile);
+ const draft=legalDraft({entityType:p.entityType as LegalDraft['entityType'],...Object.fromEntries(Object.entries(draftFields).map(([k,max])=>[k,str(p[k],max,true)]))} as LegalDraft);
+ return {profile:{...draft,ready:bool(p.ready),errors:arr(p.errors,20).map(e=>str(e,500))},revision:number(r.revision),offerVersion:str(r.offerVersion,100),legalVersion:str(r.legalVersion,100)};
+}
+function entry(v:unknown,uid:string):BusinessEntry{
+ const r=obj(v),m=obj(r.metrics),f=obj(r.finance);
+ if(r.ownerUserId!==uid||r.checkoutAvailable!==false)throw invalid();
+ const series=arr(r.series,30).map(v=>{const x=obj(v),day=str(x.day,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))throw invalid();return {day,...counts(x)};});
+ if(series.length!==30||series.some((x,i)=>i>0&&x.day<=series[i-1]!.day))throw invalid();
+ const allowed=bool(r.allowed),adminPaused=bool(r.adminPaused),isPromoted=bool(r.isPromoted);
+ if(adminPaused&&allowed||isPromoted&&!allowed)throw invalid();
+ return {subjectType:type(r.subjectType),subjectId:id(r.subjectId),label:str(r.label,180),ownerUserId:uid,activeUntil:nullableDate(r.activeUntil),paidUntil:nullableDate(r.paidUntil),complimentaryUntil:nullableDate(r.complimentaryUntil),foundingCoachUntil:nullableDate(r.foundingCoachUntil),promotedUntil:nullableDate(r.promotedUntil),allowed,adminPaused,isPromoted,expiresSoon:bool(r.expiresSoon),series,metrics:{total30:counts(m.total30),total7:counts(m.total7),conversion30:number(m.conversion30,Number.MAX_SAFE_INTEGER,false),clickRate30:number(m.clickRate30,Number.MAX_SAFE_INTEGER,false)},finance:{revenue30Rub:number(f.revenue30Rub,Number.MAX_SAFE_INTEGER,false),testVolume30Rub:number(f.testVolume30Rub,Number.MAX_SAFE_INTEGER,false),testManualReview30:number(f.testManualReview30)}};
+}
+function contract(v:unknown):Contract{
+ const r=obj(v);
+ if(r.product!=='business_subscription'&&r.product!=='business_promotion'||r.currency!=='RUB')throw invalid();
+ return {id:id(r.id),contractNumber:str(r.contractNumber,100),contractVersion:str(r.contractVersion,100),subjectType:type(r.subjectType),subjectId:id(r.subjectId),subjectLabel:str(r.subjectLabel,180),product:r.product,amountRub:number(r.amountRub,10000000,false),currency:'RUB',createdAt:date(r.createdAt),serviceStart:date(r.serviceStart),serviceUntil:date(r.serviceUntil),test:bool(r.test)};
+}
+export function createRussianBusinessClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
+ const api=createRussianSessionTransport({session,request});
+ const get=async(path:string,signal?:AbortSignal)=>obj(await api.get(uid,sessionId,path,signal));
+ const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>obj(await api.post(uid,sessionId,path,body,signal));
+ return {
+  scopeKey:'supabase:'+uid+':'+sessionId,
+  async configuration(signal?:AbortSignal){
+   const r=await get('/business/state',signal);
+   if(r.checkoutAvailable!==false)throw invalid();
+   const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
+   if(plans.length!==3||new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
+   return {enabled:bool(r.enabled),commercialOpen:bool(r.commercialOpen),commercialLaunchAt:date(r.commercialLaunchAt),plans,checkoutAvailable:false as const};
+  },
+  async dashboard(cursor:CrmCursor|null=null,signal?:AbortSignal){
+   const r=await post('/business/dashboard',{limit:20,cursor},signal);
+   if(r.metricsMeaning!=='deduplicated_interactions_not_confirmed_sales')throw invalid();
+   const entries=arr(r.entries,20).map(x=>entry(x,uid));
+   if(new Set(entries.map(e=>e.subjectType+':'+e.subjectId)).size!==entries.length)throw invalid();
+   const c=r.nextCursor===null?null:obj(r.nextCursor);
+   const nextCursor=c?{subjectType:type(c.subjectType),subjectId:id(c.subjectId)}:null;
+   if(nextCursor&&JSON.stringify(nextCursor)===JSON.stringify(cursor))throw invalid();
+   return {entries,nextCursor,generatedAt:date(r.generatedAt)};
+  },
+  async profile(signal?:AbortSignal){return legal(await get('/business/legal-profile',signal));},
+  async saveProfile(profile:LegalDraft,revision:number,signal?:AbortSignal){
+   const r=await post('/business/legal-profile',{profile:legalDraft(profile),revision:number(revision)},signal);
+   const next=legal(r);if(r.ok!==true||next.revision!==revision+1)throw invalid();return next;
+  },
+  async contracts(cursor:ContractCursor|null=null,signal?:AbortSignal){
+   const r=await post('/business/contracts',{limit:30,cursor},signal),contracts=arr(r.contracts,30).map(contract);
+   if(new Set(contracts.map(c=>c.id)).size!==contracts.length)throw invalid();
+   const c=r.nextCursor===null?null:obj(r.nextCursor);
+   const nextCursor=c?{createdAt:date(c.createdAt),id:id(c.id)}:null;
+   if(nextCursor&&JSON.stringify(nextCursor)===JSON.stringify(cursor))throw invalid();
+   return {contracts,nextCursor};
+  },
+  async download(contract:Contract,signal?:AbortSignal){
+   const c=id(contract.id),blob=await api.downloadRtf(uid,sessionId,'/business/contracts/download',{contractId:c},signal);
+   await api.requireSession(uid,sessionId);
+   if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');
+   return {blob,filename:'SportBuddy78-'+(contract.test?'TEST-':'')+'contract-'+str(contract.contractNumber,100).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,80)+'.rtf'};
+  }
+ };
+}
+export type RussianBusinessClient=ReturnType<typeof createRussianBusinessClient>;

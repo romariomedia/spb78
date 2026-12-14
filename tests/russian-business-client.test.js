@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const out=await build({entryPoints:['src/services/russianBusiness.ts'],bundle:true,format:'esm',platform:'node',write:false});
+const {createRussianBusinessClient}=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
+const at='2027-01-02T00:00:00.000Z',profile={entityType:'self_employed',legalName:'Synthetic owner',inn:'123456789012',ogrn:'',address:'',email:'fixture@example.test',phone:'',representative:'',basis:'',ready:true,errors:[]};
+const legal={profile,revision:1,offerVersion:'fixture',legalVersion:'fixture'};
+const counts={views:2,clicks:1,leads:1};
+const entry={subjectType:'venue',subjectId:'venue-1',ownerUserId:'a',label:'Synthetic venue',activeUntil:at,paidUntil:at,complimentaryUntil:null,foundingCoachUntil:null,promotedUntil:null,adminPaused:false,allowed:true,isPromoted:false,expiresSoon:true,checkoutAvailable:false,series:Array.from({length:30},(_,i)=>({day:'2026-12-'+String(i+1).padStart(2,'0'),views:0,clicks:0,leads:0})),metrics:{total30:counts,total7:counts,conversion30:50,clickRate30:50},finance:{revenue30Rub:0,testVolume30Rub:1000,testManualReview30:1}};
+const contract={id:'payment-id',contractNumber:'SB78-fixture',contractVersion:'fixture',subjectType:'venue',subjectId:'venue-1',subjectLabel:'Synthetic venue',product:'business_subscription',amountRub:1000,currency:'RUB',createdAt:at,serviceStart:at,serviceUntil:'2027-02-02T00:00:00.000Z',test:true};
+const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
+const rtf=()=>new Response('{\\rtf1 fixture}',{headers:{'content-type':'application/rtf'}});
+function fixture(overrides={}){
+ let current={uid:'a',sessionId:'one',accessToken:'token'};const calls=[];
+ const handlers={'/business/dashboard':()=>json({entries:[entry],nextCursor:null,generatedAt:at,metricsMeaning:'deduplicated_interactions_not_confirmed_sales'}),'/business/legal-profile':i=>i.method==='GET'?json(legal):json({...legal,revision:2,ok:true}),'/business/contracts':()=>json({contracts:[contract],nextCursor:null}),'/business/contracts/download':rtf,...overrides};
+ const client=createRussianBusinessClient({uid:'a',sessionId:'one',session:async()=>current,request:async(path,init)=>{calls.push([path,init]);assert.equal(init.headers.Authorization,'Bearer token');assert.equal(init.cache,'no-store');return handlers[path](init);}});
+ return {client,calls,change:v=>{current=v;}};
+}
+test('owner CRM separates test turnover and real revenue, does not expose raw fields',async()=>{
+ const f=fixture();const page=await f.client.dashboard();assert.equal(page.entries[0].finance.revenue30Rub,0);assert.equal(page.entries[0].finance.testVolume30Rub,1000);
+ assert.equal(page.entries[0].metrics.clickRate30,50);
+ const other=fixture({'/business/dashboard':()=>json({entries:[{...entry,ownerUserId:'b'}],nextCursor:null,generatedAt:at,metricsMeaning:'deduplicated_interactions_not_confirmed_sales'})});
+ await assert.rejects(other.client.dashboard());
+});
+test('legal writes send only draft fields and optimistic revision',async()=>{
+ const f=fixture();const p=await f.client.profile();const next=await f.client.saveProfile(p.profile,p.revision);assert.equal(next.revision,2);
+ const body=JSON.parse(f.calls.at(-1)[1].body);assert.equal(body.revision,1);assert.equal('ready' in body.profile,false);assert.equal('errors' in body.profile,false);
+ const stale=fixture({'/business/legal-profile':()=>json({error:'SOCIAL_BUSINESS_PROFILE_STALE'},409)});
+ await assert.rejects(stale.client.saveProfile(profile,1),{code:'SOCIAL_BUSINESS_PROFILE_STALE'});
+});
+test('test contract download keeps marker, rejects HTML and stale sessions',async()=>{
+ const f=fixture();const page=await f.client.contracts();const file=await f.client.download(page.contracts[0]);assert.match(file.filename,/TEST/);assert.match(await file.blob.text(),/rtf1/);
+ const malformed=fixture({'/business/contracts/download':()=>new Response('<html/>',{headers:{'content-type':'application/rtf'}})});
+ await assert.rejects(malformed.client.download(contract));
+ let finish;const pending=new Promise(r=>{finish=r;});const s=fixture({'/business/contracts/download':()=>pending});const run=s.client.download(contract);await new Promise(r=>setImmediate(r));s.change({uid:'a',sessionId:'two',accessToken:'new'});finish(rtf());await assert.rejects(run,/Аккаунт изменился/);
+});
