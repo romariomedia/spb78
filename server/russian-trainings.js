@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto';
-import {CITIES,cityFromPoint,trainingStart} from '../shared/cities.js';
+import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
 import {hasPremiumAccess} from '../shared/access-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
@@ -48,6 +48,41 @@ export function createRussianTrainingService({pool,now=Date.now}){
   if(!Object.hasOwn(CITIES,cityId)||typeof history!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
   const rows=(await pool.query("SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND starts_at>now() AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published'))) ORDER BY starts_at DESC,id LIMIT 100",[cityId,history,uid])).rows;
   return {trainings:await Promise.all(rows.map(async r=>view(r,await members(pool,r.id))))};
+ },
+ async checkin(uid,{trainingId,lat,lng}={}){
+  if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
+  return tx(pool,async db=>{
+   await user(db,uid);
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   const m=(await db.query("SELECT * FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
+   if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
+   if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
+   if(r.latitude==null||r.longitude==null)throw fail('TRAINING_INVALID_COORDINATES',409);
+   const rad=x=>x*Math.PI/180,a=Math.sin(rad(Number(r.latitude)-lat)/2)**2+Math.cos(rad(lat))*Math.cos(rad(Number(r.latitude)))*Math.sin(rad(Number(r.longitude)-lng)/2)**2;
+   const distanceMeters=Math.round(6371000*2*Math.asin(Math.sqrt(Math.min(1,a))));
+   if(!Number.isFinite(distanceMeters)||distanceMeters>300)throw fail('TRAINING_TOO_FAR',409);
+   const timestamp=now();
+   await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(timestamp)]);
+   return {checkIn:{trainingId,userId:uid,timestamp,verified:true,distanceMeters},distanceMeters};
+  });
+ },
+ async complete(uid,{trainingId}={}){
+  if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
+  return tx(pool,async db=>{
+   await user(db,uid);
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   if(r.owner_user_id!==uid||r.organizer_type==='official')throw fail('TRAINING_ACCESS_DENIED',403);
+   const ids=await members(db,trainingId);
+   if(r.status==='completed')return {training:view(r,ids)};
+   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
+   if(!m?.checked_in_at)throw fail('TRAINING_CHECKIN_REQUIRED',409);
+   const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(now()).toISOString()})])).rows[0];
+   return {training:view(updated,ids)};
+  });
  },
  async update(uid,{trainingId,training}={}){
   if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
