@@ -4,7 +4,25 @@ const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workou
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 export function createRussianSportIdService({pool,now=Date.now}){
- return {async claim(uid){
+ return {async redeem(uid,{code}={}){
+  if(typeof code!=='string'||!/^SB-[A-F0-9]{16}$/.test(code))throw fail('SOCIAL_INVALID_INPUT',400);
+  const at=now();
+  if(at<Date.parse('2027-01-01T00:00:00+03:00'))throw fail('SOCIAL_REWARD_NOT_AVAILABLE',409);
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const {rows:[u]}=await db.query("SELECT premium_until,raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
+   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const {rows:[reward]}=await db.query('SELECT premium_days,redeemed_at FROM sb78.medal_rewards WHERE code=$1 AND user_id=$2 FOR UPDATE',[code,uid]);
+   if(!reward)throw fail('SOCIAL_REWARD_NOT_FOUND',404);
+   if(reward.redeemed_at)throw fail('SOCIAL_REWARD_ALREADY_REDEEMED',409);
+   const until=new Date(Math.max(at,u.premium_until?new Date(u.premium_until).getTime():0)+reward.premium_days*86400000);
+   await db.query('UPDATE sb78.medal_rewards SET redeemed_at=$3 WHERE code=$1 AND user_id=$2',[code,uid,new Date(at)]);
+   await db.query('UPDATE sb78.users SET premium_until=$2,updated_at=now() WHERE id=$1',[uid,until]);
+   await db.query('COMMIT');
+   return {code,days:reward.premium_days,premiumUntil:until.toISOString()};
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ },async claim(uid){
   const db=await pool.connect();
   try{
    await db.query('BEGIN');
