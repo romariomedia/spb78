@@ -34,6 +34,19 @@ export function createRussianDirectChatService({pool,now=Date.now}){
     return {chatId:id,message:view(m)};
    });
   },
+  async typing(uid,{targetUserId,typing}={}){
+   if(typeof typing!=='boolean')throw fail('SOCIAL_INVALID_INPUT');
+   return transaction(uid,targetUserId,async(db,id)=>{
+    await db.query("UPDATE sb78.chats SET source_payload=jsonb_set(source_payload,ARRAY[$2::text],to_jsonb(CASE WHEN $3::boolean THEN clock_timestamp()+interval '5 seconds' ELSE clock_timestamp() END),true) WHERE id=$1 AND kind='direct'",[id,'typing_'+uid,typing]);
+    return {chatId:id,typing};
+   });
+  },
+  async typingStatus(uid,{targetUserId}={}){
+   return transaction(uid,targetUserId,async(db,id)=>{
+    const {rows}=await db.query("SELECT COALESCE((source_payload->>$2)::timestamptz>clock_timestamp(),false) AS typing FROM sb78.chats WHERE id=$1 AND kind='direct'",[id,'typing_'+targetUserId]);
+    return {chatId:id,typing:rows[0]?.typing??false};
+   });
+  },
   async remove(uid,{targetUserId,messageId}={}){
    if(typeof messageId!=='string'||!/^dm_[a-f0-9]{64}$/.test(messageId))throw fail('SOCIAL_INVALID_INPUT');
    return transaction(uid,targetUserId,async(db,id)=>{
