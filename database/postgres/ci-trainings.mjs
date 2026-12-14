@@ -28,6 +28,18 @@ try{
  assert.equal((await service.sendMessage(joined,msg)).message.id,sent.message.id);
  await deny(service.sendMessage(joined,{...msg,text:'Different'}),'TRAINING_REQUEST_CONFLICT');
  assert.equal((await service.messages(owner,{trainingId})).messages.length,1);
+ // All messages share the injected timestamp: pagination must not drop ties.
+ for(let i=0;i<54;i++)await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});
+ const first=await service.messages(owner,{trainingId});
+ assert.equal(first.messages.length,50);
+ assert.ok(first.nextCursor);
+ const second=await service.messages(owner,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()});
+ assert.equal(second.messages.length,5);
+ assert.equal(second.nextCursor,null);
+ assert.equal(new Set([...first.messages,...second.messages].map(m=>m.id)).size,55);
+ await deny(service.messages(other,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()}),'TRAINING_ACCESS_DENIED');
+ await deny(service.messages(owner,{trainingId,beforeId:'orphan'}),'TRAINING_INVALID_REQUEST');
+
  await deny(service.complete(owner,{trainingId}),'TRAINING_CHECKIN_REQUIRED');
  await deny(service.checkin(other,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ACCESS_DENIED');
  await deny(service.checkin(owner,{trainingId,lat:training.lat+0.01,lng:training.lng}),'TRAINING_TOO_FAR');
