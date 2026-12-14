@@ -78,6 +78,7 @@ try{
  await pool.query("UPDATE sb78.chat_messages SET created_at=clock_timestamp()+interval '1 second' WHERE id=$1",[reply.message.id]);
  await assert.rejects(chats.send(b,{targetUserId:a,requestId:randomUUID(),text:'Too fast'}),{code:'SOCIAL_CHAT_RATE_LIMIT'});
  await pool.query("UPDATE sb78.chat_messages SET created_at=clock_timestamp()-interval '2 seconds' WHERE id=$1",[reply.message.id]);
+ await pool.query("UPDATE sb78.chat_messages SET created_at=clock_timestamp()-interval '2 seconds' WHERE id=$1",[m1.message.id]);
  const response=await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Reply',replyToId:reply.message.id});
  assert.equal(response.message.replyToId,reply.message.id);
  await pool.query("INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) SELECT 'dm_'||lpad(to_hex(n),64,'0'),$1,$2,'Synthetic pagination',TIMESTAMPTZ '2026-01-01 00:00:00.123456+00' FROM generate_series(1,55) n",[m1.chatId,b]);
