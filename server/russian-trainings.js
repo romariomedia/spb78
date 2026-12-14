@@ -159,7 +159,8 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const total=Number(p.totalWorkouts||0)+1;
    const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:now(),source,trainingId,trainingTitle:r.title,sport:r.sport};
    const patch={totalWorkouts:total,lastTrainingCredit:credit};
-   if(p.medalProgress)patch.medalProgress={...p.medalProgress,cycleWorkouts:Number(p.medalProgress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};
+   const progress=p.medalProgress||{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null};
+   patch.medalProgress={...progress,cycleWorkouts:Number(progress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};
    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
    return {total,credit};
   });
