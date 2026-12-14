@@ -1,0 +1,104 @@
+/**
+ * Server-only connector for the self-hosted SportBuddy Supabase Auth gateway.
+ * Not registered as a public route. Never accepts a client-specified origin,
+ * trusts an unverified JWT payload or uses the service-role key for user auth.
+ */
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const boundedToken=value=>typeof value==='string'&&value.length>0&&value.length<=8192&&!/\s/.test(value);
+const failure=(code,status=503)=>Object.assign(new Error(code),{code,status});
+
+function localOrigin(value){
+ let url;
+ try{url=new URL(value);}catch{throw failure('LOCAL_AUTH_ORIGIN_REQUIRED');}
+ if(!['http:','https:'].includes(url.protocol)||!['127.0.0.1','[::1]'].includes(url.hostname)||
+    url.username||url.password||url.pathname!=='/'||url.search||url.hash){
+   throw failure('LOCAL_AUTH_ORIGIN_REQUIRED');
+ }
+ return url.origin;
+}
+function publicAuthKey(value){
+ if(!boundedToken(value))throw failure('LOCAL_AUTH_PUBLIC_KEY_REQUIRED');
+ if(value.startsWith('sb_publishable_'))return value;
+ // Legacy self-hosted keys are JWTs. Decode only to reject privileged
+ // configuration; this is NOT verification of a user's access token.
+ try{
+  const parts=value.split('.');
+  if(parts.length!==3)throw Error();
+  const payload=JSON.parse(Buffer.from(parts[1],'base64url').toString('utf8'));
+  if(payload.role==='anon')return value;
+ }catch{/* refuse malformed or privileged keys */}
+ throw failure('LOCAL_AUTH_PUBLIC_KEY_REQUIRED');
+}
+function localUser(value){
+ if(!uuid.test(value?.id||'')||value.role!=='authenticated'||value.is_anonymous===true||
+    value.deleted_at||!value.email_confirmed_at||!value.email||
+    (value.banned_until&&(!Number.isFinite(Date.parse(value.banned_until))||Date.parse(value.banned_until)>Date.now()))) {
+   throw failure('LOCAL_AUTH_USER_NOT_ELIGIBLE',401);
+ }
+ return {provider:'supabase',providerUserId:value.id,email:String(value.email),emailConfirmedAt:value.email_confirmed_at};
+}
+function session(body){
+ if(!boundedToken(body?.access_token)||!boundedToken(body?.refresh_token)||
+    String(body?.token_type||'').toLowerCase()!=='bearer'||
+    !Number.isFinite(body?.expires_in)||body.expires_in<=0){
+   throw failure('LOCAL_AUTH_INVALID_RESPONSE');
+ }
+ return {accessToken:body.access_token,refreshToken:body.refresh_token,expiresIn:body.expires_in};
+}
+
+export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
+ const origin=localOrigin(env.SB_SUPABASE_LOCAL_URL);
+ const key=publicAuthKey(env.SB_SUPABASE_ANON_KEY);
+ async function call(path,{method='GET',token,body}={}){
+  const headers={apikey:key,Accept:'application/json'};
+  if(token){
+   if(!boundedToken(token))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
+   headers.Authorization='Bearer '+token;
+  }
+  if(body!==undefined)headers['Content-Type']='application/json';
+  let response;
+  try{
+   response=await fetchImpl(origin+'/auth/v1/'+path,{method,headers,
+    ...(body===undefined?{}:{body:JSON.stringify(body)}),
+    redirect:'error',signal:AbortSignal.timeout(5000)});
+  }catch{throw failure('LOCAL_AUTH_UNAVAILABLE');}
+  if(!response.ok){
+   if(response.status===429)throw failure('LOCAL_AUTH_RATE_LIMITED',429);
+   if([400,401,403,422].includes(response.status))throw failure('LOCAL_AUTH_DENIED',401);
+   throw failure('LOCAL_AUTH_UNAVAILABLE');
+  }
+  try{return await response.json();}catch{throw failure('LOCAL_AUTH_INVALID_RESPONSE');}
+ }
+ return Object.freeze({
+  async verifyUserToken(token){
+   if(!boundedToken(token))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
+   return localUser(await call('user',{token}));
+  },
+  async signIn(email,password){
+   const normalized=typeof email==='string'?email.trim().toLowerCase():'';
+   if(!normalized||normalized.length>320||!normalized.includes('@')||
+      typeof password!=='string'||password.length===0||password.length>1024){
+    throw failure('LOCAL_AUTH_INVALID_CREDENTIALS',400);
+   }
+   return session(await call('token?grant_type=password',{method:'POST',body:{email:normalized,password}}));
+  },
+  async refresh(refreshToken){
+   if(!boundedToken(refreshToken))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
+   return session(await call('token?grant_type=refresh_token',{method:'POST',body:{refresh_token:refreshToken}}));
+  }
+ });
+}
+
+/** Only an explicit server-created mapping can establish a SportBuddy ID.
+ * In particular, an email match must never link an existing Firebase identity.
+ */
+export async function resolveRussianIdentity(db,identity){
+ if(identity?.provider!=='supabase'||!uuid.test(identity?.providerUserId||''))throw failure('LOCAL_AUTH_INVALID_IDENTITY',401);
+ const result=await db.query(
+  `SELECT u.id, u.status FROM sb78.user_identities i
+   JOIN sb78.users u ON u.id=i.user_id
+   WHERE i.provider=$1 AND i.provider_user_id=$2 LIMIT 2`,
+  ['supabase',identity.providerUserId]);
+ if(result.rows.length!==1||result.rows[0].status!=='active')throw failure('LOCAL_AUTH_ACCOUNT_NOT_LINKED',403);
+ return {uid:result.rows[0].id};
+}

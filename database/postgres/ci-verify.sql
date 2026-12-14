@@ -1,0 +1,23 @@
+-- CI-only assertions after applying migrations.
+DO $$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_schema_privilege(r,'sb78','USAGE') OR has_schema_privilege(r,'sb78','CREATE') OR
+       has_table_privilege(r,'sb78.users','SELECT') THEN
+      RAISE EXCEPTION 'Unexpected access to private SportBuddy data for %',r;
+    END IF;
+  END LOOP;
+  IF (SELECT count(*) FROM public.unrelated_project_sentinel)<>1
+      OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
+    RAISE EXCEPTION 'Migration changed an unrelated schema';
+  END IF;
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>20 THEN
+    RAISE EXCEPTION 'Missing private tables';
+  END IF;
+  IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
+    RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
+  END IF;
+END $$;
+-- Deliberately public, disposable credential for this isolated CI service only.
+ALTER ROLE sb78_api LOGIN PASSWORD 'fixture-ci-db-password-123';

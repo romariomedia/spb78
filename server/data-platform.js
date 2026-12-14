@@ -65,9 +65,19 @@ export function assertSafeDataPlatformConfig(env=process.env){
   return config;
 }
 
+/** Configured is not implemented: the current HTTP stack still uses Firebase. */
+export function assertImplementedDataPlatformMode(env=process.env){
+  const dataMode=clean(env.SB_DATA_PLATFORM_MODE,40)||'legacy';
+  const mediaMode=clean(env.SB_MEDIA_STORAGE_MODE,40)||'cloudinary';
+  if(!DATA_PLATFORM_MODES.includes(dataMode)||!MEDIA_STORAGE_MODES.includes(mediaMode))throw new Error('Unknown data platform mode; refusing startup');
+  if(dataMode!=='legacy'||mediaMode!=='cloudinary')throw new Error('Russian data platform is not integrated; refusing to start with unsupported mode');
+  return assertSafeDataPlatformConfig(env);
+}
+
 export function publicDataPlatformStatus(env=process.env){
   const c=getDataPlatformConfig(env);
   return {
+    implementationReady:false,
     dataMode:c.dataMode,
     mediaMode:c.mediaMode,
     postgresConfigured:c.postgresConfigured,

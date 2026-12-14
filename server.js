@@ -3,6 +3,7 @@ import {enforceLegalAcceptance} from './server/legal-acceptance-gate.js';
 import {enforceOperations} from './server/operational-config.js';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {assertImplementedDataPlatformMode} from './server/data-platform.js';
 import { createApiApp } from './server/app.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
@@ -10,6 +11,7 @@ const root = dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: join(root, '.env'), quiet: true });
 
 try {
+  assertImplementedDataPlatformMode();
   const port = Number(process.env.PORT || 3001);
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535');

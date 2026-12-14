@@ -5,6 +5,24 @@
 
 BEGIN;
 
+-- The Supabase public schema may be served by PostgREST. All SportBuddy data
+-- must live in a private schema, accessible only to the backend runtime role.
+CREATE SCHEMA IF NOT EXISTS sb78 AUTHORIZATION CURRENT_USER;
+DO $
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname='sb78' AND nspowner=(SELECT oid FROM pg_roles WHERE rolname=current_user)) THEN
+    RAISE EXCEPTION 'sb78 schema is not owned by the migration role';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sb78_runtime') THEN
+    CREATE ROLE sb78_runtime NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+  END IF;
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='sb78_runtime' AND (rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls)) THEN
+    RAISE EXCEPTION 'unsafe existing sb78_runtime role';
+  END IF;
+END $;
+REVOKE ALL ON SCHEMA sb78 FROM PUBLIC;
+SET LOCAL search_path = sb78;
+
 CREATE TABLE IF NOT EXISTS users (
   id varchar(128) PRIMARY KEY,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -289,4 +307,29 @@ CREATE TABLE IF NOT EXISTS migration_records (
   PRIMARY KEY(source,collection_name,source_id)
 );
 
+-- Do not grant Supabase anon/authenticated/service_role access to backend data.
+REVOKE ALL ON ALL TABLES IN SCHEMA sb78 FROM PUBLIC;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA sb78 FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON TABLES FROM PUBLIC;
+ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON SEQUENCES FROM PUBLIC;
+DO $
+DECLARE target_role text;
+BEGIN
+  FOREACH target_role IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname=target_role) THEN
+      EXECUTE format('REVOKE ALL ON SCHEMA sb78 FROM %I',target_role);
+      EXECUTE format('REVOKE ALL ON ALL TABLES IN SCHEMA sb78 FROM %I',target_role);
+      EXECUTE format('REVOKE ALL ON ALL SEQUENCES IN SCHEMA sb78 FROM %I',target_role);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON TABLES FROM %I',target_role);
+      EXECUTE format('ALTER DEFAULT PRIVILEGES IN SCHEMA sb78 REVOKE ALL ON SEQUENCES FROM %I',target_role);
+    END IF;
+  END LOOP;
+END $;
+REVOKE ALL ON SCHEMA sb78 FROM sb78_runtime;
+REVOKE ALL ON ALL TABLES IN SCHEMA sb78 FROM sb78_runtime;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA sb78 FROM sb78_runtime;
+GRANT USAGE ON SCHEMA sb78 TO sb78_runtime;
+GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA sb78 TO sb78_runtime;
+GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA sb78 TO sb78_runtime;
+-- Login credentials will be provisioned separately, never in the repository.
 COMMIT;

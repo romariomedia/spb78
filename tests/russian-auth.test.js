@@ -1,0 +1,48 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createRussianAuthClient,resolveRussianIdentity} from '../server/russian-auth.js';
+const env={SB_SUPABASE_LOCAL_URL:'http://127.0.0.1:8000',SB_SUPABASE_ANON_KEY:'sb_publishable_test-fixture'};
+const id='12345678-1234-1234-1234-123456789abc';
+const user={id,email:'test@example.test',email_confirmed_at:'2026-12-14T00:00:00Z',role:'authenticated'};
+const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
+test('only explicit loopback self-hosting and non-privileged API keys are allowed',()=>{
+ for(const url of ['https://example.org','http://localhost:8000','http://127.0.0.1:8000/x','http://127.0.0.1:8000?key=1','ftp://127.0.0.1:8000']){
+  assert.throws(()=>createRussianAuthClient({env:{...env,SB_SUPABASE_LOCAL_URL:url}}),/LOCAL_AUTH_ORIGIN_REQUIRED/);
+ }
+ for(const key of ['sb_secret_abc','x.y.z','', 'x.'+Buffer.from(JSON.stringify({role:'service_role'})).toString('base64url')+'.y']){
+  assert.throws(()=>createRussianAuthClient({env:{...env,SB_SUPABASE_ANON_KEY:key}}),/LOCAL_AUTH_PUBLIC_KEY_REQUIRED/);
+ }
+});
+test('verification uses the hosted Auth user endpoint and returns only necessary trusted identity',async()=>{
+ const calls=[];
+ const client=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,opts]);return json({...user,user_metadata:{role:'admin'}});}});
+ assert.deepEqual(await client.verifyUserToken('token-fixture'),{provider:'supabase',providerUserId:id,email:user.email,emailConfirmedAt:user.email_confirmed_at});
+ assert.equal(calls[0][0],'http://127.0.0.1:8000/auth/v1/user');
+ assert.equal(calls[0][1].headers.Authorization,'Bearer token-fixture');
+ assert.equal(calls[0][1].redirect,'error');
+});
+test('unconfirmed, deleted, anonymous, banned and malformed user responses fail closed',async()=>{
+ for(const returned of [{...user,email_confirmed_at:null},{...user,is_anonymous:true},{...user,deleted_at:'now'},{...user,banned_until:'2099-01-01'},{...user,id:'other'},{...user,role:'service_role'}]){
+  const c=createRussianAuthClient({env,fetchImpl:async()=>json(returned)});
+  await assert.rejects(c.verifyUserToken('token-fixture'),{code:'LOCAL_AUTH_USER_NOT_ELIGIBLE',status:401});
+ }
+});
+test('password and refresh endpoints use correct grants without exposing upstream errors',async()=>{
+ const calls=[];const payload={access_token:'access-fixture',refresh_token:'refresh-fixture',token_type:'bearer',expires_in:3600};
+ const c=createRussianAuthClient({env,fetchImpl:async(url,opts)=>{calls.push([url,JSON.parse(opts.body)]);return json(payload);}});
+ assert.equal((await c.signIn(' TEST@example.test ','example-password')).accessToken,'access-fixture');
+ assert.equal((await c.refresh('refresh-fixture')).refreshToken,'refresh-fixture');
+ assert.deepEqual(calls,[['http://127.0.0.1:8000/auth/v1/token?grant_type=password',{email:'test@example.test',password:'example-password'}],
+ ['http://127.0.0.1:8000/auth/v1/token?grant_type=refresh_token',{refresh_token:'refresh-fixture'}]]);
+ for(const [status,code] of [[401,'LOCAL_AUTH_DENIED'],[429,'LOCAL_AUTH_RATE_LIMITED'],[500,'LOCAL_AUTH_UNAVAILABLE']]){
+  const d=createRussianAuthClient({env,fetchImpl:async()=>json({message:'sensitive upstream data'},status)});
+  await assert.rejects(d.verifyUserToken('token-fixture'),{code});
+ }
+});
+test('identity resolution requires an explicit link and never falls back to matching email',async()=>{
+ const calls=[];const db={query:async(sql,params)=>{calls.push([sql,params]);return {rows:[{id:'legacy-user-id',status:'active'}]};}};
+ assert.deepEqual(await resolveRussianIdentity(db,{provider:'supabase',providerUserId:id,email:'person@example.test'}),{uid:'legacy-user-id'});
+ assert.deepEqual(calls[0][1],['supabase',id]);
+ assert.doesNotMatch(calls[0][0],/email/);
+ await assert.rejects(resolveRussianIdentity({query:async()=>({rows:[]})},{provider:'supabase',providerUserId:id}),{code:'LOCAL_AUTH_ACCOUNT_NOT_LINKED'});
+});

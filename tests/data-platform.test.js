@@ -60,3 +60,12 @@ test('public data platform status never exposes connection credentials',()=>{
   assert.equal(JSON.stringify(status).includes('password'),false);
   assert.equal(JSON.stringify(status).includes('top-secret'),false);
 });
+import {assertImplementedDataPlatformMode} from '../server/data-platform.js';
+test('declaring future storage credentials cannot switch the live Firebase routes',()=>{
+ assert.equal(assertImplementedDataPlatformMode({}).dataMode,'legacy');
+ assert.throws(()=>assertImplementedDataPlatformMode({SB_DATA_PLATFORM_MODE:'shadow',SB_DATA_SHADOW_WRITES_ENABLED:'true',SB_POSTGRES_URL:'postgres://fixture'}),/not integrated/);
+ assert.throws(()=>assertImplementedDataPlatformMode({SB_DATA_PLATFORM_MODE:'russian_primary',SB_DATA_RUSSIAN_PRIMARY_ENABLED:'true',SB_POSTGRES_URL:'postgres://fixture'}),/not integrated/);
+ assert.throws(()=>assertImplementedDataPlatformMode({SB_MEDIA_STORAGE_MODE:'russian_s3',SB_MEDIA_RUSSIAN_PRIMARY_ENABLED:'true'}),/not integrated/);
+ assert.throws(()=>assertImplementedDataPlatformMode({SB_DATA_PLATFORM_MODE:'typo'}),/Unknown/);
+ assert.equal(publicDataPlatformStatus({}).implementationReady,false);
+});
