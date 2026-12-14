@@ -22,12 +22,17 @@ try{
  await assert.rejects(like(a,b),{code:'SOCIAL_MATCH_PROFILE_REQUIRED'});
  for(const id of [a,b,c])await social.consent(id,{operation:'grant',confirmed:true,version:PUBLIC_DISSEMINATION_VERSION,groups:['identity','profile']});
  assert.equal((await like(a,b)).isMatch,false);
+ assert.deepEqual(await matches.list(a),{likedUserIds:[b],matchIds:[]});
  await assert.rejects(chats.history(a,{targetUserId:b}),{code:'SOCIAL_ACCESS_DENIED'});
  const inbox=createRussianFriendService({pool,now:()=>clock});
  assert.deepEqual((await inbox.notifications(b)).notifications,[]);
  const results=await Promise.all([like(b,a),like(b,a)]);
  assert.equal(results.filter(r=>r.isNewMatch).length,1);
  assert.ok(results.every(r=>r.isMatch));
+ assert.deepEqual(await matches.list(a),{likedUserIds:[b],matchIds:[b]});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
+ assert.deepEqual(await matches.list(a),{likedUserIds:[],matchIds:[]});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[b]);
  for(const [recipient,actor] of [[a,b],[b,a]]){
   const events=(await inbox.notifications(recipient)).notifications;
   assert.equal(events.length,1);
@@ -49,6 +54,7 @@ try{
  await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Synthetic match message'});
  assert.equal((await chats.list(b)).chats.length,1);
  await matches.mutate(a,{targetUserId:b,operation:'remove'});
+ assert.deepEqual(await matches.list(a),{likedUserIds:[],matchIds:[]});
  await assert.rejects(chats.history(a,{targetUserId:b}),{code:'SOCIAL_ACCESS_DENIED'});
  assert.equal((await chats.list(b)).chats.length,0);
  await like(a,c);

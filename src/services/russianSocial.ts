@@ -113,6 +113,7 @@ export function createRussianSocialClient(options:RussianClientOptions){
   async mutateFriend(operation:'send'|'accept'|'decline'|'cancel'|'remove',targetUserId:string,signal?:AbortSignal){
    if(!['send','accept','decline','cancel','remove'].includes(operation))throw invalidSocial();return friends(await send('/friends/mutate',{operation,targetUserId:target(targetUserId)},signal));
   },
+  async matchState(signal?:AbortSignal){const r=await get('/matches/state',signal);return {likedUserIds:uniqueIds(r.likedUserIds),matchIds:uniqueIds(r.matchIds)};},
   async match(operation:'like'|'remove',targetUserId:string,signal?:AbortSignal){
    if(!['like','remove'].includes(operation))throw invalidSocial();
    const r=await send('/matches/mutate',{operation,targetUserId:target(targetUserId)},signal),likedUserIds=uniqueIds(r.likedUserIds),matchIds=uniqueIds(r.matchIds),isLiked=boolean(r.isLiked),isMatch=boolean(r.isMatch),isNewMatch=boolean(r.isNewMatch);

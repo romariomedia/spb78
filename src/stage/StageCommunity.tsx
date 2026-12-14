@@ -24,10 +24,10 @@ export function StageCommunity({account,modules}:{account:RussianAccount;modules
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted)setError(message(e));}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  async function refresh(s:AbortSignal){
   const me=await modules.social.profile(s);
-  const [discovered,graph]=await Promise.all([modules.social.discover(me.cityId,s),modules.social.friends(s)]);
-  if(s.aborted)return;setPeople(discovered);setFriends(graph);setMatches(arr(me.matchIds));setLiked(arr(me.likedUserIds));setSkipped([]);setLoaded(true);
+  const [discovered,graph,relations]=await Promise.all([modules.social.discover(me.cityId,s),modules.social.friends(s),modules.social.matchState(s)]);
+  if(s.aborted)return;setPeople(discovered);setFriends(graph);setMatches(relations.matchIds);setLiked(relations.likedUserIds);setSkipped([]);setLoaded(true);
  }
- useEffect(()=>{const c=new AbortController();lock.current=true;setBusy(true);void (async()=>{try{const me=await modules.social.profile(c.signal);const [p,f]=await Promise.all([modules.social.discover(me.cityId,c.signal),modules.social.friends(c.signal)]);if(!c.signal.aborted){setPeople(p);setFriends(f);setMatches(arr(me.matchIds));setLiked(arr(me.likedUserIds));setLoaded(true);}}catch(e){if(!c.signal.aborted)setError(message(e));}finally{if(!c.signal.aborted){lock.current=false;setBusy(false);}}})();return()=>{c.abort();lock.current=false;};},[modules]);
+ useEffect(()=>{const c=new AbortController();lock.current=true;setBusy(true);void (async()=>{try{const me=await modules.social.profile(c.signal);const [p,f,relations]=await Promise.all([modules.social.discover(me.cityId,c.signal),modules.social.friends(c.signal),modules.social.matchState(c.signal)]);if(!c.signal.aborted){setPeople(p);setFriends(f);setMatches(relations.matchIds);setLiked(relations.likedUserIds);setLoaded(true);}}catch(e){if(!c.signal.aborted)setError(message(e));}finally{if(!c.signal.aborted){lock.current=false;setBusy(false);}}})();return()=>{c.abort();lock.current=false;};},[modules]);
  const person=(id:string)=>people.find(p=>p.id===id),name=(id:string)=>str((person(id)??{}) as Record<string,unknown>,'name')||'Спортсмен';
  const candidate=people.find(p=>!liked.includes(p.id)&&!skipped.includes(p.id));
  function friend(op:'send'|'accept'|'decline'|'cancel'|'remove',id:string){void act(async s=>{const f=await modules.social.mutateFriend(op,id,s);if(!s.aborted)setFriends(f);});}

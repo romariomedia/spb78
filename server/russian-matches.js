@@ -11,7 +11,14 @@ async function state(db,uid,target){
 }
 export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,matchWindowDays=7}){
  if(!Number.isInteger(freeMatchLimit)||freeMatchLimit<0||freeMatchLimit>100||!Number.isInteger(matchWindowDays)||matchWindowDays<1||matchWindowDays>365)throw Error('Invalid match policy');
- return {async mutate(uid,{targetUserId:target,operation='like'}={}){
+ return {async list(uid){
+  if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
+  const {rows:[r]}=await pool.query(`SELECT u.status,u.raw_profile,
+   ARRAY(SELECT l.target_user_id FROM sb78.match_likes l JOIN sb78.users peer ON peer.id=l.target_user_id WHERE l.user_id=u.id AND peer.status='active' AND peer.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? peer.id) AND NOT (COALESCE(peer.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id) ORDER BY peer.id) AS liked,
+   ARRAY(SELECT peer.id FROM sb78.match_pairs p JOIN sb78.users peer ON peer.id=CASE WHEN p.first_user_id=u.id THEN p.second_user_id ELSE p.first_user_id END WHERE p.active AND (p.first_user_id=u.id OR p.second_user_id=u.id) AND peer.status='active' AND peer.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? peer.id) AND NOT (COALESCE(peer.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id) ORDER BY peer.id) AS matches FROM sb78.users u WHERE u.id=$1`,[uid]);
+  if(r?.status!=='active'||r.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+  return {likedUserIds:r.liked,matchIds:r.matches};
+ },async mutate(uid,{targetUserId:target,operation='like'}={}){
   if(!valid(uid)||!valid(target)||uid===target||!['like','remove'].includes(operation))throw fail('SOCIAL_INVALID_INPUT');
   const pair=[uid,target].sort(),db=await pool.connect();
   try{
@@ -22,7 +29,7 @@ export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,ma
     WHERE u.id=ANY($1::varchar[]) ORDER BY u.id COLLATE "C" FOR UPDATE OF u`,[pair]);
    if(rows.length!==2)throw fail('SOCIAL_USER_NOT_FOUND',404);
    const me=rows.find(r=>r.id===uid),other=rows.find(r=>r.id===target);
-   if(me.status!=='active')throw fail('SOCIAL_ACCESS_DENIED',403);
+   if(me.status!=='active'||me.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    if(operation==='remove'){
     await db.query('DELETE FROM sb78.match_likes WHERE (user_id=$1 AND target_user_id=$2) OR (user_id=$2 AND target_user_id=$1)',pair);
     await db.query('UPDATE sb78.match_pairs SET active=false,updated_at=now() WHERE first_user_id=$1 AND second_user_id=$2',pair);

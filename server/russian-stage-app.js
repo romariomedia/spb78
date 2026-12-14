@@ -161,6 +161,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(matches){
   const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.get('/matches/state',async(req,res)=>res.json(await matches.list(await subject(req))));
   app.post('/matches/mutate',async(req,res)=>res.json(await matches.mutate(await subject(req),req.body)));
  }
  if(pushDevices){

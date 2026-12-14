@@ -19,6 +19,8 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
   const people=await localFetch(base+'/stage-api/friends/list',{headers});assert.equal(people.status,200);
   assert.equal(calls[1].url,'http://127.0.0.1:3011/friends/list');
   assert.equal((await localFetch(base+'/stage-api/chats/direct/list',{headers:{...headers,Authorization:''}})).status,401);
-  assert.equal(calls.length,2);
+  assert.equal((await localFetch(base+'/stage-api/matches/state',{headers})).status,200);
+  assert.equal(calls[2].url,'http://127.0.0.1:3011/matches/state');
+  assert.equal(calls.length,3);
  }finally{await new Promise(r=>server.close(r));}
 });
