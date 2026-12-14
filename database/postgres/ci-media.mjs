@@ -36,7 +36,7 @@ try{
  await assert.rejects(media.read(stranger,result.id),{code:'MEDIA_NOT_FOUND'});
  await assert.rejects(media.upload(owner,Buffer.from('fake'),'image/jpeg'),{code:'MEDIA_INVALID_FILE'});
  assert.equal(objects.size,1);
- const photos=createRussianImageService({pool,media}),social=createRussianSocialService({pool,allowImages:true,now:()=>Date.parse('2026-12-20T12:00:00Z')});
+ const now=()=>Date.parse('2026-12-20T12:00:00Z'),photos=createRussianImageService({pool,media,now}),social=createRussianSocialService({pool,allowImages:true,now});
  const image=await sharp({create:{width:1200,height:900,channels:3,background:'#89ab43'}}).png().toBuffer();
  const avatar=await photos.upload(owner,image,'image/png','avatar');assets.push(avatar.id);
  const portfolio=await photos.upload(owner,image,'image/png','portfolio');assets.push(portfolio.id);
