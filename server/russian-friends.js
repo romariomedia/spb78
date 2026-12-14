@@ -2,6 +2,9 @@ import {randomUUID} from 'node:crypto';
 import {hasPremiumAccess} from '../shared/access-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
+async function notify(db,recipient,actor,kind,request){
+ await db.query('INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(recipient_user_id,kind,request_id) DO NOTHING',[randomUUID(),recipient,actor,kind,request]);
+}
 async function state(db,uid){
  const friends=(await db.query('SELECT friend_user_id FROM sb78.friendships WHERE user_id=$1 ORDER BY friend_user_id',[uid])).rows;
  const requests=(await db.query("SELECT from_user_id,to_user_id FROM sb78.friend_requests WHERE status='pending' AND (from_user_id=$1 OR to_user_id=$1) ORDER BY created_at,id",[uid])).rows;
@@ -40,8 +43,13 @@ export function createRussianFriendService({pool,now=Date.now}){
     if(incoming){
      await db.query('INSERT INTO sb78.friendships(user_id,friend_user_id) VALUES($1,$2),($2,$1) ON CONFLICT DO NOTHING',[uid,target]);
      await db.query("UPDATE sb78.friend_requests SET status='accepted',updated_at=now() WHERE id=ANY($1::uuid[])",[pending.map(x=>x.id)]);
+     await notify(db,target,uid,'friend_accepted',pending.find(x=>x.from_user_id===target).id);
     }else if(op==='accept')throw fail('SOCIAL_REQUEST_NOT_FOUND',404);
-    else if(!outgoing)await db.query('INSERT INTO sb78.friend_requests(id,from_user_id,to_user_id) VALUES($1,$2,$3)',[randomUUID(),uid,target]);
+    else if(!outgoing){
+     const request=randomUUID();
+     await db.query('INSERT INTO sb78.friend_requests(id,from_user_id,to_user_id) VALUES($1,$2,$3)',[request,uid,target]);
+     await notify(db,target,uid,'friend_request',request);
+    }
    }else if(op==='decline'||op==='cancel'){
     await db.query("UPDATE sb78.friend_requests SET status='declined',updated_at=now() WHERE from_user_id=$1 AND to_user_id=$2 AND status='pending'",op==='cancel'?[uid,target]:[target,uid]);
    }else if(op==='remove'){
