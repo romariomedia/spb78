@@ -51,7 +51,7 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  async function audit(db,email,action,id,before,after,requestId=null){await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,request_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8::jsonb)',[randomUUID(),email,action,'business',id,requestId,JSON.stringify(before),JSON.stringify(after)]);}
  return Object.freeze({
-  async settings(token){await authorize(token);return config(pool);},
+  async settings(token){await authorize(token);return russianBusinessConfig(pool);},
   async setEnabled(token,{enabled}={}){const email=await authorize(token);if(typeof enabled!=='boolean')throw fail('ADMIN_INVALID_INPUT');return tx(pool,async db=>{const {rows:[old]}=await db.query("SELECT commercial_enabled FROM sb78.business_listing_settings WHERE id='main' FOR UPDATE");await db.query("UPDATE sb78.business_listing_settings SET commercial_enabled=$1,updated_at=now() WHERE id='main'",[enabled]);await audit(db,email,'business.settings','main',old,{enabled});return {enabled};});},
   async prices(token,input={}){
    const email=await authorize(token),{subjectType,monthlyRub,yearlyRub,promotionRub,revision}=input;
