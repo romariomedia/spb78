@@ -22,7 +22,7 @@ export function normalizeTraining(input){
  return result;
 }
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
-async function user(db,uid){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);if(rows.length!==1)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
+async function user(db,uid){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);if(rows.length!==1||rows[0].raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
 async function members(db,id){return (await db.query("SELECT user_id FROM sb78.training_members WHERE training_id=$1 AND status='joined' ORDER BY joined_at,user_id",[id])).rows.map(r=>r.user_id);}
 async function syncChat(db,id,archive=false){
  const chatId='training_'+id;
@@ -54,8 +54,8 @@ export function createRussianTrainingService({pool,now=Date.now}){
  async list(uid,{cityId,history=false}={}){
   await user(pool,uid);
   if(!Object.hasOwn(CITIES,cityId)||typeof history!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
-  const rows=(await pool.query("SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND starts_at>now() AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published'))) ORDER BY starts_at DESC,id LIMIT 100",[cityId,history,uid])).rows;
-  return {trainings:await Promise.all(rows.map(async r=>view(r,await members(pool,r.id))))};
+  const rows=(await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND starts_at>$4 AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published'))) ORDER BY starts_at DESC,id LIMIT 100) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at DESC,s.id",[cityId,history,uid,new Date(now())])).rows;
+  return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },
  async checkin(uid,{trainingId,lat,lng}={}){
   if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
@@ -134,7 +134,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(!participants.some(m=>m.user_id===uid&&m.checked_in_at)||!participants.some(m=>m.user_id===targetUserId)||(uid!==r.owner_user_id&&targetUserId!==r.owner_user_id))throw fail('TRAINING_ACCESS_DENIED',403);
    await user(db,uid);
    const target=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[targetUserId])).rows[0];
-   if(!target)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
+   if(!target||target.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
    const ratings=Array.isArray(r.source_payload.ratings)?r.source_payload.ratings:[];
    if(ratings.some(x=>x.reviewerId===uid&&x.targetUserId===targetUserId))throw fail('TRAINING_ALREADY_RATED',409);
    const rating={trainingId,reviewerId:uid,targetUserId,stars,comment:str(comment,500),tags:Array.isArray(tags)?tags.filter(x=>typeof x==='string').slice(0,10).map(x=>str(x,80)):[],timestamp:now(),kind:uid===r.owner_user_id?'organizer_to_participant':'participant_to_organizer'};
@@ -153,7 +153,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at||(source==='organizer-completion')!==(r.owner_user_id===uid))throw fail('TRAINING_ACCESS_DENIED',403);
    const u=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
-   if(!u)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
+   if(!u||u.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
    const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},now());
    if(p.lastTrainingCredit?.dayKey===dayKey)throw fail('TRAINING_ALREADY_CREDITED',409);
    const total=Number(p.totalWorkouts||0)+1;

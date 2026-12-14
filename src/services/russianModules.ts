@@ -7,6 +7,7 @@ import {createRussianComplaintClient} from './russianComplaints';
 import {createRussianAnalyticsClient} from './russianAnalytics';
 import {createRussianRunClient} from './russianRuns';
 import {createRussianSocialClient} from './russianSocial';
+import {createRussianTrainingClient} from './russianTrainings';
 import {createRussianMessagingClient} from './russianMessaging';
 import {createRussianPushClient} from './russianPush';
 /** One module bundle per login, not per token rotation. Stale bundles
@@ -15,6 +16,6 @@ export function createRussianModules({auth,account,request,analyticsAllowed=()=>
  const {uid,sessionId}=account;
  const session=async()=>{const s=await auth.session();return s?.uid===uid&&s.sessionId===sessionId?s:null;};
  const options={uid,sessionId,session,request};
- return Object.freeze({scopeKey:'supabase:'+uid+':'+sessionId,social:createRussianSocialClient(options),messaging:createRussianMessagingClient(options),places:createRussianPlaceClient(options),economy:createRussianEconomyClient(options),business:createRussianBusinessClient(options),complaint:createRussianComplaintClient(options),analytics:createRussianAnalyticsClient({...options,allowed:analyticsAllowed}),runs:createRussianRunClient(options),push:createRussianPushClient(options),session});
+ return Object.freeze({scopeKey:'supabase:'+uid+':'+sessionId,social:createRussianSocialClient(options),messaging:createRussianMessagingClient(options),trainings:createRussianTrainingClient(options),places:createRussianPlaceClient(options),economy:createRussianEconomyClient(options),business:createRussianBusinessClient(options),complaint:createRussianComplaintClient(options),analytics:createRussianAnalyticsClient({...options,allowed:analyticsAllowed}),runs:createRussianRunClient(options),push:createRussianPushClient(options),session});
 }
 export type RussianModules=ReturnType<typeof createRussianModules>;

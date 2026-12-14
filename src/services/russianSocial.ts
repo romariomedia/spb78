@@ -1,6 +1,6 @@
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../../shared/feed-publication.js';
-import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION} from '../../server/public-consent.js';
+import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION} from '../../shared/public-consent-policy.js';
 import {object,string,identifier,boolean,number,count,timestamp,array,uniqueIds,safePhoto,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 export type ProfilePatch={bio?:string;sports?:string[];trainingLevel?:''|'beginner'|'amateur'|'advanced'|'pro';trainingTimes?:('morning'|'day'|'evening'|'weekend')[];activeLooking?:boolean;themeAccent?:string;themeSurface?:string;cityId?:'spb'|'khb';districtId?:string;birthDate?:string;hideBirthDate?:boolean;phone?:string;hidePhone?:boolean};
 const editable=['bio','sports','trainingLevel','trainingTimes','activeLooking','themeAccent','themeSurface','cityId','districtId','birthDate','hideBirthDate','phone','hidePhone'] as const;

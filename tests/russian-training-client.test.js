@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const b=await build({entryPoints:['src/services/russianTrainings.ts'],bundle:true,format:'esm',platform:'node',write:false});
+const {createRussianTrainingClient}=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].text).toString('base64'));
+const at='2027-01-02T00:00:00.000Z',json=v=>new Response(JSON.stringify(v),{headers:{'content-type':'application/json'}});
+const draft={title:'Synthetic training',sport:'football',description:'Fixture',participantsMax:2,lat:59.9386,lng:30.3141,dateKey:'2027-01-03',time:'15:00'};
+const training={...draft,id:'tr_fixture',createdBy:'a',cityId:'spb',status:'active',participantGender:'any',level:'amateur',participantIds:['a'],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};
+function fixture(handlers){let current={uid:'a',sessionId:'one',accessToken:'token'};const calls=[];const client=createRussianTrainingClient({uid:'a',sessionId:'one',session:async()=>current,request:async(path,init)=>{calls.push({path,init});assert.equal(init.headers.Authorization,'Bearer token');return handlers[path](init);}});return {client,calls,change:v=>{current=v;}};}
+test('create uses caller key and strips no unauthorized fields silently',async()=>{
+ const f=fixture({'/trainings/create':i=>{assert.equal(JSON.parse(i.body).requestId,'stable-draft');return json({training});}});
+ assert.equal((await f.client.create(draft,'stable-draft')).id,training.id);
+ await assert.rejects(f.client.create({...draft,isOfficial:true},'stable-draft'));
+ await assert.rejects(f.client.create({...draft,venueId:'venue-1'},'stable-draft'));
+ assert.equal(f.calls.length,1);
+});
+test('membership and credit must be server-confirmed for this account',async()=>{
+ const f=fixture({'/trainings/membership':()=>json({joined:true,participantIds:['a','b']}),'/trainings/credit':()=>json({total:1,credit:{id:'a_2027-01-02',userId:'b',trainingId:training.id,source:'organizer-completion',dayKey:'2027-01-02',timestamp:100,trainingTitle:'Fixture',sport:'football'}})});
+ assert.equal((await f.client.membership(training.id,true)).joined,true);
+ await assert.rejects(f.client.credit(training.id,'organizer-completion'));
+ await assert.rejects(f.client.membership(training.id,false));
+});
+test('group history cursor follows oldest returned message and invalidates on relogin',async()=>{
+ const m={id:'msg_fixture',senderId:'b',text:'Hi',createdAt:at};
+ const f=fixture({'/trainings/messages':()=>json({chatId:'training_'+training.id,archived:true,messages:[m],nextCursor:{before:at,beforeId:m.id}})});
+ assert.equal((await f.client.messages(training.id)).archived,true);
+ let finish;const pending=new Promise(r=>{finish=r;});const g=fixture({'/trainings/messages':()=>pending});const run=g.client.messages(training.id);await new Promise(r=>setImmediate(r));g.change({uid:'a',sessionId:'two',accessToken:'new'});finish(json({chatId:'training_'+training.id,archived:false,messages:[m],nextCursor:null}));await assert.rejects(run,/Аккаунт изменился/);
+});

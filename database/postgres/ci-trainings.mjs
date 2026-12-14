@@ -14,6 +14,10 @@ try{
  for(const id of [owner,member,outsider])await pool.query("INSERT INTO sb78.users(id,display_name,status,raw_profile) VALUES($1,'Synthetic training test','active',$2::jsonb)",[id,JSON.stringify({medalProgress:{cycleWorkouts:0}})]);
  const body={training,requestId:randomUUID()};
  const {training:t}=await service.create(owner,body);const trainingId=t.id;ids.push(trainingId);
+ assert.deepEqual((await service.list(owner,{cityId:'spb'})).trainings.find(x=>x.id===trainingId).participantIds,[owner]);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"isSuspended\":true}'::jsonb WHERE id=$1",[outsider]);
+ await deny(service.list(outsider,{cityId:'spb'}),'TRAINING_ACCOUNT_UNAVAILABLE');
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'isSuspended' WHERE id=$1",[outsider]);
  assert.equal((await service.create(owner,body)).training.id,trainingId);
  await deny(service.create(owner,{...body,training:{...training,title:'Changed'}}),'TRAINING_REQUEST_CONFLICT');
  await deny(service.update(member,{trainingId,training}),'TRAINING_ACCESS_DENIED');
@@ -22,6 +26,10 @@ try{
  assert.equal(joins.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(joins.find(x=>x.status==='rejected').reason.code,'TRAINING_FULL');
  const joined=joins[0].status==='fulfilled'?member:outsider,other=joined===member?outsider:member;
+ assert.equal((await service.list(owner,{cityId:'spb'})).trainings.find(x=>x.id===trainingId).participantIds.length,2);
+ await service.membership(joined,{trainingId,joined:false});
+ await deny(service.messages(joined,{trainingId}),'TRAINING_ACCESS_DENIED');
+ await service.membership(joined,{trainingId,joined:true});
  await deny(service.messages(other,{trainingId}),'TRAINING_ACCESS_DENIED');
  const msg={trainingId,requestId:randomUUID(),text:'Synthetic message'};
  const sent=await service.sendMessage(joined,msg);

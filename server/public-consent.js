@@ -1,4 +1,5 @@
-export const PUBLIC_DISSEMINATION_VERSION='SB78-PUBLIC-2026-10-26';
+import {PUBLIC_DISSEMINATION_VERSION,PUBLIC_CONSENT_GROUP_IDS} from '../shared/public-consent-policy.js';
+export {PUBLIC_DISSEMINATION_VERSION,PUBLIC_CONSENT_GROUP_IDS};
 
 export const PUBLIC_CONSENT_GROUPS=Object.freeze({
   identity:['name','age','gender','avatar'],
@@ -10,7 +11,7 @@ export const PUBLIC_CONSENT_GROUPS=Object.freeze({
   trainer:['personalTrainer']
 });
 
-export const PUBLIC_CONSENT_GROUP_IDS=Object.freeze(Object.keys(PUBLIC_CONSENT_GROUPS));
+if(Object.keys(PUBLIC_CONSENT_GROUPS).join(',')!==PUBLIC_CONSENT_GROUP_IDS.join(','))throw Error('PUBLIC_CONSENT_POLICY_MISMATCH');
 
 const clean=value=>typeof value==='string'?value.trim():'';
 const millis=value=>{
