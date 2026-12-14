@@ -68,7 +68,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     const workouts=Number(u.raw_profile?.totalWorkouts||0);
     if(!Number.isSafeInteger(workouts)||workouts<tier)throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
     // Row locks serialize claims; SKIP LOCKED avoids double allocating a physical reward.
-    const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND NOT EXISTS(SELECT 1 FROM sb78.box_claims c WHERE c.stock_id=s.id) ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier]);
+    const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND s.consumed_at IS NULL AND NOT EXISTS(SELECT 1 FROM sb78.box_claims c WHERE c.stock_id=s.id) ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier]);
     if(!s)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     let promo=null;
     if(s.category==='premium'){
@@ -76,6 +76,8 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
      const {rows:[p]}=await db.query("INSERT INTO sb78.premium_promos(code,owner_user_id,source,title,days,created_at) VALUES($1,$2,'box',$3,$4,$5) RETURNING *",[code,uid,s.title,s.premium_days,new Date(at)]);
      promo=promoView(p);
     }
+    const consumed=await db.query('UPDATE sb78.box_stock SET consumed_at=$2 WHERE id=$1 AND consumed_at IS NULL',[s.id,new Date(at)]);
+    if(consumed.rowCount!==1)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     await db.query('INSERT INTO sb78.box_claims(user_id,tier,stock_id,promo_code,claimed_at) VALUES($1,$2,$3,$4,$5)',[uid,tier,s.id,promo?.code??null,new Date(at)]);
     const reward=rewardView({...s,stock_id:s.id,claimed_at:new Date(at),promo_code:promo?.code});
     return {...await inventory(db,uid),reward,promo,alreadyClaimed:false};
