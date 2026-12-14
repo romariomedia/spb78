@@ -1,0 +1,41 @@
+import {randomUUID} from 'node:crypto';
+import {cleanSettings,isQuiet} from './notification-policy.js';
+export function createRussianPushOutbox({pool,deliver,now=Date.now}){
+ if(typeof deliver!=='function')throw Error('Push delivery adapter required');
+ async function finish(job,status,delay=0){
+  await pool.query("UPDATE sb78.push_outbox SET status=$3,next_attempt_at=clock_timestamp()+($4::int * interval '1 second'),lease_until=NULL,lease_token=NULL WHERE id=$1 AND lease_token=$2 AND status='processing'",[job.id,job.lease_token,status,delay]);
+ }
+ return {async runOnce(){
+  await pool.query("UPDATE sb78.push_outbox SET status='skipped',lease_until=NULL,lease_token=NULL WHERE status IN ('pending','processing') AND expires_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())");
+  const {rows}=await pool.query(`WITH candidate AS (
+   SELECT id FROM sb78.push_outbox WHERE expires_at>clock_timestamp() AND next_attempt_at<=clock_timestamp()
+   AND (status='pending' OR (status='processing' AND lease_until<=clock_timestamp()))
+   ORDER BY next_attempt_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+  ) UPDATE sb78.push_outbox q SET status='processing',lease_token=$1,lease_until=clock_timestamp()+interval '2 minutes'
+   FROM candidate WHERE q.id=candidate.id RETURNING q.*`,[randomUUID()]);
+  const job=rows[0];if(!job)return false;
+  try{
+   const {rows:eligible}=await pool.query(`SELECT u.raw_profile FROM sb78.chat_messages m
+    JOIN sb78.users u ON u.id=$2 JOIN sb78.users s ON s.id=m.sender_user_id
+    JOIN sb78.friendships f ON f.user_id=u.id AND f.friend_user_id=s.id
+    JOIN sb78.friendships g ON g.user_id=s.id AND g.friend_user_id=u.id
+    WHERE m.id=$1 AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')
+    AND u.status='active' AND s.status='active'
+    AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? s.id,false)
+    AND NOT COALESCE((s.raw_profile->'blockedUserIds') ? u.id,false)`,[job.message_id,job.recipient_user_id]);
+   if(!eligible.length){await finish(job,'skipped');return true;}
+   const profile=eligible[0].raw_profile||{},settings=cleanSettings(profile.notificationSettings);
+   if(!settings.messages){await finish(job,'skipped');return true;}
+   if(isQuiet(settings,now(),profile.cityId)){await finish(job,'pending',900);return true;}
+   if(job.attempts>=5){await finish(job,'failed');return true;}
+   const attempt=await pool.query("UPDATE sb78.push_outbox SET attempts=attempts+1 WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() RETURNING attempts",[job.id,job.lease_token]);
+   if(!attempt.rowCount)return true;
+   await deliver({eventId:job.id,recipientUserId:job.recipient_user_id,title:'SportBuddy78',message:'Новое сообщение',messageId:job.message_id});
+   await finish(job,'sent');
+  }catch{
+   await finish(job,job.attempts>=4?'failed':'pending',Math.min(3600,30*2**Math.min(job.attempts,7)));
+  }
+  return true;
+ }};
+}
