@@ -24,7 +24,8 @@ async function eligible(db,user,at){
 }
 async function event(db,r,actor,at){
  const recipient=actor===r.trainer_user_id?r.client_user_id:r.trainer_user_id;
- await db.query('INSERT INTO sb78.trainer_booking_events(id,booking_id,booking_version,recipient_user_id,actor_user_id,status,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(booking_id,booking_version,status) DO NOTHING',[randomUUID(),r.id,r.version,recipient,actor,r.status,new Date(at)]);
+ const inserted=await db.query('INSERT INTO sb78.trainer_booking_events(id,booking_id,booking_version,recipient_user_id,actor_user_id,status,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT(booking_id,booking_version,status) DO NOTHING RETURNING id',[randomUUID(),r.id,r.version,recipient,actor,r.status,new Date(at)]);
+ if(inserted.rowCount)await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,booking_event_id,kind) VALUES($1,$2,$3,'trainer_booking') ON CONFLICT DO NOTHING",['push_'+hash(['trainer_booking',inserted.rows[0].id]),recipient,inserted.rows[0].id]);
 }
 export function createRussianTrainerBookings({pool,now=Date.now}={}){
  if(!pool)throw fail('SOCIAL_NOT_CONFIGURED',503);

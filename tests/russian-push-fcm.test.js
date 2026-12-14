@@ -24,3 +24,20 @@ test('FCM does not send without eligible devices',async()=>{
  const messaging={sendEachForMulticast:async()=>assert.fail('Unexpected delivery')};
  assert.deepEqual(await createRussianFcmDelivery({devices,messaging})(event),{delivered:0});
 });
+
+test('booking FCM uses status-specific generic copy and no personal data',async()=>{
+ const devices={tokens:async()=>[{token:'device-a',platform:'android'}]};
+ const bodies=[];
+ const messaging={sendEachForMulticast:async payload=>{
+  bodies.push(payload.notification.body);
+  assert.equal(payload.data.kind,'trainer_booking');
+  assert.equal(payload.data.bookingEventId,'synthetic-booking-event');
+  assert.ok(!JSON.stringify(payload).includes('private'));
+  assert.equal('messageId' in payload.data,false);
+  return {successCount:1,responses:[{success:true}]};
+ }};
+ const deliver=createRussianFcmDelivery({devices,messaging});
+ for(const bookingStatus of ['pending','accepted','rejected','cancelled'])await deliver({...event,kind:'trainer_booking',bookingStatus,bookingEventId:'synthetic-booking-event',note:'private'});
+ assert.equal(new Set(bodies).size,4);
+ await assert.rejects(deliver({...event,kind:'trainer_booking',bookingStatus:'invalid',bookingEventId:'synthetic-booking-event'}),/Invalid booking push event/);
+});

@@ -6,11 +6,13 @@ export function createRussianFcmDelivery({devices,messaging}){
  return async function deliver(event){
   const entries=(await devices.tokens(event.recipientUserId)).filter(d=>d.platform==='android'||d.platform==='web');
   if(!entries.length)return {delivered:0};
-  const kind=event.kind==='match'?'match':'direct_message';
+  const kind=event.kind==='trainer_booking'?'trainer_booking':event.kind==='match'?'match':'direct_message';
+  const bookingMessages={pending:'Новая заявка на персональную тренировку',accepted:'Заявка на тренировку подтверждена',rejected:'Заявка на тренировку отклонена',cancelled:'Заявка на тренировку отменена'};
+  if(kind==='trainer_booking'&&(!Object.hasOwn(bookingMessages,event.bookingStatus)||typeof event.bookingEventId!=='string'||!event.bookingEventId))throw Error('Invalid booking push event');
   const result=await messaging.sendEachForMulticast({
    tokens:entries.map(d=>d.token),
-   notification:{title:'SportBuddy78',body:kind==='match'?'Новая взаимная симпатия':'Новое сообщение'},
-   data:{eventId:String(event.eventId),kind,...(kind==='match'?{notificationId:String(event.notificationId)}:{messageId:String(event.messageId)})},
+   notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':'Новое сообщение'},
+   data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:{messageId:String(event.messageId)})},
    android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId)}},
    webpush:{notification:{tag:String(event.eventId)}}
   });

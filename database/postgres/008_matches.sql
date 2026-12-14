@@ -39,11 +39,17 @@ ALTER TABLE sb78.notifications ADD CONSTRAINT notifications_reference_check CHEC
 CREATE UNIQUE INDEX IF NOT EXISTS notifications_match_version_idx ON sb78.notifications(recipient_user_id,match_version) WHERE kind='match';
 ALTER TABLE sb78.push_outbox ALTER COLUMN message_id DROP NOT NULL;
 ALTER TABLE sb78.push_outbox ADD COLUMN IF NOT EXISTS notification_id uuid REFERENCES sb78.notifications(id) ON DELETE CASCADE;
+-- Do not downgrade constraints if a later migration already added booking events.
+DO $$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='sb78' AND table_name='push_outbox' AND column_name='booking_event_id') THEN
 ALTER TABLE sb78.push_outbox DROP CONSTRAINT IF EXISTS push_outbox_kind_check;
 ALTER TABLE sb78.push_outbox ADD CONSTRAINT push_outbox_kind_check CHECK(kind IN ('direct_message','match'));
 ALTER TABLE sb78.push_outbox DROP CONSTRAINT IF EXISTS push_outbox_reference_check;
 ALTER TABLE sb78.push_outbox ADD CONSTRAINT push_outbox_reference_check CHECK(
  (kind='direct_message' AND message_id IS NOT NULL AND notification_id IS NULL) OR
  (kind='match' AND notification_id IS NOT NULL AND message_id IS NULL));
+ END IF;
+END $$;
 CREATE UNIQUE INDEX IF NOT EXISTS push_outbox_notification_idx ON sb78.push_outbox(notification_id) WHERE notification_id IS NOT NULL;
 COMMIT;
