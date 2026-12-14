@@ -1,4 +1,4 @@
-import {claimFromPassport,claimFingerprint,verificationRequestId} from './sport-id-verification.js';
+import {claimFromPassport,claimFingerprint,verificationRequestId,applyVerifiedClaims} from './sport-id-verification.js';
 import {sanitizeSportPassportDraft,levelLabel} from './sport-passport.js';
 import {randomUUID} from 'node:crypto';
 import {trainingDay} from '../shared/cities.js';
@@ -6,6 +6,13 @@ const PUBLIC_VERSION='SB78-SPORT-ID-PUBLIC-2026-10-26';
 const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workouts:5,days:30}};
 const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
+// Only server-reviewed requests can contribute a badge; the helper compares the
+// fingerprint against the current passport and never exposes evidence or notes.
+const verifiedProfile=(profile,raw)=>{
+ const claims=Object.values(raw.sportVerificationRequests||{}).filter(r=>r.status==='approved').map(r=>({...r,status:'verified'}));
+ const verified=applyVerifiedClaims(profile,claims);
+ return {...profile,rankVerification:verified.rankVerification,declaredAchievements:verified.achievements};
+};
 export function createRussianSportIdService({pool,now=Date.now}){
  return {async verificationRequests(uid){
   const {rows:[u]}=await pool.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
@@ -26,8 +33,9 @@ export function createRussianSportIdService({pool,now=Date.now}){
    const id=verificationRequestId(uid,claim),fingerprint=claimFingerprint(claim);
    const requests=raw.sportVerificationRequests||{};
    const prior=requests[id];
-   if(prior?.status==='pending'&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_PENDING',409);
-   const request={id,...claim,fingerprint,officialUrl,note:typeof input.note==='string'?input.note.trim().slice(0,800):'',status:'pending',createdAt:new Date(now()).toISOString()};
+   if(prior?.status==='pending'&&prior.requestVersion&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_PENDING',409);
+   if(prior?.status==='approved'&&prior.fingerprint===fingerprint)throw fail('SOCIAL_VERIFICATION_ALREADY_APPROVED',409);
+   const request={id,...claim,fingerprint,requestVersion:randomUUID(),officialUrl,note:typeof input.note==='string'?input.note.trim().slice(0,800):'',status:'pending',createdAt:new Date(now()).toISOString()};
    await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportVerificationRequests}',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify({...requests,[id]:request})]);
    await db.query('COMMIT');
    return {request};
@@ -37,8 +45,8 @@ export function createRussianSportIdService({pool,now=Date.now}){
   const {rows:[u]}=await pool.query("SELECT display_name,raw_profile FROM sb78.users WHERE status='active' AND raw_profile#>>'{sportPassport,publicSlug}'=$1 AND raw_profile#>'{sportPassport,publicEnabled}'='true'::jsonb AND raw_profile#>'{sportPassport,publicConsent,active}'='true'::jsonb AND raw_profile#>>'{sportPassport,publicConsent,version}'=$2 AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[slug,PUBLIC_VERSION]);
   if(!u)throw fail('SOCIAL_PASSPORT_NOT_FOUND',404);
   const raw=u.raw_profile||{},draft=raw.sportPassport||{},sports=Array.isArray(raw.sports)?raw.sports:[];
-  const p=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:''},sports);
-  return {sportId:{identity:{name:u.display_name||'Спортсмен'},profile:{mainSport:p.mainSport,level:p.level,levelLabel:levelLabel(p.level),rankTitle:p.rankTitle,rankVerification:'declared',yearsExperience:p.yearsExperience,declaredAchievements:p.declaredAchievements},stats:{totalWorkouts:Number(raw.totalWorkouts||0)},achievements:p.declaredAchievements,officialResults:[],public:{enabled:true,slug}}};
+  const p=verifiedProfile(sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:''},sports),raw);
+  return {sportId:{identity:{name:u.display_name||'Спортсмен'},profile:{mainSport:p.mainSport,level:p.level,levelLabel:levelLabel(p.level),rankTitle:p.rankTitle,rankVerification:p.rankVerification,yearsExperience:p.yearsExperience,declaredAchievements:p.declaredAchievements},stats:{totalWorkouts:Number(raw.totalWorkouts||0)},achievements:p.declaredAchievements,officialResults:[],public:{enabled:true,slug}}};
  },async publication(uid,body={}){
   const {operation,confirmed,version}=body;
   if(!['grant','revoke'].includes(operation))throw fail('SOCIAL_INVALID_INPUT',400);
@@ -66,11 +74,12 @@ export function createRussianSportIdService({pool,now=Date.now}){
    if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    const raw=u.raw_profile||{},sports=Array.isArray(raw.sports)?raw.sports:[];
    let profile;
-   try{profile=sanitizeSportPassportDraft({...input,publicEnabled:raw.sportPassport?.publicConsent?.active===true&&raw.sportPassport?.publicConsent?.version===PUBLIC_VERSION,publicSlug:raw.sportPassport?.publicSlug||''},sports);profile.publicConsent=raw.sportPassport?.publicConsent||null;}
+   try{profile=sanitizeSportPassportDraft({...input,publicEnabled:raw.sportPassport?.publicConsent?.active===true&&raw.sportPassport?.publicConsent?.version===PUBLIC_VERSION,publicSlug:raw.sportPassport?.publicSlug||''},sports);profile.publicConsent=raw.sportPassport?.publicConsent||null;
+    if(new Set(profile.declaredAchievements.map(a=>a.id)).size!==profile.declaredAchievements.length)throw Error('Duplicate achievement ID');}
    catch{throw fail('SOCIAL_INVALID_INPUT',400);}
    await db.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{sportPassport}',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify(profile)]);
    await db.query('COMMIT');
-   return {profile:{...profile,levelLabel:levelLabel(profile.level)}};
+   return {profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)}};
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  },async state(uid){
   const {rows:[u]}=await pool.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
@@ -79,7 +88,7 @@ export function createRussianSportIdService({pool,now=Date.now}){
   const draft=raw.sportPassport||{};
   const sports=Array.isArray(raw.sports)?raw.sports:[];
   const profile=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:'',publicEnabled:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION,publicSlug:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION?draft.publicSlug:''},sports);
-  return {profile:{...profile,levelLabel:levelLabel(profile.level)},progress,medals:Object.values(progress.totals).reduce((a,b)=>a+Number(b||0),0),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
+  return {profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)},progress,medals:Object.values(progress.totals).reduce((a,b)=>a+Number(b||0),0),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
  },async rewards(uid){
   const {rows}=await pool.query("SELECT r.code,r.tier,r.premium_days,r.created_at,r.redeemed_at FROM sb78.medal_rewards r JOIN sb78.users u ON u.id=r.user_id WHERE r.user_id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY r.created_at DESC,r.code LIMIT 100",[uid]);
   return {rewards:rows.map(r=>({code:r.code,tier:r.tier,days:r.premium_days,createdAt:r.created_at,redeemedAt:r.redeemed_at}))};

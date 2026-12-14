@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianSportIdService} from '../../server/russian-sport-id.js';
+import {createRussianSportVerificationAdmin} from '../../server/russian-sport-verification-admin.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool();
 const a=randomUUID(),b=randomUUID();
@@ -81,6 +82,47 @@ try{
  await assert.rejects(service.verificationRequests(a),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(service.requestVerification(a,submission),{code:'SOCIAL_ACCESS_DENIED'});
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'isSuspended' WHERE id=$1",[a]);
+ // Admin review is not reachable through the user HTTP API. The fixture
+ // authorizer simulates a separate, validated administrator session.
+ assert.throws(()=>createRussianSportVerificationAdmin({pool}),{code:'ADMIN_CONFIG_REQUIRED'});
+ const admin=createRussianSportVerificationAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture-admin'?{authorized:true,email:'admin@example.test'}:null});
+ const review=(request,operation='approve',note='')=>({userId:a,requestId:request.id,expectedVersion:request.requestVersion,operation,note});
+ await assert.rejects(admin.review('ordinary-user',{...review(rankRequest),authorized:true,email:'forged@example.test'}),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(admin.review('fixture-admin',{...review(rankRequest),userId:b}),{code:'ADMIN_VERIFICATION_NOT_FOUND'});
+ await assert.rejects(admin.review('fixture-admin',{...review(rankRequest),expectedVersion:'stale'}),{code:'ADMIN_VERIFICATION_STALE'});
+ const approvals=await Promise.allSettled([admin.review('fixture-admin',review(rankRequest)),admin.review('fixture-admin',review(rankRequest))]);
+ assert.equal(approvals.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(approvals.find(x=>x.status==='rejected').reason.code,'ADMIN_VERIFICATION_STALE');
+ const approved=approvals.find(x=>x.status==='fulfilled').value.request;
+ assert.equal(approved.status,'approved');
+ assert.equal((await service.state(a)).profile.rankVerification,'verified');
+ await assert.rejects(service.requestVerification(a,submission),{code:'SOCIAL_VERIFICATION_ALREADY_APPROVED'});
+ const approvedPublication=await service.publication(a,{operation:'grant',confirmed:true,version});
+ const publicApproved=(await service.publicPassport(approvedPublication.publicSlug)).sportId;
+ assert.equal(publicApproved.profile.rankVerification,'verified');
+ for(const privateValue of [rankRequest.id,rankRequest.fingerprint,submission.note,submission.officialUrl,approved.requestVersion,'admin@example.test']){
+  assert.equal(JSON.stringify(publicApproved).includes(privateValue),false);
+ }
+ await service.updatePassport(a,{level:'pro',rankTitle:'Updated rank',declaredAchievements:[{id:'result-one',title:'Changed result'}]});
+ await assert.rejects(admin.review('fixture-admin',review(achievementRequest)),{code:'ADMIN_VERIFICATION_STALE'});
+ await assert.rejects(admin.review('fixture-admin',review(achievementRequest,'reject','x')),{code:'ADMIN_INVALID_INPUT'});
+ const rejected=(await admin.review('fixture-admin',review(achievementRequest,'reject','Result changed'))).request;
+ assert.equal(rejected.status,'rejected');
+ const resubmitted=(await service.requestVerification(a,{claimType:'achievement',claimId:'result-one',officialUrl:'https://example.test/updated'})).request;
+ assert.notEqual(resubmitted.requestVersion,achievementRequest.requestVersion);
+ await assert.rejects(admin.review('fixture-admin',review(achievementRequest)),{code:'ADMIN_VERIFICATION_STALE'});
+ await admin.review('fixture-admin',review(resubmitted));
+ assert.equal((await service.state(a)).profile.declaredAchievements[0].verification,'verified');
+ await service.updatePassport(a,{level:'pro',rankTitle:'Updated rank',declaredAchievements:[{id:'result-one',title:'Different result'}]});
+ assert.equal((await service.state(a)).profile.declaredAchievements[0].verification,'declared');
+ await admin.review('fixture-admin',review(approved,'revoke','Verification withdrawn'));
+ assert.equal((await service.state(a)).profile.rankVerification,'declared');
+ assert.equal((await service.publicPassport(approvedPublication.publicSlug)).sportId.profile.rankVerification,'declared');
+ await service.publication(a,{operation:'revoke'});
+ const decisions=await pool.query('SELECT action,admin_email FROM sb78.admin_audit WHERE entity_id=ANY($1::varchar[])',[ [rankRequest.id,achievementRequest.id] ]);
+ assert.equal(decisions.rows.length,4);
+ assert.ok(decisions.rows.every(r=>r.admin_email==='admin@example.test'));
+ await assert.rejects(pool.query("DELETE FROM sb78.admin_audit WHERE entity_id=$1",[rankRequest.id]),{code:'42501'});
  const first=await Promise.all([service.claim(a),service.claim(a)]);
  assert.equal(first.filter(r=>r.rewardGiven).length,1);
  let result;

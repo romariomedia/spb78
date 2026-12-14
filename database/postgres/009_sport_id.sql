@@ -32,4 +32,6 @@ CREATE INDEX IF NOT EXISTS sport_passport_consent_user_idx ON sb78.sport_passpor
 CREATE UNIQUE INDEX IF NOT EXISTS sport_passport_slug_idx ON sb78.users ((raw_profile#>>'{sportPassport,publicSlug}')) WHERE COALESCE(raw_profile#>>'{sportPassport,publicSlug}','')<>'';
 REVOKE ALL ON sb78.sport_passport_consent_events FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
 GRANT SELECT,INSERT ON sb78.sport_passport_consent_events TO sb78_runtime;
+-- Administrative decisions are append-only for the application role.
+REVOKE UPDATE,DELETE,TRUNCATE ON sb78.admin_audit FROM sb78_runtime;
 COMMIT;

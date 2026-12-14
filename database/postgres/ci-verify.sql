@@ -18,6 +18,9 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.public_consent_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.public_consent_events','DELETE') OR NOT has_table_privilege('sb78_runtime','sb78.public_consent_events','INSERT') THEN
     RAISE EXCEPTION 'Consent evidence must be append-only for runtime';
   END IF;
+  IF has_table_privilege('sb78_runtime','sb78.admin_audit','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','TRUNCATE') OR NOT has_table_privilege('sb78_runtime','sb78.admin_audit','INSERT') THEN
+    RAISE EXCEPTION 'Administrative audit must be append-only for runtime';
+  END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
   END IF;
