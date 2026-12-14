@@ -23,12 +23,16 @@ async function view(db,r,uid,at){
  return {id:r.id,kind:r.kind,catalogId:r.catalog_id,title:r.title,startsAt:new Date(r.starts_at).getTime(),capacity:r.capacity,count:m.count,joined:m.joined,owner:r.owner_user_id===uid,archived:archived(r,at),status:r.status,...r.details};
 }
 async function requireJoined(db,id,uid){if(!(await db.query('SELECT 1 FROM sb78.city_meeting_members WHERE meeting_id=$1 AND user_id=$2 AND joined',[id,uid])).rowCount)throw fail('DENIED',403);}
+async function unread(db,r,u){
+ const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[]))",[r.id,u.id,blocked(u)]);
+ return q.n;
+}
 async function change(db,r,uid,joined,at){
  const old=await view(db,r,uid,at);if(old.joined===joined)return old;
  if(!joined&&r.owner_user_id===uid)throw fail('DENIED',403);
  if(joined&&(r.status!=='open'||Date.parse(r.starts_at)<=at))throw fail('CLOSED',409);
  if(joined&&old.count>=r.capacity)throw fail('FULL',409);
- await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id,joined) VALUES($1,$2,$3) ON CONFLICT(meeting_id,user_id) DO UPDATE SET joined=EXCLUDED.joined',[r.id,uid,joined]);return view(db,r,uid,at);
+ await db.query('INSERT INTO sb78.city_meeting_members(meeting_id,user_id,joined,last_read_seq) VALUES($1,$2,$3,COALESCE((SELECT max(message_seq) FROM sb78.city_meeting_messages WHERE meeting_id=$1),0)) ON CONFLICT(meeting_id,user_id) DO UPDATE SET joined=EXCLUDED.joined,last_read_seq=GREATEST(sb78.city_meeting_members.last_read_seq,EXCLUDED.last_read_seq)',[r.id,uid,joined]);return view(db,r,uid,at);
 }
 export function createRussianCityMeetings({pool,now=Date.now}={}){
  return Object.freeze({
@@ -41,7 +45,7 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
  async inbox(uid){
   return tx(pool,async db=>{const u=await actor(db,uid),at=now();
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND c.published AND NOT c.archived AND (m.status='open' AND m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END > $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at,m.id LIMIT 101",[uid,new Date(at),blocked(u)]);
-   return {meetings:await Promise.all(rows.slice(0,100).map(r=>view(db,r,uid,at))),hasMore:rows.length>100};
+   return {meetings:await Promise.all(rows.slice(0,100).map(async r=>({...await view(db,r,uid,at),unreadCount:await unread(db,r,u)}))),hasMore:rows.length>100};
   });
  },
  async list(uid,{kind,catalogId}={}){
@@ -79,11 +83,20 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
   });
  },
  async cancel(uid,{meetingId}={}){return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);if(r.owner_user_id!==uid)throw fail('DENIED',403);const {rows:[x]}=await db.query("UPDATE sb78.city_meetings SET status='cancelled' WHERE id=$1 RETURNING *",[r.id]);return {meeting:await view(db,x,uid,now())};});},
+ async read(uid,{meetingId,messageId}={}){
+  if(!idOk(messageId))throw fail('INVALID');
+  return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
+   const {rows:[m]}=await db.query("SELECT m.message_seq FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
+   if(!m)throw fail('NOT_FOUND',404);
+   await db.query("UPDATE sb78.city_meeting_members SET last_read_seq=GREATEST(last_read_seq,$3::bigint) WHERE meeting_id=$1 AND user_id=$2 AND joined",[r.id,uid,m.message_seq]);
+   return {meetingId:r.id,unreadCount:await unread(db,r,u)};
+  });
+ },
  async history(uid,{meetingId,cursor=null}={}){
   if(cursor!==null&&(!cursor||!idOk(cursor.id)||typeof cursor.at!=='string'||!Number.isFinite(Date.parse(cursor.at))))throw fail('INVALID');
   return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4::timestamptz,$5::varchar)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51",[r.id,uid,blocked(u),cursor?.at??null,cursor?.id??null]);
-   const page=rows.slice(0,50),last=page.at(-1);return {archived:archived(r,now()),messages:page.reverse().map(m=>({id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:m.sender_user_id===uid})),nextCursor:rows.length>50?{id:last.id,at:new Date(last.created_at).toISOString()}:null};
+   const page=rows.slice(0,50),last=page.at(-1);return {archived:archived(r,now()),readThroughId:page.reduce((latest,m)=>!latest||BigInt(m.message_seq)>BigInt(latest.message_seq)?m:latest,null)?.id??null,messages:page.reverse().map(m=>({id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:m.sender_user_id===uid})),nextCursor:rows.length>50?{id:last.id,at:new Date(last.created_at).toISOString()}:null};
   });
  },
  async send(uid,{meetingId,requestId,text}={}){

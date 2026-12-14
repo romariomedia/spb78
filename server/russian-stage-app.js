@@ -40,7 +40,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.get('/run/courses',async(req,res)=>res.json(await runs.courses((await account(tokenFrom(req))).uid)));
  }
  app.use(express.json({limit:'16kb',strict:true}));
- if(cityMeetings)for(const method of ['inbox','archive','list','create','attend','membership','cancel','history','send'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
+ if(cityMeetings)for(const method of ['inbox','archive','list','create','attend','membership','cancel','history','read','send'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
  if(cityDirectory)app.post('/city/catalog',async(req,res)=>res.json(await cityDirectory.list((await account(tokenFrom(req))).uid,req.body)));
  if(places)app.post('/places/list',async(req,res)=>res.json(await places.list((await account(tokenFrom(req))).uid,req.body)));
  if(businessCrm){

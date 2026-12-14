@@ -17,7 +17,16 @@ try{
  assert.ok((await svc.inbox(owner)).meetings.some(x=>x.id===m.id));
  assert.ok((await svc.inbox(member)).meetings.some(x=>x.id===m.id));
  assert.ok(!(await svc.inbox(other)).meetings.some(x=>x.id===m.id));
- const msg={meetingId:m.id,requestId:randomUUID(),text:'Fixture message'};assert.equal((await svc.send(member,msg)).message.id,(await svc.send(member,msg)).message.id);
+ const msg={meetingId:m.id,requestId:randomUUID(),text:'Fixture message'};const sent=(await svc.send(member,msg)).message;assert.equal(sent.id,(await svc.send(member,msg)).message.id);
+ const count=async(uid,id=m.id)=>(await svc.inbox(uid)).meetings.find(x=>x.id===id)?.unreadCount;
+ assert.equal(await count(owner),1);assert.equal(await count(member),0);
+ await assert.rejects(svc.read(other,{meetingId:m.id,messageId:sent.id}),{code:'CITY_MEETING_DENIED'});
+ assert.equal((await svc.read(owner,{meetingId:m.id,messageId:sent.id})).unreadCount,0);
+ const sent2=(await svc.send(member,{...msg,requestId:randomUUID()})).message;assert.equal(await count(owner),1);
+ assert.equal((await svc.read(owner,{meetingId:m.id,messageId:sent.id})).unreadCount,1);
+ assert.equal((await svc.history(owner,{meetingId:m.id})).readThroughId,sent2.id);
+ assert.equal((await svc.read(owner,{meetingId:m.id,messageId:sent2.id})).unreadCount,0);
+ await assert.rejects(svc.read(owner,{meetingId:m.id,messageId:randomUUID()}),{code:'CITY_MEETING_NOT_FOUND'});
  await svc.membership(member,{meetingId:m.id,joined:false});await assert.rejects(svc.history(member,{meetingId:m.id}),{code:'CITY_MEETING_DENIED'});assert.ok(!(await svc.inbox(member)).meetings.some(x=>x.id===m.id));
  await svc.membership(member,{meetingId:m.id,joined:true});await svc.cancel(owner,{meetingId:m.id});assert.equal((await svc.history(member,{meetingId:m.id})).archived,true);await assert.rejects(svc.send(member,{...msg,requestId:randomUUID()}),{code:'CITY_MEETING_CLOSED'});
  const {meeting:f}=await svc.attend(a,{catalogId:eventId,joined:true});assert.equal(f.count,1);await assert.rejects(svc.history(b,{meetingId:f.id}),{code:'CITY_MEETING_DENIED'});await svc.attend(b,{catalogId:eventId,joined:true});assert.equal((await svc.history(b,{meetingId:f.id})).archived,false);at+=31*3600000;assert.equal((await svc.history(b,{meetingId:f.id})).archived,true);await assert.rejects(svc.attend(owner,{catalogId:eventId,joined:true}),{code:'CITY_MEETING_CLOSED'});
