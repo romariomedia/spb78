@@ -5,7 +5,7 @@ import {RussianAdminPlacesPanel} from './RussianAdminPlacesPanel';
 import {RussianAdminReportsPanel} from './RussianAdminReportsPanel';
 import {RussianAdminModerationPanel} from './RussianAdminModerationPanel';
 import {RussianAdminRewardsPanel,RussianAdminVerificationPanel} from './RussianAdminRewardsPanel';
-import type {RussianAdminClient,AdminSubject,AdminOperation} from '../services/russianAdmin';
+import {RussianAdminError,type RussianAdminClient,type AdminSubject,type AdminOperation} from '../services/russianAdmin';
 type Props={source:RussianAdminClient};
 const money=(n:number)=>n.toLocaleString('ru-RU')+' ₽';
 const date=(s:string|null)=>s?new Date(s).toLocaleDateString('ru-RU'):'—';
@@ -48,11 +48,18 @@ function AdminSections(props:EconomyProps){
  const switchSection=(id:typeof section)=>{if(id===section)return;if(guard&&!window.confirm('В текущем разделе есть несохранённые изменения или незавершённая операция. Перейти без сохранения?'))return;setGuard(false);setSection(id);};
  const [section,setSection]=useState<'economy'|'rewards'|'verification'|'moderation'|'reports'|'places'|'partners'|'analytics'>('economy');
  return <div className="space-y-3"><nav aria-label="Разделы администратора" className="flex flex-wrap gap-2">{([['economy','Экономика'],['rewards','Награды'],['verification','Верификация'],['moderation','Модерация'],['reports','Жалобы'],['places','Каталоги'],['partners','Партнёры'],['analytics','Аналитика']] as const).map(([id,label])=><button key={id} className="sb-profile-outline" aria-pressed={section===id} onClick={()=>switchSection(id)}>{label}</button>)}<button className="sb-profile-outline" onClick={()=>{if(!guard||window.confirm('Выйти без сохранения изменений?'))props.onLogout();}}>Выйти</button></nav>
- {section==='economy'?<Economy {...props}/>:section==='rewards'?<RussianAdminRewardsPanel source={props.source} onExpired={props.onExpired}/>:section==='verification'?<RussianAdminVerificationPanel source={props.source} onExpired={props.onExpired}/>:section==='moderation'?<RussianAdminModerationPanel source={props.source} onExpired={props.onExpired}/>:section==='reports'?<RussianAdminReportsPanel source={props.source} onExpired={props.onExpired}/>:section==='places'?<RussianAdminPlacesPanel source={props.source} onExpired={props.onExpired} onGuardChange={setGuard}/>:section==='partners'?<RussianAdminPartnersPanel source={props.source} onExpired={props.onExpired}/>:<RussianAdminAnalyticsPanel source={props.source} onExpired={props.onExpired}/>}</div>;
+ {section==='economy'?<Economy {...props} onGuardChange={setGuard}/>:section==='rewards'?<RussianAdminRewardsPanel source={props.source} onExpired={props.onExpired}/>:section==='verification'?<RussianAdminVerificationPanel source={props.source} onExpired={props.onExpired}/>:section==='moderation'?<RussianAdminModerationPanel source={props.source} onExpired={props.onExpired}/>:section==='reports'?<RussianAdminReportsPanel source={props.source} onExpired={props.onExpired}/>:section==='places'?<RussianAdminPlacesPanel source={props.source} onExpired={props.onExpired} onGuardChange={setGuard}/>:section==='partners'?<RussianAdminPartnersPanel source={props.source} onExpired={props.onExpired}/>:<RussianAdminAnalyticsPanel source={props.source} onExpired={props.onExpired}/>}</div>;
 }
-function Economy({source,onLogout,onExpired}:EconomyProps){
+function Economy({source,onLogout,onExpired,onGuardChange}:EconomyProps&{onGuardChange:(blocked:boolean)=>void}){
  const [prices,setPrices]=useState<Awaited<ReturnType<RussianAdminClient['premiumPrices']>>|null>(null);
  const [cfg,setCfg]=useState<Awaited<ReturnType<RussianAdminClient['businessSettings']>>|null>(null);
+ type Prices=Awaited<ReturnType<RussianAdminClient['premiumPrices']>>;
+ type Config=Awaited<ReturnType<RussianAdminClient['businessSettings']>>;
+ const [basePrices,setBasePrices]=useState<Prices|null>(null),[baseCfg,setBaseCfg]=useState<Config|null>(null);
+ const [stale,setStale]=useState<string[]>([]),[settingsRev,setSettingsRev]=useState(0),[settingsLoading,setSettingsLoading]=useState(true);
+ const premiumDirty=!!prices&&!!basePrices&&JSON.stringify(prices)!==JSON.stringify(basePrices);
+ const planDirty=(subject:AdminSubject)=>!!cfg&&!!baseCfg&&JSON.stringify(cfg.plans.find(x=>x.subjectType===subject))!==JSON.stringify(baseCfg.plans.find(x=>x.subjectType===subject));
+ const dirty=premiumDirty||!!cfg?.plans.some(x=>planDirty(x.subjectType));
  const [crm,setCrm]=useState<Awaited<ReturnType<RussianAdminClient['crm']>>|null>(null);
  const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[filter,setFilter]=useState<AdminSubject|'all'>('all');
  const [cursor,setCursor]=useState<NonNullable<Awaited<ReturnType<RussianAdminClient['crm']>>['nextCursor']>|null>(null);
@@ -61,12 +68,20 @@ function Economy({source,onLogout,onExpired}:EconomyProps){
  const [selected,setSelected]=useState<{subjectType:AdminSubject;subjectId:string}|null>(null),[operation,setOperation]=useState<AdminOperation>('grant');
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[source]);
+ const protectedEdit=dirty||busy||!!reason.trim()||!!selected;
+ useEffect(()=>{onGuardChange(protectedEdit);return()=>onGuardChange(false);},[protectedEdit,onGuardChange]);
+ useEffect(()=>{if(!protectedEdit)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[protectedEdit]);
  function fail(e:unknown){if(!source.getSession()){onExpired();return;}setError(e instanceof Error?e.message:'Ошибка операции.');}
  useEffect(()=>{
-  let live=true;const c=new AbortController();setPrices(null);setCfg(null);
-  Promise.all([source.premiumPrices(c.signal),source.businessSettings(c.signal)]).then(([p,b])=>{if(live){setPrices(p);setCfg(b);}}).catch(e=>{if(live)fail(e);});
+  let live=true;const c=new AbortController();setSettingsLoading(true);
+  Promise.allSettled([source.premiumPrices(c.signal),source.businessSettings(c.signal)]).then(([p,b])=>{
+   if(!live)return;
+   if(p.status==='fulfilled'){setPrices(p.value);setBasePrices(p.value);setStale(old=>old.filter(x=>x!=='premium'));}else fail(p.reason);
+   if(b.status==='fulfilled'){setCfg(b.value);setBaseCfg(b.value);setStale(old=>old.filter(x=>x==='premium'));}else fail(b.reason);
+   setSettingsLoading(false);
+  });
   return()=>{live=false;c.abort();};
- },[source,rev]);
+ },[source,settingsRev]);
  useEffect(()=>{
   let live=true;const c=new AbortController();setCrm(null);
   source.crm({search:query,subjectType:filter,cursor},c.signal).then(p=>{if(live)setCrm(p);}).catch(e=>{if(live)fail(e);});
@@ -78,15 +93,23 @@ function Economy({source,onLogout,onExpired}:EconomyProps){
   catch(e){if(!c.signal.aborted)fail(e);}
   finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}
  }
+ async function saveTariff(key:string,fn:(signal:AbortSignal)=>Promise<void>){
+  const c=life.current;if(!c||lock.current||settingsLoading||stale.includes(key))return;
+  lock.current=true;setBusy(true);setError('');setNotice('');
+  try{await fn(c.signal);if(!c.signal.aborted)setNotice('Тариф сохранён. Другие черновики не изменены.');}
+  catch(e){if(!c.signal.aborted){if(e instanceof RussianAdminError&&e.status===409){setStale(old=>[...new Set([...old,key])]);setError('Версия тарифа изменилась. Черновик сохранён. Сверьте изменения и обновите данные перед повторным сохранением.');}else fail(e);}}
+  finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}
+ }
+ function refreshSettings(){if(busy||settingsLoading)return;if(dirty&&!window.confirm('Загрузить актуальные тарифы и отказаться от несохранённых правок?'))return;setError('');setNotice('');setSettingsRev(n=>n+1);setRev(n=>n+1);}
  return <section className="sb-elite-card p-4 space-y-4">
-  <header className="flex items-center justify-between"><div><p className="text-xs text-lime-300">АДМИНИСТРИРОВАНИЕ</p><h2 className="text-xl font-black">Экономика и CRM</h2></div><button className="sb-profile-outline" onClick={onLogout}>Выйти</button></header>
+  <header className="flex items-center justify-between"><div><p className="text-xs text-lime-300">АДМИНИСТРИРОВАНИЕ</p><h2 className="text-xl font-black">Экономика и CRM</h2></div><button className="sb-profile-outline" onClick={()=>{if(!protectedEdit||window.confirm('Выйти без сохранения изменений?'))onLogout();}}>Выйти</button></header>
   <p className="text-xs text-slate-400">Изолированная миграционная версия. Реальная оплата не подключена.</p>
   {error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
-  <button className="sb-profile-outline" disabled={busy} onClick={()=>{setError('');setNotice('');setRev(x=>x+1);}}>Обновить</button>
-  {prices&&<div className="space-y-2"><h3 className="font-bold">Тарифы Premium</h3><fieldset disabled={busy} className="grid grid-cols-2 gap-2"><label className="text-xs">30 дней, ₽<input className={field} type="number" min={1} value={prices.monthlyRub} onChange={e=>setPrices({...prices,monthlyRub:Number(e.target.value)})}/></label><label className="text-xs">365 дней, ₽<input className={field} type="number" min={1} value={prices.yearlyRub} onChange={e=>setPrices({...prices,yearlyRub:Number(e.target.value)})}/></label></fieldset><button className="sb-elite-action" disabled={busy} onClick={()=>void act(s=>source.savePremiumPrices(prices,s),'Тарифы сохранены.')}>Сохранить тарифы</button></div>}
+  <button className="sb-profile-outline" disabled={busy||settingsLoading} onClick={refreshSettings}>Обновить</button>{settingsLoading&&<p role="status">Загрузка тарифов…</p>}{dirty&&<p className="text-xs text-amber-300">Есть несохранённые тарифы</p>}
+  {prices&&<div className="space-y-2"><h3 className="font-bold">Тарифы Premium</h3><fieldset disabled={busy||settingsLoading} className="grid grid-cols-2 gap-2"><label className="text-xs">30 дней, ₽<input className={field} type="number" min={1} value={prices.monthlyRub} onChange={e=>setPrices({...prices,monthlyRub:Number(e.target.value)})}/></label><label className="text-xs">365 дней, ₽<input className={field} type="number" min={1} value={prices.yearlyRub} onChange={e=>setPrices({...prices,yearlyRub:Number(e.target.value)})}/></label></fieldset><button className="sb-elite-action" disabled={busy||settingsLoading||!premiumDirty||stale.includes('premium')} onClick={()=>void saveTariff('premium',async signal=>{const next=await source.savePremiumPrices(prices,signal);if(!signal.aborted){setPrices(next);setBasePrices(next);}})}>Сохранить тарифы</button></div>}
   {cfg&&<div className="space-y-2"><h3 className="font-bold">Коммерческие тарифы</h3><p className="text-xs">Коммерческий режим: {cfg.enabled?'включён':'отключён'} · не активирует платежи</p>
-   <button className="sb-profile-outline" disabled={busy} onClick={()=>{if(window.confirm(cfg.enabled?'Отключить коммерческий режим?':'Включить коммерческие ограничения размещения?'))void act(s=>source.setCommercialEnabled(!cfg.enabled,s),'Настройка сохранена.');}}>{cfg.enabled?'Отключить':'Включить'} режим</button>
-   {cfg.plans.map(p=><article key={p.subjectType} className="rounded-xl border border-slate-700 p-3 space-y-2"><h4 className="font-bold">{p.label}</h4><fieldset disabled={busy} className="grid grid-cols-3 gap-2">{([['monthlyRub','Месяц'],['yearlyRub','Год'],['promotionRub','7 дней']] as const).map(([k,label])=><label key={k} className="text-xs">{label}<input className={field} type="number" min={1} value={p[k]} onChange={e=>setCfg({...cfg,plans:cfg.plans.map(x=>x.subjectType===p.subjectType?{...x,[k]:Number(e.target.value)}:x)})}/></label>)}</fieldset><button className="sb-profile-outline" disabled={busy} onClick={()=>void act(s=>source.saveBusinessPrices(p,s),'Тариф сохранён.')}>Сохранить</button></article>)}
+   <button className="sb-profile-outline" disabled={busy} onClick={()=>{if(window.confirm(cfg.enabled?'Отключить коммерческий режим?':'Включить коммерческие ограничения размещения?'))void act(async signal=>{const enabled=await source.setCommercialEnabled(!cfg.enabled,signal);if(!signal.aborted){setCfg(old=>old?{...old,enabled}:old);setBaseCfg(old=>old?{...old,enabled}:old);}},'Настройка сохранена.');}}>{cfg.enabled?'Отключить':'Включить'} режим</button>
+   {cfg.plans.map(p=><article key={p.subjectType} className="rounded-xl border border-slate-700 p-3 space-y-2"><h4 className="font-bold">{p.label}</h4><fieldset disabled={busy||settingsLoading} className="grid grid-cols-3 gap-2">{([['monthlyRub','Месяц'],['yearlyRub','Год'],['promotionRub','7 дней']] as const).map(([k,label])=><label key={k} className="text-xs">{label}<input className={field} type="number" min={1} value={p[k]} onChange={e=>setCfg({...cfg,plans:cfg.plans.map(x=>x.subjectType===p.subjectType?{...x,[k]:Number(e.target.value)}:x)})}/></label>)}</fieldset><button className="sb-profile-outline" disabled={busy||settingsLoading||!planDirty(p.subjectType)||stale.includes(p.subjectType)} onClick={()=>void saveTariff(p.subjectType,async signal=>{await source.saveBusinessPrices(p,signal);if(!signal.aborted){const next={...p,revision:p.revision+1};setCfg(old=>old?{...old,plans:old.plans.map(x=>x.subjectType===p.subjectType?next:x)}:old);setBaseCfg(old=>old?{...old,plans:old.plans.map(x=>x.subjectType===p.subjectType?next:x)}:old);}})}>Сохранить</button></article>)}
   </div>}
   <div className="space-y-2"><h3 className="font-bold">Начислить Premium</h3><label className="text-xs">ID аккаунта<input className={field} value={target} onChange={e=>setTarget(e.target.value)} maxLength={128}/></label><label className="text-xs">Дней<input className={field} type="number" min={1} max={730} value={days} onChange={e=>setDays(Number(e.target.value))}/></label><label className="text-xs">Причина<input className={field} maxLength={300} value={reason} onChange={e=>setReason(e.target.value)}/></label><button className="sb-elite-action" disabled={busy||!target.trim()||reason.trim().length<5} onClick={()=>{if(window.confirm('Начислить '+days+' дней указанному аккаунту?'))void act(s=>source.grantPremium({userId:target.trim(),days,reason},s),'Premium начислен.');}}>Начислить</button></div>
   <h3 className="font-bold">Реестр партнёров</h3><div className="flex gap-2"><input className={field} maxLength={100} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Название или ID"/><button className="sb-profile-outline" onClick={()=>{setCursor(null);setQuery(search.trim());}}>Найти</button></div>

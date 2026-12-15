@@ -426,7 +426,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(r.ok!==true||next.id!==row.id||next.status!==expected||uuid(next.requestVersion)===row.requestVersion)throw invalid();return {status:expected};
   },
   async premiumPrices(signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',null,signal));},
-  async savePremiumPrices(input:{monthlyRub:number;yearlyRub:number;revision:number},signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',premiumPrices(input),signal));},
+  async savePremiumPrices(input:{monthlyRub:number;yearlyRub:number;revision:number},signal?:AbortSignal){const body=premiumPrices(input),next=premiumPrices(await admin('/premium/prices',body,signal));if(next.revision!==body.revision+1||next.monthlyRub!==body.monthlyRub||next.yearlyRub!==body.yearlyRub)throw invalid();return next;},
   async grantPremium(input:{userId:string;days:number;reason:string},signal?:AbortSignal){
    const r=await mutation('/premium/grant',{userId:id(input.userId,128),days:integer(input.days,1,730),reason:str(input.reason.trim(),300)},signal);
    if(r.userId!==input.userId||r.days!==input.days)throw invalid();return {premiumUntil:date(r.premiumUntil),created:bool(r.created)};

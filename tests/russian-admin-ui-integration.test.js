@@ -1,3 +1,4 @@
+import {request as httpRequest} from 'node:http';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
@@ -28,7 +29,10 @@ test('synthetic OTP, session, admin request and logout cross both isolated serve
  const gateway=createRussianAdminUiGateway({stageKey:key,fetchImpl:(url,init)=>fetch(url.replace('http://127.0.0.1:3012','http://127.0.0.1:'+upstream.address().port),init)}).listen(0,'127.0.0.1');
  await new Promise(r=>gateway.once('listening',r));
  try{
-  const request=createRussianAdminUiTransport((path,init)=>{const headers=new Headers(init.headers);headers.set('Host','127.0.0.1:3014');return fetch('http://127.0.0.1:'+gateway.address().port+path,{...init,headers});});
+  const request=createRussianAdminUiTransport((path,init)=>{const headers=new Headers(init.headers);headers.set('Host','127.0.0.1:3014');return new Promise((resolve,reject)=>{
+   const req=httpRequest('http://127.0.0.1:'+gateway.address().port+path,{method:init.method,headers:Object.fromEntries(headers),signal:init.signal},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('error',reject);res.on('end',()=>resolve(new Response(Buffer.concat(parts),{status:res.statusCode,headers:res.headers})));});
+   req.on('error',reject);req.end(init.body);
+  });});
   const client=createRussianAdminClient({request});
   await client.requestOtp(email,'synthetic-password');assert.equal(client.getSession(),null);
   await client.verifyOtp('1234');assert.equal(client.getSession().email,email);

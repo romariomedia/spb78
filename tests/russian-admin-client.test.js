@@ -69,3 +69,12 @@ test('catalogue conflict never retries or rebases the original revision',async()
  await assert.rejects(f.client.savePlace(draft),{status:409});
  assert.equal(calls,1);assert.equal(draft.revision,4);assert.equal(draft.card.name,'Changed');assert.ok(f.client.getSession());
 });
+
+test('premium tariff save checks exact price and next revision, no blind retry on conflict',async()=>{
+ let calls=0;
+ const input={monthlyRub:500,yearlyRub:5000,revision:1};
+ const f=fixture({'/premium/prices':i=>{calls++;assert.deepEqual(JSON.parse(i.body),input);return calls===1?json({error:'ADMIN_PREMIUM_STALE'},409):json({...input,revision:2});}});
+ await f.login();await assert.rejects(f.client.savePremiumPrices(input),{status:409});assert.equal(calls,1);
+ assert.deepEqual(await f.client.savePremiumPrices(input),{...input,revision:2});
+ const g=fixture({'/premium/prices':()=>json({...input,revision:1})});await g.login();await assert.rejects(g.client.savePremiumPrices(input));
+});
