@@ -1,6 +1,8 @@
 import {parseAdRequest,adId,type AdStatus,type AdCursor,type AdRequest} from './partnerAdRequests';
 import type {RussianTransport} from './russianSessionTransport';
 export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
+export type PartnerDraftMediaState='referenced'|'protected'|'grace'|'review_candidate';
+export type PartnerDraftMediaSummary={asOf:string;graceDays:number;mode:'read_only';automaticDeletion:false;kinds:Record<'image'|'video',{count:number;bytes:number;states:Record<PartnerDraftMediaState,{count:number;bytes:number}>}>};
 export type PartnerMediaState='protected'|'awaiting_archive'|'review_candidate';
 export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:number;state:PartnerMediaState;reasons:string[];automaticDeletion:false};
 export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';total:number;protected:number;awaitingArchive:number;reviewCandidates:number;items:PartnerMediaRow[];nextCursor:string|null};
@@ -312,6 +314,16 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async reviewPartnerAd(row:AdminAdRequest,status:Exclude<AdStatus,'new'>,response:string,signal?:AbortSignal){
    const next=parseAdRequest(await admin('/partners/ad-requests/review',{id:adId(row.id),revision:row.revision,status,response:str(response.trim(),1000)},signal));
    if(next.id!==row.id||next.revision!==row.revision+1||next.status!==status)throw invalid();return next;
+  },
+  async partnerDraftMediaSummary(signal?:AbortSignal):Promise<PartnerDraftMediaSummary>{
+   const r=await admin('/partners/draft-media/summary',{},signal),k=obj(r.kinds);
+   if(r.mode!=='read_only'||r.automaticDeletion!==false)throw invalid();
+   const parse=(v:unknown)=>{const x=obj(v),states=obj(x.states),count=integer(x.count,0,Number.MAX_SAFE_INTEGER),bytes=integer(x.bytes,0,Number.MAX_SAFE_INTEGER);
+    const parsed=Object.fromEntries((['referenced','protected','grace','review_candidate'] as const).map(key=>{const r=obj(states[key]);return [key,{count:integer(r.count,0,count),bytes:integer(r.bytes,0,bytes)}];})) as PartnerDraftMediaSummary['kinds']['image']['states'];
+    if(Object.values(parsed).reduce((n,x)=>n+x.count,0)!==count||Object.values(parsed).reduce((n,x)=>n+x.bytes,0)!==bytes)throw invalid();
+    return {count,bytes,states:parsed};
+   };
+   return {asOf:date(r.asOf),graceDays:integer(r.graceDays,1,365),mode:'read_only',automaticDeletion:false,kinds:{image:parse(k.image),video:parse(k.video)}};
   },
   async partnerMediaInventory(state:PartnerMediaState|'all',after:string|null,signal?:AbortSignal):Promise<PartnerMediaReport>{
    const path=(v:unknown)=>{const value=str(v,512);if(!/^\/catalog-photos\/partners\/[a-z0-9_-]+\.(?:webp|jpe?g|png|mp4)$/.test(value))throw invalid();return value;};

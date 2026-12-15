@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -101,6 +101,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/partners/ad-requests/list',async(req,res)=>res.json(await partnerAds.list(tokenFrom(req),req.body)));
   app.post('/partners/ad-requests/review',async(req,res)=>res.json(await partnerAds.review(tokenFrom(req),req.body)));
  }
+ if(partnerDraftInventory)app.post('/partners/draft-media/summary',async(req,res)=>res.json(await partnerDraftInventory.summary(tokenFrom(req))));
  if(partnerMedia)app.post('/partners/media-inventory',async(req,res)=>res.json(await partnerMedia.list(tokenFrom(req),req.body)));
  if(partners)app.post('/partners/list',async(req,res)=>res.json(await partners.list(tokenFrom(req),req.body)));
  if(places){

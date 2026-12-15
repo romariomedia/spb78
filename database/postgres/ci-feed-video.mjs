@@ -1,3 +1,4 @@
+import {createRussianPartnerDraftInventory} from '../../server/russian-partner-draft-inventory.js';
 import {createRussianFeedPartners} from '../../server/russian-feed-partners.js';
 import {createRussianCampaignVideos} from '../../server/russian-campaign-videos.js';
 import assert from 'node:assert/strict';
@@ -102,8 +103,13 @@ try{
  await pool.query("UPDATE sb78.business_listing_accounts SET admin_paused=true WHERE subject_type='venue' AND subject_id=$1",[subjectId]);
  await assert.rejects(partner.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  await pool.query("UPDATE sb78.business_listing_accounts SET admin_paused=false WHERE subject_type='venue' AND subject_id=$1",[subjectId]);
+ const inventory=createRussianPartnerDraftInventory({pool,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null,now:()=>Date.now()+60*86400000});
+ await assert.rejects(inventory.summary('bad'),{code:'ADMIN_ACCESS_DENIED'});
+ const attachedInventory=await inventory.summary('fixture');
+ assert.ok(attachedInventory.kinds.video.states.referenced.bytes>=draftVideo.bytes);
  const detached=await cards.save(owner,{subjectType:'venue',subjectId,revision:published.revision,changes:{partnerVideoIds:[]},published:true});
  assert.deepEqual(detached.card.partnerVideoIds,[]);
+ const detachedInventory=await inventory.summary('fixture');assert.equal(detachedInventory.kinds.video.states.referenced.count,attachedInventory.kinds.video.states.referenced.count-1);assert.equal(detachedInventory.kinds.video.count,attachedInventory.kinds.video.count);assert.equal(detachedInventory.automaticDeletion,false);
  await assert.rejects(partner.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  const saved=await videos.upload(owner,data,'video/mp4');assets.push(saved.id);
  assert.equal(saved.purpose,'feed-video');assert.ok(saved.bytes<=8*1024*1024);

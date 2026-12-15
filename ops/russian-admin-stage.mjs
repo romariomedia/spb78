@@ -3,6 +3,7 @@ import {createRussianCampaignMediaHistory} from '../server/russian-campaign-reti
 import {createRussianCampaignVideos} from '../server/russian-campaign-videos.js';
 import {verifyRussianVideoTools} from '../server/russian-videos.js';
 import {createRussianCampaignImages} from '../server/russian-campaign-images.js';
+import {createRussianPartnerDraftInventory} from '../server/russian-partner-draft-inventory.js';
 import {createRussianPartnerMediaInventory,createRussianPartnerMediaAdmin} from '../server/russian-partner-media-inventory.js';
 import {createRussianPartnerAdmin} from '../server/russian-feed-partners.js';
 import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
@@ -64,9 +65,10 @@ try{
  if(campaignImages)await pool.query('SELECT 1 FROM sb78.campaign_image_assets LIMIT 1');
  const campaignVideos=partners&&process.env.SB_RUSSIAN_CAMPAIGN_VIDEOS_STAGE_ENABLED==='yes'?createRussianCampaignVideos({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(campaignVideos){await verifyRussianVideoTools();await pool.query('SELECT 1 FROM sb78.campaign_video_assets LIMIT 1');}
+ const partnerDraftInventory=partners?createRussianPartnerDraftInventory({pool,requireAdmin:auth.requireAdmin}):undefined;
  const campaignMediaHistory=campaignImages||campaignVideos?createRussianCampaignMediaHistory({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(campaignMediaHistory){await pool.query('SELECT 1 FROM sb78.campaign_image_retirement_receipts LIMIT 1');await pool.query('SELECT 1 FROM sb78.campaign_video_retirement_receipts LIMIT 1');}
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
