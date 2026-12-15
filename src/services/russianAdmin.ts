@@ -1,4 +1,5 @@
 import type {RussianTransport} from './russianSessionTransport';
+export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
 export type VerificationStatus='all'|'pending'|'approved'|'rejected'|'revoked'|'cancelled';
@@ -168,6 +169,13 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
    try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/catalog/photos/upload',{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');const assetId=hex64(r.id);if(r.path!=='/catalog-photos/asset-'+assetId+'.webp')throw invalid();return {id:assetId,path:r.path as string,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288)};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async partners(after:string|null,signal?:AbortSignal){
+   const r=await admin('/partners/list',{after:after===null?null:id(after),limit:20},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items:AdminPartnerRow[]=r.items.map(value=>{const x=obj(value),status=x.status;if(status!=='draft'&&status!=='expired'&&status!=='scheduled'&&status!=='active'&&status!=='review')throw invalid();return {id:id(x.id),name:str(x.name,100),offerTitle:str(x.offerTitle,120),priority:integer(x.priority,0,100),status,startsAt:date(x.startsAt),endsAt:date(x.endsAt),isAdvertising:bool(x.isAdvertising),complianceReady:bool(x.complianceReady),visible:bool(x.visible)};});
+   const nextCursor=r.nextCursor===null?null:id(r.nextCursor);if(nextCursor&&nextCursor===after||new Set(items.map(x=>x.id)).size!==items.length)throw invalid();
+   return {items,nextCursor};
   },
   async places(input:{subjectType:AdminPlaceType;city:AdminPlaceCity;status:AdminPlaceStatus;search:string;after:string|null},signal?:AbortSignal){
    const r=await admin('/places/list',{...input,limit:20},signal);

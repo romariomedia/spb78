@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianPartnerAdmin} from '../server/russian-feed-partners.js';
 import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
@@ -38,6 +39,8 @@ try{
  if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
  const businessCrm=process.env.SB_RUSSIAN_BUSINESS_CRM_STAGE_ENABLED==='yes'?createRussianBusinessCrmAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(businessCrm&&!business)throw Error('CRM_REQUIRES_BUSINESS');
+ const partners=process.env.SB_RUSSIAN_PARTNERS_STAGE_ENABLED==='yes'?createRussianPartnerAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(partners)await pool.query('SELECT 1 FROM sb78.feed_partner_offers LIMIT 1');
  const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
  const moderation=process.env.SB_RUSSIAN_MODERATION_STAGE_ENABLED==='yes'?createRussianModerationAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
@@ -48,7 +51,7 @@ try{
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
  const catalogPhotos=places&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,places,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

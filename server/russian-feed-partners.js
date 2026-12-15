@@ -12,3 +12,20 @@ export function publicPartner(row,at=Date.now()){
 export function createRussianFeedPartners({pool,now=Date.now}){
  return {async list(uid){const at=now();const {rows}=await pool.query("SELECT p.* FROM sb78.feed_partner_offers p WHERE p.published AND p.starts_at<=$2 AND p.ends_at>$2 AND EXISTS(SELECT 1 FROM sb78.users u WHERE u.id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb) ORDER BY p.priority DESC,p.id LIMIT 20",[uid,new Date(at)]);const partners=rows.map(r=>publicPartner(r,at)).filter(Boolean);return {visible:partners.length>0,partners};}};
 }
+
+/** Operator inventory; read-only, with explicit reasons why cards are not public. */
+export function createRussianPartnerAdmin({pool,requireAdmin,now=Date.now}){
+ return Object.freeze({async list(token,input={}){
+  const session=await requireAdmin(token);
+  if(session?.authorized!==true||!session.email)throw Object.assign(Error('ADMIN_ACCESS_DENIED'),{code:'ADMIN_ACCESS_DENIED',status:403});
+  const {after=null,limit=20}=input??{};
+  if(!Number.isInteger(limit)||limit<1||limit>50||after!==null&&(typeof after!=='string'||!/^[A-Za-z0-9_-]{1,180}$/.test(after)))throw Object.assign(Error('ADMIN_INVALID_INPUT'),{code:'ADMIN_INVALID_INPUT',status:400});
+  const {rows}=await pool.query("SELECT * FROM sb78.feed_partner_offers WHERE ($1::varchar IS NULL OR id>$1) ORDER BY id LIMIT $2",[after,limit+1]);
+  const at=now(),items=rows.slice(0,limit).map(r=>{
+   const live=publicPartner(r,at);
+   const status=!r.published?'draft':Date.parse(r.ends_at)<=at?'expired':Date.parse(r.starts_at)>at?'scheduled':live?'active':'review';
+   return {id:r.id,name:str(r.card?.name,100)||'Без названия',offerTitle:str(r.card?.offerTitle,120)||'Без заголовка',priority:r.priority,status,startsAt:new Date(r.starts_at).toISOString(),endsAt:new Date(r.ends_at).toISOString(),isAdvertising:r.card?.isAdvertising===true,complianceReady:partnerAdComplianceReady(r.card),visible:!!live};
+  });
+  return {items,nextCursor:rows.length>limit?items.at(-1).id:null};
+ }});
+}

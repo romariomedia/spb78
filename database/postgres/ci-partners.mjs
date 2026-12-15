@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {createRussianFeedPartners} from '../../server/russian-feed-partners.js';
+import {createRussianFeedPartners,createRussianPartnerAdmin} from '../../server/russian-feed-partners.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),db=await pool.connect(),uid=randomUUID();
 const partners=createRussianFeedPartners({pool:db,now:()=>Date.parse('2026-12-20T12:00:00Z')});
@@ -9,6 +9,17 @@ try{
  await db.query('BEGIN');
  assert.deepEqual(await partners.list(uid),{visible:false,partners:[]});
  await db.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic partner viewer','active')",[uid]);
+ const admin=createRussianPartnerAdmin({pool:db,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null,now:()=>Date.parse('2026-12-20T12:00:00Z')});
+ await assert.rejects(admin.list('invalid'),{code:'ADMIN_ACCESS_DENIED'});
+ const inventory=await admin.list('fixture',{limit:20});
+ assert.equal(inventory.items.length,8);
+ assert.equal(inventory.items.find(x=>x.id==='ci-partner-unmarked').status,'review');
+ assert.equal(inventory.items.find(x=>x.id==='ci-partner-draft').status,'draft');
+ assert.equal(inventory.items.find(x=>x.id==='ci-partner-future').status,'scheduled');
+ assert.equal(inventory.items.find(x=>x.id==='ci-partner-expired').status,'expired');
+ assert.equal(inventory.items.find(x=>x.id==='ci-partner-valid').visible,true);
+ const page=await admin.list('fixture',{limit:2});assert.equal(page.items.length,2);assert.ok(page.nextCursor);
+ assert.equal((await admin.list('fixture',{after:page.nextCursor,limit:2})).items.length,2);
  const result=await partners.list(uid);
  assert.equal(result.visible,true);
  assert.deepEqual(result.partners.map(x=>x.id),['ci-partner-valid','ci-partner-unsafe','ci-partner-approved']);
