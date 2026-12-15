@@ -40,3 +40,29 @@ export async function enqueueTrainingPush(db,trainingId,now){
   await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,training_id,kind,expires_at) VALUES($1,$2,$3,'training_new',clock_timestamp()+interval '1 day') ON CONFLICT DO NOTHING",[id,row.user_id,trainingId]);
  }
 }
+
+ // Operational notifications target existing members, not discovery recipients.
+ export async function enqueueTrainingChange(db,trainingId,revision,kind){
+  if(!['training_changed','training_cancelled'].includes(kind))throw Error('Invalid training change');
+  await db.query(`INSERT INTO sb78.push_outbox(id,recipient_user_id,training_id,training_revision,kind)
+   SELECT 'push_'||gen_random_uuid()::text,m.user_id,t.id,$2,$3
+   FROM sb78.trainings t JOIN sb78.training_members m ON m.training_id=t.id AND m.status='joined'
+   JOIN sb78.users u ON u.id=m.user_id JOIN sb78.users o ON o.id=t.owner_user_id
+   WHERE t.id=$1 AND m.user_id<>o.id AND u.status='active'
+   AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+   AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)
+   AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false)
+   ON CONFLICT DO NOTHING`,[trainingId,revision,kind]);
+ }
+ export async function trainingChangeRecipient(db,job,now){
+  const {rows:[row]}=await db.query(`SELECT u.raw_profile,t.starts_at FROM sb78.trainings t
+   JOIN sb78.training_members m ON m.training_id=t.id AND m.user_id=$2 AND m.status='joined' AND m.joined_at<=$5
+   JOIN sb78.users u ON u.id=m.user_id JOIN sb78.users o ON o.id=t.owner_user_id
+   WHERE t.id=$1 AND t.push_revision=$3 AND u.id<>o.id
+   AND (($4='training_changed' AND t.status='active' AND t.starts_at>$6) OR ($4='training_cancelled' AND t.status='cancelled'))
+   AND u.status='active' AND o.status='active'
+   AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+   AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)
+   AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false)`,[job.training_id,job.recipient_user_id,job.training_revision,job.kind,job.created_at,new Date(now)]);
+  return row;
+ }

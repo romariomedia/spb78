@@ -52,7 +52,7 @@ export function StageWorkspace({account,modules,nativeLifecycle,nativePush,onLog
   if(!pushAction||runView)return;
   // Do not silently remount an editor or an active conversation.
   if(['messages','people','business','trainerOwn','trainerBookings','economy','sportId','city','notifications'].includes(section)&&!window.confirm('Открыть уведомление? Несохранённые изменения текущего раздела могут быть потеряны.'))return;
-  const next=pushAction.kind==='training_new'?'activity':pushAction.kind==='friend_request'||pushAction.kind==='friend_accepted'?'people':pushAction.kind==='match'?'notifications':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
+  const next=pushAction.kind==='training_new'||pushAction.kind==='training_changed'||pushAction.kind==='training_cancelled'?'activity':pushAction.kind==='friend_request'||pushAction.kind==='friend_accepted'?'people':pushAction.kind==='match'?'notifications':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
   if(next==='activity'&&section==='activity'&&(activityGuard.busy||activityGuard.dirty&&!window.confirm('Покинуть тренировку без сохранения черновика?')))return;
   if(!navigate(next))return;
   if(next==='activity'){setVenue(null);setActivityIntent({id:pushAction.id,eventId:pushAction.eventId});}

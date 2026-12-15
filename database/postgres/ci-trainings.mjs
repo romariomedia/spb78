@@ -169,12 +169,25 @@ try{
  clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
  await service.membership(member,{trainingId:cancelled.id,joined:true});
+ await service.update(owner,{trainingId:cancelled.id,training:{...training,time:'16:00'}});
+ await service.update(owner,{trainingId:cancelled.id,training:{...training,time:'16:00'}});
+ await service.update(owner,{trainingId:cancelled.id,training:{...training,time:'17:00'}});
+ const changes=await pool.query("SELECT recipient_user_id,kind FROM sb78.push_outbox WHERE training_id=$1 AND kind='training_changed'",[cancelled.id]);
+ assert.deepEqual(changes.rows,[{recipient_user_id:member,kind:'training_changed'},{recipient_user_id:member,kind:'training_changed'}]);
+ const changesSent=[],changeWorker=createRussianPushOutbox({pool,now:()=>clock,deliver:async e=>{changesSent.push(e);return {delivered:1};}});
+ for(let i=0;i<200;i++){if(!await changeWorker.runOnce())break;}
+ assert.equal(changesSent.filter(e=>e.trainingId===cancelled.id&&e.kind==='training_changed').length,1);
  await service.checkin(member,{trainingId:cancelled.id,lat:training.lat,lng:training.lng});
  await service.membership(member,{trainingId:cancelled.id,joined:false});
  await service.membership(member,{trainingId:cancelled.id,joined:true});
  assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[cancelled.id,member])).rows[0].checked_in_at,null);
- await service.cancel(owner,{trainingId:cancelled.id});
+ await service.cancel(owner,{trainingId:cancelled.id});await service.cancel(owner,{trainingId:cancelled.id});
  assert.equal((await service.messages(owner,{trainingId:cancelled.id})).archived,true);
+ assert.equal((await service.list(member,{cityId:'spb',trainingId:cancelled.id})).trainings[0].status,'cancelled');
+ assert.deepEqual((await service.list(outsider,{cityId:'spb',trainingId:cancelled.id})).trainings,[]);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.push_outbox WHERE training_id=$1 AND kind='training_cancelled'",[cancelled.id])).rows[0].n,1);
+ for(let i=0;i<200;i++){if(!await changeWorker.runOnce())break;}
+ assert.equal(changesSent.filter(e=>e.trainingId===cancelled.id&&e.kind==='training_cancelled'&&e.recipientUserId===member).length,1);
  console.log('Training lifecycle, concurrent capacity and credit, geolocation, ratings, chat isolation and archives verified');
 }finally{
  for(const id of ids){await pool.query('DELETE FROM sb78.chats WHERE training_id=$1',[id]);await pool.query('DELETE FROM sb78.trainings WHERE id=$1',[id]);}

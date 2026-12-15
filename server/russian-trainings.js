@@ -1,5 +1,5 @@
-import {createHash} from 'node:crypto';
-import {enqueueTrainingPush} from './russian-training-push.js';
+import {createHash,randomUUID} from 'node:crypto';
+import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
 import {hasPremiumAccess} from '../shared/access-policy.js';
@@ -59,8 +59,9 @@ export function createRussianTrainingService({pool,now=Date.now}){
   if(trainingId!==undefined){
    if(history||!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
    const {rows:[t]}=await pool.query(`SELECT t.* FROM sb78.trainings t JOIN sb78.users u ON u.id=$3 LEFT JOIN sb78.users o ON o.id=t.owner_user_id
-   WHERE t.id=$1 AND t.source_payload->>'cityId'=$2 AND t.status='active' AND t.starts_at>$4
-   AND u.raw_profile->>'cityId'=$2 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+   WHERE t.id=$1 AND ((t.source_payload->>'cityId'=$2 AND u.raw_profile->>'cityId'=$2 AND t.status='active' AND t.starts_at>$4)
+   OR (t.status IN ('active','cancelled','completed') AND EXISTS(SELECT 1 FROM sb78.training_members m WHERE m.training_id=t.id AND m.user_id=u.id AND m.status='joined')))
+   AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
    AND ((t.organizer_type='official' AND t.source_payload->>'officialStatus'='published') OR (t.organizer_type='user' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)))`,[trainingId,cityId,uid,new Date(now())]);
    return {trainings:t?[view(t,await members(pool,t.id))]:[]};
   }
@@ -273,7 +274,11 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const scheduleChanged=trainingStart(d)!==Date.parse(r.starts_at)||d.lat!==Number(r.latitude)||d.lng!==Number(r.longitude)||d.venueId!==(r.venue_id||'')||d.address!==(r.source_payload.address||'');
    if(scheduleChanged&&(await db.query("SELECT 1 FROM sb78.training_members WHERE training_id=$1 AND status='joined' AND checked_in_at IS NOT NULL LIMIT 1",[trainingId])).rowCount)throw fail('TRAINING_CHECKIN_LOCKED',409);
    const payload={...d,requestFingerprint:r.source_payload.requestFingerprint};
-   const updated=(await db.query("UPDATE sb78.trainings SET title=$2,sport=$3,description=$4,starts_at=$5,venue_id=$6,latitude=$7,longitude=$8,gender_filter=$9,source_payload=$10::jsonb,updated_at=now() WHERE id=$1 RETURNING *",[trainingId,d.title,d.sport,d.description,new Date(trainingStart(d)),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify(payload)])).rows[0];
+   // Compare normalized source coordinates rather than rounded numeric columns.
+   const important=['dateKey','time','lat','lng','venueId','venueName','address','sport'].some(k=>d[k]!==r.source_payload[k]);
+   const revision=important?randomUUID():r.push_revision;
+   const updated=(await db.query("UPDATE sb78.trainings SET title=$2,sport=$3,description=$4,starts_at=$5,venue_id=$6,latitude=$7,longitude=$8,gender_filter=$9,source_payload=$10::jsonb,push_revision=$11,updated_at=now() WHERE id=$1 RETURNING *",[trainingId,d.title,d.sport,d.description,new Date(trainingStart(d)),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify(payload),revision])).rows[0];
+   if(important)await enqueueTrainingChange(db,trainingId,revision,'training_changed');
    return {training:view(updated,ids)};
   });
  },
@@ -286,8 +291,10 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(r.owner_user_id!==uid||r.organizer_type==='official')throw fail('TRAINING_ACCESS_DENIED',403);
    if(r.status==='cancelled')return {training:view(r,await members(db,trainingId))};
    if(r.status!=='active')throw fail('TRAINING_CLOSED',409);
-   const updated=(await db.query("UPDATE sb78.trainings SET status='cancelled',updated_at=now() WHERE id=$1 RETURNING *",[trainingId])).rows[0];
+   const revision=randomUUID();
+   const updated=(await db.query("UPDATE sb78.trainings SET status='cancelled',push_revision=$2,updated_at=now() WHERE id=$1 RETURNING *",[trainingId,revision])).rows[0];
    await syncChat(db,trainingId,true);
+   await enqueueTrainingChange(db,trainingId,revision,'training_cancelled');
    return {training:view(updated,await members(db,trainingId))};
   });
  },
