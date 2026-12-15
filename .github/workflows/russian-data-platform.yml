@@ -162,6 +162,7 @@ jobs:
           node database/postgres/ci-feed-load.mjs
           node database/postgres/ci-chat-load.mjs
           node database/postgres/ci-push-load.mjs
+          node --expose-gc database/postgres/ci-mixed-load.mjs
       - name: Rehearse schema backup and restore into a separate disposable database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

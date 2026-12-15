@@ -28,7 +28,8 @@ try{
   await pool.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,message_id,kind,expires_at) SELECT q,$3,m,'direct_message',clock_timestamp()+CASE WHEN $4::boolean THEN interval '-1 minute' ELSE interval '1 hour' END FROM unnest($1::varchar[],$2::varchar[]) t(q,m)",[ids,messages,b,expired]);
   return ids;
  }
- const jobs=await seed(160,'batch'),expired=await seed(205,'expired');
+ const jobs=await seed(160,'batch'),expired=await seed(205,'expired',true);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.push_outbox WHERE id=ANY($1::varchar[]) AND expires_at<=clock_timestamp()",[expired])).rows[0].n,205);
  let active=0,peak=0;const seen=new Set(),deliver=async e=>{assert.ok(jobs.includes(e.eventId));assert.ok(!seen.has(e.eventId));seen.add(e.eventId);active++;peak=Math.max(peak,active);try{await sleep(5);await e.recordAccepted([hash(token)]);return {delivered:1};}finally{active--;}};
  const worker=createRussianPushOutbox({pool,deliver});await assert.rejects(worker.runBatch(5));
  const t=performance.now();assert.equal(await worker.runBatch(4),4);

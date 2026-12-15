@@ -125,11 +125,27 @@ export function createRussianTrainingService({pool,now=Date.now}){
     JOIN sb78.chat_members cm ON cm.chat_id=c.id AND cm.user_id=mine.user_id AND cm.left_at IS NULL
     JOIN sb78.users u ON u.id=mine.user_id AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     WHERE mine.user_id=$1 AND mine.status='joined' AND (($2::boolean AND t.status IN ('completed','cancelled')) OR (NOT $2::boolean AND t.status='active'))
-    ORDER BY c.updated_at DESC,t.id LIMIT 101)
-    SELECT t.*,
-    (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count,
-    (SELECT count(*)::int FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$1 WHERE m.chat_id=t.chat_id AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$1 AND m.message_seq>t.training_last_read_seq) AS unread_count
-    FROM selected t ORDER BY t.updated_at DESC,t.id`,[uid,archived]);
+    ORDER BY c.updated_at DESC,t.id LIMIT 101),
+    sender_counts AS MATERIALIZED (
+      SELECT t.id,m.sender_user_id,count(*)::int AS n
+      FROM selected t JOIN sb78.chat_messages m ON m.chat_id=t.chat_id AND m.message_seq>t.training_last_read_seq
+      WHERE m.deleted_at IS NULL AND NOT m.moderation_hidden AND m.sender_user_id<>$1
+      GROUP BY t.id,m.sender_user_id
+    ), unread AS (
+      SELECT c.id,sum(c.n)::int AS n FROM sender_counts c
+      JOIN sb78.users s ON s.id=c.sender_user_id AND s.status='active'
+      JOIN sb78.users v ON v.id=$1
+      WHERE s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+      AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false)
+      AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false)
+      GROUP BY c.id
+    ), participants AS (
+      SELECT t.id,count(*)::int AS n FROM selected t
+      JOIN sb78.training_members m ON m.training_id=t.id AND m.status='joined' GROUP BY t.id
+    )
+    SELECT t.*,COALESCE(p.n,0) AS participant_count,COALESCE(u.n,0) AS unread_count
+    FROM selected t LEFT JOIN participants p ON p.id=t.id LEFT JOIN unread u ON u.id=t.id
+    ORDER BY t.updated_at DESC,t.id`,[uid,archived]);
   return {groups:rows.slice(0,100).map(r=>({id:r.id,title:r.title,sport:r.sport||'',archived:r.status!=='active',participantCount:r.participant_count,unreadCount:r.unread_count,updatedAt:new Date(r.updated_at).toISOString(),startsAt:new Date(r.starts_at).toISOString()})),hasMore:rows.length>100};
  },
  async report(uid,input={}){

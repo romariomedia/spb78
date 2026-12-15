@@ -10,6 +10,8 @@ const hash=v=>createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const directIds=peers.map(p=>'direct_'+hash([uid,p].sort())),trainingIds=peers.map((_,i)=>prefix+'_'+String(i+1).padStart(3,'0')),groups=trainingIds.map(t=>'training_'+t);
 const direct=p=>createRussianDirectChatService({pool:p}),training=p=>createRussianTrainingService({pool:p,now:()=>Date.parse(at)});
 const metrics={directInbox:[],trainingInbox:[],directHistory:[],trainingHistory:[]};
+// Baseline from 063, kept only in disposable CI for same-fixture comparison.
+const previousInboxSql="WITH selected AS MATERIALIZED (SELECT t.id,t.title,t.sport,t.status,t.starts_at,c.updated_at,c.id AS chat_id,cm.training_last_read_seq\n    FROM sb78.training_members mine JOIN sb78.trainings t ON t.id=mine.training_id\n    JOIN sb78.chats c ON c.training_id=t.id AND c.id='training_'||t.id AND c.kind='group'\n    JOIN sb78.chat_members cm ON cm.chat_id=c.id AND cm.user_id=mine.user_id AND cm.left_at IS NULL\n    JOIN sb78.users u ON u.id=mine.user_id AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb\n    WHERE mine.user_id=$1 AND mine.status='joined' AND (($2::boolean AND t.status IN ('completed','cancelled')) OR (NOT $2::boolean AND t.status='active'))\n    ORDER BY c.updated_at DESC,t.id LIMIT 101)\n    SELECT t.*,\n    (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count,\n    (SELECT count(*)::int FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$1 WHERE m.chat_id=t.chat_id AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$1 AND m.message_seq>t.training_last_read_seq) AS unread_count\n    FROM selected t ORDER BY t.updated_at DESC,t.id";
 async function measured(kind,work,check,record=true){
  let count=0,last;
  const p={query(...args){count++;last=args;return pool.query(...args);},async connect(){const db=await pool.connect();return {query(...args){count++;last=args;return db.query(...args);},release(){db.release();}};}};
@@ -45,6 +47,20 @@ try{
  FROM unnest($1::varchar[],$2::varchar[]) v(c,p) CROSS JOIN generate_series(1,100) i`,[groups,peers,uid,blocked,at]);
  const d=await measured('directInbox',p=>direct(p).list(uid),dcheck,false);assert.equal(d.count,1);
  const g=await measured('trainingInbox',p=>training(p).inbox(uid),gcheck,false);assert.equal(g.count,2);
+ const currentInboxSql=g.last[0];
+ async function plan(sql){const {rows}=await pool.query('EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) '+sql,[uid,false]);const p=rows[0]['QUERY PLAN'][0];return {executionMs:Math.round(p['Execution Time']*100)/100,sharedHitBlocks:p.Plan['Shared Hit Blocks'],sharedReadBlocks:p.Plan['Shared Read Blocks']};}
+ const prior=(await pool.query(previousInboxSql,[uid,false])).rows;
+ const current=(await pool.query(currentInboxSql,[uid,false])).rows;
+ assert.deepEqual(current,prior,'Batched counts must preserve every previous inbox row');
+ const before=await plan(previousInboxSql),after=await plan(currentInboxSql);
+ console.log('Training inbox plan comparison '+JSON.stringify({before,after}));
+ // Compare again with a partially-read marker and a suspended sender, not
+ // just the uniform initial fixture. Restore fixtures before timing.
+ const changed=groups.at(-1),sender=peers.at(-1);
+ await pool.query("UPDATE sb78.chat_members SET training_last_read_seq=(SELECT min(message_seq) FROM sb78.chat_messages WHERE chat_id=$1) WHERE chat_id=$1 AND user_id=$2",[changed,uid]);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isSuspended\":true}'::jsonb WHERE id=$1",[sender]);
+ try{assert.deepEqual((await pool.query(currentInboxSql,[uid,false])).rows,(await pool.query(previousInboxSql,[uid,false])).rows);}
+ finally{await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'isSuspended' WHERE id=$1",[sender]);await pool.query("UPDATE sb78.chat_members SET training_last_read_seq=0 WHERE chat_id=$1 AND user_id=$2",[changed,uid]);}
  const dh=await measured('directHistory',p=>direct(p).history(uid,{targetUserId:peers.at(-1)}),dhcheck,false);
  const gh=await measured('trainingHistory',p=>training(p).messages(uid,{trainingId:trainingIds.at(-1)}),ghcheck,false);
  const olderD=await direct(pool).history(uid,{targetUserId:peers.at(-1),beforeId:dh.value.nextCursor});
