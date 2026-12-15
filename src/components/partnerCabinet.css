@@ -64,3 +64,15 @@
 .sb-business-description{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.6}
 .sb-business-save{display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--business-line)}
 @media(min-width:650px){.sb-business-media-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.sb-business-period{display:flex;padding:3px;gap:3px;border-radius:12px;background:var(--business-ground);border:1px solid var(--business-line)}
+.sb-business-period button{background:transparent;border-color:transparent;padding:6px 10px;font-size:12px;min-height:44px}
+.sb-business-period button[aria-pressed=true]{color:var(--business-accent);background:var(--business-surface);border-color:var(--business-line)}
+.sb-business-metric-select button{display:grid;justify-items:start;gap:8px;min-width:0;background:var(--business-ground);border:1px solid var(--business-line);border-radius:12px;padding:12px 8px;text-align:left}
+.sb-business-metric-select button[aria-pressed=true]{border-color:var(--business-accent);color:var(--business-accent)}
+.sb-business-rate-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.sb-business-rate-grid>div{display:grid;gap:7px;min-width:0;background:var(--business-ground);border:1px solid var(--business-line);border-radius:12px;padding:12px}
+.sb-business-rate-grid strong,.sb-business-day-value strong{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.sb-business-graph{display:grid;gap:12px;padding:14px;border:1px solid var(--business-line);border-radius:16px;background:var(--business-ground)}
+.sb-business-graph-svg{width:100%;height:auto;color:var(--business-accent)}
+.sb-business-day-value{display:grid;justify-items:end;gap:3px;color:var(--business-accent)}

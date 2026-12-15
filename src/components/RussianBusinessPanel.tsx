@@ -1,5 +1,6 @@
 import './partnerCabinet.css';
 import {LayoutDashboard,Store,ChartNoAxesCombined,FileText,Megaphone,RefreshCw,ArrowRight} from 'lucide-react';
+import {PartnerAnalyticsPanel} from './PartnerAnalyticsPanel';
 import {PartnerCardsPanel} from './PartnerCardsPanel';
 import {useEffect,useRef,useState} from 'react';
 import {legalDraft,type RussianBusinessClient,type LegalDraft,type CrmCursor,type ContractCursor,type Contract} from '../services/russianBusiness';
@@ -22,7 +23,7 @@ function BusinessView({source}:{source:Source}){
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const controller=new AbortController();life.current=controller;return()=>{controller.abort();life.current=null;};},[source]);
  useEffect(()=>{
-  if(tab!=='overview'&&tab!=='ads')return;
+  if(tab!=='ads')return;
   const c=new AbortController();
   source.configuration(c.signal).then(r=>{if(!c.signal.aborted)setCfg(r);}).catch(()=>{if(!c.signal.aborted)setError('Не удалось загрузить тарифы.');});
   return()=>c.abort();
@@ -69,19 +70,7 @@ function BusinessView({source}:{source:Source}){
   {tab==='ads'&&<div className="sb-business-surface"><h3>Реклама и тарифы</h3><p className="sb-business-muted">Оплата и рекламные заявки пока не подключены. Размещение рекламы только после согласования с администратором.</p>
   {cfg&&<div className="space-y-2"><h4 className="font-bold">Тарифы</h4>{cfg.plans.map(p=><div key={p.subjectType} className="rounded-xl border border-slate-700 p-3"><strong>{p.label}</strong><p className="text-sm">{money(p.monthlyRub)} / месяц · {money(p.yearlyRub)} / год</p><p className="text-xs text-slate-400">Продвижение на 7 дней: {money(p.promotionRub)}</p></div>)}</div>}
   </div>}
-  {tab==='analytics'&&<div className="sb-business-surface"><h4 className="font-bold">Мои размещения</h4>
-  {loading&&<p role="status">Загружаем статистику…</p>}
-  {crm?.entries.length===0&&<p className="text-sm text-slate-400">На этой странице нет размещений.</p>}
-  {crm?.entries.map(item=><article key={item.subjectType+':'+item.subjectId} className="rounded-2xl border border-slate-700 p-3 space-y-3">
-   <h5 className="font-bold">{item.label}</h5><p className="text-xs text-slate-300">{item.adminPaused?'Размещение приостановлено':item.allowed?'Коммерческий доступ разрешён':'Размещение недоступно'}{item.isPromoted?' · В приоритете':''}</p>
-   <div className="grid grid-cols-2 gap-2 text-sm"><span>Просмотры: <b>{item.metrics.total30.views}</b><small className="block text-slate-400">7 дней: {item.metrics.total7.views}</small></span><span>Переходы: <b>{item.metrics.total30.clicks}</b><small className="block text-slate-400">CTR: {item.metrics.clickRate30}%</small></span><span>Лиды: <b>{item.metrics.total30.leads}</b><small className="block text-slate-400">7 дней: {item.metrics.total7.leads}</small></span><span>Лид / просмотр: <b>{item.metrics.conversion30}%</b></span></div>
-   <p className="text-xs text-slate-400">Просмотры за 30 дней · Москва</p><svg viewBox="0 0 300 64" className="w-full h-16 sb-business-chart" role="img" aria-label="График просмотров за 30 дней">{item.series.map((r,i)=>{const h=r.views/Math.max(1,...item.series.map(x=>x.views))*60;return <rect key={r.day} x={i*10} y={64-h} width={8} height={h} rx={1} fill="currentColor"><title>{r.day+': '+r.views}</title></rect>;})}</svg>
-   <p className="text-xs text-slate-400">События с устранением повторов; лиды не означают продажи.</p>
-   <p className="text-sm">Срок размещения: {date(item.activeUntil)}{item.expiresSoon?' · истекает скоро':''}</p>{item.foundingCoachUntil&&<p className="text-xs">Founding Coach до {date(item.foundingCoachUntil)}</p>}{item.promotedUntil&&<p className="text-xs">Продвижение до {date(item.promotedUntil)}</p>}
-   <p className="text-sm">Выручка за 30 дней: <b>{money(item.finance.revenue30Rub)}</b></p>{(item.finance.testVolume30Rub>0||item.finance.testManualReview30>0)&&<p className="text-xs text-slate-400">Тестовый оборот: {money(item.finance.testVolume30Rub)} · на проверке: {item.finance.testManualReview30}</p>}
-  </article>)}
-  <div className="flex gap-2">{crmCursor&&<button className="sb-profile-outline" onClick={()=>setCrmCursor(null)}>В начало</button>}{crm?.nextCursor&&<button className="sb-profile-outline" onClick={()=>setCrmCursor(crm.nextCursor)}>Следующая страница</button>}</div>
-  </div>}
+  {tab==='analytics'&&<div className="sb-business-surface"><PartnerAnalyticsPanel entries={crm?.entries??null} loading={loading} generatedAt={crm?.generatedAt??null} hasMore={!!crm?.nextCursor} hasPrevious={!!crmCursor} onFirst={()=>setCrmCursor(null)} onNext={()=>{if(crm?.nextCursor)setCrmCursor(crm.nextCursor);}}/></div>}
   {tab==='documents'&&<div className="sb-business-surface">{profile&&draft&&<div className="space-y-3"><h4 className="font-bold">Реквизиты для договоров</h4><p className="text-xs text-slate-400">{profile.profile.ready?'Реквизиты заполнены':'Требуется заполнить реквизиты'} · редакция оферты {profile.offerVersion}</p>
    <fieldset disabled={saving} className="grid gap-2 sm:grid-cols-2"><label className="text-xs">Статус заказчика<select className={fieldClass} value={draft.entityType} onChange={e=>setDraft({...draft,entityType:e.target.value as LegalDraft['entityType']})}><option value="">Выберите</option><option value="ip">ИП</option><option value="self_employed">Самозанятый / НПД</option><option value="legal_entity">Юридическое лицо</option></select></label>
    {fields.map(([key,label,max])=><label key={key} className="text-xs">{label}<input className={fieldClass} maxLength={max} value={draft[key]} onChange={e=>setDraft({...draft,[key]:e.target.value})}/></label>)}</fieldset>
