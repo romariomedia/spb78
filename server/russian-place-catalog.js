@@ -136,3 +136,50 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
   }
  });
 }
+
+export const PARTNER_SELF_SERVICE_FROM=Date.parse('2027-01-01T00:00:00+03:00');
+export const PARTNER_SELF_SERVICE_UNTIL=Date.parse('2027-04-01T00:00:00+03:00');
+const partnerFields={venue:['name','description','phone','hours','priceText','website','amenities','photos'],massage:['name','description','services','priceText','hours','phone','bookingUrl','media']};
+const partnerPilot=at=>at>=PARTNER_SELF_SERVICE_FROM&&at<PARTNER_SELF_SERVICE_UNTIL;
+export function createRussianPartnerCardService({pool,now=Date.now}={}){
+ async function account(db,uid,lock=false){
+  if(!idOk(uid))throw fail('SOCIAL_INVALID_INPUT');
+  const {rows:[u]}=await db.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1'+(lock?' FOR UPDATE':''),[uid]);
+  if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
+ }
+ const view=(r,at)=>({subjectType:r.subject_type,subjectId:r.subject_id,revision:r.revision,card:r.card,published:r.published,editable:partnerPilot(at)&&!r.admin_paused&&!r.archived});
+ return Object.freeze({
+  async list(uid){
+   await account(pool,uid);
+   const at=now(),{rows}=await pool.query('SELECT c.*,b.admin_paused FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) WHERE b.owner_user_id=$1 ORDER BY c.subject_type,c.subject_id LIMIT 100',[uid]);
+   return {pilotFrom:new Date(PARTNER_SELF_SERVICE_FROM).toISOString(),pilotUntil:new Date(PARTNER_SELF_SERVICE_UNTIL).toISOString(),pilotActive:partnerPilot(at),items:rows.map(r=>view(r,at))};
+  },
+  async save(uid,input={}){
+   const {subjectType:type,subjectId:id,revision,changes,published}=input??{};
+   if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<1||typeof published!=='boolean'||!changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).some(k=>!partnerFields[type].includes(k)))throw fail('SOCIAL_INVALID_INPUT');
+   return tx(pool,async db=>{
+    const at=now();if(!partnerPilot(at))throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
+    await account(db,uid,true);
+    const {rows:[b]}=await db.query('SELECT * FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
+    if(!b||b.owner_user_id!==uid||b.admin_paused)throw fail('SOCIAL_ACCESS_DENIED',403);
+    const {rows:[old]}=await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
+    if(!old||old.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
+    if(old.revision!==revision)throw fail('SOCIAL_PARTNER_STALE',409);
+    // Initial media editing only reorders/removes media already attached to this card.
+    // New uploads require a separate owner-scoped catalogue asset pipeline.
+    if(type==='venue'&&'photos' in changes&&(!Array.isArray(changes.photos)||changes.photos.some(x=>!(old.card.photos??[]).includes(x))))throw fail('SOCIAL_INVALID_INPUT');
+    if(type==='massage'&&'media' in changes&&(!Array.isArray(changes.media)||changes.media.some(x=>!x||!(old.card.media??[]).some(y=>y.type===x.type&&y.url===x.url))))throw fail('SOCIAL_INVALID_INPUT');
+    // Private practitioner consent remains an administrator-controlled publication prerequisite.
+    if(type==='massage'&&old.card.providerType==='private'&&published&&!old.published)throw fail('SOCIAL_PARTNER_REVIEW_REQUIRED',409);
+    let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
+    const card={...old.card,isPublished:published};
+    for(const k of Object.keys(changes)){if(Object.hasOwn(normalized,k))card[k]=normalized[k];else delete card[k];}
+    const {rows:[next]}=await db.query('UPDATE sb78.place_catalog SET card=$3::jsonb,published=$4,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2 RETURNING *',[type,id,JSON.stringify(card),published]);
+    // Complimentary basic placement through the pilot, without promotion or ad privileges.
+    await db.query('UPDATE sb78.business_listing_accounts SET label=$3,complimentary_until=CASE WHEN $4 THEN GREATEST(complimentary_until,$5::timestamptz) ELSE complimentary_until END,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,card.name,published,new Date(PARTNER_SELF_SERVICE_UNTIL)]);
+    await db.query('INSERT INTO sb78.admin_audit(id,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5::jsonb,$6::jsonb)',[randomUUID(),'partner.self_edit',type,id,JSON.stringify({revision:old.revision,published:old.published}),JSON.stringify({actorUserId:uid,revision:next.revision,published:next.published,fields:Object.keys(changes),pilotUntil:new Date(PARTNER_SELF_SERVICE_UNTIL).toISOString()})]);
+    return view({...next,admin_paused:false},at);
+   });
+  }
+ });
+}

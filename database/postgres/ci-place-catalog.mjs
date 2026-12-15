@@ -3,7 +3,7 @@ import {createRussianCatalogPhotos} from '../../server/russian-catalog-photos.js
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {createRussianPlaceCatalog,createRussianPlaceAdmin,seedRussianPlaces,russianPlaceVisible} from '../../server/russian-place-catalog.js';
+import {createRussianPlaceCatalog,createRussianPlaceAdmin,seedRussianPlaces,russianPlaceVisible,createRussianPartnerCardService} from '../../server/russian-place-catalog.js';
 import {createRussianBusinessAdmin} from '../../server/russian-business.js';
 import {createRussianBusinessCrm} from '../../server/russian-business-crm.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
@@ -65,5 +65,26 @@ try{
  const savedPrivate=await admin.mutate('fixture',{subjectType:'massage',subjectId:privateId,city:'spb',revision:0,operation:'save',card:privateCard,confirmedPublicConsent:true});
  assert.equal(savedPrivate.published,true);
  assert.equal((await pool.query("SELECT after_snapshot FROM sb78.admin_audit WHERE entity_id=$1 AND action='place.save'",[privateId])).rows[0].after_snapshot.confirmedPublicConsent,true);
+ const ownId='partner-'+randomUUID();
+ await seedRussianPlaces(pool,[{type:'venue',id:ownId,city:'spb',card:{...card,isPublished:false}}],{apply:true});
+ await business.register('fixture',{subjectType:'venue',subjectId:ownId,label:card.name,ownerUserId:a,confirmedListing:true});
+ const self=createRussianPartnerCardService({pool,now:()=>clock});
+ const draft=(await self.list(a)).items.find(x=>x.subjectId===ownId);
+ assert.ok(draft.editable);
+ const edit={subjectType:'venue',subjectId:ownId,revision:draft.revision,published:true,changes:{description:'Partner supplied description',priceText:'1500'}};
+ await assert.rejects(self.save(b,edit),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(self.save(a,{...edit,changes:{isVerified:true}}),{code:'SOCIAL_INVALID_INPUT'});
+ await assert.rejects(self.save(a,{...edit,changes:{photos:['https://example.test/other.jpg']}}),{code:'SOCIAL_INVALID_INPUT'});
+ const published=await self.save(a,edit);assert.equal(published.published,true);
+ assert.equal(published.card.description,'Partner supplied description');
+ await assert.rejects(self.save(a,edit),{code:'SOCIAL_PARTNER_STALE'});
+ await business.setEnabled('fixture',{enabled:true});
+ assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),true);
+ assert.equal((await pool.query('SELECT complimentary_until,promoted_until FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2',['venue',ownId])).rows[0].complimentary_until.toISOString(),'2027-03-31T21:00:00.000Z');
+ clock=Date.parse('2027-04-01T00:00:00+03:00');
+ assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),false);
+ await assert.rejects(self.save(a,{...edit,revision:published.revision}),{code:'SOCIAL_PARTNER_PILOT_CLOSED'});
+ assert.equal((await self.list(a)).pilotActive,false);
+ await business.setEnabled('fixture',{enabled:false});
  console.log('Place catalogue import, archive, ownership, city visibility and CRM integration passed');
 }finally{await pool.end();}
