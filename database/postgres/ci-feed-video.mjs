@@ -113,6 +113,13 @@ try{
  const liveInventory=createRussianPartnerDraftInventory({pool,requireAdmin:async()=>({authorized:true,email:'fixture@example.test'}),now:()=>detachRow.detached_at.getTime()+29*86400000});
  assert.ok((await liveInventory.summary('fixture')).kinds.video.states.grace.bytes>=draftVideo.bytes);
  const detachedInventory=await inventory.summary('fixture');assert.equal(detachedInventory.kinds.video.states.referenced.count,attachedInventory.kinds.video.states.referenced.count-1);assert.equal(detachedInventory.kinds.video.count,attachedInventory.kinds.video.count);assert.equal(detachedInventory.automaticDeletion,false);
+ const candidates=await inventory.list('fixture',{kind:'video',state:'review_candidate',limit:50});
+ assert.ok(candidates.items.some(x=>x.id===draftVideo.id));
+ const attachedAgain=await cards.save(owner,{subjectType:'venue',subjectId,revision:detached.revision,changes:{partnerVideoIds:[draftVideo.id]},published:true});
+ assert.equal(attachedAgain.card.partnerVideoIds[0],draftVideo.id);
+ assert.ok(!(await inventory.list('fixture',{kind:'video',state:'review_candidate',limit:50})).items.some(x=>x.id===draftVideo.id));
+ await cards.save(owner,{subjectType:'venue',subjectId,revision:attachedAgain.revision,changes:{partnerVideoIds:[]},published:true});
+
  await assert.rejects(partner.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  const saved=await videos.upload(owner,data,'video/mp4');assets.push(saved.id);
  assert.equal(saved.purpose,'feed-video');assert.ok(saved.bytes<=8*1024*1024);

@@ -2,6 +2,7 @@ import {parseAdRequest,adId,type AdStatus,type AdCursor,type AdRequest} from './
 import type {RussianTransport} from './russianSessionTransport';
 export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
 export type PartnerDraftMediaState='referenced'|'protected'|'grace'|'review_candidate';
+export type PartnerDraftMediaRow={kind:'image'|'video';id:string;state:PartnerDraftMediaState;bytes:number;createdAt:string;detachedAt:string|null};
 export type PartnerDraftMediaSummary={asOf:string;graceDays:number;mode:'read_only';automaticDeletion:false;kinds:Record<'image'|'video',{count:number;bytes:number;states:Record<PartnerDraftMediaState,{count:number;bytes:number}>}>};
 export type PartnerMediaState='protected'|'awaiting_archive'|'review_candidate';
 export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:number;state:PartnerMediaState;reasons:string[];automaticDeletion:false};
@@ -314,6 +315,16 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async reviewPartnerAd(row:AdminAdRequest,status:Exclude<AdStatus,'new'>,response:string,signal?:AbortSignal){
    const next=parseAdRequest(await admin('/partners/ad-requests/review',{id:adId(row.id),revision:row.revision,status,response:str(response.trim(),1000)},signal));
    if(next.id!==row.id||next.revision!==row.revision+1||next.status!==status)throw invalid();return next;
+  },
+  async partnerDraftMediaList(kind:'image'|'video',state:PartnerDraftMediaState,after:string|null,signal?:AbortSignal){
+   const validId=(v:unknown)=>{const x=str(v,64);if(!(kind==='image'?/^[a-f0-9]{64}$/:/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/).test(x))throw invalid();return x;};
+   const r=await admin('/partners/draft-media/list',{kind,state,after:after===null?null:validId(after),limit:20},signal);
+   if(r.mode!=='read_only'||r.automaticDeletion!==false||!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items:PartnerDraftMediaRow[]=r.items.map(v=>{const x=obj(v);if(x.kind!==kind||x.state!==state)throw invalid();return {kind,state,id:validId(x.id),bytes:integer(x.bytes,0,Number.MAX_SAFE_INTEGER),createdAt:date(x.createdAt),detachedAt:x.detachedAt===null?null:date(x.detachedAt)};});
+   if(items.some((x,i)=>i===0?after!==null&&x.id<=after:x.id<=items[i-1]!.id))throw invalid();
+   const nextCursor=r.nextCursor===null?null:validId(r.nextCursor);
+   if(nextCursor!==null&&(items.length!==20||nextCursor!==items.at(-1)?.id))throw invalid();
+   return {items,nextCursor,asOf:date(r.asOf)};
   },
   async partnerDraftMediaSummary(signal?:AbortSignal):Promise<PartnerDraftMediaSummary>{
    const r=await admin('/partners/draft-media/summary',{},signal),k=obj(r.kinds);

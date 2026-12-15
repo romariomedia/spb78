@@ -101,7 +101,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/partners/ad-requests/list',async(req,res)=>res.json(await partnerAds.list(tokenFrom(req),req.body)));
   app.post('/partners/ad-requests/review',async(req,res)=>res.json(await partnerAds.review(tokenFrom(req),req.body)));
  }
- if(partnerDraftInventory)app.post('/partners/draft-media/summary',async(req,res)=>res.json(await partnerDraftInventory.summary(tokenFrom(req))));
+ if(partnerDraftInventory){app.post('/partners/draft-media/summary',async(req,res)=>res.json(await partnerDraftInventory.summary(tokenFrom(req))));app.post('/partners/draft-media/list',async(req,res)=>res.json(await partnerDraftInventory.list(tokenFrom(req),req.body)));}
  if(partnerMedia)app.post('/partners/media-inventory',async(req,res)=>res.json(await partnerMedia.list(tokenFrom(req),req.body)));
  if(partners)app.post('/partners/list',async(req,res)=>res.json(await partners.list(tokenFrom(req),req.body)));
  if(places){
