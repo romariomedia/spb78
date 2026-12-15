@@ -4,6 +4,7 @@ import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
 import {createRussianSportVerificationAdmin} from '../server/russian-sport-verification-admin.js';
+import {createRussianPartnerAdAdmin} from '../server/russian-partner-ad-requests.js';
 import {createRussianAdminStageApp} from '../server/russian-admin-stage-app.js';
 import {createRussianAnalyticsAdmin} from '../server/russian-analytics.js';
 import {createRussianComplaintsAdmin} from '../server/russian-complaints.js';
@@ -51,7 +52,9 @@ try{
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
  const catalogPhotos=places&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const partnerAds=process.env.SB_RUSSIAN_PARTNER_AD_REQUESTS_STAGE_ENABLED==='yes'?createRussianPartnerAdAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(partnerAds)await pool.query('SELECT 1 FROM sb78.partner_ad_requests LIMIT 1');
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,places,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
