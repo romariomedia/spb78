@@ -81,6 +81,7 @@ try{
  await chats.typing(a,{targetUserId:b,typing:false});
  assert.equal((await chats.typingStatus(b,{targetUserId:a})).typing,false);
  const dialogs=(await chats.list(b)).chats;
+ assert.equal(dialogs.find(d=>d.targetUserId===a)?.isFriend,true);assert.equal(dialogs.find(d=>d.targetUserId===a)?.isTrainer,false);
  assert.equal(dialogs.length,1);
  assert.equal(dialogs[0].targetUserId,a);
  assert.equal(dialogs[0].lastMessage.id,m1.message.id);
