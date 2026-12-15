@@ -18,6 +18,7 @@ const record=row=>({
  gender:row.gender,bio:row.bio??row.raw_profile?.bio??'',districtId:row.district_id??row.raw_profile?.districtId??'',
  locationName:row.location_name,subscriptionPlan:row.subscription_plan,premiumUntil:iso(row.premium_until),isVerified:row.is_verified===true
 });
+const projectPublic=row=>{const p=consentedPublicProfile(row.id,{...record(row),...(row.raw_profile?.hideBirthDate===true?{age:undefined}:{}),publicDissemination:{active:row.consent_active,version:row.consent_version,groups:row.consent_groups,grantedAt:iso(row.consent_granted)}});if(!p)return null;if(row.consent_groups.includes('identity')&&row.raw_profile?.avatarAssetId)p.avatarAssetId=row.raw_profile.avatarAssetId;if(row.consent_groups.includes('portfolio')&&Array.isArray(row.raw_profile?.portfolioAssetIds))p.portfolioAssetIds=row.raw_profile.portfolioAssetIds;return p;};
 const consentRaw=row=>row?{active:row.active,version:row.version,groups:row.groups,grantedAt:iso(row.granted_at),revokedAt:iso(row.revoked_at),purpose:row.purpose,recipients:row.recipients,conditions:row.conditions,prohibitions:row.prohibitions}:{};
 
 async function active(db,uid,lock=false){
@@ -98,7 +99,24 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    const viewer=await active(pool,uid);if(!Object.hasOwn(CITIES,city))throw err('SOCIAL_INVALID_CITY');
    const {rows}=await pool.query(`SELECT u.*,c.active AS consent_active,c.version AS consent_version,c.groups AS consent_groups,c.granted_at AS consent_granted FROM sb78.users u JOIN sb78.public_dissemination_consents c ON c.user_id=u.id
     WHERE u.status='active' AND u.id<>$1 AND u.raw_profile->>'cityId'=$2 AND c.active AND c.version=$3 AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? $1) AND NOT (u.id=ANY($4::varchar[])) ORDER BY u.id LIMIT 100`,[uid,city,PUBLIC_DISSEMINATION_VERSION,Array.isArray(viewer.raw_profile?.blockedUserIds)?viewer.raw_profile.blockedUserIds.filter(v=>typeof v==='string'):[]]);
-   return {profiles:rows.map(row=>{const p=consentedPublicProfile(row.id,{...record(row),...(row.raw_profile?.hideBirthDate===true?{age:undefined}:{}),publicDissemination:{active:row.consent_active,version:row.consent_version,groups:row.consent_groups,grantedAt:iso(row.consent_granted)}});if(!p)return null;if(row.consent_groups.includes('identity')&&row.raw_profile?.avatarAssetId)p.avatarAssetId=row.raw_profile.avatarAssetId;if(row.consent_groups.includes('portfolio')&&Array.isArray(row.raw_profile?.portfolioAssetIds))p.portfolioAssetIds=row.raw_profile.portfolioAssetIds;return p;}).filter(Boolean)};
+   return {profiles:rows.map(projectPublic).filter(Boolean)};
+  },
+  async relatedProfiles(uid,ids){
+   if(!Array.isArray(ids)||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(id)||id===uid))throw err('SOCIAL_INVALID_INPUT');
+   await active(pool,uid);
+   if(!ids.length)return {profiles:[]};
+   const {rows}=await pool.query(`SELECT u.*,c.active AS consent_active,c.version AS consent_version,c.groups AS consent_groups,c.granted_at AS consent_granted
+    FROM sb78.users viewer JOIN sb78.users u ON u.id=ANY($2::varchar[])
+    JOIN sb78.public_dissemination_consents c ON c.user_id=u.id
+    WHERE viewer.id=$1 AND viewer.status='active' AND viewer.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND c.active AND c.version=$3
+    AND NOT (COALESCE(viewer.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id)
+    AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? viewer.id)
+    AND (EXISTS (SELECT 1 FROM sb78.friendships f WHERE f.user_id=viewer.id AND f.friend_user_id=u.id)
+     OR EXISTS (SELECT 1 FROM sb78.friend_requests f WHERE f.status='pending' AND ((f.from_user_id=viewer.id AND f.to_user_id=u.id) OR (f.to_user_id=viewer.id AND f.from_user_id=u.id)))
+     OR EXISTS (SELECT 1 FROM sb78.match_pairs m WHERE m.active AND ((m.first_user_id=viewer.id AND m.second_user_id=u.id) OR (m.second_user_id=viewer.id AND m.first_user_id=u.id))))
+    ORDER BY u.id`,[uid,ids,PUBLIC_DISSEMINATION_VERSION]);
+   return {profiles:rows.map(projectPublic).filter(Boolean)};
   },
   async listFeed(uid,cursor){
    await active(pool,uid);if(cursor!==undefined&&cursor!==null)checkId(cursor);

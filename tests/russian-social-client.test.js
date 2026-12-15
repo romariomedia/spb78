@@ -32,3 +32,11 @@ test('posting requires explicit consent and never retries a toggle',async()=>{
  const g=fixture({'/feed/mutate':()=>new Response(JSON.stringify({error:'SOCIAL_UNAVAILABLE'}),{status:503,headers:{'content-type':'application/json'}})});
  await assert.rejects(g.social.toggleLike('post_12345678-1234-1234-1234-123456789012'));assert.equal(g.calls.length,1);
 });
+
+test('related profiles must belong to requested ids and respect current public consent',async()=>{
+ const p={id:'b',name:'Synthetic',publicConsentVersion:'SB78-PUBLIC-2026-10-26',email:'private',phone:'private'};
+ const f=fixture({'/profiles/related':i=>{assert.deepEqual(JSON.parse(i.body),{ids:['b','c']});return json({profiles:[p]});}});
+ assert.deepEqual(await f.social.relatedProfiles(['b','c']),[{id:'b',name:'Synthetic',publicConsentVersion:p.publicConsentVersion}]);
+ await assert.rejects(f.social.relatedProfiles(['a']));await assert.rejects(f.social.relatedProfiles(['b','b']));assert.equal(f.calls.length,1);
+ for(const rows of [[{...p,id:'d'}],[{...p,publicConsentVersion:'old'}],[p,p]])await assert.rejects(fixture({'/profiles/related':()=>json({profiles:rows})}).social.relatedProfiles(['b','c']));
+});

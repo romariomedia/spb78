@@ -64,3 +64,6 @@ The stage now uses original ElitePeople controls, candidate swipe, match cards a
 
 ## Owner correction — match wording
 Approved visible navigation is «Знакомства / Совпадения / Друзья», and mutual-match celebration is «ВЫ НА ОДНОЙ ВОЛНЕ!» with subtitle «Общие интересы. Новые знакомства». Do not introduce the label «СВЯЗЬ» or Bluetooth-like branding. Reused the original elite Modal and match presentation; internal matches/relations remain unchanged. Added wording regression test and corrected TS6133/TS2339 from previous CI. No production deployment.
+
+## Independent relationship profiles
+Added bounded, authenticated /profiles/related lookup for actual friendships, pending friend requests and active mutual matches, independent of discovery city and 100-card limit. Same consent projection as discovery, both directions of blocking, active account checks and client response validation. Stage resolves relation profiles in batches of 100, aborts stale requests on session changes, loads permitted private avatars, and reports incomplete results without inventing identities. No new public lookup by arbitrary IDs, no new schema, no production deployment. Match wording remains unchanged. Prior CI passed both workflows; new tests cover cross-city friendship, unrelated ids, block and revocation. Geo and original messaging UI remain outstanding.

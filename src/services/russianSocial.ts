@@ -84,6 +84,13 @@ export function createRussianSocialClient(options:RussianClientOptions){
    const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION)throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
    if(new Set(profiles.map(x=>x.id)).size!==profiles.length)throw invalidSocial();return profiles;
   },
+  async relatedProfiles(ids:string[],signal?:AbortSignal){
+   const requested=uniqueIds(ids,100);requested.forEach(target);
+   if(!requested.length)return [];
+   const r=await send('/profiles/related',{ids:requested},signal);
+   const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(!requested.includes(id)||p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION)throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
+   if(new Set(profiles.map(x=>x.id)).size!==profiles.length)throw invalidSocial();return profiles;
+  },
   async feed(cursor:string|null=null,signal?:AbortSignal){
    const r=await send('/feed/list',{cursor:cursor===null?null:postId(cursor)},signal),posts=array(r.posts,50,post),nextCursor=r.nextCursor===null?null:postId(r.nextCursor);
    if(new Set(posts.map(p=>p.id)).size!==posts.length||nextCursor&&(nextCursor!==posts.at(-1)?.id||nextCursor===cursor))throw invalidSocial();if(r.retentionDays!==undefined&&r.retentionDays!==FEED_RETENTION_DAYS)throw invalidSocial();return {posts,nextCursor,retentionDays:FEED_RETENTION_DAYS,retentionNotice:FEED_RETENTION_NOTICE};

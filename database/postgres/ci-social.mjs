@@ -35,7 +35,19 @@ try{
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
  assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[]})]);
- await service.consent(a,{operation:'revoke'});assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
+ // Related profiles must not depend on city or the discovery page.
+ assert.deepEqual((await service.relatedProfiles(b,[a,c])).profiles,[]);
+ await pool.query("INSERT INTO sb78.friendships(user_id,friend_user_id) VALUES($1,$2),($2,$1)",[b,c]);
+ const relation=(await service.relatedProfiles(b,[a,c])).profiles;
+ assert.deepEqual(relation.map(x=>x.id),[c]);assert.equal(relation[0].email,undefined);assert.equal(relation[0].phone,undefined);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[c,JSON.stringify({blockedUserIds:[b]})]);
+ assert.deepEqual((await service.relatedProfiles(b,[c])).profiles,[]);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[c]);
+ await pool.query("INSERT INTO sb78.friend_requests(id,from_user_id,to_user_id,status) VALUES($1,$2,$3,'pending')",[randomUUID(),a,b]);
+ assert.equal((await service.relatedProfiles(b,[a])).profiles[0].id,a);
+ await assert.rejects(service.relatedProfiles(b,[b]),{code:'SOCIAL_INVALID_INPUT'});
+ await assert.rejects(service.relatedProfiles(b,[a,a]),{code:'SOCIAL_INVALID_INPUT'});
+ await service.consent(a,{operation:'revoke'});assert.deepEqual((await service.relatedProfiles(b,[a])).profiles,[]);assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
  assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,2);
  await assert.rejects(pool.query('UPDATE sb78.public_consent_events SET action=\'revoke\' WHERE user_id=$1',[a]),{code:'42501'});
  await assert.rejects(service.createPost(b,{...publication,content:'test'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
