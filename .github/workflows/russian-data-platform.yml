@@ -85,6 +85,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/044_campaign_image_assets.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/045_campaign_image_cover.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/046_campaign_archive_confirmations.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/047_campaign_image_retirement.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-partners-fixture.sql
@@ -134,6 +135,7 @@ jobs:
           node database/postgres/ci-partners.mjs
           node database/postgres/ci-partner-ad-requests.mjs
           node database/postgres/ci-campaign-images.mjs
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-campaign-retirement.sql
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs
       - name: Rehearse schema backup and restore into a separate disposable database
         env:

@@ -1,0 +1,8 @@
+[Unit]
+Description=SportBuddy78 campaign image retirement (sample, not installed)
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Moscow
+Persistent=true
+Unit=sb78-campaign-image-retirement.service
+[Install]
+WantedBy=timers.target

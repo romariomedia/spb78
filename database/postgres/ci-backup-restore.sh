@@ -28,7 +28,7 @@ BEGIN
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
- IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>68 THEN
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>69 THEN
   RAISE EXCEPTION 'Unexpected restored table count';
  END IF;
  IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN

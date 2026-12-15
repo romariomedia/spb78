@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>68 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 68)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>69 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 69)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
@@ -88,6 +88,9 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','INSERT') OR NOT has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','SELECT') OR has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','DELETE') THEN
     RAISE EXCEPTION 'Campaign archive confirmations must be append-only';
+  END IF;
+  IF NOT has_function_privilege('sb78_runtime','sb78.retire_archived_campaign_images(integer)','EXECUTE') OR has_function_privilege('anon','sb78.retire_archived_campaign_images(integer)','EXECUTE') OR has_function_privilege('authenticated','sb78.retire_archived_campaign_images(integer)','EXECUTE') OR has_function_privilege('service_role','sb78.retire_archived_campaign_images(integer)','EXECUTE') OR has_table_privilege('sb78_runtime','sb78.campaign_image_retirement_receipts','INSERT') OR has_table_privilege('sb78_runtime','sb78.campaign_image_retirement_receipts','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_image_retirement_receipts','DELETE') THEN
+    RAISE EXCEPTION 'Unexpected campaign retirement privileges';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
