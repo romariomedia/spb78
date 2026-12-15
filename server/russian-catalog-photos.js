@@ -24,7 +24,7 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
  async function admin(token){const s=await requireAdmin?.(token);if(!s?.authorized||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);}
  async function read(id){if(!idOk(id))throw fail('MEDIA_NOT_FOUND',404);const {rows:[r]}=await pool.query('SELECT bytes FROM sb78.catalog_photo_assets WHERE id=$1',[id]);if(!r)throw fail('MEDIA_NOT_FOUND',404);return r.bytes;}
  return Object.freeze({
-  async upload(token,bytes,mime){
+  async upload(token,bytes,mime,{eventPoster=false}={}){
    await admin(token);const normalized=await normalizeCatalogImage(bytes,mime);
    const db=await pool.connect();try{
     await db.query('BEGIN');await admin(token);
@@ -35,6 +35,8 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
      if(Number(q.n)+normalized.bytes.length>quota)throw fail('ADMIN_CATALOG_PHOTO_QUOTA',409);
      await db.query('INSERT INTO sb78.catalog_photo_assets(id,bytes,width,height) VALUES($1,$2,$3,$4)',[id,normalized.bytes,width,height]);
     }
+    if(eventPoster)await db.query('INSERT INTO sb78.event_poster_candidates(asset_id) VALUES($1) ON CONFLICT(asset_id) DO UPDATE SET last_touched_at=clock_timestamp()',[id]);
+    else await db.query('UPDATE sb78.event_poster_candidates SET last_touched_at=clock_timestamp() WHERE asset_id=$1',[id]);
     await db.query('COMMIT');return {id,path:path(id),width,height,bytes:normalized.bytes.length};
    }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   },
@@ -43,7 +45,7 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
    if(!idOk(id))throw fail('MEDIA_NOT_FOUND',404);
    const url=path(id);
    async function visible(){
-    if((await pool.query("SELECT 1 FROM sb78.city_public_catalog WHERE kind IN ('destination','rink','event') AND published AND NOT archived AND (card->>'photo'=$1 OR card->'photos' ? $1) LIMIT 1",[url])).rowCount)return true;
+    if((await pool.query("SELECT 1 FROM sb78.city_public_catalog WHERE kind IN ('destination','rink','event') AND published AND NOT archived AND (kind<>'event' OR starts_at+interval '6 hours'>$2) AND (card->>'photo'=$1 OR card->'photos' ? $1) LIMIT 1",[url,new Date(now())])).rowCount)return true;
     const {rows}=await pool.query("SELECT subject_type,subject_id FROM sb78.place_catalog WHERE published AND NOT archived AND (card->'photos' ? $1 OR card->'media' @> $2::jsonb) LIMIT 100",[url,JSON.stringify([{type:'image',url}])]);
     for(const r of rows)if(await russianPlaceVisible(pool,r.subject_type,r.subject_id,now()))return true;
     return false;

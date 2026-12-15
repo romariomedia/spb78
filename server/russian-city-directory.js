@@ -15,8 +15,8 @@ export function createRussianCityDirectory({pool,now=Date.now}={}){
   const at=now();
   if(eventId!==undefined){
    if(kind!=='event'||city!=='spb'||cursor!==null||!idOk(eventId))throw fail('CITY_DIRECTORY_INVALID');
-   const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND c.card->>'eventStatus'='cancelled' AND m.status='cancelled')))))`,[eventId,new Date(at),new Date(at+30*86400000),uid]);
-   return {kind,city,authoritative:true,items:rows.map(r=>({...r.card,id:r.id,eventStatus:r.archived?'cancelled':'published'})),nextCursor:null};
+   const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND ((c.card->>'eventStatus'='cancelled' AND m.status='cancelled') OR (c.card->>'eventStatus'='completed' AND m.starts_at+interval '6 hours'<=$2)))))))`,[eventId,new Date(at),new Date(at+30*86400000),uid]);
+   return {kind,city,authoritative:true,items:rows.map(r=>({...r.card,id:r.id,eventStatus:r.archived?r.card.eventStatus:'published'})),nextCursor:null};
   }
   const {rows}=await pool.query("SELECT id,card FROM sb78.city_public_catalog WHERE kind=$1 AND city=$2 AND published AND NOT archived AND ($3::varchar IS NULL OR id>$3) AND (kind<>'event' OR (starts_at>$4 AND starts_at<=$5)) ORDER BY id LIMIT $6",[kind,city,cursor,new Date(at),new Date(at+30*86400000),limit+1]);
   const page=rows.slice(0,limit);
@@ -29,6 +29,7 @@ export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Dat
   const {kind,city,card}=e;
   if(!cities.includes(city)||kind==='event'&&city!=='spb'||kind!=='event'&&city!=='spb')throw fail('CITY_DIRECTORY_INVALID');
   const clean=normalizeCityDirectoryCard(kind,card),key=kind+':'+clean.id;
+  if(kind==='event'&&clean.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
   if(ids.has(key))throw fail('CITY_DIRECTORY_INVALID');ids.add(key);
   return {kind,city,card:clean,published:card.isPublished!==false&&card.status!=='draft'&&card.status!=='cancelled'&&card.status!=='archived'&&(kind!=='event'||card.status==='published')};
  });
@@ -57,6 +58,8 @@ export async function patchRussianLeisureContent(pool,input,{apply=false}={}){
   const {rows:[old]}=await db.query('SELECT card,revision FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
   if(!old)throw fail('CITY_DIRECTORY_NOT_FOUND',404);
   if(old.revision!==revision)throw fail('CITY_DIRECTORY_STALE',409);
+  const ids=[...new Set(gallery.map(v=>/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(v)?.[1]).filter(Boolean))];
+  if(ids.length&&(await db.query('SELECT id FROM sb78.catalog_photo_assets WHERE id=ANY($1::varchar[])',[ids])).rowCount!==ids.length)throw fail('CITY_DIRECTORY_INVALID');
   const card={...old.card,description:description.trim(),photo:gallery[0]??'',photos:gallery};
   if(apply)await db.query('UPDATE sb78.city_public_catalog SET card=$3::jsonb,revision=revision+1,updated_at=now() WHERE kind=$1 AND id=$2',[kind,id,JSON.stringify(card)]);
   await db.query('COMMIT');
@@ -102,7 +105,7 @@ export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now
 export async function assertAdminEventPoster(db,photo,previous=''){
  if(!photo)return;
  const asset=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(photo);
- if(asset){if(!(await db.query('SELECT 1 FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id IS NULL',[asset[1]])).rowCount)throw fail('CITY_DIRECTORY_INVALID');return;}
+ if(asset){if(!(await db.query('SELECT 1 FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id IS NULL',[asset[1]])).rowCount)throw fail('CITY_DIRECTORY_INVALID');await db.query('INSERT INTO sb78.event_poster_candidates(asset_id) VALUES($1) ON CONFLICT(asset_id) DO UPDATE SET last_touched_at=clock_timestamp()',[asset[1]]);return;}
  if(photo!==previous||!newEventPoster(photo))throw fail('CITY_DIRECTORY_INVALID');
 }
 export async function auditAdminEvent(db,email,operation,id,before,after){

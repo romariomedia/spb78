@@ -24,7 +24,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
  });
  if(catalogPhotos){
   let uploading=false;
-  app.post('/catalog/photos/upload',async(req,res,next)=>{await auth.requireAdmin(tokenFrom(req));if(!['image/jpeg','image/png','image/webp'].includes(req.get('content-type')))throw fail('ADMIN_INVALID_INPUT',400);if(uploading)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploading=true;let done=false;const release=()=>{if(!done){done=true;uploading=false;}};res.once('finish',release);res.once('close',release);next();},express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.json(await catalogPhotos.upload(tokenFrom(req),req.body,req.get('content-type'))));
+  app.post(['/catalog/photos/upload','/events/poster/upload'],async(req,res,next)=>{await auth.requireAdmin(tokenFrom(req));if(req.path==='/events/poster/upload'&&!events)throw fail('ADMIN_STAGE_UNAVAILABLE',503);if(!['image/jpeg','image/png','image/webp'].includes(req.get('content-type')))throw fail('ADMIN_INVALID_INPUT',400);if(uploading)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploading=true;let done=false;const release=()=>{if(!done){done=true;uploading=false;}};res.once('finish',release);res.once('close',release);next();},express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.json(await catalogPhotos.upload(tokenFrom(req),req.body,req.get('content-type'),{eventPoster:req.path==='/events/poster/upload'})));
  }
  if(campaignImages){
   let uploadingCampaignImage=false;

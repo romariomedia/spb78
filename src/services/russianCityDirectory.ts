@@ -15,7 +15,7 @@ function parse(v:unknown,kind:DirectoryKind):DirectoryCard{
   const dateKey=string(r.dateKey,10),time=string(r.time,5);
   if(Date.parse(dateKey+'T'+time+':00+03:00')!==r.startsAt)throw invalidSocial();
   const ticketUrl=link(r.ticketUrl),organizerUrl=link(r.organizerUrl);if(r.isMediaLeague&&ticketUrl)throw invalidSocial();
-  const eventStatus=r.eventStatus??'published';if(eventStatus!=='published'&&eventStatus!=='cancelled'||eventStatus==='cancelled'&&ticketUrl)throw invalidSocial();
+  const eventStatus=r.eventStatus??'published';if(eventStatus!=='published'&&eventStatus!=='cancelled'&&eventStatus!=='completed'||eventStatus!=='published'&&ticketUrl)throw invalidSocial();
   return {...base,eventStatus,startsAt:r.startsAt,dateKey,time,sport:string(r.sport,80),league:string(r.league,120,true),locationName:string(r.locationName,180),ticketUrl,organizerUrl,isMediaLeague:r.isMediaLeague};
  }
  const region=r.region;if(region!=='spb'&&region!=='lo'&&region!=='karelia')throw invalidSocial();
@@ -34,7 +34,7 @@ export function createRussianCityDirectoryClient(options:RussianClientOptions){
    const r=object(await api.post(options.uid,options.sessionId,'/city/catalog',{kind,city,cursor,limit:100},signal));
    if(r.authoritative!==true||r.kind!==kind||r.city!==city)throw invalidSocial();
    const items=array(r.items,100,v=>parse(v,kind));
-   for(const x of items){if(x.eventStatus==='cancelled'||seen.has(x.id)||cursor&&x.id<=cursor)throw invalidSocial();seen.add(x.id);rows.push(x);}
+   for(const x of items){if(x.eventStatus&&x.eventStatus!=='published'||seen.has(x.id)||cursor&&x.id<=cursor)throw invalidSocial();seen.add(x.id);rows.push(x);}
    if(r.nextCursor===null)return kind==='event'?rows.sort((a,b)=>(a.startsAt??0)-(b.startsAt??0)):rows;
    const next=identifier(r.nextCursor,180);if(next!==items.at(-1)?.id||next===cursor)throw invalidSocial();cursor=next;
   }

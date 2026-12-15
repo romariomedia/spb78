@@ -96,6 +96,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/055_training_change_push.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/056_city_event_push.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/057_city_event_changes.sql
+            docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/058_city_event_retention.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-partners-fixture.sql
@@ -139,6 +140,7 @@ jobs:
           node database/postgres/ci-feed-retention.mjs
           node database/postgres/ci-feed-video.mjs
           node database/postgres/ci-city-directory.mjs
+          node database/postgres/ci-city-event-retention.mjs
           node database/postgres/ci-city-meetings.mjs
           node database/postgres/ci-push-retention.mjs
           node database/postgres/ci-city-load.mjs

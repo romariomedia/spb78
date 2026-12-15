@@ -74,7 +74,7 @@ try{
  await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:0,operation:'save',card:eventCard}),{code:'ADMIN_EVENT_STALE'});
  await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'publish',notify:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'save',card:{...eventCard,coverUrl:'/catalog-photos/asset-'+ 'a'.repeat(64)+'.webp'}}),{code:'ADMIN_INVALID_INPUT'});
- const assets=createRussianCatalogPhotos({pool,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'ci@example.test'}:null});
+ const assets=createRussianCatalogPhotos({pool,now:()=>now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'ci@example.test'}:null});
  const poster=await assets.upload('fixture',await sharp({create:{width:720,height:450,channels:3,background:'#19476a'}}).png().toBuffer(),'image/png');
  const saved=await eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'save',card:{...eventCard,coverUrl:poster.path}});
  assert.equal(saved.revision,2);await assert.rejects(assets.publicRead(poster.id),{code:'MEDIA_NOT_FOUND'});

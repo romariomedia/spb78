@@ -22,6 +22,9 @@ test('private admin gateway uses exact routes and server-only key',async()=>{
   assert.equal((await http(base+'/auth/request-otp','POST',headers,'{}')).status,400);
   assert.equal((await http(base+'/partners/campaign-videos/upload/fixture','POST',{...headers,'Content-Type':'video/mp4'},Buffer.from('0000ftyp123456789'))).status,200);
   assert.equal(calls.at(-1).init.headers['Content-Type'],'video/mp4');
+  assert.equal((await http(base+'/events/poster/upload','POST',{...headers,'Content-Type':'image/png'},Buffer.from('fixture'))).status,200);
+  assert.equal(calls.at(-1).url,'http://127.0.0.1:3012/events/poster/upload');
+  assert.equal((await http(base+'/events/poster/upload','POST',headers,'{}')).status,415);
   assert.equal((await http(base+'/partners/campaign-videos/preview','POST',headers,'{}')).status,502);
   assert.equal((await http(base+'/auth/session?x=1','GET',headers)).status,403);
  }finally{await new Promise(r=>server.close(r));}

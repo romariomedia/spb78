@@ -1,0 +1,11 @@
+[Unit]
+Description=SportBuddy78 nightly city event media retention (sample, not installed)
+
+[Timer]
+OnCalendar=*-*-* 04:30:00 Europe/Moscow
+Persistent=true
+RandomizedDelaySec=300
+Unit=sb78-city-event-retention.service
+
+[Install]
+WantedBy=timers.target

@@ -30,7 +30,7 @@ export function createRussianAdminUiGateway({stageKey,dist,catalogDist,fetchImpl
  app.use('/admin-stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';
   if(req.get('x-sb78-admin-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-admin-stage-key')!==undefined||req.get('x-sb78-stage-key')!==undefined)return res.status(403).json({error:'ADMIN_UI_LOCAL_ONLY'});
-  const video=method==='POST'&&videoUpload.test(path),photo=method==='POST'&&(photoUpload.test(path)||path==='/catalog/photos/upload'),binary=video||photo;
+  const video=method==='POST'&&videoUpload.test(path),photo=method==='POST'&&(photoUpload.test(path)||(path==='/catalog/photos/upload'||path==='/events/poster/upload')),binary=video||photo;
   if(!(method==='GET'&&gets.has(path)||method==='POST'&&(posts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
   const bearer=req.get('authorization')||'';
   if(!login.has(path)&&!/^Bearer [a-f0-9]{64}$/.test(bearer))return res.status(401).json({error:'ADMIN_ACCESS_DENIED'});

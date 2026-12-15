@@ -1,0 +1,9 @@
+# City event media retention — isolated stage
+
+- Public catalogue already omits events when they start; the fan group remains live for six hours after start.
+- After that window plus seven days, or seven days after cancellation, the job archives the card, removes its poster and ticket/organizer links, and preserves its identity, date, place, official source, membership and chat. No account or message data is deleted. Drafts remain untouched. Cards with `retentionHold:true` are protected.
+- Managed event posters are tracked on explicit event upload, attachment and migration backfill. Reupload renews the seven-day grace. An asset can be deleted only when not referenced anywhere in the city, place or partner offer catalogues (including drafts and archives), and never if partner-owned. Only the bounded SECURITY DEFINER function can delete these bytes; runtime gets no general DELETE. Uploaded files detached from replaced posters and abandoned event uploads are eligible too.
+- Old static artwork deployed with code is detached and recorded in `event_static_poster_review`. Do not delete release files from a running service; remove reviewed unreferenced assets in the next build after reference and rollback checks.
+- Preview: `node ops/russian-city-event-retention.mjs` (read-only; unreferenced count excludes still-attached due posters until apply).
+- Apply only after migration 058, backups and isolated verification: `SB_RUSSIAN_CITY_EVENT_RETENTION_ENABLED=yes node ops/russian-city-event-retention.mjs --apply`. The timer samples are not installed automatically. Schedule daily at 04:30 Moscow time, staggered after feed retention.
+- 50 records per batch and at most 20 batches per run; busy catalogue locks cause a safe skip, not a blocking edit. Daily aggregate counts and logical bytes are recorded. PostgreSQL autovacuum reuses freed pages; OS file size need not decrease immediately. Backup retention is a separate policy.
