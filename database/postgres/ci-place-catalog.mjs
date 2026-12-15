@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+import {createRussianCatalogPhotos} from '../../server/russian-catalog-photos.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -36,9 +38,21 @@ try{
  assert.equal((await seedRussianPlaces(pool,entries,{apply:true})).preserved,2);
  assert.equal(await find(),undefined);
  await assert.rejects(admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:1,card}),{code:'ADMIN_PLACE_STALE'});
- await admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,priceText:'1200',description:'Synthetic detailed venue',photos:['/catalog-photos/venue/one.webp','/catalog-photos/venue/two.webp']}});
+ const assets=createRussianCatalogPhotos({pool,requireAdmin:auth,now:()=>clock});
+ const png=await sharp({create:{width:2000,height:1000,channels:3,background:'#345678'}}).png().toBuffer();
+ await assert.rejects(assets.upload('user',png,'image/png'),{code:'ADMIN_ACCESS_DENIED'});
+ const photo=await assets.upload('fixture',png,'image/png');
+ assert.equal(photo.width,1600);assert.equal(photo.height,800);assert.ok(photo.bytes<=524288);
+ assert.deepEqual(await assets.upload('fixture',png,'image/png'),photo);
+ await assert.rejects(assets.publicRead(photo.id),{code:'MEDIA_NOT_FOUND'});
+ await assert.rejects(assets.preview('user',photo.id),{code:'ADMIN_ACCESS_DENIED'});
+ assert.equal((await sharp(await assets.preview('fixture',photo.id)).metadata()).format,'webp');
+ await assert.rejects(admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,photos:['/catalog-photos/asset-'+'0'.repeat(64)+'.webp']}}),{code:'ADMIN_INVALID_INPUT'});
+ await admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,priceText:'1200',description:'Synthetic detailed venue',photos:[photo.path,'/catalog-photos/venue/two.webp']}});
+ assert.equal((await assets.publicRead(photo.id)).length,photo.bytes);
  assert.equal((await find()).priceText,'1200');assert.equal((await find()).description,'Synthetic detailed venue');assert.equal((await find()).photos.length,2);
  await business.mutate('fixture',{subjectType:'venue',subjectId:id,operation:'pause',reason:'Synthetic pause',requestId:randomUUID()});
+ await assert.rejects(assets.publicRead(photo.id),{code:'MEDIA_NOT_FOUND'});
  assert.equal(await find(),undefined);
  await business.setEnabled('fixture',{enabled:false});assert.equal(await find(),undefined);
  assert.equal((await admin.list('fixture',{subjectType:'venue'})).items.some(v=>v.subject_id===id),true);

@@ -1,3 +1,4 @@
+import {createRussianPlaceAdmin} from '../../server/russian-place-catalog.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -21,6 +22,11 @@ try{
  const edited=(await service.list(uid,{kind:'rink'})).items.find(x=>x.id===id);assert.deepEqual(edited.photos,input.photos);assert.equal(edited.description,input.description);assert.equal(edited.photo,input.photos[0]);
  await assert.rejects(patchRussianLeisureContent(pool,input,{apply:true}),{code:'CITY_DIRECTORY_STALE'});
  await assert.rejects(patchRussianLeisureContent(pool,{...input,revision:2,photos:['https://example.test/x.jpg']},{apply:true}),{code:'CITY_DIRECTORY_INVALID'});
+ const admin=createRussianPlaceAdmin({pool,requireAdmin:async t=>t==='fixture'?{authorized:true,email:'ci@example.test'}:null});
+ const listed=(await admin.list('fixture',{subjectType:'rink',city:'spb',search:id})).items.find(x=>x.subject_id===id);
+ assert.equal(listed.revision,2);
+ const updated=await admin.mutate('fixture',{subjectType:'rink',subjectId:id,city:'spb',revision:2,operation:'save',card:{description:'Updated rink detail',photos:input.photos.slice().reverse(),isPublished:false,address:'must not change'}});
+ assert.equal(updated.published,true);assert.equal(updated.card.address,edited.address);assert.equal(updated.card.photo,input.photos[1]);
  await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=$1",[id]);
  await seedRussianCityDirectory(pool,entries,{now,apply:true});assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  assert.equal((await service.list(uid,{kind:'event',city:'khb'})).items.length,0);
