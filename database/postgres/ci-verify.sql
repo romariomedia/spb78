@@ -57,6 +57,9 @@ BEGIN
   IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.city_meeting_messages','DELETE') OR NOT has_column_privilege('sb78_runtime','sb78.city_meeting_messages','moderation_hidden','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected city message moderation privileges';
   END IF;
+  IF has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('authenticated','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('service_role','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
+    RAISE EXCEPTION 'Unexpected push retention privileges';
+  END IF;
   IF has_table_privilege('sb78_runtime','sb78.chat_reports','DELETE') OR has_column_privilege('sb78_runtime','sb78.chat_reports','excerpt','UPDATE') THEN
     RAISE EXCEPTION 'Complaint evidence must be immutable for runtime';
   END IF;
