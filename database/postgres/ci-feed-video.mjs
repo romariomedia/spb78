@@ -45,6 +45,15 @@ try{
  await assert.rejects(createRussianFeedPartners({pool,now:()=>adTime}).readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
  await assert.rejects(adFeed.readVideo(randomUUID(),'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
  adTime=Date.parse('2027-01-01T00:00:00Z');await assert.rejects(adFeed.readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
+ const early=await ads.archiveStatus('fixture','ci-partner-valid');assert.equal(early.eligible,false);
+ await assert.rejects(ads.confirmArchive('fixture',{...early,reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
+ const archivedAds=createRussianCampaignVideos({pool,now:()=>Date.parse('2027-01-08T00:00:00Z'),requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
+ const ready=await archivedAds.archiveStatus('fixture','ci-partner-valid');assert.equal(ready.eligible,true);assert.equal(ready.manifest[0].isSelected,true);
+ await assert.rejects(archivedAds.confirmArchive('bad',{...ready,reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(archivedAds.confirmArchive('fixture',{...ready,manifest:[{...ready.manifest[0],bytes:1}],reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
+ const archived=await archivedAds.confirmArchive('fixture',{...ready,reference:'video-fixture-archive',confirmed:true});assert.equal(archived.confirmation.reference,'video-fixture-archive');
+ assert.deepEqual(await archivedAds.confirmArchive('fixture',{...ready,reference:'video-fixture-archive',confirmed:true}),archived);
+ assert.equal((await archivedAds.preview('fixture','ci-partner-valid',ad.id)).length,ad.bytes);
  // The story profile must output true 9:16, including landscape sources.
  const horizontal=join(dir,'horizontal.mp4'),vertical=join(dir,'story-normalized.mp4'),normal=join(dir,'feed-normalized.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=640x360:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',horizontal],{timeout:20000});

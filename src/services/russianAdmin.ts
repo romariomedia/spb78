@@ -10,6 +10,7 @@ export type CampaignArchiveState={campaignId:string;endsAt:string;eligible:boole
 export type CampaignRetirementRow={confirmationId:string;campaignId:string;campaignName:string;retiredAt:string;imageCount:number;contentBytes:number};
 export type CampaignRetirementReport={asOf:string;graceDays:number;totals:{campaigns:number;images:number;contentBytes:number};items:CampaignRetirementRow[];nextCursor:string|null};
 export type CampaignVideo={id:string;campaignId:string;bytes:number;createdAt:string;mimeType:'video/mp4';isSelected:boolean};
+export type CampaignVideoArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isSelected:boolean}[];confirmation:CampaignArchiveState['confirmation']};
 export type CampaignVideoSummary={count:number;bytes:number;quotaBytes:number};
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
@@ -85,6 +86,13 @@ function crmEntry(v:unknown){
 function campaignArchive(v:unknown,campaignId:string):CampaignArchiveState{
  const r=obj(v);if(r.campaignId!==campaignId||!Array.isArray(r.manifest)||r.manifest.length>8)throw invalid();
  const manifest=r.manifest.map(x=>{const a=obj(x);return {id:hex64(a.id),sha256:hex64(a.sha256),bytes:integer(a.bytes,12,524288),isCover:bool(a.isCover)};});
+ if(new Set(manifest.map(x=>x.id)).size!==manifest.length)throw invalid();
+ const c=r.confirmation===null?null:obj(r.confirmation);
+ return {campaignId,endsAt:date(r.endsAt),eligible:bool(r.eligible),manifest,confirmation:c?{id:uuid(c.id),reference:str(c.reference,300),confirmedBy:str(c.confirmedBy,320),confirmedAt:date(c.confirmedAt)}:null};
+}
+function campaignVideoArchive(v:unknown,campaignId:string):CampaignVideoArchiveState{
+ const r=obj(v);if(r.campaignId!==campaignId||!Array.isArray(r.manifest)||r.manifest.length>2)throw invalid();
+ const manifest=r.manifest.map(x=>{const a=obj(x);return {id:hex64(a.id),sha256:hex64(a.sha256),bytes:integer(a.bytes,16,8388608),isSelected:bool(a.isSelected)};});
  if(new Set(manifest.map(x=>x.id)).size!==manifest.length)throw invalid();
  const c=r.confirmation===null?null:obj(r.confirmation);
  return {campaignId,endsAt:date(r.endsAt),eligible:bool(r.eligible),manifest,confirmation:c?{id:uuid(c.id),reference:str(c.reference,300),confirmedBy:str(c.confirmedBy,320),confirmedAt:date(c.confirmedAt)}:null};
@@ -216,6 +224,11 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async selectCampaignVideo(campaignId:string,assetId:string,signal?:AbortSignal){
    const r=campaignVideo(await admin('/partners/campaign-videos/select',{campaignId:id(campaignId),id:hex64(assetId)},signal),campaignId);
    if(r.id!==assetId||!r.isSelected)throw invalid();return r;
+  },
+  async campaignVideoArchiveStatus(campaignId:string,signal?:AbortSignal){return campaignVideoArchive(await admin('/partners/campaign-videos/archive-status',{campaignId:id(campaignId)},signal),campaignId);},
+  async confirmCampaignVideoArchive(state:CampaignVideoArchiveState,reference:string,signal?:AbortSignal){
+   const next=campaignVideoArchive(await admin('/partners/campaign-videos/confirm-archive',{campaignId:id(state.campaignId),endsAt:state.endsAt,manifest:state.manifest,reference:str(reference.trim(),300),confirmed:true},signal),state.campaignId);
+   if(!next.confirmation)throw invalid();return next;
   },
   async campaignVideoSummary(signal?:AbortSignal):Promise<CampaignVideoSummary>{
    const r=await admin('/partners/campaign-videos/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,64*1024*1024);

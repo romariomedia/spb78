@@ -1,9 +1,10 @@
-import type {CampaignArchiveState,RussianAdminClient} from './russianAdmin';
+import type {CampaignArchiveState,CampaignVideoArchiveState,RussianAdminClient} from './russianAdmin';
 const encoder=new TextEncoder();
 const table=Uint32Array.from({length:256},(_,i)=>{let c=i;for(let k=0;k<8;k++)c=c&1?0xedb88320^(c>>>1):c>>>1;return c>>>0;});
 export function crc32(bytes:Uint8Array){let c=0xffffffff;for(const byte of bytes)c=table[(c^byte)&255]!^(c>>>8);return (c^0xffffffff)>>>0;}
-export function storedZip(files:{name:string;bytes:Uint8Array}[]):Blob{
- if(!files.length||files.length>9||new Set(files.map(x=>x.name)).size!==files.length||files.some(x=>!(/^(manifest\.json|[a-f0-9]{64}\.webp)$/.test(x.name))||!x.bytes.length||x.bytes.length>524288)||files.reduce((n,x)=>n+x.bytes.length,0)>5*1024*1024)throw Error('ARCHIVE_LIMIT');
+export function storedZip(files:{name:string;bytes:Uint8Array}[],kind:'images'|'videos'='images'):Blob{
+ const video=kind==='videos',max=video?8*1024*1024:524288;
+ if(!files.length||files.length>(video?3:9)||new Set(files.map(x=>x.name)).size!==files.length||files.some(x=>!(video?/^(manifest\.json|[a-f0-9]{64}\.mp4)$/:/^(manifest\.json|[a-f0-9]{64}\.webp)$/).test(x.name)||!x.bytes.length||x.bytes.length>(x.name==='manifest.json'?524288:max))||files.reduce((n,x)=>n+x.bytes.length,0)>(video?17:5)*1024*1024)throw Error('ARCHIVE_LIMIT');
  const chunks:BlobPart[]=[],directory:Uint8Array<ArrayBuffer>[]=[];let offset=0,centralSize=0;
  for(const file of files){
   const name=encoder.encode(file.name),crc=crc32(file.bytes),n=file.bytes.length;
@@ -36,4 +37,25 @@ export async function exportCampaignArchive(source:Pick<RussianAdminClient,'camp
  if(!after.eligible||snapshot(after)!==snapshot(before))throw Error('ARCHIVE_STALE');
  files.push({name:'manifest.json',bytes:encoder.encode(JSON.stringify({version:1,campaignId:before.campaignId,endsAt:before.endsAt,exportedAt:new Date().toISOString(),images:before.manifest.map(x=>({...x,file:x.id+'.webp'}))},null,2))});
  return storedZip(files);
+}
+
+const videoSnapshot=(s:CampaignVideoArchiveState)=>JSON.stringify([s.campaignId,s.endsAt,s.manifest.map(x=>[x.id,x.sha256,x.bytes,x.isSelected])]);
+export async function exportCampaignVideoArchive(source:Pick<RussianAdminClient,'campaignVideoArchiveStatus'|'campaignVideoPreview'>,state:CampaignVideoArchiveState,signal:AbortSignal,onProgress:(done:number,total:number)=>void=()=>{}){
+ if(!state.eligible||state.manifest.length<1||state.manifest.length>2)throw Error('ARCHIVE_NOT_READY');
+ if(!globalThis.crypto?.subtle)throw Error('ARCHIVE_CRYPTO_UNAVAILABLE');
+ const check=()=>{if(signal.aborted)throw new DOMException('Запрос отменён','AbortError');};check();
+ const before=await source.campaignVideoArchiveStatus(state.campaignId,signal);
+ if(!before.eligible||videoSnapshot(before)!==videoSnapshot(state))throw Error('ARCHIVE_STALE');
+ const files:{name:string;bytes:Uint8Array}[]=[];
+ for(const item of before.manifest){
+  check();const bytes=new Uint8Array(await (await source.campaignVideoPreview(state.campaignId,item.id,signal)).arrayBuffer());check();
+  if(bytes.length!==item.bytes||bytes.length<16||bytes.length>8388608||String.fromCharCode(...bytes.slice(4,8))!=='ftyp')throw Error('ARCHIVE_INTEGRITY');
+  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');check();
+  if(digest!==item.sha256)throw Error('ARCHIVE_INTEGRITY');
+  files.push({name:item.id+'.mp4',bytes});onProgress(files.length,before.manifest.length);
+ }
+ const after=await source.campaignVideoArchiveStatus(state.campaignId,signal);check();
+ if(!after.eligible||videoSnapshot(after)!==videoSnapshot(before))throw Error('ARCHIVE_STALE');
+ files.push({name:'manifest.json',bytes:encoder.encode(JSON.stringify({version:1,campaignId:before.campaignId,endsAt:before.endsAt,exportedAt:new Date().toISOString(),videos:before.manifest.map(x=>({...x,file:x.id+'.mp4'}))},null,2))});
+ return storedZip(files,'videos');
 }
