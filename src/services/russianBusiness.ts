@@ -54,10 +54,16 @@ function partnerVideoDraft(v:unknown):PartnerVideoDraft{
  const bytes=number(r.bytes,8*1024*1024);if(bytes<16)throw invalid();
  return {id:adId(r.id),mediaType:'video',mimeType:'video/mp4',purpose:'partner-video',bytes};
 }
+export function partnerCardVideoIds(card:Record<string,unknown>):string[]{
+ const ids=card.partnerVideoIds;
+ if(ids===undefined)return [];
+ if(!Array.isArray(ids)||ids.length>3||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)))throw invalid();
+ return [...ids] as string[];
+}
 function partnerCard(v:unknown):PartnerCard{
  const r=obj(v);if(r.subjectType!=='venue'&&r.subjectType!=='massage')throw invalid();
  const card=obj(r.card),revision=number(r.revision);if(!revision||typeof card.name!=='string'||!card.name.trim())throw invalid();
- return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable)};
+ partnerCardVideoIds(card);return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable)};
 }
 export function createRussianBusinessClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  const api=createRussianSessionTransport({session,request});
@@ -123,11 +129,12 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
    const pilotFrom=date(r.pilotFrom),pilotUntil=date(r.pilotUntil),pilotActive=bool(r.pilotActive);
    if(Date.parse(pilotUntil)<=Date.parse(pilotFrom)||new Set(items.map(x=>x.subjectType+':'+x.subjectId)).size!==items.length||!pilotActive&&items.some(x=>x.editable))throw invalid();
-   return {items,pilotFrom,pilotUntil,pilotActive,videoDraftsEnabled:r.videoDraftsEnabled===true};
+   return {items,pilotFrom,pilotUntil,pilotActive,videoDraftsEnabled:r.videoDraftsEnabled===true,videoPublicationEnabled:r.videoDraftsEnabled===true&&r.videoPublicationEnabled===true};
   },
   async saveCard(row:PartnerCard,changes:Record<string,unknown>,published:boolean,signal?:AbortSignal){
+   if('partnerVideoIds' in changes)partnerCardVideoIds(changes);
    const next=partnerCard(await post('/business/cards/save',{subjectType:row.subjectType,subjectId:id(row.subjectId),revision:number(row.revision),changes,published},signal));
-   if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||next.revision!==row.revision+1||next.published!==published)throw invalid();
+   if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||next.revision!==row.revision+1||next.published!==published||'partnerVideoIds' in changes&&JSON.stringify(partnerCardVideoIds(next.card))!==JSON.stringify(changes.partnerVideoIds))throw invalid();
    return next;
   },
   async configuration(signal?:AbortSignal){

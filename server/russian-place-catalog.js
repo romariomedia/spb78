@@ -153,7 +153,7 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
   async list(uid){
    await account(pool,uid);
    const at=now(),{rows}=await pool.query('SELECT c.*,b.admin_paused FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) WHERE b.owner_user_id=$1 ORDER BY c.subject_type,c.subject_id LIMIT 100',[uid]);
-   return {pilotFrom:new Date(PARTNER_SELF_SERVICE_FROM).toISOString(),pilotUntil:new Date(PARTNER_SELF_SERVICE_UNTIL).toISOString(),pilotActive:partnerPilot(at),items:rows.map(r=>view(r,at))};
+   return {pilotFrom:new Date(PARTNER_SELF_SERVICE_FROM).toISOString(),pilotUntil:new Date(PARTNER_SELF_SERVICE_UNTIL).toISOString(),pilotActive:partnerPilot(at),videoPublicationEnabled:allowVideos===true,items:rows.map(r=>view(r,at))};
   },
   async save(uid,input={}){
    const {subjectType:type,subjectId:id,revision,changes,published}=input??{};

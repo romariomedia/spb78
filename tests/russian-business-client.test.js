@@ -42,3 +42,21 @@ test('owner CRM rejects inconsistent totals and nonconsecutive daily observation
  const g=fixture({'/business/dashboard':()=>response({...entry,series:entry.series.map((r,i)=>i===0?{...r,day:'2026-11-30'}:r)})});
  await assert.rejects(g.client.dashboard());
 });
+
+test('legal editor never rebases dirty draft on a newer server revision',async()=>{
+ const bundle=await build({entryPoints:['src/services/partnerLegalEditor.ts'],bundle:true,format:'esm',platform:'node',write:false});
+ const {openLegalEditor,receiveLegalSnapshot,legalEditorDirty}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].text).toString('base64'));
+ const edited={...openLegalEditor(legal),draft:{...openLegalEditor(legal).draft,legalName:'Local edit'}};
+ const remote={...legal,revision:2,profile:{...profile,legalName:'Remote edit'}};
+ const result=receiveLegalSnapshot(edited,remote);
+ assert.equal(result.base.revision,1);assert.equal(result.latest.revision,2);assert.equal(result.draft.legalName,'Local edit');assert.equal(result.blocked,true);assert.equal(legalEditorDirty(result),true);
+ assert.equal(receiveLegalSnapshot(openLegalEditor(legal),remote).base.revision,2);
+});
+test('partner card video publication is explicitly gated and selection is validated',async()=>{
+ const video='12345678-1234-1234-1234-123456789012';
+ const row={subjectType:'venue',subjectId:'venue-1',revision:1,card:{name:'Fixture',partnerVideoIds:[]},published:false,editable:true};
+ const f=fixture({'/business/cards':()=>json({items:[row],pilotFrom:'2027-01-01T00:00:00+03:00',pilotUntil:'2027-04-01T00:00:00+03:00',pilotActive:true,videoDraftsEnabled:true,videoPublicationEnabled:true}),'/business/cards/save':i=>{const x=JSON.parse(i.body);return json({...row,revision:2,published:x.published,card:{...row.card,...x.changes}});}});
+ assert.equal((await f.client.cards()).videoPublicationEnabled,true);
+ await assert.rejects(f.client.saveCard(row,{partnerVideoIds:[video,video]},true));
+ const saved=await f.client.saveCard(row,{partnerVideoIds:[video]},true);assert.deepEqual(saved.card.partnerVideoIds,[video]);
+});
