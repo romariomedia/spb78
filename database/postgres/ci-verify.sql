@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>72 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 72)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>73 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 73)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
@@ -110,3 +110,15 @@ BEGIN
 END $$;
 -- Deliberately public, disposable credential for this isolated CI service only.
 ALTER ROLE sb78_api LOGIN PASSWORD 'fixture-ci-db-password-123';
+
+DO $$ BEGIN
+ IF NOT has_table_privilege('sb78_runtime','sb78.partner_media_detachments','SELECT')
+ OR has_table_privilege('sb78_runtime','sb78.partner_media_detachments','INSERT')
+ OR has_table_privilege('sb78_runtime','sb78.partner_media_detachments','UPDATE')
+ OR has_table_privilege('sb78_runtime','sb78.partner_media_detachments','DELETE')
+ OR has_table_privilege('anon','sb78.partner_media_detachments','SELECT')
+ OR has_table_privilege('authenticated','sb78.partner_media_detachments','SELECT')
+ OR has_table_privilege('service_role','sb78.partner_media_detachments','SELECT')
+ OR has_function_privilege('sb78_runtime','sb78.observe_partner_media_detachment()','EXECUTE')
+ THEN RAISE EXCEPTION 'Partner media observation privilege boundary'; END IF;
+END $$;

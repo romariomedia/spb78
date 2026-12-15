@@ -29,12 +29,13 @@ export function createRussianPartnerDraftInventory({pool,requireAdmin,now=Date.n
       OR b.admin_paused IS DISTINCT FROM false OR c.archived OR c.card->'retentionHold'='true'::jsonb
       OR u.status IS DISTINCT FROM 'active' OR u.raw_profile->'isSuspended'='true'::jsonb
       OR a.created_at IS NULL OR c.updated_at IS NULL THEN 'protected'
-    WHEN GREATEST(a.created_at,c.updated_at)>$1 THEN 'grace'
+    WHEN GREATEST(a.created_at,COALESCE(det.detached_at,c.updated_at))>$1 THEN 'grace'
     ELSE 'review_candidate' END AS state
    FROM assets a
    LEFT JOIN sb78.place_catalog c ON c.subject_type=a.subject_type AND c.subject_id=a.subject_id
    LEFT JOIN sb78.business_listing_accounts b ON b.subject_type=a.subject_type AND b.subject_id=a.subject_id
    LEFT JOIN sb78.users u ON u.id=a.owner_id
+   LEFT JOIN sb78.partner_media_detachments det ON det.kind=a.kind AND det.asset_id=a.id
   ) SELECT kind,state,count(*)::int AS count,COALESCE(sum(bytes),0)::bigint AS bytes FROM classified GROUP BY kind,state`,[new Date(at-PARTNER_DRAFT_GRACE_DAYS*DAY)]);
   const kinds=Object.fromEntries(['image','video'].map(kind=>[kind,{count:0,bytes:0,states:Object.fromEntries(['referenced','protected','grace','review_candidate'].map(state=>[state,{count:0,bytes:0}]))}]));
   for(const row of rows){const k=kinds[row.kind],bytes=Number(row.bytes);if(!k?.states[row.state]||!Number.isSafeInteger(bytes)||bytes<0||!Number.isSafeInteger(row.count)||row.count<0)throw fail('ADMIN_STAGE_UNAVAILABLE',503);k.states[row.state]={count:row.count,bytes};k.count+=row.count;k.bytes+=bytes;}

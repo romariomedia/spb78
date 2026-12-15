@@ -85,6 +85,9 @@ try{
  const published=await self.save(a,{...edit,changes:{...edit.changes,photos:[ownPhoto.path]}});assert.equal(published.published,true);
  assert.equal(published.card.description,'Partner supplied description');
  await assert.rejects(self.save(a,edit),{code:'SOCIAL_PARTNER_STALE'});
+ const detachedPhoto=await self.save(a,{subjectType:'venue',subjectId:ownId,revision:published.revision,published:true,changes:{photos:[]}});
+ const observed=(await pool.query("SELECT detached_at FROM sb78.partner_media_detachments WHERE kind='image' AND asset_id=$1",[ownPhoto.id])).rows[0];assert.ok(observed?.detached_at instanceof Date);
+ await self.save(a,{subjectType:'venue',subjectId:ownId,revision:detachedPhoto.revision,published:true,changes:{photos:[ownPhoto.path]}});
  await business.setEnabled('fixture',{enabled:true});
  assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),true);
  assert.equal((await pool.query('SELECT complimentary_until,promoted_until FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2',['venue',ownId])).rows[0].complimentary_until.toISOString(),'2027-03-31T21:00:00.000Z');

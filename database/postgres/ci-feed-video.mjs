@@ -109,6 +109,9 @@ try{
  assert.ok(attachedInventory.kinds.video.states.referenced.bytes>=draftVideo.bytes);
  const detached=await cards.save(owner,{subjectType:'venue',subjectId,revision:published.revision,changes:{partnerVideoIds:[]},published:true});
  assert.deepEqual(detached.card.partnerVideoIds,[]);
+ const detachRow=(await pool.query("SELECT detached_at FROM sb78.partner_media_detachments WHERE kind='video' AND asset_id=$1",[draftVideo.id])).rows[0];assert.ok(detachRow?.detached_at instanceof Date);
+ const liveInventory=createRussianPartnerDraftInventory({pool,requireAdmin:async()=>({authorized:true,email:'fixture@example.test'}),now:()=>detachRow.detached_at.getTime()+29*86400000});
+ assert.ok((await liveInventory.summary('fixture')).kinds.video.states.grace.bytes>=draftVideo.bytes);
  const detachedInventory=await inventory.summary('fixture');assert.equal(detachedInventory.kinds.video.states.referenced.count,attachedInventory.kinds.video.states.referenced.count-1);assert.equal(detachedInventory.kinds.video.count,attachedInventory.kinds.video.count);assert.equal(detachedInventory.automaticDeletion,false);
  await assert.rejects(partner.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  const saved=await videos.upload(owner,data,'video/mp4');assets.push(saved.id);
