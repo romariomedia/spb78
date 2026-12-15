@@ -1,4 +1,5 @@
 import sharp from 'sharp';
+import {requireRussianStoryPublisher} from './russian-stories.js';
 import {PUBLIC_DISSEMINATION_VERSION} from '../shared/public-consent-policy.js';
 import {feedCutoff} from '../shared/feed-retention.js';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
@@ -40,7 +41,7 @@ export function createRussianImageService({pool,media,now=Date.now,allowStories=
    if(!purposes.includes(purpose)||!Object.hasOwn(types,mime))throw fail('MEDIA_UNSUPPORTED_TYPE',415);
    if(!Buffer.isBuffer(bytes)||!bytes.length)throw fail('MEDIA_INVALID_FILE');
    if(bytes.length>IMAGE_MAX_BYTES)throw fail('MEDIA_TOO_LARGE',413);
-   await active(pool,uid);
+   if(purpose==='story-image')await requireRussianStoryPublisher(pool,uid,now());else await active(pool,uid);
    let normalized;
    try{
     const img=sharp(bytes,{limitInputPixels:24000000,failOn:'error'}),info=await img.metadata();
@@ -53,7 +54,7 @@ export function createRussianImageService({pool,media,now=Date.now,allowStories=
    return tx(pool,async db=>{
     const {rows:[lock]}=await db.query("SELECT pg_try_advisory_xact_lock(hashtext($1)) AS locked",['image-upload:'+uid]);
     if(!lock.locked)throw fail('MEDIA_UPLOAD_BUSY',429);
-    await active(db,uid,true);
+    if(purpose==='story-image')await requireRussianStoryPublisher(db,uid,now(),true);else await active(db,uid,true);
     const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=ANY($3::text[])",[uid,new Date(now()-86400000),purposes]);
     if(q.total>=100||q.recent>=20)throw fail('MEDIA_QUOTA_EXCEEDED',429);
     const r=await media.upload(uid,normalized,'image/jpeg',{purpose,db});

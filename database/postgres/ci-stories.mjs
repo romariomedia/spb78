@@ -36,6 +36,16 @@ try{
  await db.query('BEGIN');
  for(const uid of [owner,viewer,blocked])await db.query("INSERT INTO sb78.users(id,display_name,status,is_verified) VALUES($1,'Synthetic story','active',true)",[uid]);
  await db.query("UPDATE sb78.users SET raw_profile=$2::jsonb WHERE id=$1",[blocked,JSON.stringify({blockedUserIds:[owner]})]);
+ // A rejected story upload must stop before decoding/FFmpeg/storage.
+ const fakeMp4=Buffer.alloc(16);fakeMp4.write('ftyp',4,'ascii');
+ await db.query('UPDATE sb78.users SET is_verified=false WHERE id=$1',[viewer]);
+ await assert.rejects(images.upload(viewer,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_PREMIUM_REQUIRED'});
+ await assert.rejects(videos.upload(viewer,fakeMp4,'video/mp4','story-video'),{code:'STORY_PREMIUM_REQUIRED'});
+ await db.query('UPDATE sb78.users SET is_verified=true WHERE id=$1',[viewer]);
+ const betaTime=at;at=Date.parse('2027-01-02T00:00:00Z');
+ await assert.rejects(images.upload(viewer,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_PREMIUM_REQUIRED'});
+ await assert.rejects(videos.upload(viewer,fakeMp4,'video/mp4','story-video'),{code:'STORY_PREMIUM_REQUIRED'});
+ at=betaTime;
  const p=payload(await asset());
  await denied(images,viewer,p.mediaAssetId);
  await denied(images,owner,p.mediaAssetId);
