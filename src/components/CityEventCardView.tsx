@@ -1,10 +1,10 @@
 import {CalendarDays,ExternalLink,MapPin,Users} from 'lucide-react';
-import {EventCover} from './EventCover';
+import type {ReactNode} from 'react';
 type EventCard={id:string;title:string;description:string;address?:string;league?:string;sport?:string;locationName?:string};
-export function CityEventCardView({event,whenLabel,eventCover,fallback='',eager=false,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat}:{event:EventCard;whenLabel:string;eventCover:string;fallback?:string;eager?:boolean;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void}){
+export function CityEventCardView({event,whenLabel,cover,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat}:{event:EventCard;whenLabel:string;cover?:ReactNode;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void}){
 return <article className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="space-y-3">
-            {eventCover&&<EventCover key={event.id+eventCover} src={eventCover} fallback={fallback} title={event.title} eager={eager}/>}
+            {cover}
             <div className="min-w-0 flex-1 space-y-1">
               <p className="text-[10px] font-bold uppercase text-sky-400">{event.league||event.sport}</p>
               <h4 className="text-sm font-black leading-tight text-white">{event.title}</h4>

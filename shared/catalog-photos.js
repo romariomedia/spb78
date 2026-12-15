@@ -1,6 +1,6 @@
 export const MAX_CATALOG_PHOTOS=8;
 // Public reviewed catalogue resources, never private user storage.
-const local=/^\/(?:venues|venue-covers|media\/massage|leisure|catalog-photos)\/[a-zA-Z0-9_/-]+\.(?:webp|jpe?g|png|svg)$/i;
+const local=/^\/(?:venues|venue-covers|media\/massage|leisure|catalog-photos|event-posters|event-covers)\/[a-zA-Z0-9_/-]+\.(?:webp|jpe?g|png|svg)$/i;
 export function catalogPhoto(value){
  if(typeof value!=='string'||!value.trim()||value.length>1800)throw Error('CATALOG_PHOTO_INVALID');
  const s=value.trim();if(local.test(s)&&!s.includes('//'))return s;

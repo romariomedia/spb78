@@ -1,3 +1,4 @@
+import {EventCover} from './EventCover';
 import {CITIES,cityFromRecord,inCity,type CityId} from '../../shared/cities.js';
 import {CityEventCardView} from './CityEventCardView';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -97,7 +98,7 @@ export const CitySportsEvents:React.FC<Props>=({currentUser,refreshKey,onOpenCha
         const eventCover=effectiveEventCover(event);
         const isMedia=event.isMediaLeague===true;
         const organizerUrl=isMedia?event.organizerUrl:'';
-        return <CityEventCardView key={event.id} event={event} whenLabel={when(event)} eventCover={eventCover} fallback={presetEventCover(event)} eager={index<2} count={event.participantIds.length} joined={joined} busy={busy===event.id} ticketUrl={ticketUrl} organizerUrl={organizerUrl} isMedia={isMedia} onAttend={()=>void attend(event)} onOpenChat={onOpenChat?()=>onOpenChat(event):undefined}/>;
+        return <CityEventCardView key={event.id} event={event} whenLabel={when(event)} cover={eventCover?<EventCover key={event.id+eventCover} src={eventCover} fallback={presetEventCover(event)} title={event.title} eager={index<2}/>:undefined} count={event.participantIds.length} joined={joined} busy={busy===event.id} ticketUrl={ticketUrl} organizerUrl={organizerUrl} isMedia={isMedia} onAttend={()=>void attend(event)} onOpenChat={onOpenChat?()=>onOpenChat(event):undefined}/>;
       })}</div>}
     </>}
   </section>;

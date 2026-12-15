@@ -1,4 +1,4 @@
-import {catalogPhotos} from '../../shared/catalog-photos.js';
+import {catalogPhoto,catalogPhotos} from '../../shared/catalog-photos.js';
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {CITY_DIRECTORY_KINDS,type DirectoryCard,type DirectoryKind} from '../../shared/city-directory-policy.js';
 import type {CityId} from '../../shared/cities.js';
@@ -8,7 +8,7 @@ function parse(v:unknown,kind:DirectoryKind):DirectoryCard{
  if(r.kind!==kind)throw invalidSocial();
  const link=(x:unknown,required=false)=>{const s=string(x,1800,!required);if(!s)return '';const u=new URL(s);if(u.protocol!=='https:'||u.username||u.password)throw invalidSocial();return u.href;};
  const photo=string(r.photo,1800,true);
- const safePhoto=photo.startsWith('/')&&/^\/(?:leisure|event-posters|event-covers)\/[a-z0-9/_-]+\.(webp|jpg|png|svg)$/.test(photo)?photo:photo?link(photo):'';
+ const safePhoto=photo?catalogPhoto(photo):'';
  const base={id:identifier(r.id,180),kind,title:string(r.title,180),address:string(r.address,300,true),description:string(r.description,3000),searchText:string(r.searchText,250,true),photo:safePhoto,source:link(r.source,true),checkedAt:string(r.checkedAt,40,true)};
  if(kind==='event'){
   if(typeof r.startsAt!=='number'||!Number.isSafeInteger(r.startsAt)||r.startsAt<=0||r.startsAt>4102444800000||typeof r.isMediaLeague!=='boolean')throw invalidSocial();
