@@ -14,7 +14,7 @@ const day=(v:string)=>new Date(v).toLocaleDateString('ru-RU',{timeZone:'Europe/M
 function PartnerPhoto({source,row,url,cover=false}:{source:RussianBusinessClient;row:PartnerCard;url:string;cover?:boolean}){
  const [src,setSrc]=useState(''),[failed,setFailed]=useState(false);
  useEffect(()=>{const c=new AbortController();let owned='';setSrc('');setFailed(false);
-  const asset=/^\\/catalog-photos\\/asset-([a-f0-9]{64})\\.webp$/.exec(url)?.[1];
+  const asset=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(url)?.[1];
   if(asset&&row.editable){source.previewCardPhoto(row,asset,c.signal).then(blob=>{if(!c.signal.aborted){owned=URL.createObjectURL(blob);setSrc(owned);}}).catch(()=>{if(!c.signal.aborted&&safeLocal(url))setSrc(url);});}
   else if(safeLocal(url))setSrc(url);
   return()=>{c.abort();if(owned)URL.revokeObjectURL(owned);};

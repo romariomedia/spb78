@@ -77,7 +77,7 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
   async previewCardPhoto(row:PartnerCard,asset:string,signal?:AbortSignal){
    if(!/^[a-f0-9]{64}$/.test(asset))throw invalid();
    return partnerPhoto('/business/photos/preview/'+row.subjectType+'/'+id(row.subjectId)+'/'+asset,{method:'GET'},async r=>{
-    if(!/^image\\/webp(?:;|$)/i.test(r.headers.get('content-type')||''))throw invalid();
+    if(!/^image\/webp(?:;|$)/i.test(r.headers.get('content-type')||''))throw invalid();
     const reader=r.body?.getReader();if(!reader)throw invalid();let size=0;const chunks:BlobPart[]=[];
     try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>524288)throw invalid();chunks.push(new Uint8Array(next.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
     const blob=new Blob(chunks,{type:'image/webp'});if(blob.size<12||await blob.slice(0,4).text()!=='RIFF'||await blob.slice(8,12).text()!=='WEBP')throw invalid();return blob;
