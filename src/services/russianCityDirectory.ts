@@ -15,21 +15,26 @@ function parse(v:unknown,kind:DirectoryKind):DirectoryCard{
   const dateKey=string(r.dateKey,10),time=string(r.time,5);
   if(Date.parse(dateKey+'T'+time+':00+03:00')!==r.startsAt)throw invalidSocial();
   const ticketUrl=link(r.ticketUrl),organizerUrl=link(r.organizerUrl);if(r.isMediaLeague&&ticketUrl)throw invalidSocial();
-  return {...base,startsAt:r.startsAt,dateKey,time,sport:string(r.sport,80),league:string(r.league,120,true),locationName:string(r.locationName,180),ticketUrl,organizerUrl,isMediaLeague:r.isMediaLeague};
+  const eventStatus=r.eventStatus??'published';if(eventStatus!=='published'&&eventStatus!=='cancelled'||eventStatus==='cancelled'&&ticketUrl)throw invalidSocial();
+  return {...base,eventStatus,startsAt:r.startsAt,dateKey,time,sport:string(r.sport,80),league:string(r.league,120,true),locationName:string(r.locationName,180),ticketUrl,organizerUrl,isMediaLeague:r.isMediaLeague};
  }
  const region=r.region;if(region!=='spb'&&region!=='lo'&&region!=='karelia')throw invalidSocial();
  return {...base,photos:catalogPhotos(r.photos,safePhoto),region,format:string(r.format,100),pace:string(r.pace,100),plan:string(r.plan,2000),access:string(r.access,2000),photoCredit:string(r.photoCredit,300,true),phone:string(r.phone,80,true),website:link(r.website),hours:string(r.hours,300,true),priceText:string(r.priceText,500,true),priceCheckedAt:string(r.priceCheckedAt,40,true),seasonStatus:string(r.seasonStatus,20)};
 }
 export function createRussianCityDirectoryClient(options:RussianClientOptions){
  const api=createRussianSessionTransport(options);
- return Object.freeze({async list(kind:DirectoryKind,city:CityId,signal?:AbortSignal){
+ return Object.freeze({async eventDetail(eventId:string,signal?:AbortSignal){
+  const id=identifier(eventId,180),r=object(await api.post(options.uid,options.sessionId,'/city/catalog',{kind:'event',city:'spb',eventId:id,limit:1},signal));
+  if(r.authoritative!==true||r.kind!=='event'||r.city!=='spb'||r.nextCursor!==null)throw invalidSocial();
+  const items=array(r.items,1,v=>parse(v,'event'));if(items.some(x=>x.id!==id))throw invalidSocial();return items[0]??null;
+ },async list(kind:DirectoryKind,city:CityId,signal?:AbortSignal){
   if(!CITY_DIRECTORY_KINDS.includes(kind)||!['spb','khb'].includes(city))throw invalidSocial();
   const rows:DirectoryCard[]=[],seen=new Set<string>();let cursor:string|null=null;
   for(let page=0;page<20;page++){
    const r=object(await api.post(options.uid,options.sessionId,'/city/catalog',{kind,city,cursor,limit:100},signal));
    if(r.authoritative!==true||r.kind!==kind||r.city!==city)throw invalidSocial();
    const items=array(r.items,100,v=>parse(v,kind));
-   for(const x of items){if(seen.has(x.id)||cursor&&x.id<=cursor)throw invalidSocial();seen.add(x.id);rows.push(x);}
+   for(const x of items){if(x.eventStatus==='cancelled'||seen.has(x.id)||cursor&&x.id<=cursor)throw invalidSocial();seen.add(x.id);rows.push(x);}
    if(r.nextCursor===null)return kind==='event'?rows.sort((a,b)=>(a.startsAt??0)-(b.startsAt??0)):rows;
    const next=identifier(r.nextCursor,180);if(next!==items.at(-1)?.id||next===cursor)throw invalidSocial();cursor=next;
   }

@@ -23,3 +23,23 @@ export async function enqueueCityEventPush(db,eventId,now){
   await db.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,event_catalog_kind,event_catalog_id,kind) VALUES($1,$2,'event',$3,'event_new') ON CONFLICT DO NOTHING",[id,row.user_id,eventId]);
  }
 }
+
+export async function enqueueCityEventChange(db,eventId,revision,kind){
+ if(!['event_changed','event_cancelled'].includes(kind))throw Error('Invalid event change');
+ await db.query(`INSERT INTO sb78.push_outbox(id,recipient_user_id,event_catalog_kind,event_catalog_id,event_revision,kind)
+ SELECT 'push_'||gen_random_uuid()::text,x.user_id,'event',m.catalog_id,$2,$3
+ FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.joined
+ JOIN sb78.users u ON u.id=x.user_id
+ WHERE m.kind='event' AND m.catalog_id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+ ON CONFLICT DO NOTHING`,[eventId,revision,kind]);
+}
+export async function cityEventChangeRecipient(db,job,now){
+ return (await db.query(`SELECT u.raw_profile,c.starts_at
+ FROM sb78.city_public_catalog c JOIN sb78.city_meetings m ON m.kind=c.kind AND m.catalog_id=c.id
+ JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$2 AND x.joined
+ JOIN sb78.users u ON u.id=x.user_id
+ WHERE c.kind='event' AND c.id=$1 AND c.revision=$3 AND m.starts_at=c.starts_at
+ AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+ AND (($4='event_changed' AND c.published AND NOT c.archived AND m.status='open' AND c.starts_at>$5)
+ OR ($4='event_cancelled' AND c.archived AND NOT c.published AND c.card->>'eventStatus'='cancelled' AND m.status='cancelled'))`,[job.event_catalog_id,job.recipient_user_id,job.event_revision,job.kind,new Date(now)])).rows[0];
+}

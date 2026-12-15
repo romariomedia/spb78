@@ -8,12 +8,12 @@ const field=(v,max,min=0)=>{if(typeof v!=='string'||v.trim().length<min||v.trim(
 const blocked=u=>Array.isArray(u.raw_profile?.blockedUserIds)?u.raw_profile.blockedUserIds.filter(idOk):[];
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const r=await fn(db);await db.query('COMMIT');return r;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
 async function actor(db,uid){const {rows:[u]}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[uid]);if(!u)throw fail('DENIED',403);return u;}
-async function catalog(db,kind,id){if(!kinds.includes(kind)||!idOk(id))throw fail('INVALID');const {rows:[r]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 AND city='spb' AND published AND NOT archived FOR SHARE",[kind,id]);if(!r)throw fail('NOT_FOUND',404);return r;}
+async function catalog(db,kind,id,archiveUid=null){if(!kinds.includes(kind)||!idOk(id))throw fail('INVALID');const {rows:[r]}=await db.query("SELECT c.* FROM sb78.city_public_catalog c WHERE c.kind=$1 AND c.id=$2 AND c.city='spb' AND ((c.published AND NOT c.archived) OR (c.kind='event' AND c.archived AND c.card->>'eventStatus'='cancelled' AND EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$3 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND m.status='cancelled'))) FOR SHARE",[kind,id,archiveUid]);if(!r)throw fail('NOT_FOUND',404);return r;}
 function archived(r,at){return r.status!=='open'||Date.parse(r.starts_at)+(r.kind==='event'?6:24)*3600000<=at;}
 async function row(db,id,u){
  if(!idOk(id))throw fail('INVALID');
  const {rows:[key]}=await db.query('SELECT kind,catalog_id FROM sb78.city_meetings WHERE id=$1',[id]);if(!key)throw fail('NOT_FOUND',404);
- const c=await catalog(db,key.kind,key.catalog_id);
+ const c=await catalog(db,key.kind,key.catalog_id,u.id);
  const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1 FOR UPDATE',[id]);if(!r)throw fail('NOT_FOUND',404);
  if(r.kind==='event'&&Date.parse(c.starts_at)!==Date.parse(r.starts_at))throw fail('CONFLICT',409);
  if(r.owner_user_id&&r.owner_user_id!==u.id){const o=await actor(db,r.owner_user_id);if(blocked(u).includes(o.id)||blocked(o).includes(u.id))throw fail('DENIED',403);}
@@ -57,7 +57,7 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
  return Object.freeze({
  async archive(uid){
   return tx(pool,async db=>{const u=await actor(db,uid),at=now();
-   const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND c.published AND NOT c.archived AND (m.status<>'open' OR m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END <= $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at DESC,m.id DESC LIMIT 101",[uid,new Date(at),blocked(u)]);
+   const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND ((c.published AND NOT c.archived) OR (m.kind='event' AND m.status='cancelled' AND c.archived AND c.card->>'eventStatus'='cancelled')) AND (m.status<>'open' OR m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END <= $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at DESC,m.id DESC LIMIT 101",[uid,new Date(at),blocked(u)]);
    return {meetings:await views(db,rows.slice(0,100),uid,at),hasMore:rows.length>100};
   });
  },
@@ -68,8 +68,8 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
   });
  },
  async list(uid,{kind,catalogId}={}){
-  return tx(pool,async db=>{const u=await actor(db,uid),c=await catalog(db,kind,catalogId),at=now();
-   if(kind==='event'){const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',['fan_'+hash(c.id)]);if(r&&Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);return {meetings:r?[await view(db,r,uid,at)]:[],canAttend:Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000};}
+  return tx(pool,async db=>{const u=await actor(db,uid),c=await catalog(db,kind,catalogId,u.id),at=now();
+   if(kind==='event'){const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',['fan_'+hash(c.id)]);if(r&&Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);return {meetings:r?[await view(db,r,uid,at)]:[],canAttend:c.published&&!c.archived&&Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000};}
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.users o ON o.id=m.owner_user_id WHERE m.kind=$1 AND m.catalog_id=$2 AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $3,false) AND NOT (o.id=ANY($4::varchar[])) AND ((m.status='open' AND m.starts_at>$5) OR EXISTS(SELECT 1 FROM sb78.city_meeting_members x WHERE x.meeting_id=m.id AND x.user_id=$3 AND x.joined)) ORDER BY m.starts_at,m.id LIMIT 100",[kind,catalogId,uid,blocked(u),new Date(at)]);
    return {meetings:await views(db,rows,uid,at),canAttend:false};
   });

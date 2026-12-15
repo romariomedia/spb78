@@ -4,7 +4,8 @@ import {randomUUID,randomBytes} from 'node:crypto';
 import {createRussianPushDevices} from '../../server/russian-push-devices.js';
 import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {seedRussianCityDirectory,createRussianCityDirectory,patchRussianLeisureContent} from '../../server/russian-city-directory.js';
+import {createRussianCityMeetings} from '../../server/russian-city-meetings.js';
+import {seedRussianCityDirectory,createRussianCityDirectory,patchRussianLeisureContent,patchRussianCityEvent} from '../../server/russian-city-directory.js';
 import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),uid=randomUUID(),suffix=randomUUID(),now=Date.parse('2026-12-15T00:00:00Z'),id='fixture-'+suffix,expired='expired-'+suffix,fresh='fresh-'+suffix,hidden='hidden-'+suffix;
@@ -36,6 +37,31 @@ try{
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
  assert.equal(sent.filter(e=>e.catalogId===pushId&&e.recipientUserId===uid&&e.kind==='event_new').length,1);
  assert.equal(sent.filter(e=>e.catalogId===mutedId).length,0);
+ const meetings=createRussianCityMeetings({pool,now:()=>now});
+ const {meeting:fan}=await meetings.attend(uid,{catalogId:pushId,joined:true});
+ await meetings.send(uid,{meetingId:fan.id,requestId:randomUUID(),text:'Fixture chat retained'});
+ const change=(revision,date)=>({id:pushId,revision,operation:'reschedule',card:event(pushId,date),officialSourceUrl:'https://example.test/updated',checkedAt:'2026-12-15'});
+ assert.equal((await patchRussianCityEvent(pool,change(1,'2026-12-24'),{now})).applied,false);
+ assert.equal((await patchRussianCityEvent(pool,change(1,'2026-12-24'),{now,apply:true})).revision,2);
+ await assert.rejects(patchRussianCityEvent(pool,change(1,'2026-12-25'),{now,apply:true}),{code:'CITY_DIRECTORY_STALE'});
+ await patchRussianCityEvent(pool,change(2,'2026-12-25'),{now,apply:true});
+ assert.equal((await meetings.list(uid,{kind:'event',catalogId:pushId})).meetings[0].id,fan.id);
+ assert.equal((await meetings.list(uid,{kind:'event',catalogId:pushId})).meetings[0].startsAt,event(pushId,'2026-12-25').startsAt);
+ assert.equal((await meetings.list(uid,{kind:'event',catalogId:pushId})).meetings[0].joined,true);
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal(sent.filter(e=>e.catalogId===pushId&&e.kind==='event_changed').length,1);
+ await patchRussianCityEvent(pool,{id:pushId,revision:3,operation:'cancel',officialSourceUrl:'https://example.test/cancel',checkedAt:'2026-12-15'},{now,apply:true});
+ assert.ok(!(await service.list(uid,{kind:'event',city:'spb'})).items.some(x=>x.id===pushId));
+ assert.equal((await service.list(uid,{kind:'event',city:'spb',eventId:pushId})).items[0].eventStatus,'cancelled');
+ assert.equal((await service.list(other,{kind:'event',city:'spb',eventId:pushId})).items.length,0);
+ assert.equal((await meetings.archive(uid)).meetings.find(x=>x.id===fan.id).status,'cancelled');
+ assert.equal((await meetings.history(uid,{meetingId:fan.id})).messages[0].text,'Fixture chat retained');
+ assert.equal((await meetings.history(uid,{meetingId:fan.id})).archived,true);
+ await assert.rejects(meetings.history(other,{meetingId:fan.id}),{code:'CITY_MEETING_NOT_FOUND'});
+ await assert.rejects(meetings.send(uid,{meetingId:fan.id,requestId:randomUUID(),text:'Cannot send'}),{code:'CITY_MEETING_CLOSED'});
+ await assert.rejects(meetings.attend(other,{catalogId:pushId,joined:true}),{code:'CITY_MEETING_NOT_FOUND'});
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal(sent.filter(e=>e.catalogId===pushId&&e.kind==='event_cancelled'&&e.recipientUserId===uid).length,1);
  const events=await service.list(uid,{kind:'event',city:'spb'});assert.ok(events.items.some(x=>x.id===fresh));assert.ok(!events.items.some(x=>x.id===hidden||x.id===expired));
  assert.ok((await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  const input={kind:'rink',id,revision:1,description:'Synthetic detail',photos:['/catalog-photos/test/one.webp','/catalog-photos/test/two.webp']};

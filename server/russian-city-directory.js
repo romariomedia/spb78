@@ -1,4 +1,5 @@
-import {enqueueCityEventPush} from './russian-city-event-push.js';
+import {newEventPoster} from '../shared/new-event-poster.js';
+import {enqueueCityEventPush,enqueueCityEventChange} from './russian-city-event-push.js';
 import {catalogPhotos} from '../shared/catalog-photos.js';
 import {CITY_DIRECTORY_KINDS,normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
@@ -8,9 +9,14 @@ export function createRussianCityDirectory({pool,now=Date.now}={}){
  return Object.freeze({async list(uid,input={}){
   if(!idOk(uid))throw fail('SOCIAL_ACCESS_DENIED',403);
   const a=await pool.query("SELECT id FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[uid]);if(!a.rowCount)throw fail('SOCIAL_ACCESS_DENIED',403);
-  const {kind,city='spb',cursor=null,limit=100}=input||{};
+  const {kind,city='spb',cursor=null,limit=100,eventId}=input||{};
   if(!CITY_DIRECTORY_KINDS.includes(kind)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||cursor!==null&&!idOk(cursor))throw fail('CITY_DIRECTORY_INVALID');
   const at=now();
+  if(eventId!==undefined){
+   if(kind!=='event'||city!=='spb'||cursor!==null||!idOk(eventId))throw fail('CITY_DIRECTORY_INVALID');
+   const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND c.card->>'eventStatus'='cancelled' AND m.status='cancelled')))))`,[eventId,new Date(at),new Date(at+30*86400000),uid]);
+   return {kind,city,authoritative:true,items:rows.map(r=>({...r.card,id:r.id,eventStatus:r.archived?'cancelled':'published'})),nextCursor:null};
+  }
   const {rows}=await pool.query("SELECT id,card FROM sb78.city_public_catalog WHERE kind=$1 AND city=$2 AND published AND NOT archived AND ($3::varchar IS NULL OR id>$3) AND (kind<>'event' OR (starts_at>$4 AND starts_at<=$5)) ORDER BY id LIMIT $6",[kind,city,cursor,new Date(at),new Date(at+30*86400000),limit+1]);
   const page=rows.slice(0,limit);
   return {kind,city,authoritative:true,items:page.map(r=>({...r.card,id:r.id})),nextCursor:rows.length>limit?page.at(-1).id:null};
@@ -54,5 +60,37 @@ export async function patchRussianLeisureContent(pool,input,{apply=false}={}){
   if(apply)await db.query('UPDATE sb78.city_public_catalog SET card=$3::jsonb,revision=revision+1,updated_at=now() WHERE kind=$1 AND id=$2',[kind,id,JSON.stringify(card)]);
   await db.query('COMMIT');
   return {kind,id,revision:apply?revision+1:revision,photoCount:gallery.length,applied:apply};
+ }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
+}
+
+// Operator-only reviewed event changes. Catalogue lock precedes meeting lock,
+// matching attendee/chat operations. No delete, no recreation of fan groups.
+export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now()}={}){
+ const {id,revision,operation,card,officialSourceUrl,checkedAt}=input??{};
+ if(!idOk(id)||!Number.isSafeInteger(revision)||revision<1||!['reschedule','cancel'].includes(operation)||Object.keys(input??{}).some(k=>!['id','revision','operation','card','officialSourceUrl','checkedAt'].includes(k)))throw fail('CITY_DIRECTORY_INVALID');
+ if(typeof officialSourceUrl!=='string'||officialSourceUrl.length>1800||typeof checkedAt!=='string'||!checkedAt.trim()||checkedAt.length>40)throw fail('CITY_DIRECTORY_INVALID');
+ let source;try{const u=new URL(officialSourceUrl);if(u.protocol!=='https:'||u.username||u.password)throw Error('Invalid source');source=u.href;}catch{throw fail('CITY_DIRECTORY_INVALID');}
+ const db=await pool.connect();try{
+  await db.query('BEGIN');
+  const {rows:[old]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind='event' AND city='spb' AND id=$1 FOR UPDATE",[id]);
+  if(!old)throw fail('CITY_DIRECTORY_NOT_FOUND',404);
+  if(old.revision!==revision)throw fail('CITY_DIRECTORY_STALE',409);
+  if(!old.published||old.archived||Date.parse(old.starts_at)<=now)throw fail('CITY_DIRECTORY_CLOSED',409);
+  const cancel=operation==='cancel';
+  let next={...old.card,source,checkedAt,eventStatus:'cancelled',ticketUrl:'',organizerUrl:old.card.isMediaLeague?source:''};
+  if(cancel&&card!==undefined)throw fail('CITY_DIRECTORY_INVALID');
+  if(!cancel){
+   if(!card||card.id!==id||card.status!=='published'||card.coverUrl&&!newEventPoster(card.coverUrl))throw fail('CITY_DIRECTORY_INVALID');
+   next=normalizeCityDirectoryCard('event',{...card,officialSourceUrl:source,checkedAt});
+   if(next.startsAt<=now||next.sport!==old.card.sport||next.league!==old.card.league||next.title!==old.card.title||next.isMediaLeague!==old.card.isMediaLeague)throw fail('CITY_DIRECTORY_INVALID');
+   if(next.startsAt===Date.parse(old.starts_at)&&next.address===old.card.address&&next.locationName===old.card.locationName)throw fail('CITY_DIRECTORY_NO_CHANGE',409);
+  }
+  if(apply){
+   await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,published=$4,archived=$5,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1",[id,JSON.stringify(next),new Date(next.startsAt),!cancel,cancel]);
+   await db.query("UPDATE sb78.city_meetings SET starts_at=$2,title=$3,status=$4 WHERE kind='event' AND catalog_id=$1",[id,new Date(next.startsAt),next.title,cancel?'cancelled':'open']);
+   await enqueueCityEventChange(db,id,revision+1,cancel?'event_cancelled':'event_changed');
+  }
+  await db.query('COMMIT');
+  return {id,revision:apply?revision+1:revision,operation,applied:apply,startsAt:next.startsAt};
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
 }
