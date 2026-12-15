@@ -1,0 +1,29 @@
+# SportBuddy78 — readiness audit and next integration steps
+
+Revision audited: dc89081. No production deployment. Clean start per CLEAN-START-2026-12-14.md.
+
+## Evidence and boundaries
+
+- Main entry src/main.tsx still renders App.tsx, starts legacy native push and web service worker; App.tsx imports Firebase auth/transport, realtime and Cloudinary. The normal Vite build and existing APK are not migrated. Do not change their release flags or publish a new APK yet.
+- Separate src/stage/main.tsx uses RussianAuthController and RussianModules, with local-only gateway (3013 -> 3011), one operator mailbox and same-origin CSP. Existing Vite isolation guard rejects bundled Firebase modules and legacy main/Auth entries. Shared UI components still reference Cloudinary helpers (ElitePeople/AvatarImage); the candidate uses a local blob or fallback. Review actual bundle and network trace before claiming complete isolation.
+- StageWorkspace exposes five views: feed, people, activity, city, profile. Feed includes 30-day notice and normalized photo/video; community includes direct and city group chats; activity includes training; city includes places, recovery and SPb leisure/rinks/events. This is a reduced integration harness, not the approved final product UI.
+- RussianModules already supplies runs, sportId, trainers, economy, business, complaint, analytics and push clients. A client adapter or server route is not an implemented screen. The stage gateway intentionally allows only a subset. Extend explicit paths per user-visible integration and test authorization, content types and boundaries; do not allow arbitrary proxy forwarding or enable payment routes indiscriminately.
+- City trainer directory/map are disabled in StageCity. Verify Khb scope separately. Direct complaints, typing and read/unread routes require UI/gateway review; group reporting is already wired.
+- Database backup/restore passed CI in revision 56ba133; media encryption tests passed 6a24e12; real Auth/Storage, encrypted DB backup, isolated restore, off-host copy and live capacity remain deployment gates. Do not treat successful mocked tests as a completed VPS migration.
+
+## Repeatable source inventory
+
+Run `node ops/russian-migration-audit.mjs` after npm ci. Outputs only source paths and counts for recognized literal imports/URLs, not values or secrets. CI on the migration branch records the report. It is an inventory, not a proof of runtime egress or dependency closure. Keep FCM transport explicitly distinguished from Firebase Auth/Firestore.
+
+## Integration order
+
+1. Complete staged personal chat read/typing/report interaction and routes; preserve approved components.
+2. Connect Sport ID, RUN, trainers, premium/rewards and B2B screens to RussianModules with session boundaries, route allowlists and integration tests. No production checkout during test.
+3. Reuse approved visual components, remove legacy data imports from the new runtime path; keep legacy app unchanged. Test safe assets, consent and route parity.
+4. Verify Auth confirmation/recovery, logout, token/session isolation, actual private bucket read/write, FCM device registration and notifications, location and background RUN on device.
+5. On VPS verify network bindings externally, container identity, free disk/RAM and backup scope. Use only a separate local test UI via authenticated SSH tunnel; do not expose stage key, ports or service role. No real user data before backup and access review.
+6. Build a test APK only after complete new transport and UI integration, test install/login/navigation/background/notifications. Separate from RuStore release. Production cutover and legacy retirement require explicit acceptance.
+
+## Acceptance criteria
+
+All feature groups tested through the new transport, no Firebase Auth/Firestore/Cloudinary traffic in the new runtime; intentional FCM and other external dependencies documented. Security, real restore, device and load checks pass; rollback procedure rehearsed. No arbitrary percentage of completion inferred from number of SQL migrations or CI runs.

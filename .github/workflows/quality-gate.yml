@@ -47,6 +47,10 @@ jobs:
       - name: Изолированная сборка Supabase UI
         run: npx --no-install vite build --config vite.russian-stage.config.ts
 
+      - name: Инвентаризация зависимостей миграции
+        if: github.ref == 'refs/heads/migration/russian-supabase-1'
+        run: node ops/russian-migration-audit.mjs
+
       - name: Проверка файла Android для скачивания с сайта
         run: node scripts/prepare-android-download.mjs
 
