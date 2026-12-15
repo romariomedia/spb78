@@ -1,3 +1,4 @@
+import {enqueueCityEventPush} from './russian-city-event-push.js';
 import {catalogPhotos} from '../shared/catalog-photos.js';
 import {CITY_DIRECTORY_KINDS,normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
@@ -15,7 +16,7 @@ export function createRussianCityDirectory({pool,now=Date.now}={}){
   return {kind,city,authoritative:true,items:page.map(r=>({...r.card,id:r.id})),nextCursor:rows.length>limit?page.at(-1).id:null};
  }});
 }
-export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Date.now()}={}){
+export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Date.now(),notifyNewEvents=false}={}){
  if(!Array.isArray(entries)||entries.length>2000)throw fail('CITY_DIRECTORY_INVALID');
  const ids=new Set(),validated=entries.map(e=>{
   const {kind,city,card}=e;
@@ -33,7 +34,7 @@ export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Dat
    if(prior.rowCount){result.preserved++;continue;}
    if(!apply){result.wouldCreate++;continue;}
    const inserted=await db.query("INSERT INTO sb78.city_public_catalog(kind,id,city,card,starts_at,published) VALUES($1,$2,$3,$4::jsonb,$5,$6) ON CONFLICT DO NOTHING",[e.kind,e.card.id,e.city,JSON.stringify(e.card),e.kind==='event'?new Date(e.card.startsAt):null,e.published]);
-   if(inserted.rowCount)result.created++;else result.preserved++;
+   if(inserted.rowCount){result.created++;if(notifyNewEvents&&e.kind==='event'&&e.published)await enqueueCityEventPush(db,e.card.id,now);}else result.preserved++;
   }
   await db.query('COMMIT');return result;
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}

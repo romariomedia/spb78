@@ -12,9 +12,9 @@ import type {CityId} from '../../shared/cities.js';
 const emptyVenues=()=>[];
 const spbCategories:readonly CityCategory[]=['places','trainers','recovery','leisure','rinks','events'];
 const khbCategories:readonly CityCategory[]=['places','trainers'];
-export function StageCity({modules,uid,onBookings,onCreateTraining,initialCategory}:{modules:RussianModules;uid:string;onBookings:()=>void;onCreateTraining:(v:SportVenue)=>void;initialCategory?:'places'|'events'}){
+export function StageCity({modules,uid,onBookings,onCreateTraining,initialCategory,initialId}:{modules:RussianModules;uid:string;onBookings:()=>void;onCreateTraining:(v:SportVenue)=>void;initialCategory?:'places'|'events';initialId?:string}){
  const [archive,setArchive]=useState(false);
- const [city,setCity]=useState<CityId|null>(null),[selected,setSelected]=useState<{category:CityCategory;id?:string}|null>(initialCategory?{category:initialCategory}:null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
+ const [city,setCity]=useState<CityId|null>(null),[selected,setSelected]=useState<{category:CityCategory;id?:string}|null>(initialCategory?{category:initialCategory,id:initialId}:null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{const c=new AbortController();setCity(null);setArchive(false);setError('');modules.social.profile(c.signal).then(p=>{if(!c.signal.aborted){setCity(p.cityId);if(p.cityId!=='spb'&&initialCategory==='events')setSelected(null);}}).catch(()=>{if(!c.signal.aborted)setError('Не удалось определить город аккаунта.');});return()=>c.abort();},[modules,revision]);
  const source=useMemo(()=>({
   loadIndex:async(_enabled:boolean,signal?:AbortSignal)=>{
