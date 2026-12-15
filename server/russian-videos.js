@@ -19,7 +19,7 @@ async function probe(path){
  if(!Number.isFinite(fps)||fps<=0||fps>60||!Number.isInteger(v.width)||!Number.isInteger(v.height)||v.width<2||v.height<2||v.width*v.height>1920*1080||Math.max(v.width,v.height)>1920)throw fail('MEDIA_INVALID_FILE');
  return {duration,width:v.width,height:v.height,codec:v.codec_name,fps,audio:audio[0]?.codec_name};
 }
-export async function normalizeRussianVideo(bytes){
+export async function normalizeRussianVideo(bytes,{portrait=false}={}){
  if(!mp4(bytes))throw fail('MEDIA_INVALID_FILE');
  if(bytes.length>VIDEO_LIMITS.inputBytes)throw fail('MEDIA_TOO_LARGE',413);
  const dir=await mkdtemp(join(tmpdir(),'sb78-video-')),input=join(dir,'input.mp4'),output=join(dir,'output.mp4');
@@ -27,11 +27,11 @@ export async function normalizeRussianVideo(bytes){
   await writeFile(input,bytes,{mode:0o600});
   const source=await probe(input);
   if(source.duration>VIDEO_LIMITS.seconds)throw fail('MEDIA_VIDEO_DURATION',413);
-  const scale="scale=w='min(iw,if(gte(iw,ih),1280,720))':h='min(ih,if(gte(iw,ih),720,1280))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30";
+  const scale=portrait?"scale=720:1280:force_original_aspect_ratio=increase:force_divisible_by=2,crop=720:1280,setsar=1,fps=30":"scale=w='min(iw,if(gte(iw,ih),1280,720))':h='min(ih,if(gte(iw,ih),720,1280))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,fps=30";
   await run('/usr/bin/ffmpeg',['-hide_banner','-loglevel','error','-nostdin','-y','-protocol_whitelist','file,pipe','-format_whitelist','mov','-threads','1','-i',input,'-map','0:v:0','-map','0:a:0?','-map_metadata','-1','-map_chapters','-1','-filter_threads','1','-vf',scale,'-c:v','libx264','-preset','veryfast','-threads','1','-pix_fmt','yuv420p','-b:v','1400k','-maxrate','1600k','-bufsize','3200k','-c:a','aac','-b:a','96k','-ac','2','-movflags','+faststart','-t','30','-fs',String(VIDEO_LIMITS.outputBytes+1),output],90000);
   const info=await stat(output);if(info.size>VIDEO_LIMITS.outputBytes)throw fail('MEDIA_TOO_LARGE',413);
   const result=await probe(output);
-  if(result.codec!=='h264'||result.audio&&result.audio!=='aac'||Math.max(result.width,result.height)>1280||Math.min(result.width,result.height)>720||result.fps>30.01||result.duration>30.1||Math.abs(result.duration-source.duration)>0.25)throw fail('MEDIA_INVALID_FILE');
+  if((portrait&&(result.width!==720||result.height!==1280))||result.codec!=='h264'||result.audio&&result.audio!=='aac'||Math.max(result.width,result.height)>1280||Math.min(result.width,result.height)>720||result.fps>30.01||result.duration>30.1||Math.abs(result.duration-source.duration)>0.25)throw fail('MEDIA_INVALID_FILE');
   const data=await readFile(output);if(!mp4(data))throw fail('MEDIA_INVALID_FILE');
   return data;
  }catch(e){if(e?.code?.startsWith?.('MEDIA_'))throw e;throw fail('MEDIA_VIDEO_PROCESSING_FAILED',422);}
@@ -69,7 +69,7 @@ export function createRussianVideoService({pool,media,now=Date.now,normalize=nor
     if(!locked)throw fail('MEDIA_UPLOAD_BUSY',429);
     const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=$3",[uid,new Date(now()-86400000),purpose]);
     if(q.total>=20||q.recent>=(purpose==='story-video'?5:3))throw fail('MEDIA_QUOTA_EXCEEDED',429);
-    const result=await normalize(bytes);
+    const result=await normalize(bytes,{portrait:purpose==='story-video'});
     if(!mp4(result)||result.length>VIDEO_LIMITS.outputBytes)throw fail('MEDIA_INVALID_FILE');
     const saved=await media.upload(uid,result,'video/mp4',{purpose,db});
     return {...saved,purpose};

@@ -20,7 +20,20 @@ try{
  await verifyRussianVideoTools();
  const path=join(dir,'fixture.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=blue:s=360x640:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',path],{timeout:20000});
- const data=await readFile(path);await assert.rejects(normalizeRussianVideo(Buffer.from('invalid')),{code:'MEDIA_INVALID_FILE'});
+ const data=await readFile(path);
+ // The story profile must output true 9:16, including landscape sources.
+ const horizontal=join(dir,'horizontal.mp4'),vertical=join(dir,'story-normalized.mp4'),normal=join(dir,'feed-normalized.mp4');
+ execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=640x360:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',horizontal],{timeout:20000});
+ const horizontalBytes=await readFile(horizontal);
+ const {writeFile}=await import('node:fs/promises');
+ const inspect=p=>JSON.parse(execFileSync('/usr/bin/ffprobe',['-v','error','-select_streams','v:0','-show_entries','stream=width,height','-of','json',p],{encoding:'utf8'})).streams[0];
+ const portrait=await normalizeRussianVideo(horizontalBytes,{portrait:true});
+ assert.ok(portrait.length<=8*1024*1024);
+ await writeFile(vertical,portrait);
+ assert.deepEqual(inspect(vertical),{width:720,height:1280});
+ await writeFile(normal,await normalizeRussianVideo(horizontalBytes));
+ assert.deepEqual(inspect(normal),{width:640,height:360});
+ await assert.rejects(normalizeRussianVideo(Buffer.from('invalid')),{code:'MEDIA_INVALID_FILE'});
  for(const uid of [owner,viewer])await pool.query("INSERT INTO sb78.users(id,display_name,status,is_verified) VALUES($1,'Synthetic video','active',true)",[uid]);
  const saved=await videos.upload(owner,data,'video/mp4');assets.push(saved.id);
  assert.equal(saved.purpose,'feed-video');assert.ok(saved.bytes<=8*1024*1024);
