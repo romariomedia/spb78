@@ -1,6 +1,6 @@
+#!/usr/bin/env node
 import {createRussianStories} from '../server/russian-stories.js';
 import {createRussianFeedPartners} from '../server/russian-feed-partners.js';
-#!/usr/bin/env node
 import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPlaceCatalog,russianPlaceVisible} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrm} from '../server/russian-business-crm.js';
@@ -54,12 +54,13 @@ try{
   media=createRussianMediaService({pool,storage});
  }
  if(imageEnabled&&(!media||!social))throw Error('IMAGES_REQUIRE_MEDIA_AND_SOCIAL');
- const stories=process.env.SB_RUSSIAN_STORIES_STAGE_ENABLED==='yes'?createRussianStories({pool}):undefined;
+ const storyVideoEnabled=videoEnabled&&process.env.SB_RUSSIAN_STORY_VIDEO_STAGE_ENABLED==='yes';
+ const stories=process.env.SB_RUSSIAN_STORIES_STAGE_ENABLED==='yes'?createRussianStories({pool,allowVideos:storyVideoEnabled}):undefined;
  if(stories){if(!imageEnabled)throw Error('STORIES_REQUIRE_IMAGES');await pool.query('SELECT 1 FROM sb78.stories LIMIT 1');}
- const images=imageEnabled?createRussianImageService({pool,media}):undefined;
+ const images=imageEnabled?createRussianImageService({pool,media,allowStories:!!stories}):undefined;
  if(videoEnabled&&(!media||!social))throw Error('VIDEOS_REQUIRE_MEDIA_AND_SOCIAL');
  if(videoEnabled)await verifyRussianVideoTools();
- const videos=videoEnabled?createRussianVideoService({pool,media,allowStories:!!stories&&process.env.SB_RUSSIAN_STORY_VIDEO_STAGE_ENABLED==='yes'}):undefined;
+ const videos=videoEnabled?createRussianVideoService({pool,media,allowStories:!!stories&&storyVideoEnabled}):undefined;
  const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool}):undefined;
  const friends=process.env.SB_RUSSIAN_FRIENDS_STAGE_ENABLED==='yes'?createRussianFriendService({pool}):undefined;
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');

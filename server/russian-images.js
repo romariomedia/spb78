@@ -5,7 +5,7 @@ import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const types={'image/jpeg':'jpeg','image/png':'png','image/webp':'webp'};
-const purposes=['avatar','portfolio','feed-image','story-image'];
+const basePurposes=['avatar','portfolio','feed-image'];
 export const IMAGE_MAX_BYTES=10*1024*1024;
 async function active(db,uid,lock=false){
  const {rows:[r]}=await db.query("SELECT id,raw_profile FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE':''),[uid]);
@@ -13,7 +13,8 @@ async function active(db,uid,lock=false){
 }
 const refs=r=>({avatarAssetId:r.raw_profile?.avatarAssetId??null,portfolioAssetIds:r.raw_profile?.portfolioAssetIds??[],revision:r.raw_profile?.photoRevision??0});
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const r=await fn(db);await db.query('COMMIT');return r;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
-export function createRussianImageService({pool,media,now=Date.now}={}){
+export function createRussianImageService({pool,media,now=Date.now,allowStories=false}={}){
+ const purposes=allowStories?[...basePurposes,'story-image']:basePurposes;
  if(!pool||!media)throw fail('MEDIA_NOT_CONFIGURED',503);
  async function access(viewer,id){
   const actor=await active(pool,viewer);
