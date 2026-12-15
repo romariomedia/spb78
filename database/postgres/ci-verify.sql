@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>63 THEN
-    RAISE EXCEPTION 'Missing private tables';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>65 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 65)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
@@ -68,6 +68,17 @@ BEGIN
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.feed_expired_daily','DELETE') OR has_table_privilege('sb78_runtime','sb78.feed_expired_daily','TRUNCATE') THEN
     RAISE EXCEPTION 'Expired feed aggregates cannot be deleted by runtime';
+  END IF;
+  IF to_regclass('sb78.stories') IS NULL OR to_regclass('sb78.feed_partner_offers') IS NULL THEN
+    RAISE EXCEPTION 'Missing story or partner table';
+  END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_table_privilege(r,'sb78.stories','SELECT') OR has_table_privilege(r,'sb78.stories','INSERT') OR has_table_privilege(r,'sb78.feed_partner_offers','SELECT') THEN
+      RAISE EXCEPTION 'Unexpected public role access to stories or partners';
+    END IF;
+  END LOOP;
+  IF NOT has_table_privilege('sb78_runtime','sb78.feed_partner_offers','SELECT') OR has_table_privilege('sb78_runtime','sb78.feed_partner_offers','INSERT') OR has_table_privilege('sb78_runtime','sb78.feed_partner_offers','UPDATE') OR has_table_privilege('sb78_runtime','sb78.feed_partner_offers','DELETE') THEN
+    RAISE EXCEPTION 'Partner catalogue must be read only for runtime';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
