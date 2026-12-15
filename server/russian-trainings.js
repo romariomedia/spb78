@@ -150,20 +150,34 @@ export function createRussianTrainingService({pool,now=Date.now}){
    return {rating};
   });
  },
+ async weeklyCredits(uid){
+  const at=now(),since=at-7*86400000;
+  // A single statement reads the counter and ledger from the same snapshot.
+  const {rows:[r]}=await pool.query("SELECT u.status,u.raw_profile,COALESCE(c.total,0)::int AS ledger_total,COALESCE(c.weekly,0)::int AS weekly FROM sb78.users u LEFT JOIN LATERAL (SELECT count(*) AS total,count(*) FILTER(WHERE credited_at >= $2 AND credited_at <= $3) AS weekly FROM sb78.training_credits WHERE user_id=u.id) c ON true WHERE u.id=$1",[uid,new Date(since),new Date(at)]);
+  if(r?.status!=='active'||r.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
+  const total=r.raw_profile?.totalWorkouts??0;
+  // Existing aggregate-only histories cannot be reconstructed reliably.
+  const complete=Number.isSafeInteger(total)&&total>=0&&total===r.ledger_total;
+  return {completed:complete?r.weekly:null,knownCompleted:r.weekly,complete,since:new Date(since).toISOString(),asOf:new Date(at).toISOString()};
+ },
  async credit(uid,{trainingId,source}={}){
   if(!idOk(trainingId)||!['organizer-completion','participant-completion'].includes(source))throw fail('TRAINING_INVALID_REQUEST');
   return tx(pool,async db=>{
    const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
    if(!r)throw fail('TRAINING_NOT_FOUND',404);
-   if(r.status!=='completed'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   const at=now();
+   if(r.status!=='completed'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at||(source==='organizer-completion')!==(r.owner_user_id===uid))throw fail('TRAINING_ACCESS_DENIED',403);
    const u=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
    if(!u||u.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
-   const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},now());
+   const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},at);
    if(p.lastTrainingCredit?.dayKey===dayKey)throw fail('TRAINING_ALREADY_CREDITED',409);
-   const total=Number(p.totalWorkouts||0)+1;
-   const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:now(),source,trainingId,trainingTitle:r.title,sport:r.sport};
+   const prior=p.totalWorkouts??0;if(!Number.isSafeInteger(prior)||prior<0||prior>=Number.MAX_SAFE_INTEGER)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',409);
+   const inserted=await db.query('INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,credit_day) DO NOTHING',[uid,dayKey,new Date(at),trainingId,source]);
+   if(inserted.rowCount!==1)throw fail('TRAINING_ALREADY_CREDITED',409);
+   const total=prior+1;
+   const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:at,source,trainingId,trainingTitle:r.title,sport:r.sport};
    const patch={totalWorkouts:total,lastTrainingCredit:credit};
    const progress=p.medalProgress||{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null};
    patch.medalProgress={...progress,cycleWorkouts:Number(progress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};

@@ -12,6 +12,7 @@ const training={title:'Synthetic training',sport:'football',participantsMax:2,la
 const deny=(promise,code)=>assert.rejects(promise,{code});
 try{
  for(const id of [owner,member,outsider])await pool.query("INSERT INTO sb78.users(id,display_name,status,raw_profile) VALUES($1,'Synthetic training test','active',$2::jsonb)",[id,JSON.stringify({medalProgress:{cycleWorkouts:0}})]);
+ assert.equal((await service.weeklyCredits(owner)).completed,0);
  const body={training,requestId:randomUUID()};
  const {training:t}=await service.create(owner,body);const trainingId=t.id;ids.push(trainingId);
  assert.deepEqual((await service.list(owner,{cityId:'spb'})).trainings.find(x=>x.id===trainingId).participantIds,[owner]);
@@ -71,6 +72,12 @@ try{
  assert.equal(credits.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(credits.find(x=>x.status==='rejected').reason.code,'TRAINING_ALREADY_CREDITED');
  await service.credit(owner,{trainingId,source:'organizer-completion'});
+ assert.equal((await service.weeklyCredits(owner)).completed,1);
+ assert.equal((await service.weeklyCredits(joined)).completed,1);
+ assert.equal((await service.weeklyCredits(other)).completed,0);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'lastTrainingCredit' WHERE id=$1",[owner]);
+ await deny(service.credit(owner,{trainingId,source:'organizer-completion'}),'TRAINING_ALREADY_CREDITED');
+ assert.equal((await service.weeklyCredits(owner)).completed,1);
  await service.rate(owner,{trainingId,targetUserId:joined,stars:5});
  await service.rate(joined,{trainingId,targetUserId:owner,stars:4});
  await deny(service.rate(joined,{trainingId,targetUserId:owner,stars:4}),'TRAINING_ALREADY_RATED');
@@ -90,6 +97,12 @@ try{
  clock=Date.parse('2026-12-14T21:00:00Z');
  await deny(service.complete(owner,{trainingId:west.id}),'TRAINING_CLOSED');
  await service.complete(owner,{trainingId:east.id});
+ await service.credit(owner,{trainingId:east.id,source:'organizer-completion'});
+ assert.equal((await service.weeklyCredits(owner)).completed,2);
+ clock+=8*86400000;
+ assert.equal((await service.weeklyCredits(owner)).completed,0);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"totalWorkouts\":5}'::jsonb WHERE id=$1",[other]);
+ const incomplete=await service.weeklyCredits(other);assert.equal(incomplete.completed,null);assert.equal(incomplete.knownCompleted,0);assert.equal(incomplete.complete,false);
  clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
  await service.cancel(owner,{trainingId:cancelled.id});

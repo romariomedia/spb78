@@ -11,7 +11,7 @@ export function StageHome({modules,uid,onRun,onRoutes,onCreate,onActivity,onPlac
   setRows([]);setAvatar(undefined);setStatus('loading');setCompleted(null);
   void modules.social.profile(c.signal).then(p=>modules.trainings.home(p.cityId,c.signal)).then(list=>{if(!c.signal.aborted){setRows(list.map(t=>({...t,dateLabel:t.dateKey})));setStatus('ready');}}).catch(()=>{if(!c.signal.aborted)setStatus('error');});
   void modules.images.profile(c.signal).then(async p=>{if(!p.avatarAssetId)return;const blob=await modules.images.read(p.avatarAssetId,c.signal);if(!c.signal.aborted){url=URL.createObjectURL(blob);setAvatar(url);}}).catch(()=>{});
-  void modules.sportId.state(c.signal).then(p=>{if(!c.signal.aborted&&p.totalWorkouts===0)setCompleted(0);}).catch(()=>{});
+  void modules.trainings.weeklyCredits(c.signal).then(p=>{if(!c.signal.aborted)setCompleted(p.completed);}).catch(()=>{});
   return()=>{c.abort();if(url)URL.revokeObjectURL(url);};
  },[modules]);
  const summary=getRunSummary(russianRunStorageKey(uid),Date.now()-7*86400000);

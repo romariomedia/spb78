@@ -193,6 +193,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(trainings){
   const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.get('/trainings/weekly-credits',async(req,res)=>res.json(await trainings.weeklyCredits(await subject(req))));
   app.post('/trainings/home',async(req,res)=>res.json(await trainings.home(await subject(req),req.body)));
   app.post('/trainings/list',async(req,res)=>res.json(await trainings.list(await subject(req),req.body)));
   app.post('/trainings/create',async(req,res)=>res.status(201).json(await trainings.create(await subject(req),req.body)));
