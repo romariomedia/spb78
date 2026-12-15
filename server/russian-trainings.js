@@ -65,7 +65,12 @@ export function createRussianTrainingService({pool,now=Date.now}){
    AND ((t.organizer_type='official' AND t.source_payload->>'officialStatus'='published') OR (t.organizer_type='user' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)))`,[trainingId,cityId,uid,new Date(now())]);
    return {trainings:t?[view(t,await members(pool,t.id))]:[]};
   }
-  const rows=(await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND (starts_at>$4 OR EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')))) ORDER BY starts_at DESC,id LIMIT 100) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at DESC,s.id",[cityId,history,uid,new Date(now())])).rows;
+  // Separate active and archive paths so the planner can use the appropriate
+  // partial index; preserve exact ordering, membership and 100-row limit.
+  const selected=history
+   ?"SELECT t.* FROM sb78.training_members mine JOIN sb78.trainings t ON t.id=mine.training_id WHERE mine.user_id=$2 AND mine.status='joined' AND t.source_payload->>'cityId'=$1 AND t.status IN ('completed','cancelled') ORDER BY t.starts_at DESC,t.id LIMIT 100"
+   :"SELECT t.* FROM sb78.trainings t WHERE t.source_payload->>'cityId'=$1 AND t.status='active' AND (t.organizer_type<>'official' OR t.source_payload->>'officialStatus'='published') AND (t.starts_at>$3 OR EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=t.id AND m.user_id=$2 AND m.status='joined')) ORDER BY t.starts_at DESC,t.id LIMIT 100";
+  const rows=(await pool.query("WITH selected AS ("+selected+") SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at DESC,s.id",history?[cityId,uid]:[cityId,uid,new Date(now())])).rows;
   return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },
  async home(uid,{cityId}={}){

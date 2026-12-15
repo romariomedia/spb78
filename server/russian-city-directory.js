@@ -18,7 +18,11 @@ export function createRussianCityDirectory({pool,now=Date.now}={}){
    const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND ((c.card->>'eventStatus'='cancelled' AND m.status='cancelled') OR (c.card->>'eventStatus'='completed' AND m.starts_at+interval '6 hours'<=$2)))))))`,[eventId,new Date(at),new Date(at+30*86400000),uid]);
    return {kind,city,authoritative:true,items:rows.map(r=>({...r.card,id:r.id,eventStatus:r.archived?r.card.eventStatus:'published'})),nextCursor:null};
   }
-  const {rows}=await pool.query("SELECT id,card FROM sb78.city_public_catalog WHERE kind=$1 AND city=$2 AND published AND NOT archived AND ($3::varchar IS NULL OR id>$3) AND (kind<>'event' OR (starts_at>$4 AND starts_at<=$5)) ORDER BY id LIMIT $6",[kind,city,cursor,new Date(at),new Date(at+30*86400000),limit+1]);
+  // Keep the existing opaque ID cursor and public order, but expose a
+  // constant event predicate to the planner and remove the unrelated OR.
+  const {rows}=kind==='event'
+   ?await pool.query("SELECT id,card FROM sb78.city_public_catalog WHERE kind='event' AND city=$1 AND published AND NOT archived AND ($2::varchar IS NULL OR id>$2) AND starts_at>$3 AND starts_at<=$4 ORDER BY id LIMIT $5",[city,cursor,new Date(at),new Date(at+30*86400000),limit+1])
+   :await pool.query("SELECT id,card FROM sb78.city_public_catalog WHERE kind=$1 AND city=$2 AND published AND NOT archived AND ($3::varchar IS NULL OR id>$3) ORDER BY id LIMIT $4",[kind,city,cursor,limit+1]);
   const page=rows.slice(0,limit);
   return {kind,city,authoritative:true,items:page.map(r=>({...r.card,id:r.id})),nextCursor:rows.length>limit?page.at(-1).id:null};
  }});
