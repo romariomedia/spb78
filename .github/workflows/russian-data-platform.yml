@@ -118,3 +118,8 @@ jobs:
           node database/postgres/ci-push-retention.mjs
           node database/postgres/ci-city-load.mjs
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs
+      - name: Rehearse schema backup and restore into a separate disposable database
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          bash database/postgres/ci-backup-restore.sh

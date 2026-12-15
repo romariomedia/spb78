@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+: "${PG_CONTAINER:?Disposable CI container required}"
+[[ "${GITHUB_ACTIONS:-}" == true && "${CI:-}" == true ]] || { echo 'DISPOSABLE_CI_ONLY' >&2; exit 1; }
+source ops/russian-db-backup-lib.sh
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "$tmp"' EXIT
+sb78_dump_schema "$PG_CONTAINER" "$tmp/sb78.dump"
+sb78_validate_dump "$PG_CONTAINER" "$tmp/sb78.dump"
+(cd "$tmp" && sha256sum sb78.dump > SHA256SUMS && sha256sum -c SHA256SUMS)
+docker exec -u postgres "$PG_CONTAINER" createdb -w -U postgres -T template0 sb78_restore_ci
+docker exec -i -u postgres "$PG_CONTAINER" pg_restore -w -U postgres -d sb78_restore_ci --exit-on-error --single-transaction < "$tmp/sb78.dump"
+snapshot() {
+  docker exec -i -u postgres "$PG_CONTAINER" psql -w -X -U postgres -d "$1" -At -v ON_ERROR_STOP=1 <<'SQL'
+SELECT format('SELECT %L, count(*) FROM %I.%I',tablename,schemaname,tablename) FROM pg_tables WHERE schemaname='sb78' ORDER BY tablename
+\gexec
+SELECT format('SELECT %L,last_value,is_called FROM %I.%I',sequencename,schemaname,sequencename) FROM pg_sequences WHERE schemaname='sb78' ORDER BY sequencename
+\gexec
+SQL
+}
+snapshot postgres > "$tmp/source.counts"
+snapshot sb78_restore_ci > "$tmp/restored.counts"
+diff -u "$tmp/source.counts" "$tmp/restored.counts"
+docker exec -i -u postgres "$PG_CONTAINER" psql -w -X -U postgres -d sb78_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
+DO $$
+BEGIN
+ IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
+  RAISE EXCEPTION 'Non-project data restored';
+ END IF;
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>61 THEN
+  RAISE EXCEPTION 'Unexpected restored table count';
+ END IF;
+ IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN
+  RAISE EXCEPTION 'Synthetic load messages missing';
+ END IF;
+ IF has_schema_privilege('anon','sb78','USAGE') OR has_schema_privilege('authenticated','sb78','USAGE') OR has_schema_privilege('service_role','sb78','USAGE') OR NOT has_schema_privilege('sb78_runtime','sb78','USAGE') OR NOT has_table_privilege('sb78_runtime','sb78.users','SELECT') THEN
+  RAISE EXCEPTION 'Unexpected restored access';
+ END IF;
+ IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
+  RAISE EXCEPTION 'Unexpected restored privilege boundaries';
+ END IF;
+END $$;
+SQL
+echo "Private schema backup and isolated restore: table counts, sequences and permission boundaries match"
