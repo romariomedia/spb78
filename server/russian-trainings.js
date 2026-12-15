@@ -99,6 +99,19 @@ export function createRussianTrainingService({pool,now=Date.now}){
    return {training:view(updated,ids)};
   });
  },
+ async inbox(uid,{archived=false}={}){
+  if(typeof archived!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
+  await user(pool,uid);
+  const {rows}=await pool.query(`SELECT t.id,t.title,t.sport,t.status,t.starts_at,c.updated_at,
+    (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count
+    FROM sb78.training_members mine JOIN sb78.trainings t ON t.id=mine.training_id
+    JOIN sb78.chats c ON c.training_id=t.id AND c.id='training_'||t.id AND c.kind='group'
+    JOIN sb78.chat_members cm ON cm.chat_id=c.id AND cm.user_id=mine.user_id AND cm.left_at IS NULL
+    JOIN sb78.users u ON u.id=mine.user_id AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    WHERE mine.user_id=$1 AND mine.status='joined' AND (($2::boolean AND t.status IN ('completed','cancelled')) OR (NOT $2::boolean AND t.status='active'))
+    ORDER BY c.updated_at DESC,t.id LIMIT 101`,[uid,archived]);
+  return {groups:rows.slice(0,100).map(r=>({id:r.id,title:r.title,sport:r.sport||'',archived:r.status!=='active',participantCount:r.participant_count,updatedAt:new Date(r.updated_at).toISOString(),startsAt:new Date(r.starts_at).toISOString()})),hasMore:rows.length>100};
+ },
  async messages(uid,{trainingId,before,beforeId}={}){
   if((beforeId!==undefined&&(!idOk(beforeId)||before===undefined))||!idOk(trainingId)||(before!==undefined&&(typeof before!=='string'||!Number.isFinite(Date.parse(before)))))throw fail('TRAINING_INVALID_REQUEST');
   return tx(pool,async db=>{

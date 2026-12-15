@@ -79,6 +79,11 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    if(r.trainingId!==id||r.reviewerId!==uid||r.targetUserId!==target||r.stars!==stars||r.kind!=='organizer_to_participant'&&r.kind!=='participant_to_organizer')throw invalidSocial();
    return {trainingId:id,reviewerId:uid,targetUserId:target,stars,kind:r.kind,comment:string(r.comment,500,true),tags:array(r.tags,10,x=>string(x,80,true)),timestamp:count(r.timestamp)};
   },
+  async inbox(archived=false,signal?:AbortSignal){
+   const r=await post('/trainings/inbox',{archived:boolean(archived)},signal),groups=array(r.groups,100,v=>{const g=object(v);if(g.archived!==archived)throw invalidSocial();return {id:tid(g.id),title:string(g.title,120),sport:string(g.sport,120,true),archived,participantCount:integer(g.participantCount,1,100),updatedAt:timestamp(g.updatedAt),startsAt:timestamp(g.startsAt)};});
+   if(new Set(groups.map(g=>g.id)).size!==groups.length)throw invalidSocial();
+   return {groups,hasMore:boolean(r.hasMore)};
+  },
   async messages(id:string,cursor:GroupCursor|null=null,signal?:AbortSignal){
    const r=await post('/trainings/messages',{trainingId:tid(id),...(cursor?{before:timestamp(cursor.before),beforeId:identifier(cursor.beforeId,180)}:{})},signal);
    if(r.chatId!=='training_'+id)throw invalidSocial();

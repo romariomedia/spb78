@@ -514,6 +514,7 @@ export interface ChatThread {
   id: string;
   participantIds: string[];
   companionId: string;     // empty for group chats
+  participantCount?: number; // server-projected count without exposing member identities
   kind?: 'direct' | 'training' | 'event';
   trainerBookingApproved?: boolean;
   trainingId?: string;
