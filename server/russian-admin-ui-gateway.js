@@ -10,7 +10,7 @@ const posts=new Set([
  '/partners/list','/partners/ad-requests/list','/partners/ad-requests/review','/partners/media-inventory','/partners/draft-media/summary','/partners/draft-media/list','/partners/campaign-media/retirement-history',
  '/partners/campaign-images/list','/partners/campaign-images/cover','/partners/campaign-images/archive-status','/partners/campaign-images/confirm-archive','/partners/campaign-images/retirement-history','/partners/campaign-images/summary','/partners/campaign-images/preview',
  '/partners/campaign-videos/list','/partners/campaign-videos/select','/partners/campaign-videos/archive-status','/partners/campaign-videos/confirm-archive','/partners/campaign-videos/summary','/partners/campaign-videos/preview',
- '/places/list','/places/mutate','/catalog/photos/preview','/business/crm','/business/settings','/business/prices','/business/register','/business/mutate',
+ '/places/list','/places/mutate','/events/list','/events/mutate','/catalog/photos/preview','/business/crm','/business/settings','/business/prices','/business/register','/business/mutate',
  '/rewards/settings','/rewards/stock','/rewards/promo','/premium/prices','/premium/grant'
 ]);
 const login=new Set(['/auth/request-otp','/auth/verify-otp']);

@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {newEventPoster} from '../shared/new-event-poster.js';
 import {enqueueCityEventPush,enqueueCityEventChange} from './russian-city-event-push.js';
 import {catalogPhotos} from '../shared/catalog-photos.js';
@@ -65,7 +66,7 @@ export async function patchRussianLeisureContent(pool,input,{apply=false}={}){
 
 // Operator-only reviewed event changes. Catalogue lock precedes meeting lock,
 // matching attendee/chat operations. No delete, no recreation of fan groups.
-export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now()}={}){
+export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now(),adminEmail=null}={}){
  const {id,revision,operation,card,officialSourceUrl,checkedAt}=input??{};
  if(!idOk(id)||!Number.isSafeInteger(revision)||revision<1||!['reschedule','cancel'].includes(operation)||Object.keys(input??{}).some(k=>!['id','revision','operation','card','officialSourceUrl','checkedAt'].includes(k)))throw fail('CITY_DIRECTORY_INVALID');
  if(typeof officialSourceUrl!=='string'||officialSourceUrl.length>1800||typeof checkedAt!=='string'||!checkedAt.trim()||checkedAt.length>40)throw fail('CITY_DIRECTORY_INVALID');
@@ -82,6 +83,8 @@ export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now
   if(!cancel){
    if(!card||card.id!==id||card.status!=='published'||card.coverUrl&&!newEventPoster(card.coverUrl))throw fail('CITY_DIRECTORY_INVALID');
    next=normalizeCityDirectoryCard('event',{...card,officialSourceUrl:source,checkedAt});
+   if(adminEmail)await assertAdminEventPoster(db,next.photo,old.card.photo);
+   else if(next.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
    if(next.startsAt<=now||next.sport!==old.card.sport||next.league!==old.card.league||next.title!==old.card.title||next.isMediaLeague!==old.card.isMediaLeague)throw fail('CITY_DIRECTORY_INVALID');
    if(next.startsAt===Date.parse(old.starts_at)&&next.address===old.card.address&&next.locationName===old.card.locationName)throw fail('CITY_DIRECTORY_NO_CHANGE',409);
   }
@@ -89,8 +92,19 @@ export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now
    await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,published=$4,archived=$5,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1",[id,JSON.stringify(next),new Date(next.startsAt),!cancel,cancel]);
    await db.query("UPDATE sb78.city_meetings SET starts_at=$2,title=$3,status=$4 WHERE kind='event' AND catalog_id=$1",[id,new Date(next.startsAt),next.title,cancel?'cancelled':'open']);
    await enqueueCityEventChange(db,id,revision+1,cancel?'event_cancelled':'event_changed');
+   if(adminEmail)await auditAdminEvent(db,adminEmail,operation,id,{revision,startsAt:Date.parse(old.starts_at)},{revision:revision+1,startsAt:next.startsAt,published:!cancel,archived:cancel});
   }
   await db.query('COMMIT');
-  return {id,revision:apply?revision+1:revision,operation,applied:apply,startsAt:next.startsAt};
+  return {id,revision:apply?revision+1:revision,operation,applied:apply,startsAt:next.startsAt,...(adminEmail&&apply?{card:next,published:!cancel,archived:cancel}:{})};
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
+}
+
+export async function assertAdminEventPoster(db,photo,previous=''){
+ if(!photo)return;
+ const asset=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(photo);
+ if(asset){if(!(await db.query('SELECT 1 FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id IS NULL',[asset[1]])).rowCount)throw fail('CITY_DIRECTORY_INVALID');return;}
+ if(photo!==previous||!newEventPoster(photo))throw fail('CITY_DIRECTORY_INVALID');
+}
+export async function auditAdminEvent(db,email,operation,id,before,after){
+ await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'city_event.'+operation,'event',id,JSON.stringify(before),JSON.stringify(after)]);
 }

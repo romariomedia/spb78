@@ -1,0 +1,58 @@
+import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
+import {newEventPoster} from '../shared/new-event-poster.js';
+import {assertAdminEventPoster,auditAdminEvent,patchRussianCityEvent} from './russian-city-directory.js';
+import {enqueueCityEventPush} from './russian-city-event-push.js';
+const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
+const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(v);
+const view=r=>({id:r.id,revision:r.revision,published:r.published,archived:r.archived,card:r.card});
+const known={CITY_DIRECTORY_INVALID:['ADMIN_INVALID_INPUT',400],CITY_DIRECTORY_NOT_FOUND:['ADMIN_EVENT_NOT_FOUND',404],CITY_DIRECTORY_STALE:['ADMIN_EVENT_STALE',409],CITY_DIRECTORY_CLOSED:['ADMIN_EVENT_CLOSED',409],CITY_DIRECTORY_NO_CHANGE:['ADMIN_EVENT_NO_CHANGE',409]};
+function mapped(e){if(Object.hasOwn(known,e?.code))return fail(...known[e.code]);return e;}
+function reviewedDate(v){if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))throw fail('ADMIN_INVALID_INPUT');const n=Date.parse(v+'T00:00:00Z');if(!Number.isFinite(n)||new Date(n).toISOString().slice(0,10)!==v)throw fail('ADMIN_INVALID_INPUT');return v;}
+function normalize(id,card){
+ if(!card||card.id!==id||card.coverUrl&&!newEventPoster(card.coverUrl))throw fail('ADMIN_INVALID_INPUT');
+ reviewedDate(card.checkedAt);
+ try{return normalizeCityDirectoryCard('event',card);}catch(e){throw mapped(e);}
+}
+export function createRussianAdminEvents({pool,requireAdmin,now=Date.now}={}){
+ async function auth(token){const s=await requireAdmin(token);if(!s?.authorized||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
+ return Object.freeze({
+  async list(token,input={}){
+   await auth(token);const {after=null,status='all'}=input;
+   if(after!==null&&!idOk(after)||!['all','draft','published','archived'].includes(status)||Object.keys(input).some(k=>!['after','status'].includes(k)))throw fail('ADMIN_INVALID_INPUT');
+   const {rows}=await pool.query("SELECT id,revision,published,archived,card FROM sb78.city_public_catalog WHERE kind='event' AND city='spb' AND ($1::varchar IS NULL OR id>$1) AND ($2='all' OR ($2='draft' AND NOT published AND NOT archived) OR ($2='published' AND published AND NOT archived) OR ($2='archived' AND archived)) ORDER BY id LIMIT 31",[after,status]);
+   return {items:rows.slice(0,30).map(view),nextCursor:rows.length>30?rows[29].id:null};
+  },
+  async mutate(token,input={}){
+   const email=await auth(token),{id,revision,operation,card,notify,officialSourceUrl,checkedAt}=input;
+   if(!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','publish','reschedule','cancel'].includes(operation)||Object.keys(input).some(k=>!['id','revision','operation','card','notify','officialSourceUrl','checkedAt'].includes(k)))throw fail('ADMIN_INVALID_INPUT');
+   if(operation==='reschedule'||operation==='cancel'){
+    if(revision<1||notify!==undefined||operation==='cancel'&&card!==undefined)throw fail('ADMIN_INVALID_INPUT');
+    reviewedDate(checkedAt);
+    if(operation==='reschedule')normalize(id,card);
+    try{const x=await patchRussianCityEvent(pool,{id,revision,operation,...(operation==='reschedule'?{card}:{}) ,officialSourceUrl,checkedAt},{apply:true,now:now(),adminEmail:email});return {id,revision:x.revision,published:x.published,archived:x.archived,card:x.card};}catch(e){throw mapped(e);}
+   }
+   if(operation==='publish'&&(revision<1||typeof notify!=='boolean'||card!==undefined)||operation==='save'&&(notify!==undefined||!card)||officialSourceUrl!==undefined||checkedAt!==undefined)throw fail('ADMIN_INVALID_INPUT');
+   const next=operation==='save'?normalize(id,card):null;
+   const db=await pool.connect();try{
+    await db.query('BEGIN');await auth(token);
+    const {rows:[old]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind='event' AND id=$1 FOR UPDATE",[id]);
+    if((old?.revision??0)!==revision)throw fail('ADMIN_EVENT_STALE',409);
+    if(old&&(old.city!=='spb'||old.archived||old.published))throw fail('ADMIN_EVENT_CLOSED',409);
+    let row;
+    if(operation==='save'){
+     await assertAdminEventPoster(db,next.photo,old?.card?.photo);
+     if(next.startsAt<=now())throw fail('ADMIN_INVALID_INPUT');
+     if(old){row=(await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1 RETURNING *",[id,JSON.stringify(next),new Date(next.startsAt)])).rows[0];}
+     else{row=(await db.query("INSERT INTO sb78.city_public_catalog(kind,id,city,card,starts_at,published) VALUES('event',$1,'spb',$2::jsonb,$3,false) ON CONFLICT DO NOTHING RETURNING *",[id,JSON.stringify(next),new Date(next.startsAt)])).rows[0];if(!row)throw fail('ADMIN_EVENT_STALE',409);}
+    }else{
+     if(!old||Date.parse(old.starts_at)<=now()||!newEventPoster(old.card.photo))throw fail('ADMIN_INVALID_INPUT');
+     reviewedDate(old.card.checkedAt);await assertAdminEventPoster(db,old.card.photo,old.card.photo);
+     row=(await db.query("UPDATE sb78.city_public_catalog SET published=true,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1 RETURNING *",[id])).rows[0];
+     if(notify)await enqueueCityEventPush(db,id,now());
+    }
+    await auditAdminEvent(db,email,operation,id,old?{revision:old.revision,published:old.published}:null,{revision:row.revision,published:row.published,notify:notify===true});
+    await db.query('COMMIT');return view(row);
+   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw mapped(e);}finally{db.release();}
+  }
+ });
+}

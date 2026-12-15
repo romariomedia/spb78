@@ -6,3 +6,5 @@ test('only explicit newly reviewed local posters enter the new event import',()=
 test('isolated stage retains event card structure without importing legacy event cover glob',()=>{const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');assert.doesNotMatch(read('src/components/CityEventCardView.tsx'),/import .*EventCover/);assert.doesNotMatch(read('vite.russian-stage.config.ts'),/\['event-posters','event-covers'/);assert.match(read('src/stage/StageCityDirectory.tsx'),/newEventPoster\(item.photo\)/);assert.match(read('ops/import-russian-city-directory.mjs'),/const events=file\?/);});
 
 test('stage feed uses only the isolated event catalogue and shared event card',()=>{const s=readFileSync(new URL('../src/stage/StageFeed.tsx',import.meta.url),'utf8');assert.match(s,/cityDirectory\.list\('event','spb'/);assert.match(s,/<StageEventCard /);assert.doesNotMatch(s,/services\/events|eventCoverPresets/);});
+
+test('reviewed administrator uploads render in stage without becoming legacy import files',()=>{const path='/catalog-photos/asset-'+'a'.repeat(64)+'.webp';assert.equal(newEventPoster(path),path);assert.throws(()=>reviewedNewEvents([{coverUrl:path}]));});

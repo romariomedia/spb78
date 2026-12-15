@@ -43,7 +43,7 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
    if(!idOk(id))throw fail('MEDIA_NOT_FOUND',404);
    const url=path(id);
    async function visible(){
-    if((await pool.query("SELECT 1 FROM sb78.city_public_catalog WHERE kind IN ('destination','rink') AND published AND NOT archived AND (card->>'photo'=$1 OR card->'photos' ? $1) LIMIT 1",[url])).rowCount)return true;
+    if((await pool.query("SELECT 1 FROM sb78.city_public_catalog WHERE kind IN ('destination','rink','event') AND published AND NOT archived AND (card->>'photo'=$1 OR card->'photos' ? $1) LIMIT 1",[url])).rowCount)return true;
     const {rows}=await pool.query("SELECT subject_type,subject_id FROM sb78.place_catalog WHERE published AND NOT archived AND (card->'photos' ? $1 OR card->'media' @> $2::jsonb) LIMIT 100",[url,JSON.stringify([{type:'image',url}])]);
     for(const r of rows)if(await russianPlaceVisible(pool,r.subject_type,r.subject_id,now()))return true;
     return false;

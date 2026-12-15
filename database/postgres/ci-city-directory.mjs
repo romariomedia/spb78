@@ -1,3 +1,6 @@
+import sharp from 'sharp';
+import {createRussianCatalogPhotos} from '../../server/russian-catalog-photos.js';
+import {createRussianAdminEvents} from '../../server/russian-admin-events.js';
 import {createRussianPlaceAdmin} from '../../server/russian-place-catalog.js';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -9,6 +12,7 @@ import {seedRussianCityDirectory,createRussianCityDirectory,patchRussianLeisureC
 import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),uid=randomUUID(),suffix=randomUUID(),now=Date.parse('2026-12-15T00:00:00Z'),id='fixture-'+suffix,expired='expired-'+suffix,fresh='fresh-'+suffix,hidden='hidden-'+suffix;
+const adminEventId='admin-event-'+suffix;
 const other=randomUUID(),optout=randomUUID(),pushId='push-fixture-'+suffix,mutedId='muted-fixture-'+suffix;
 const event=(id,date)=>({id,title:'Synthetic event',description:'Fixture only',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Fixture',address:'Fixture address',officialSourceUrl:'https://example.test/fixture',ticketUrl:'https://example.test/tickets',ticketVerified:true,dateKey:date,time:'19:00',startsAt:Date.parse(date+'T19:00:00+03:00'),status:'published'});
 const entries=[{kind:'rink',city:'spb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id}},{kind:'event',city:'spb',card:event(expired,'2026-12-13')},{kind:'event',city:'spb',card:event(fresh,'2026-12-20')},{kind:'event',city:'spb',card:{...event(hidden,'2026-12-21'),status:'draft'}}];
@@ -62,6 +66,24 @@ try{
  await assert.rejects(meetings.attend(other,{catalogId:pushId,joined:true}),{code:'CITY_MEETING_NOT_FOUND'});
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
  assert.equal(sent.filter(e=>e.catalogId===pushId&&e.kind==='event_cancelled'&&e.recipientUserId===uid).length,1);
+ const eventAdmin=createRussianAdminEvents({pool,now:()=>now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'ci@example.test'}:null});
+ const eventCard={...event(adminEventId,'2026-12-26'),checkedAt:'2026-12-15'};
+ await assert.rejects(eventAdmin.list('bad'),{code:'ADMIN_ACCESS_DENIED'});
+ const draft=await eventAdmin.mutate('fixture',{id:adminEventId,revision:0,operation:'save',card:eventCard});assert.equal(draft.published,false);
+ assert.ok(!(await service.list(uid,{kind:'event',city:'spb'})).items.some(x=>x.id===adminEventId));
+ await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:0,operation:'save',card:eventCard}),{code:'ADMIN_EVENT_STALE'});
+ await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'publish',notify:false}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'save',card:{...eventCard,coverUrl:'/catalog-photos/asset-'+ 'a'.repeat(64)+'.webp'}}),{code:'ADMIN_INVALID_INPUT'});
+ const assets=createRussianCatalogPhotos({pool,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'ci@example.test'}:null});
+ const poster=await assets.upload('fixture',await sharp({create:{width:720,height:450,channels:3,background:'#19476a'}}).png().toBuffer(),'image/png');
+ const saved=await eventAdmin.mutate('fixture',{id:adminEventId,revision:1,operation:'save',card:{...eventCard,coverUrl:poster.path}});
+ assert.equal(saved.revision,2);await assert.rejects(assets.publicRead(poster.id),{code:'MEDIA_NOT_FOUND'});
+ const publishedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:2,operation:'publish',notify:false});assert.equal(publishedAdmin.revision,3);assert.equal(publishedAdmin.published,true);
+ assert.equal((await assets.publicRead(poster.id)).length,poster.bytes);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.push_outbox WHERE event_catalog_id=$1',[adminEventId])).rows[0].n,0);
+ const movedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:3,operation:'reschedule',card:{...event(adminEventId,'2026-12-27'),coverUrl:poster.path,checkedAt:'2026-12-15'},officialSourceUrl:'https://example.test/moved',checkedAt:'2026-12-15'});assert.equal(movedAdmin.revision,4);
+ const cancelledAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:4,operation:'cancel',officialSourceUrl:'https://example.test/cancelled',checkedAt:'2026-12-15'});assert.equal(cancelledAdmin.archived,true);assert.equal(cancelledAdmin.card.ticketUrl,'');
+ await assert.rejects(assets.publicRead(poster.id),{code:'MEDIA_NOT_FOUND'});
  const events=await service.list(uid,{kind:'event',city:'spb'});assert.ok(events.items.some(x=>x.id===fresh));assert.ok(!events.items.some(x=>x.id===hidden||x.id===expired));
  assert.ok((await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  const input={kind:'rink',id,revision:1,description:'Synthetic detail',photos:['/catalog-photos/test/one.webp','/catalog-photos/test/two.webp']};
@@ -83,6 +105,6 @@ try{
  console.log('City directory dry run, replay, archive protection, event cutoff and access passed');
 }finally{
  // CI cleanup using supported runtime UPDATE; catalogue intentionally denies DELETE.
- await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId]]).catch(()=>{});
+ await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId]]).catch(()=>{});
  for(const u of [uid,other,optout])await pool.query('DELETE FROM sb78.users WHERE id=$1',[u]).catch(()=>{});await pool.end();
 }

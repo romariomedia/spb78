@@ -6,6 +6,7 @@ import {createRussianCampaignImages} from '../server/russian-campaign-images.js'
 import {createRussianPartnerDraftInventory} from '../server/russian-partner-draft-inventory.js';
 import {createRussianPartnerMediaInventory,createRussianPartnerMediaAdmin} from '../server/russian-partner-media-inventory.js';
 import {createRussianPartnerAdmin} from '../server/russian-feed-partners.js';
+import {createRussianAdminEvents} from '../server/russian-admin-events.js';
 import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {createRussianAdminAuth} from '../server/russian-admin-auth.js';
@@ -56,7 +57,9 @@ try{
  if(complaints)await pool.query('SELECT 1 FROM sb78.chat_reports LIMIT 1');
  const analytics=process.env.SB_RUSSIAN_ANALYTICS_STAGE_ENABLED==='yes'?createRussianAnalyticsAdmin({pool,requireAdmin:auth.requireAdmin,adminEmail:process.env.SB_ADMIN_STAGE_EMAIL}):undefined;
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
- const catalogPhotos=places&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool,requireAdmin:auth.requireAdmin}):undefined;
+ const events=process.env.SB_RUSSIAN_CITY_EVENTS_ADMIN_STAGE_ENABLED==='yes'?createRussianAdminEvents({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(events)await pool.query('SELECT 1 FROM sb78.city_public_catalog LIMIT 1');
+ const catalogPhotos=(places||events)&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
  const partnerAds=process.env.SB_RUSSIAN_PARTNER_AD_REQUESTS_STAGE_ENABLED==='yes'?createRussianPartnerAdAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(partnerAds)await pool.query('SELECT 1 FROM sb78.partner_ad_requests LIMIT 1');
@@ -68,7 +71,7 @@ try{
  const partnerDraftInventory=partners?createRussianPartnerDraftInventory({pool,requireAdmin:auth.requireAdmin}):undefined;
  const campaignMediaHistory=campaignImages||campaignVideos?createRussianCampaignMediaHistory({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(campaignMediaHistory){await pool.query('SELECT 1 FROM sb78.campaign_image_retirement_receipts LIMIT 1');await pool.query('SELECT 1 FROM sb78.campaign_video_retirement_receipts LIMIT 1');}
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
