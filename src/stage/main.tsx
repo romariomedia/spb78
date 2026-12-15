@@ -1,3 +1,5 @@
+import {androidRunGpsAvailable,nativeRunGps} from '../services/nativeRunGps';
+import {createRussianNativeLifecycle} from '../services/russianNativeLifecycle';
 import {StrictMode} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createRussianAuthController} from '../services/russianAuth';
@@ -11,4 +13,5 @@ const request:RussianTransport=(path,init)=>{
  return fetch('/stage-api'+path,{...init,headers,credentials:'omit',cache:'no-store',redirect:'error'});
 };
 const auth=createRussianAuthController({request});
-createRoot(document.getElementById('root')!).render(<StrictMode><main className="shell"><header className="mast"><div className="mark">SB<span>78</span></div><div><h1>SportBuddy78</h1><p>Культ спорта и здоровых отношений</p></div><span className="stage-tag">STAGE</span></header><aside className="notice">Закрытый тест новой инфраструктуры. Только тестовые данные. Не действующее приложение.</aside><RussianSessionBoundary auth={auth} request={request}>{(account,modules)=><StageWorkspace account={account} modules={modules}/>}</RussianSessionBoundary></main></StrictMode>);
+const nativeLifecycle=createRussianNativeLifecycle({auth,bridge:nativeRunGps,available:androidRunGpsAvailable()});
+createRoot(document.getElementById('root')!).render(<StrictMode><main className="shell"><header className="mast"><div className="mark">SB<span>78</span></div><div><h1>SportBuddy78</h1><p>Культ спорта и здоровых отношений</p></div><span className="stage-tag">STAGE</span></header><aside className="notice">Закрытый тест новой инфраструктуры. Только тестовые данные. Не действующее приложение.</aside><RussianSessionBoundary auth={auth} request={request}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle}/>}</RussianSessionBoundary></main></StrictMode>);

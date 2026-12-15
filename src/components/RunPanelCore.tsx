@@ -1,3 +1,4 @@
+import type {NativeRunDriver} from '../services/russianNativeLifecycle';
 import {bikePeakKmh} from '../../shared/bike-peak.js';
 import {BikeSpeedometer} from './BikeSpeedometer';
 import {emptyBikeSpeed,suspendBikeSpeed,updateBikeSpeed,type BikeSpeed} from '../lib/bikeSpeed';
@@ -64,7 +65,7 @@ function RunScore({meters,duration,activity,energyWeightKg,maxSpeedKmh,finished=
   </div>;
 }
 export type RunPanelTransport=Pick<ReturnType<typeof createRunSyncClient>,'syncPersonalRuns'|'loadRunPage'|'loadRunTrack'|'loadCourseRanking'>;
-export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean}){
+export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true,nativeDriver=nativeRunGps}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean;nativeDriver?:NativeRunDriver}){
   const {syncPersonalRuns,loadRunPage,loadRunTrack,loadCourseRanking}=transport;
   const [initialDraft]=useState(()=>readPendingRun(userId));
   const [history,setHistory]=useState(()=>readPersonalRuns(userId));
@@ -199,7 +200,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     const current=nativeSession.current;if(!current||nativePoll.current||nativeControl.current||!alive.current||(!force&&Date.now()-nativePollAt.current<900))return;
     nativePollAt.current=Date.now();nativePoll.current=true;
     try{
-      const snapshot=await nativeRunGps.snapshot({uid:userId,after:nativeCursor.current});
+      const snapshot=await nativeDriver.snapshot({uid:userId,after:nativeCursor.current});
       if(!alive.current||nativeSession.current!==current||nativeControl.current)return;
       if(!snapshot.exists||snapshot.runId!==current.id||(snapshot.activity??'run')!==activityRef.current){
         if(Date.now()-current.requestedAt<5000)return;
@@ -218,7 +219,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     const current=nativeSession.current;if(!current)return hold();
     nativeControl.current=true;setNativeAction(true);
     try{
-      const snapshot=await nativeRunGps.pause({uid:userId,runId:current.id,after:pointsRef.current.at(-1)?.at||0});
+      const snapshot=await nativeDriver.pause({uid:userId,runId:current.id,after:pointsRef.current.at(-1)?.at||0});
       if(!alive.current)return false;
       if(snapshot.exists&&(snapshot.runId!==current.id||snapshot.state!=='paused'||(snapshot.activity??'run')!==activityRef.current))throw new Error('Запись ещё не остановлена');
       if(snapshot.exists)applyNativeSnapshot(snapshot);
@@ -228,7 +229,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   }
   async function clearMatchingNative(id:string):Promise<boolean>{
     if(!nativeAvailable)return true;
-    try{const snapshot=await nativeRunGps.snapshot({uid:userId,after:Date.now()});if(!snapshot.exists||snapshot.runId!==id)return true;if(snapshot.state!=='paused')return false;await nativeRunGps.clear({uid:userId,runId:id});return true;}catch{return false;}
+    try{const snapshot=await nativeDriver.snapshot({uid:userId,after:Date.now()});if(!snapshot.exists||snapshot.runId!==id)return true;if(snapshot.state!=='paused')return false;await nativeDriver.clear({uid:userId,runId:id});return true;}catch{return false;}
   }
   function hold(){
     elapsedRef.current=elapsedNow();beganRef.current=null;setElapsed(elapsedRef.current);
@@ -239,13 +240,13 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     let cancelled=false;
     void (async()=>{
       try{
-        await nativeRunGps.stopOther({keepUid:userId});if(cancelled)return;
-        let snapshot=await nativeRunGps.snapshot({uid:userId});if(cancelled||!snapshot.exists)return;
-        if(snapshot.state!=='paused')snapshot=await nativeRunGps.pause({uid:userId,runId:snapshot.runId,after:0});
+        await nativeDriver.stopOther({keepUid:userId});if(cancelled)return;
+        let snapshot=await nativeDriver.snapshot({uid:userId});if(cancelled||!snapshot.exists)return;
+        if(snapshot.state!=='paused')snapshot=await nativeDriver.pause({uid:userId,runId:snapshot.runId,after:0});
         if(cancelled||!snapshot.exists||snapshot.state!=='paused')return;
-        if(readPersonalRuns(userId).some(r=>r.id===snapshot.runId)){await nativeRunGps.clear({uid:userId,runId:snapshot.runId});return;}
+        if(readPersonalRuns(userId).some(r=>r.id===snapshot.runId)){await nativeDriver.clear({uid:userId,runId:snapshot.runId});return;}
         if(runIdRef.current&&runIdRef.current!==snapshot.runId){setError('Найден другой GPS-черновик на Android. Сохраните или удалите открытый черновик, затем снова откройте SB78 RUN.');return;}
-        if(!pointsRef.current.length&&!snapshot.points.length){await nativeRunGps.clear({uid:userId,runId:snapshot.runId});return;}
+        if(!pointsRef.current.length&&!snapshot.points.length){await nativeDriver.clear({uid:userId,runId:snapshot.runId});return;}
         const restoredActivity=snapshot.activity==='bike'?'bike':'run';
         if(runIdRef.current&&activityRef.current!==restoredActivity){setError('Android-черновик относится к другому виду активности. Запись не объединена.');return;}
         activityRef.current=restoredActivity;setActivity(restoredActivity);
@@ -328,7 +329,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
         if(nativeAvailable&&!screenOnly.current&&(activityRef.current==='run'||await androidRunGpsSupportsBike())){
           if(token!==generation.current)return;
           let allowBackground=false;
-          try{allowBackground=(await nativeRunGps.enableNotification()).granted;}catch{/* Older/native permission failures fall back to screen-only. */}
+          try{allowBackground=(await nativeDriver.enableNotification()).granted;}catch{/* Older/native permission failures fall back to screen-only. */}
           if(token!==generation.current)return;
           permissionPrompt.current=false;if(document.hidden){hold();setError('Откройте приложение и повторите запуск GPS.');return;}
           if(!allowBackground)screenOnly.current=true;
@@ -336,9 +337,9 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
             if(!runIdRef.current)runIdRef.current=globalThis.crypto?.randomUUID?.()||String(Date.now());
             const runId=runIdRef.current,current={id:runId,generation:token,requestedAt:Date.now()};
             nativeSession.current=current;nativeCursor.current=pointsRef.current.at(-1)?.at||0;
-            stopRef.current=()=>{void nativeRunGps.pause({uid:userId,runId,after:Date.now()}).catch(()=>{});};
+            stopRef.current=()=>{void nativeDriver.pause({uid:userId,runId,after:Date.now()}).catch(()=>{});};
             try{
-              await nativeRunGps.start({uid:userId,runId,activity:activityRef.current,segment:segmentRef.current,firstAt:pointsRef.current[0]?.at||0,elapsedMs:Math.round(elapsedRef.current),routeId:routeIdRef.current,courseId:officialSelection.current?.id,courseRevision:officialSelection.current?.revision});
+              await nativeDriver.start({uid:userId,runId,activity:activityRef.current,segment:segmentRef.current,firstAt:pointsRef.current[0]?.at||0,elapsedMs:Math.round(elapsedRef.current),routeId:routeIdRef.current,courseId:officialSelection.current?.id,courseRevision:officialSelection.current?.revision});
               if(token!==generation.current||nativeSession.current!==current)return;
               void pollNative(true);return;
             }catch{

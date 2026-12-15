@@ -1,3 +1,4 @@
+import {bikePeakKmh} from '../../shared/bike-peak.js';
 import type {NativeRunStart,NativeRunSnapshot} from './nativeRunGps';
 import {russianRunStorageKey} from './russianRuns';
 import {mergeNativeRunPoints} from '../lib/nativeRunMerge';
@@ -50,6 +51,7 @@ export function createRussianNativeRunCoordinator({bridge,session,now=Date.now}:
    ++generation;selected=undefined;
    return enqueue(()=>bridge.stopOther({}));
   },
+  confirmOwner(uid:string){return bound(uid,async lease=>lease.owner);},
   start(uid:string,options:Omit<NativeRunStart,'uid'>){
    return bound(uid,async lease=>{
     try{
@@ -78,7 +80,7 @@ export function createRussianNativeRunCoordinator({bridge,session,now=Date.now}:
     const old=draft?.run;
     const merged=mergeNativeRunPoints(old?.points||[],old?.meters||0,old?.durationMs||0,old?.points.at(-1)?.segment||0,snapshot,activity);
     if(!merged.points.length)return {status:'empty'};
-    const run:PersonalRun={...old,id,activity,points:merged.points,meters:merged.meters,durationMs:merged.elapsedMs,endedAt:merged.points.at(-1)!.at,early:old?.early??false,routeId:old?.routeId||snapshot.routeId,syncState:'local-only'};
+    const run:PersonalRun={...old,id,activity,...(activity==='bike'?{maxSpeedKmh:bikePeakKmh(merged.points)}:{}),points:merged.points,meters:merged.meters,durationMs:merged.elapsedMs,endedAt:merged.points.at(-1)!.at,early:old?.early??false,routeId:old?.routeId||snapshot.routeId,syncState:'local-only'};
     if(activity==='run'&&snapshot.courseId&&snapshot.courseRevision&&!old?.courseId){run.courseId=snapshot.courseId;run.courseRevision=snapshot.courseRevision;}
     // Ranking consent can only come from the matching local draft, never from native metadata.
     const restored:PendingRun={run,phase:draft?.phase||'paused',updatedAt:now()};
