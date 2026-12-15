@@ -9,6 +9,8 @@ export type CampaignStorageState='protected'|'grace'|'awaiting_archive'|'review_
 export type CampaignArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isCover:boolean}[];confirmation:{id:string;reference:string;confirmedBy:string;confirmedAt:string}|null};
 export type CampaignRetirementRow={confirmationId:string;campaignId:string;campaignName:string;retiredAt:string;imageCount:number;contentBytes:number};
 export type CampaignRetirementReport={asOf:string;graceDays:number;totals:{campaigns:number;images:number;contentBytes:number};items:CampaignRetirementRow[];nextCursor:string|null};
+export type CampaignVideo={id:string;campaignId:string;bytes:number;createdAt:string;mimeType:'video/mp4'};
+export type CampaignVideoSummary={count:number;bytes:number;quotaBytes:number};
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
@@ -86,6 +88,10 @@ function campaignArchive(v:unknown,campaignId:string):CampaignArchiveState{
  if(new Set(manifest.map(x=>x.id)).size!==manifest.length)throw invalid();
  const c=r.confirmation===null?null:obj(r.confirmation);
  return {campaignId,endsAt:date(r.endsAt),eligible:bool(r.eligible),manifest,confirmation:c?{id:uuid(c.id),reference:str(c.reference,300),confirmedBy:str(c.confirmedBy,320),confirmedAt:date(c.confirmedAt)}:null};
+}
+function campaignVideo(v:unknown,campaignId:string):CampaignVideo{
+ const r=obj(v);if(r.campaignId!==campaignId||r.mimeType!=='video/mp4')throw invalid();
+ return {id:hex64(r.id),campaignId,bytes:integer(r.bytes,16,8388608),createdAt:date(r.createdAt),mimeType:'video/mp4'};
 }
 function campaignImage(v:unknown,campaignId:string):CampaignImage{
  const r=obj(v);if(r.campaignId!==campaignId)throw invalid();
@@ -196,6 +202,34 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
    try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/partners/campaign-images/upload/'+id(campaignId),{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return campaignImage(r,campaignId);}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async uploadCampaignVideo(campaignId:string,file:File,signal?:AbortSignal){
+   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(file.type!=='video/mp4'||!file.size||file.size>25*1024*1024)throw Error('Выберите MP4 до 25 МБ.');
+   const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,150000);
+   try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/partners/campaign-videos/upload/'+id(campaignId),{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return campaignVideo(r,campaignId);}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async campaignVideos(campaignId:string,signal?:AbortSignal){
+   const r=await admin('/partners/campaign-videos/list',{campaignId:id(campaignId)},signal);
+   if(!Array.isArray(r.items)||r.items.length>2)throw invalid();
+   const items=r.items.map(v=>campaignVideo(v,campaignId));if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+  },
+  async campaignVideoSummary(signal?:AbortSignal):Promise<CampaignVideoSummary>{
+   const r=await admin('/partners/campaign-videos/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,64*1024*1024);
+   return {count:integer(r.count,0,Number.MAX_SAFE_INTEGER),bytes:integer(r.bytes,0,quotaBytes),quotaBytes};
+  },
+  async campaignVideoPreview(campaignId:string,assetId:string,signal?:AbortSignal){
+   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');
+   const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
+   const guard=()=>{check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');};
+   try{
+    guard();const r=await request('/partners/campaign-videos/preview',{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':'application/json'},body:JSON.stringify({campaignId:id(campaignId),id:hex64(assetId)}),signal:c.signal,cache:'no-store',redirect:'error'});guard();
+    if(!r.ok){if(r.status===401)clear();throw new RussianAdminError(r.status,'UNAVAILABLE');}
+    if(!/^video\/mp4(?:;|$)/i.test(r.headers.get('content-type')||'')||!r.body)throw invalid();
+    const reader=r.body.getReader(),chunks:Uint8Array<ArrayBuffer>[]= [];let size=0;
+    try{while(true){const {done,value}=await reader.read();guard();if(done)break;size+=value.byteLength;if(size>8388608){await reader.cancel();throw invalid();}chunks.push(new Uint8Array(value));}}finally{reader.releaseLock();}
+    if(size<16)throw invalid();const blob=new Blob(chunks,{type:'video/mp4'}),head=new Uint8Array(await blob.slice(0,16).arrayBuffer());guard();
+    if(String.fromCharCode(...head.slice(4,8))!=='ftyp')throw invalid();return blob;
+   }finally{clearTimeout(timer);c.abort();signal?.removeEventListener('abort',abort);}
   },
   async campaignArchiveStatus(campaignId:string,signal?:AbortSignal){return campaignArchive(await admin('/partners/campaign-images/archive-status',{campaignId:id(campaignId)},signal),campaignId);},
   async confirmCampaignArchive(state:CampaignArchiveState,reference:string,signal?:AbortSignal){
