@@ -6,7 +6,7 @@ const {createRussianBusinessClient}=await import('data:text/javascript;base64,'+
 const at='2027-01-02T00:00:00.000Z',profile={entityType:'self_employed',legalName:'Synthetic owner',inn:'123456789012',ogrn:'',address:'',email:'fixture@example.test',phone:'',representative:'',basis:'',ready:true,errors:[]};
 const legal={profile,revision:1,offerVersion:'fixture',legalVersion:'fixture'};
 const counts={views:2,clicks:1,leads:1};
-const entry={subjectType:'venue',subjectId:'venue-1',ownerUserId:'a',label:'Synthetic venue',activeUntil:at,paidUntil:at,complimentaryUntil:null,foundingCoachUntil:null,promotedUntil:null,adminPaused:false,allowed:true,isPromoted:false,expiresSoon:true,checkoutAvailable:false,series:Array.from({length:30},(_,i)=>({day:'2026-12-'+String(i+1).padStart(2,'0'),views:0,clicks:0,leads:0})),metrics:{total30:counts,total7:counts,conversion30:50,clickRate30:50},finance:{revenue30Rub:0,testVolume30Rub:1000,testManualReview30:1}};
+const entry={subjectType:'venue',subjectId:'venue-1',ownerUserId:'a',label:'Synthetic venue',activeUntil:at,paidUntil:at,complimentaryUntil:null,foundingCoachUntil:null,promotedUntil:null,adminPaused:false,allowed:true,isPromoted:false,expiresSoon:true,checkoutAvailable:false,series:Array.from({length:30},(_,i)=>({day:'2026-12-'+String(i+1).padStart(2,'0'),views:i===29?2:0,clicks:i===29?1:0,leads:i===29?1:0})),metrics:{total30:counts,total7:counts,conversion30:50,clickRate30:50},finance:{revenue30Rub:0,testVolume30Rub:1000,testManualReview30:1}};
 const contract={id:'payment-id',contractNumber:'SB78-fixture',contractVersion:'fixture',subjectType:'venue',subjectId:'venue-1',subjectLabel:'Synthetic venue',product:'business_subscription',amountRub:1000,currency:'RUB',createdAt:at,serviceStart:at,serviceUntil:'2027-02-02T00:00:00.000Z',test:true};
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
 const rtf=()=>new Response('{\\rtf1 fixture}',{headers:{'content-type':'application/rtf'}});
@@ -33,4 +33,12 @@ test('test contract download keeps marker, rejects HTML and stale sessions',asyn
  const malformed=fixture({'/business/contracts/download':()=>new Response('<html/>',{headers:{'content-type':'application/rtf'}})});
  await assert.rejects(malformed.client.download(contract));
  let finish;const pending=new Promise(r=>{finish=r;});const s=fixture({'/business/contracts/download':()=>pending});const run=s.client.download(contract);await new Promise(r=>setImmediate(r));s.change({uid:'a',sessionId:'two',accessToken:'new'});finish(rtf());await assert.rejects(run,/Аккаунт изменился/);
+});
+
+test('owner CRM rejects inconsistent totals and nonconsecutive daily observations',async()=>{
+ const response=entry=>json({entries:[entry],nextCursor:null,generatedAt:at,metricsMeaning:'deduplicated_interactions_not_confirmed_sales'});
+ const f=fixture({'/business/dashboard':()=>response({...entry,metrics:{...entry.metrics,total7:{views:999,clicks:1,leads:1}}})});
+ await assert.rejects(f.client.dashboard());
+ const g=fixture({'/business/dashboard':()=>response({...entry,series:entry.series.map((r,i)=>i===0?{...r,day:'2026-11-30'}:r)})});
+ await assert.rejects(g.client.dashboard());
 });

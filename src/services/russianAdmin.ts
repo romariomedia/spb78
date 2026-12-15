@@ -81,6 +81,8 @@ function businessConfig(v:unknown){
 function crmEntry(v:unknown){
  const r=obj(v),m=obj(r.metrics),t=obj(m.total30),f=obj(r.finance);
  const adminPaused=bool(r.adminPaused),allowed=bool(r.allowed),isPromoted=bool(r.isPromoted);
+ const views=integer(t.views,0,Number.MAX_SAFE_INTEGER),clicks=integer(t.clicks,0,Number.MAX_SAFE_INTEGER),leads=integer(t.leads,0,Number.MAX_SAFE_INTEGER),rate=(n:number)=>views?Math.round(n/views*10000)/100:0;
+ if(m.clickRate30!==rate(clicks)||m.conversion30!==rate(leads))throw invalid();
  if(r.checkoutAvailable!==false||adminPaused&&allowed||isPromoted&&!allowed)throw invalid();
  return {subjectType:subject(r.subjectType),subjectId:id(r.subjectId),label:str(r.label,180),ownerUserId:r.ownerUserId===null?null:id(r.ownerUserId,128),adminPaused,allowed,isPromoted,activeUntil:optionalDate(r.activeUntil),promotedUntil:optionalDate(r.promotedUntil),foundingCoachUntil:optionalDate(r.foundingCoachUntil),expiresSoon:bool(r.expiresSoon),views:integer(t.views,0,Number.MAX_SAFE_INTEGER),clicks:integer(t.clicks,0,Number.MAX_SAFE_INTEGER),leads:integer(t.leads,0,Number.MAX_SAFE_INTEGER),ctr:num(m.clickRate30),conversion:num(m.conversion30),revenue:num(f.revenue30Rub),testVolume:num(f.testVolume30Rub)};
 }

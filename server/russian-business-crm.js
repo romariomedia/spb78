@@ -8,7 +8,7 @@ const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_:-]{1,180}$/.test(v);
 const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true&&u.raw_profile?.isDemo!==true;
-const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
+const tx=async(pool,fn,readOnly=false)=>{const db=await pool.connect();try{await db.query(readOnly?'BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY':'BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
 const union="SELECT 'trainer'::text AS subject_type,u.id AS subject_id,u.display_name AS label,u.id AS owner_user_id,e.paid_until,e.complimentary_until,e.founding_coach_until,e.promoted_until,COALESCE(e.admin_paused,false) AS admin_paused,u.raw_profile,u.status FROM sb78.users u LEFT JOIN sb78.trainer_listing_entitlements e ON e.trainer_user_id=u.id WHERE u.raw_profile#>>'{personalTrainer,status}'='verified' UNION ALL SELECT b.subject_type,b.subject_id,b.label,b.owner_user_id,b.paid_until,b.complimentary_until,NULL::timestamptz,b.promoted_until,b.admin_paused,NULL::jsonb,NULL::varchar FROM sb78.business_listing_accounts b";
 async function eventSubject(db,event){
  if(event.subjectType==='trainer'){
@@ -27,9 +27,11 @@ async function metrics(db,r,at){
  const {rows}=await db.query('SELECT day::text,views,clicks,leads FROM sb78.business_metric_days WHERE subject_type=$1 AND subject_id=$2 AND day BETWEEN $3::date AND $4::date',[r.subject_type,r.subject_id,first,last]);
  const by=new Map(rows.map(v=>[v.day,v]));
  const series=Array.from({length:30},(_,i)=>{const day=businessDayKey(at-(29-i)*DAY);return by.get(day)||{day,views:0,clicks:0,leads:0};});
- // Only explicit real payment types count as real revenue; test events are separate.
- const {rows:[f]}=await db.query("SELECT COALESCE(sum(amount_rub) FILTER(WHERE event_type IN ('payment','promotion_payment','business_subscription_payment','business_promotion_payment') AND payload->'test' IS DISTINCT FROM 'true'::jsonb),0) AS real,COALESCE(sum(amount_rub) FILTER(WHERE event_type IN ('business_test_subscription','business_test_promotion')),0) AS test, count(*) FILTER(WHERE event_type='business_test_manual_review')::int AS review FROM sb78.billing_ledger WHERE subject_type=$1 AND subject_id=$2 AND created_at >= $3 AND created_at <= $4",[r.subject_type,r.subject_id,new Date(first+'T00:00:00+03:00'),new Date(at)]);
- return {series,metrics:summarizeBusinessMetrics(series),finance:{revenue30Rub:Number(f.real),testVolume30Rub:Number(f.test),testManualReview30:f.review}};
+ // Only explicitly non-test RUB placement payments enter real totals. Unclassified records are not verified revenue.
+ const {rows:[f]}=await db.query("SELECT COALESCE(sum(amount_rub) FILTER(WHERE event_type IN ('payment','promotion_payment','business_subscription_payment','business_promotion_payment') AND payload->'test'='false'::jsonb),0) AS real,COALESCE(sum(amount_rub) FILTER(WHERE event_type IN ('business_test_subscription','business_test_promotion')),0) AS test, count(*) FILTER(WHERE event_type='business_test_manual_review')::int AS review FROM sb78.billing_ledger WHERE subject_type=$1 AND subject_id=$2 AND currency='RUB' AND created_at >= $3 AND created_at <= $4",[r.subject_type,r.subject_id,new Date(first+'T00:00:00+03:00'),new Date(at)]);
+ const summary=summarizeBusinessMetrics(series),{views,clicks,leads}=summary.total30;
+ const rate=n=>views?Math.round(n/views*10000)/100:0;
+ return {series,metrics:{...summary,clickRate30:rate(clicks),conversion30:rate(leads)},finance:{revenue30Rub:Number(f.real),testVolume30Rub:Number(f.test),testManualReview30:f.review}};
 }
 async function page(pool,{owner=null,input={},at,admin=false}){
  const {limit=20,cursor=null,subjectType='all',search=''}=input||{};
@@ -71,11 +73,11 @@ export function createRussianBusinessCrm({pool,pepper,placeVisible,now=Date.now}
     return {ok:true,counted:true};
    });
   },
-  async dashboard(uid,input={}){await account(pool,uid);return page(pool,{owner:uid,input,at:now()});}
+  async dashboard(uid,input={}){const at=now();return tx(pool,async db=>{await account(db,uid);return page(db,{owner:uid,input,at});},true);}
  });
 }
 export function createRussianBusinessCrmAdmin({pool,requireAdmin,now=Date.now}={}){
- return Object.freeze({async list(token,input={}){const session=await requireAdmin(token);if(session?.authorized!==true)throw fail('ADMIN_ACCESS_DENIED',403);return page(pool,{input,at:now(),admin:true});}});
+ return Object.freeze({async list(token,input={}){const session=await requireAdmin(token);if(session?.authorized!==true)throw fail('ADMIN_ACCESS_DENIED',403);const at=now();return tx(pool,db=>page(db,{input,at,admin:true}),true);}});
 }
 // Maintenance-only, no user/admin HTTP endpoint. Retains aggregate metrics.
 export async function pruneRussianBusinessDedup(pool,at=Date.now()){

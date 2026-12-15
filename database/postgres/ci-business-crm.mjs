@@ -29,7 +29,7 @@ try{
  assert.equal(current.series.length,30);
  clock+=86400000;assert.equal((await crm.record(b,event)).counted,true);
  await pool.query("INSERT INTO sb78.billing_ledger(id,event_type,owner_user_id,subject_type,subject_id,amount_rub,created_at,payload) VALUES($1,'business_test_subscription',$2,'venue',$3,1000,$4,'{\"test\":true}'::jsonb)",[randomUUID(),a,id,new Date(clock)]);
- const updated=await get();assert.equal(updated.metrics.total7.views,3);assert.equal(updated.finance.revenue30Rub,0);assert.equal(updated.finance.testVolume30Rub,1000);
+ const updated=await get();assert.equal(updated.metrics.total7.views,3);assert.equal(updated.metrics.clickRate30,33.33);assert.equal(updated.metrics.conversion30,33.33);assert.equal(updated.finance.revenue30Rub,0);assert.equal(updated.finance.testVolume30Rub,1000);
  await assert.rejects(registry.list('ordinary'),{code:'ADMIN_ACCESS_DENIED'});
  const found=await registry.list('fixture',{search:id});assert.equal(found.entries.length,1);assert.equal(found.entries[0].ownerUserId,a);assert.equal(found.pageSummary.testVolume30Rub,1000);
  assert.equal(JSON.stringify(found).includes('raw_profile'),false);

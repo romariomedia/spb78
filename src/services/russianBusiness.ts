@@ -1,3 +1,4 @@
+import {partnerPeriod} from './partnerAnalytics';
 import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
@@ -36,7 +37,9 @@ function entry(v:unknown,uid:string):BusinessEntry{
  const r=obj(v),m=obj(r.metrics),f=obj(r.finance);
  if(r.ownerUserId!==uid||r.checkoutAvailable!==false)throw invalid();
  const series=arr(r.series,30).map(v=>{const x=obj(v),day=str(x.day,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))throw invalid();return {day,...counts(x)};});
- if(series.length!==30||series.some((x,i)=>i>0&&x.day<=series[i-1]!.day))throw invalid();
+ if(series.length!==30||series.some((x,i)=>i>0&&Date.parse(x.day)-Date.parse(series[i-1]!.day)!==86400000))throw invalid();
+ const month=partnerPeriod(series,30),week=partnerPeriod(series,7),total30=counts(m.total30),total7=counts(m.total7);
+ if(JSON.stringify(total30)!==JSON.stringify(month.totals)||JSON.stringify(total7)!==JSON.stringify(week.totals)||m.clickRate30!==(month.ctr??0)||m.conversion30!==(month.conversion??0))throw invalid();
  const allowed=bool(r.allowed),adminPaused=bool(r.adminPaused),isPromoted=bool(r.isPromoted);
  if(adminPaused&&allowed||isPromoted&&!allowed)throw invalid();
  return {subjectType:type(r.subjectType),subjectId:id(r.subjectId),label:str(r.label,180),ownerUserId:uid,activeUntil:nullableDate(r.activeUntil),paidUntil:nullableDate(r.paidUntil),complimentaryUntil:nullableDate(r.complimentaryUntil),foundingCoachUntil:nullableDate(r.foundingCoachUntil),promotedUntil:nullableDate(r.promotedUntil),allowed,adminPaused,isPromoted,expiresSoon:bool(r.expiresSoon),series,metrics:{total30:counts(m.total30),total7:counts(m.total7),conversion30:number(m.conversion30,Number.MAX_SAFE_INTEGER,false),clickRate30:number(m.clickRate30,Number.MAX_SAFE_INTEGER,false)},finance:{revenue30Rub:number(f.revenue30Rub,Number.MAX_SAFE_INTEGER,false),testVolume30Rub:number(f.testVolume30Rub,Number.MAX_SAFE_INTEGER,false),testManualReview30:number(f.testManualReview30)}};
