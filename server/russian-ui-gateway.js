@@ -49,7 +49,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
   if(method==='POST'&&(video?mime!=='video/mp4':image?!['image/jpeg','image/png','image/webp'].includes(mime):mime!=='application/json'))return res.status(415).json({error:'MEDIA_UNSUPPORTED_TYPE'});
   if(binary&&uploading)return res.status(429).json({error:'MEDIA_UPLOAD_BUSY'});
   if(binary)uploading=true;
-  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,video?140000:35000);
+  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(()=>{abort();if(!res.headersSent&&!res.destroyed)res.status(503).json({error:'STAGE_UI_UNAVAILABLE'});},video?140000:35000);
   res.once('close',abort);
   try{
    if(method==='POST')await new Promise((ok,bad)=>express.raw({type:()=>true,limit:video?25*1024*1024:image?10*1024*1024:path==='/run/personal'?2*1024*1024:16*1024,inflate:false})(req,res,e=>e?bad(e):ok()));
