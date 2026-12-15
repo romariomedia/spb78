@@ -1,0 +1,55 @@
+
+import {createHash} from 'node:crypto';
+import {normalizeRussianVideo,VIDEO_LIMITS} from './russian-videos.js';
+import {PARTNER_SELF_SERVICE_FROM,PARTNER_SELF_SERVICE_UNTIL} from './russian-place-catalog.js';
+const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
+const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+const valid=b=>Buffer.isBuffer(b)&&b.length>=16&&b.toString('ascii',4,8)==='ftyp';
+export const PARTNER_VIDEO_LIMITS=Object.freeze({perCard:3,totalBytes:128*1024*1024,inputBytes:VIDEO_LIMITS.inputBytes,outputBytes:VIDEO_LIMITS.outputBytes});
+/** Draft-only video storage. No public playback or advertisement publication. */
+export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=normalizeRussianVideo}={}){
+ let busy=false;
+ async function scope(db,uid,type,id){
+  if(typeof uid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!['venue','massage'].includes(type)||typeof id!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(id))throw fail('SOCIAL_INVALID_INPUT');
+  const at=now();if(at<PARTNER_SELF_SERVICE_FROM||at>=PARTNER_SELF_SERVICE_UNTIL)throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
+  const {rows:[r]}=await db.query("SELECT b.admin_paused,c.archived FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) JOIN sb78.users u ON u.id=b.owner_user_id WHERE b.subject_type=$1 AND b.subject_id=$2 AND b.owner_user_id=$3 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[type,id,uid]);
+  if(!r||r.admin_paused||r.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
+ }
+ async function asset(db,uid,type,subjectId,id){
+  const {rows:[r]}=await db.query("SELECT id,bytes FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 1 AND 8388608 AND metadata->>'visibility'='private' AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$3 AND metadata->>'partnerSubjectId'=$4",[id,uid,type,subjectId]);
+  if(!r)throw fail('MEDIA_NOT_FOUND',404);return r;
+ }
+ const result=r=>({id:r.id,mediaType:'video',mimeType:'video/mp4',purpose:'partner-video',bytes:Number(r.bytes)});
+ return Object.freeze({
+  async upload(uid,type,subjectId,bytes,mime){
+   if(mime!=='video/mp4'||!valid(bytes))throw fail('MEDIA_INVALID_FILE');
+   if(bytes.length>PARTNER_VIDEO_LIMITS.inputBytes)throw fail('MEDIA_TOO_LARGE',413);
+   if(busy)throw fail('MEDIA_UPLOAD_BUSY',429);busy=true;
+   let db,locked=false,destroy=false;
+   try{
+    await scope(pool,uid,type,subjectId);
+    db=await pool.connect();const {rows:[lock]}=await db.query("SELECT pg_try_advisory_lock(hashtext('sb78-feed-video-worker')) AS locked");locked=lock.locked;
+    if(!locked)throw fail('MEDIA_UPLOAD_BUSY',429);
+    const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE owner_user_id=$1 AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3)::int AS count,COALESCE(sum(bytes),0)::bigint AS total FROM sb78.media_assets WHERE provider='supabase_storage' AND cleanup_state<>'deleted' AND metadata->>'purpose'='partner-video'",[uid,type,subjectId]);
+    if(q.count>=PARTNER_VIDEO_LIMITS.perCard||Number(q.total)+PARTNER_VIDEO_LIMITS.outputBytes>PARTNER_VIDEO_LIMITS.totalBytes)throw fail('MEDIA_QUOTA_EXCEEDED',429);
+    const normalized=await normalize(bytes);if(!valid(normalized)||normalized.length>PARTNER_VIDEO_LIMITS.outputBytes)throw fail('MEDIA_INVALID_FILE');
+    await scope(db,uid,type,subjectId);
+    const sha=createHash('sha256').update(normalized).digest('hex');
+    const {rows:[existing]}=await db.query("SELECT id,bytes FROM sb78.media_assets WHERE owner_user_id=$1 AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3 AND sha256=$4 AND cleanup_state='live' LIMIT 1",[uid,type,subjectId,sha]);
+    if(existing)return result(existing);
+    return result(await media.upload(uid,normalized,'video/mp4',{purpose:'partner-video',partnerScope:{type,id:subjectId},db}));
+   }finally{
+    try{if(locked)await db.query("SELECT pg_advisory_unlock(hashtext('sb78-feed-video-worker'))");}catch{destroy=true;}
+    finally{db?.release(destroy);busy=false;}
+   }
+  },
+  async preview(uid,type,subjectId,id){
+   if(!uuid(id))throw fail('MEDIA_INVALID_ID');
+   await scope(pool,uid,type,subjectId);await asset(pool,uid,type,subjectId,id);
+   const file=await media.read(uid,id);
+   await scope(pool,uid,type,subjectId);await asset(pool,uid,type,subjectId,id);
+   if(file.mimeType!=='video/mp4'||!valid(file.bytes)||file.bytes.length>PARTNER_VIDEO_LIMITS.outputBytes)throw fail('MEDIA_NOT_FOUND',404);
+   return file;
+  }
+ });
+}

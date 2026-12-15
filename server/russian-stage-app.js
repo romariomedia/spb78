@@ -16,7 +16,7 @@ const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -52,6 +52,10 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   const subject=async req=>(await account(tokenFrom(req))).uid;
   app.get('/business/cards',async(req,res)=>res.json(await partnerCards.list(await subject(req))));
   app.post('/business/cards/save',async(req,res)=>res.json(await partnerCards.save(await subject(req),req.body)));
+ }
+ if(partnerVideos){
+  app.post('/business/videos/upload/:type/:id',async(req,res,next)=>{res.locals.partnerVideoUid=(await account(tokenFrom(req))).uid;next();},express.raw({type:'video/mp4',limit:RUSSIAN_MEDIA_LIMITS.video,inflate:false}),async(req,res)=>res.status(201).json(await partnerVideos.upload(res.locals.partnerVideoUid,req.params.type,req.params.id,req.body,req.get('content-type'))));
+  app.get('/business/videos/preview/:type/:id/:asset',async(req,res)=>{const file=await partnerVideos.preview((await account(tokenFrom(req))).uid,req.params.type,req.params.id,req.params.asset);res.type(file.mimeType).send(file.bytes);});
  }
  if(partnerPhotos){
   app.post('/business/photos/upload/:type/:id',async(req,res,next)=>{res.locals.partnerUid=(await account(tokenFrom(req))).uid;next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:'10mb',inflate:false}),async(req,res)=>res.status(201).json(await partnerPhotos.upload(res.locals.partnerUid,req.params.type,req.params.id,req.body,req.get('content-type'))));

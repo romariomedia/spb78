@@ -22,6 +22,7 @@ import {createFreshRegistrationService} from '../server/russian-fresh-account.js
 import {createRussianCityMeetings} from '../server/russian-city-meetings.js';
 import {createRussianCityDirectory} from '../server/russian-city-directory.js';
 import {createRussianPartnerAdRequests} from '../server/russian-partner-ad-requests.js';
+import {createRussianPartnerVideos} from '../server/russian-partner-videos.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
 import {createRussianVideoService,verifyRussianVideoTools} from '../server/russian-videos.js';
@@ -148,7 +149,10 @@ try{
  if(partnerCards)await pool.query('SELECT partner_owner_user_id FROM sb78.catalog_photo_assets LIMIT 1');
  const partnerAds=business&&process.env.SB_RUSSIAN_PARTNER_AD_REQUESTS_STAGE_ENABLED==='yes'?createRussianPartnerAdRequests({pool}):undefined;
  if(partnerAds)await pool.query('SELECT 1 FROM sb78.partner_ad_requests LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const partnerVideoEnabled=process.env.SB_RUSSIAN_PARTNER_VIDEOS_STAGE_ENABLED==='yes';
+ if(partnerVideoEnabled&&(!partnerCards||!media||!videoEnabled))throw Error('PARTNER_VIDEOS_REQUIRE_PRIVATE_MEDIA_AND_VIDEO');
+ const partnerVideos=partnerVideoEnabled?createRussianPartnerVideos({pool,media}):undefined;
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

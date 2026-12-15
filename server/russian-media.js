@@ -110,12 +110,13 @@ export function createRussianMediaService({pool,storage}={}){
   if(rows.length!==1)throw failure('MEDIA_ACCOUNT_UNAVAILABLE',403);
  }
  return Object.freeze({
-  async upload(uid,bytes,contentType,{purpose='general',db=pool}={}){
-   if(!['general','sport-verification','avatar','portfolio','feed-image','feed-video','story-image','story-video'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
+  async upload(uid,bytes,contentType,{purpose='general',db=pool,partnerScope=null}={}){
+   if(!['general','sport-verification','avatar','portfolio','feed-image','feed-video','story-image','story-video','partner-video'].includes(purpose))throw failure('MEDIA_INVALID_FILE');
+   if(purpose==='partner-video'?(!partnerScope||!['venue','massage'].includes(partnerScope.type)||typeof partnerScope.id!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(partnerScope.id)):partnerScope!==null)throw failure('MEDIA_INVALID_FILE');
    const info=inspect(bytes,contentType);
    await active(uid,db);
    if(['avatar','portfolio','feed-image','story-image'].includes(purpose)&&info.mime!=='image/jpeg')throw failure('MEDIA_UNSUPPORTED_TYPE',415);
-   if(['feed-video','story-video'].includes(purpose)&&(info.mime!=='video/mp4'||info.bytes>8*MIB))throw failure('MEDIA_INVALID_FILE');
+   if(['feed-video','story-video','partner-video'].includes(purpose)&&(info.mime!=='video/mp4'||info.bytes>8*MIB))throw failure('MEDIA_INVALID_FILE');
    const id=randomUUID(),key='private/'+uid+'/'+id+'.'+info.extension;
    const hash=createHash('sha256').update(bytes).digest('hex');
    let stored=false;
@@ -123,7 +124,7 @@ export function createRussianMediaService({pool,storage}={}){
     await storage.put(key,bytes,info.mime);stored=true;
     await db.query(
      "INSERT INTO sb78.media_assets(id,owner_user_id,provider,provider_key,public_url,media_type,mime_type,bytes,sha256,metadata) VALUES($1,$2,'supabase_storage',$3,'',$4,$5,$6,$7,$8::jsonb)",
-     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true,...(purpose!=='general'?{purpose}:{})})]
+     [id,uid,key,info.kind,info.mime,info.bytes,hash,JSON.stringify({visibility:'private',stage:true,...(purpose!=='general'?{purpose}:{}),...(partnerScope?{partnerSubjectType:partnerScope.type,partnerSubjectId:partnerScope.id}:{})})]
     );
    }catch(error){
     if(stored&&typeof storage.remove==='function')await storage.remove(key).catch(()=>{});
