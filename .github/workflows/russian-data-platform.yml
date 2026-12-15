@@ -82,6 +82,7 @@ jobs:
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/041_stories.sql
           done
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-partners-fixture.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.
           node --input-type=module <<'NODE' | docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres
           import {scramVerifier} from './ops/russian-stage-vps-smoke.mjs';
@@ -125,6 +126,7 @@ jobs:
           node database/postgres/ci-push-retention.mjs
           node database/postgres/ci-city-load.mjs
           node database/postgres/ci-stories.mjs
+          node database/postgres/ci-partners.mjs
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs
       - name: Rehearse schema backup and restore into a separate disposable database
         env:
