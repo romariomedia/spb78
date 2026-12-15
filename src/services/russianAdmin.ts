@@ -4,7 +4,7 @@ export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
 export type PartnerMediaState='protected'|'awaiting_archive'|'review_candidate';
 export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:number;state:PartnerMediaState;reasons:string[];automaticDeletion:false};
 export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';total:number;protected:number;awaitingArchive:number;reviewCandidates:number;items:PartnerMediaRow[];nextCursor:string|null};
-export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string};
+export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string;isCover:boolean};
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
@@ -78,7 +78,7 @@ function crmEntry(v:unknown){
  * user API. No stage secret, Firebase token, storage or public URL here. */
 function campaignImage(v:unknown,campaignId:string):CampaignImage{
  const r=obj(v);if(r.campaignId!==campaignId)throw invalid();
- return {id:hex64(r.id),campaignId,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288),createdAt:date(r.createdAt)};
+ return {id:hex64(r.id),campaignId,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288),createdAt:date(r.createdAt),isCover:bool(r.isCover)};
 }
 export function createRussianAdminClient({request,now=Date.now}:{request:RussianTransport;now?:()=>number}){
  let session:Session|null=null,generation=0,challenge:string|null=null;
@@ -194,6 +194,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const r=await admin('/partners/campaign-images/list',{campaignId:id(campaignId)},signal);
    if(!Array.isArray(r.items)||r.items.length>8)throw invalid();
    const items=r.items.map(v=>campaignImage(v,campaignId));if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+  },
+  async selectCampaignCover(campaignId:string,assetId:string,signal?:AbortSignal){
+   const r=campaignImage(await admin('/partners/campaign-images/cover',{campaignId:id(campaignId),id:hex64(assetId)},signal),campaignId);
+   if(r.id!==assetId||!r.isCover)throw invalid();return r;
   },
   async campaignImagePreview(campaignId:string,assetId:string,signal?:AbortSignal){
    const r=await admin('/partners/campaign-images/preview',{campaignId:id(campaignId),id:hex64(assetId)},signal,'webp');

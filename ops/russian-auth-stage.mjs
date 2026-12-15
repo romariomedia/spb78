@@ -124,8 +124,9 @@ try{
   const provider=createRussianYooKassaTestProvider({shopId:process.env.SB_YOOKASSA_TEST_SHOP_ID,secret:process.env.SB_YOOKASSA_TEST_SECRET});
   businessPayments=createRussianBusinessPayments({pool,provider,enabled:true,fiscal:{vatCode:Number(process.env.SB_YOOKASSA_TEST_VAT_CODE),paymentMode:process.env.SB_YOOKASSA_TEST_PAYMENT_MODE,...(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE?{taxSystemCode:Number(process.env.SB_YOOKASSA_TEST_TAX_SYSTEM_CODE)}:{})}});
  }
- const feedPartners=process.env.SB_RUSSIAN_PARTNERS_STAGE_ENABLED==='yes'?createRussianFeedPartners({pool}):undefined;
+ const feedPartners=process.env.SB_RUSSIAN_PARTNERS_STAGE_ENABLED==='yes'?createRussianFeedPartners({pool,allowManagedImages:process.env.SB_RUSSIAN_CAMPAIGN_IMAGES_STAGE_ENABLED==='yes'}):undefined;
  if(feedPartners)await pool.query('SELECT 1 FROM sb78.feed_partner_offers LIMIT 1');
+ if(feedPartners&&process.env.SB_RUSSIAN_CAMPAIGN_IMAGES_STAGE_ENABLED==='yes')await pool.query('SELECT is_cover FROM sb78.campaign_image_assets LIMIT 1');
  const cityDirectory=process.env.SB_RUSSIAN_CITY_DIRECTORY_STAGE_ENABLED==='yes'?createRussianCityDirectory({pool}):undefined;
  if(cityDirectory)await pool.query('SELECT 1 FROM sb78.city_public_catalog LIMIT 1');
  const cityMeetings=process.env.SB_RUSSIAN_CITY_MEETINGS_STAGE_ENABLED==='yes'?createRussianCityMeetings({pool}):undefined;

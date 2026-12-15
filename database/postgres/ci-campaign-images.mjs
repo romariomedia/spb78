@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {randomUUID} from 'node:crypto';
+import {createRussianFeedPartners} from '../../server/russian-feed-partners.js';
 import {createRussianCampaignImages} from '../../server/russian-campaign-images.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
-const pool=createRussianPostgresPool(),now=()=>Date.parse('2026-12-20T12:00:00Z');
+const pool=createRussianPostgresPool();let at=Date.parse('2026-12-20T12:00:00Z');const now=()=>at;
 const service=createRussianCampaignImages({pool,now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
 try{
  const png=await sharp({create:{width:1800,height:1000,channels:3,background:'#344455'}}).png().toBuffer();
@@ -17,5 +19,18 @@ try{
  await assert.rejects(service.preview('fixture','ci-partner-future',first.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
  assert.equal((await service.preview('fixture','ci-partner-valid',first.id)).length,first.bytes);
  const sum=await service.summary('fixture');assert.equal(sum.count,2);assert.equal(sum.bytes,first.bytes+other.bytes);
+ await assert.rejects(service.selectCover('bad','ci-partner-valid',first.id),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(service.selectCover('fixture','ci-partner-future',first.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
+ const feed=createRussianFeedPartners({pool,now,allowManagedImages:true});
+ await assert.rejects(feed.readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
+ const cover=await service.selectCover('fixture','ci-partner-valid',first.id);assert.equal(cover.isCover,true);
+ assert.equal((await feed.readImage('ci-partner-valid',first.id)).length,first.bytes);
+ const viewer=randomUUID();await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic campaign viewer','active')",[viewer]);
+ const listing=await feed.list(viewer);assert.equal(listing.partners.find(x=>x.id==='ci-partner-valid').coverUrl,'/campaign-images/ci-partner-valid/'+first.id+'.webp');
+ await assert.rejects(createRussianFeedPartners({pool,now}).readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
+ await service.selectCover('fixture','ci-partner-future',other.id);
+ await assert.rejects(feed.readImage('ci-partner-future',other.id),{code:'MEDIA_NOT_FOUND'});
+ at=Date.parse('2027-01-01T00:00:00Z');
+ await assert.rejects(feed.readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
  console.log('Campaign images: admin scope, expiry, compression, per-campaign deduplication and exact byte accounting passed');
 }finally{await pool.end();}

@@ -42,7 +42,10 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  if(catalogPhotos)app.get('/catalog/photos/:id',async(req,res)=>res.type('image/webp').send(await catalogPhotos.publicRead(req.params.id)));
  app.use(express.json({limit:'16kb',strict:true}));
  if(cityMeetings)for(const method of ['inbox','archive','list','create','attend','membership','cancel','history','read','send','report'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
- if(feedPartners)app.get('/partners/feed',async(req,res)=>res.json(await feedPartners.list((await account(tokenFrom(req))).uid)));
+ if(feedPartners){
+  app.get('/partners/feed',async(req,res)=>res.json(await feedPartners.list((await account(tokenFrom(req))).uid)));
+  app.get('/partners/campaign-images/:campaignId/:assetId',async(req,res)=>res.type('image/webp').send(await feedPartners.readImage(req.params.campaignId,req.params.assetId)));
+ }
  if(cityDirectory)app.post('/city/catalog',async(req,res)=>res.json(await cityDirectory.list((await account(tokenFrom(req))).uid,req.body)));
  if(partnerAds){
   app.get('/business/ad-requests',async(req,res)=>res.json(await partnerAds.list((await account(tokenFrom(req))).uid)));

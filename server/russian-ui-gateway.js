@@ -28,6 +28,14 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
    if(!ctrl.signal.aborted)res.type('image/webp').send(Buffer.concat(chunks,size));
   }catch{if(!res.headersSent&&!res.destroyed)res.status(503).end();}finally{clearTimeout(timer);res.removeListener('close',abort);}
  });
+ app.get(/^\/campaign-images\/([A-Za-z0-9_-]{1,180})\/([a-f0-9]{64})\.webp$/,async(req,res)=>{
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000),abort=()=>ctrl.abort();res.once('close',abort);
+  try{const r=await fetchImpl(upstream+'/partners/campaign-images/'+req.params[0]+'/'+req.params[1],{headers:{'X-SB78-Stage-Key':stageKey},signal:ctrl.signal,redirect:'error'});
+   if(!r.ok||!/^image\/webp(?:;|$)/i.test(r.headers.get('content-type')||'')||!r.body)return res.status(404).end();
+   let size=0;const chunks=[];for await(const part of r.body){size+=part.byteLength;if(size>524288){ctrl.abort();return res.status(502).end();}chunks.push(Buffer.from(part));}
+   if(!ctrl.signal.aborted)res.type('image/webp').send(Buffer.concat(chunks,size));
+  }catch{if(!res.headersSent&&!res.destroyed)res.status(503).end();}finally{clearTimeout(timer);res.removeListener('close',abort);}
+ });
  let uploading=false;
  app.use('/stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';

@@ -12,8 +12,8 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
   if(!r)throw fail('ADMIN_PARTNER_CAMPAIGN_NOT_FOUND',404);
   if(upload&&Date.parse(r.ends_at)<=now())throw fail('ADMIN_PARTNER_CAMPAIGN_ENDED',409);
  }
- const view=r=>({id:r.id,campaignId:r.campaign_id,width:r.width,height:r.height,bytes:Number(r.bytes),createdAt:new Date(r.created_at).toISOString()});
- const projection='id,campaign_id,width,height,octet_length(content) AS bytes,created_at';
+ const view=r=>({id:r.id,campaignId:r.campaign_id,width:r.width,height:r.height,bytes:Number(r.bytes),createdAt:new Date(r.created_at).toISOString(),isCover:r.is_cover===true});
+ const projection='id,campaign_id,width,height,octet_length(content) AS bytes,created_at,is_cover';
  return Object.freeze({
   async upload(token,campaignId,bytes,mime){
    const email=await auth(token);await campaign(pool,campaignId,true);
@@ -36,6 +36,21 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
    await auth(token);await campaign(pool,campaignId);
    const {rows}=await pool.query('SELECT '+projection+' FROM sb78.campaign_image_assets WHERE campaign_id=$1 ORDER BY created_at DESC,id LIMIT 8',[campaignId]);
    return {items:rows.map(view)};
+  },
+  async selectCover(token,campaignId,id){
+   const email=await auth(token);if(!assetOk(id))throw fail('ADMIN_INVALID_INPUT');
+   const db=await pool.connect();try{
+    await db.query('BEGIN');await auth(token);await campaign(db,campaignId,true);
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('sb78-campaign-image-upload'))");
+    const {rows:[selected]}=await db.query('SELECT '+projection+' FROM sb78.campaign_image_assets WHERE campaign_id=$1 AND id=$2',[campaignId,id]);
+    if(!selected)throw fail('ADMIN_CAMPAIGN_MEDIA_NOT_FOUND',404);
+    if(!selected.is_cover){
+     await db.query('UPDATE sb78.campaign_image_assets SET is_cover=false WHERE campaign_id=$1 AND is_cover',[campaignId]);
+     await db.query('UPDATE sb78.campaign_image_assets SET is_cover=true WHERE campaign_id=$1 AND id=$2',[campaignId,id]);
+     await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),email,'partner.campaign_image.cover','campaign_image',id,JSON.stringify({campaignId})]);
+    }
+    await db.query('COMMIT');return {...view(selected),isCover:true};
+   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   },
   async summary(token){
    await auth(token);
