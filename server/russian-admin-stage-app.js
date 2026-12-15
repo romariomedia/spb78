@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -52,6 +52,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/partners/campaign-videos/summary',async(req,res)=>res.json(await campaignVideos.summary(tokenFrom(req))));
   app.post('/partners/campaign-videos/preview',async(req,res)=>res.type('video/mp4').send(await campaignVideos.preview(tokenFrom(req),req.body?.campaignId,req.body?.id)));
  }
+ if(campaignMediaHistory)app.post('/partners/campaign-media/retirement-history',async(req,res)=>res.json(await campaignMediaHistory.list(tokenFrom(req),req.body)));
  if(campaignImages){
   app.post('/partners/campaign-images/list',async(req,res)=>res.json(await campaignImages.list(tokenFrom(req),req.body?.campaignId)));
   app.post('/partners/campaign-images/cover',async(req,res)=>res.json(await campaignImages.selectCover(tokenFrom(req),req.body?.campaignId,req.body?.id)));

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianCampaignMediaHistory} from '../server/russian-campaign-retirement-history.js';
 import {createRussianCampaignVideos} from '../server/russian-campaign-videos.js';
 import {verifyRussianVideoTools} from '../server/russian-videos.js';
 import {createRussianCampaignImages} from '../server/russian-campaign-images.js';
@@ -63,7 +64,9 @@ try{
  if(campaignImages)await pool.query('SELECT 1 FROM sb78.campaign_image_assets LIMIT 1');
  const campaignVideos=partners&&process.env.SB_RUSSIAN_CAMPAIGN_VIDEOS_STAGE_ENABLED==='yes'?createRussianCampaignVideos({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(campaignVideos){await verifyRussianVideoTools();await pool.query('SELECT 1 FROM sb78.campaign_video_assets LIMIT 1');}
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const campaignMediaHistory=campaignImages||campaignVideos?createRussianCampaignMediaHistory({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(campaignMediaHistory){await pool.query('SELECT 1 FROM sb78.campaign_image_retirement_receipts LIMIT 1');await pool.query('SELECT 1 FROM sb78.campaign_video_retirement_receipts LIMIT 1');}
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,campaignMediaHistory,places,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

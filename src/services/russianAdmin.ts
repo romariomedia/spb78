@@ -7,6 +7,9 @@ export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';to
 export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string;isCover:boolean};
 export type CampaignStorageState='protected'|'grace'|'awaiting_archive'|'review_candidate';
 export type CampaignArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isCover:boolean}[];confirmation:{id:string;reference:string;confirmedBy:string;confirmedAt:string}|null};
+export type CampaignMediaKind='image'|'video';
+export type CampaignMediaCursor={kind:CampaignMediaKind;id:string};
+export type CampaignMediaHistory={asOf:string;graceDays:number;totals:{operations:number;campaigns:number;images:number;videos:number;imageBytes:number;videoBytes:number;contentBytes:number};items:{kind:CampaignMediaKind;confirmationId:string;campaignId:string;campaignName:string;retiredAt:string;fileCount:number;contentBytes:number}[];nextCursor:CampaignMediaCursor|null};
 export type CampaignRetirementRow={confirmationId:string;campaignId:string;campaignName:string;retiredAt:string;imageCount:number;contentBytes:number};
 export type CampaignRetirementReport={asOf:string;graceDays:number;totals:{campaigns:number;images:number;contentBytes:number};items:CampaignRetirementRow[];nextCursor:string|null};
 export type CampaignVideo={id:string;campaignId:string;bytes:number;createdAt:string;mimeType:'video/mp4';isSelected:boolean};
@@ -252,6 +255,17 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async confirmCampaignArchive(state:CampaignArchiveState,reference:string,signal?:AbortSignal){
    const next=campaignArchive(await admin('/partners/campaign-images/confirm-archive',{campaignId:id(state.campaignId),endsAt:state.endsAt,manifest:state.manifest,reference:str(reference.trim(),300),confirmed:true},signal),state.campaignId);
    if(!next.confirmation)throw invalid();return next;
+  },
+  async campaignMediaHistory(kind:'all'|CampaignMediaKind,after:CampaignMediaCursor|null,signal?:AbortSignal):Promise<CampaignMediaHistory>{
+   const mediaKind=(v:unknown):CampaignMediaKind=>{if(v!=='image'&&v!=='video')throw invalid();return v;};
+   const r=await admin('/partners/campaign-media/retirement-history',{kind,after:after?{kind:mediaKind(after.kind),id:uuid(after.id)}:null,limit:20},signal),t=obj(r.totals);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(value=>{const x=obj(value),k=mediaKind(x.kind);if(kind!=='all'&&kind!==k)throw invalid();return {kind:k,confirmationId:uuid(x.confirmationId),campaignId:id(x.campaignId),campaignName:str(x.campaignName,180),retiredAt:date(x.retiredAt),fileCount:integer(x.fileCount,1,k==='image'?8:2),contentBytes:integer(x.contentBytes,k==='image'?12:16,k==='image'?4194304:16777216)};});
+   const n=r.nextCursor===null?null:obj(r.nextCursor),nextCursor=n?{kind:mediaKind(n.kind),id:uuid(n.id)}:null,last=items.at(-1);
+   if(new Set(items.map(x=>x.kind+':'+x.confirmationId)).size!==items.length||nextCursor&&(nextCursor.kind!==last?.kind||nextCursor.id!==last?.confirmationId||nextCursor.kind===after?.kind&&nextCursor.id===after.id))throw invalid();
+   const max=Number.MAX_SAFE_INTEGER,operations=integer(t.operations,items.length,max),campaigns=integer(t.campaigns,new Set(items.map(x=>x.campaignId)).size,operations),images=integer(t.images,items.filter(x=>x.kind==='image').reduce((n,x)=>n+x.fileCount,0),max),videos=integer(t.videos,items.filter(x=>x.kind==='video').reduce((n,x)=>n+x.fileCount,0),max),imageBytes=integer(t.imageBytes,items.filter(x=>x.kind==='image').reduce((n,x)=>n+x.contentBytes,0),max),videoBytes=integer(t.videoBytes,items.filter(x=>x.kind==='video').reduce((n,x)=>n+x.contentBytes,0),max),contentBytes=integer(t.contentBytes,0,max);
+   if(imageBytes+videoBytes!==contentBytes||operations>images+videos)throw invalid();
+   return {asOf:date(r.asOf),graceDays:integer(r.graceDays,1,365),totals:{operations,campaigns,images,videos,imageBytes,videoBytes,contentBytes},items,nextCursor};
   },
   async campaignRetirementHistory(after:string|null,signal?:AbortSignal):Promise<CampaignRetirementReport>{
    const r=await admin('/partners/campaign-images/retirement-history',{after:after===null?null:uuid(after),limit:20},signal),totals=obj(r.totals);

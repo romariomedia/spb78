@@ -1,3 +1,4 @@
+import {createRussianCampaignMediaHistory} from '../../server/russian-campaign-retirement-history.js';
 import assert from 'node:assert/strict';
 import sharp from 'sharp';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -10,6 +11,9 @@ const service=createRussianCampaignImages({pool,now,requireAdmin:async token=>to
 try{
  await assert.rejects(service.retirementHistory('bad'),{code:'ADMIN_ACCESS_DENIED'});
  const history=await service.retirementHistory('fixture');assert.deepEqual(history.totals,{campaigns:0,images:0,contentBytes:0});assert.deepEqual(history.items,[]);
+ const combined=createRussianCampaignMediaHistory({pool,now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
+ await assert.rejects(combined.list('bad'),{code:'ADMIN_ACCESS_DENIED'});
+ const empty=await combined.list('fixture',{kind:'video'});assert.deepEqual(empty.totals,{operations:0,campaigns:0,images:0,videos:0,imageBytes:0,videoBytes:0,contentBytes:0});assert.deepEqual(empty.items,[]);
  const png=await sharp({create:{width:1800,height:1000,channels:3,background:'#344455'}}).png().toBuffer();
  await assert.rejects(service.upload('bad','ci-partner-valid',png,'image/png'),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(service.upload('fixture','ci-partner-expired',png,'image/png'),{code:'ADMIN_PARTNER_CAMPAIGN_ENDED'});
