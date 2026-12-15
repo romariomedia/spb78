@@ -95,6 +95,9 @@ BEGIN
   IF NOT has_table_privilege('sb78_runtime','sb78.campaign_video_assets','INSERT') OR NOT has_table_privilege('sb78_runtime','sb78.campaign_video_assets','SELECT') OR has_table_privilege('sb78_runtime','sb78.campaign_video_assets','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_video_assets','DELETE') THEN
     RAISE EXCEPTION 'Unexpected campaign video privileges';
   END IF;
+  IF NOT has_column_privilege('sb78_runtime','sb78.campaign_video_assets','is_selected','UPDATE') OR has_column_privilege('sb78_runtime','sb78.campaign_video_assets','content','UPDATE') THEN
+    RAISE EXCEPTION 'Unexpected campaign video selection privileges';
+  END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
   END IF;

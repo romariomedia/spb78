@@ -44,6 +44,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  if(cityMeetings)for(const method of ['inbox','archive','list','create','attend','membership','cancel','history','read','send','report'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
  if(feedPartners){
   app.get('/partners/feed',async(req,res)=>res.json(await feedPartners.list((await account(tokenFrom(req))).uid)));
+  app.get('/partners/campaign-videos/:campaignId/:assetId',async(req,res)=>res.type('video/mp4').send(await feedPartners.readVideo((await account(tokenFrom(req))).uid,req.params.campaignId,req.params.assetId)));
   app.get('/partners/campaign-images/:campaignId/:assetId',async(req,res)=>res.type('image/webp').send(await feedPartners.readImage(req.params.campaignId,req.params.assetId)));
  }
  if(cityDirectory)app.post('/city/catalog',async(req,res)=>res.json(await cityDirectory.list((await account(tokenFrom(req))).uid,req.body)));

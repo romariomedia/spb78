@@ -1,3 +1,4 @@
+import {createRussianFeedPartners} from '../../server/russian-feed-partners.js';
 import {createRussianCampaignVideos} from '../../server/russian-campaign-videos.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -33,6 +34,17 @@ try{
  assert.equal((await ads.preview('fixture','ci-partner-valid',ad.id)).length,ad.bytes);
  await assert.rejects(ads.preview('fixture','ci-partner-future',ad.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
  assert.deepEqual(await ads.summary('fixture'),{count:1,bytes:ad.bytes,quotaBytes:64*1024*1024});
+ const adViewer=randomUUID();await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic advertising viewer','active')",[adViewer]);
+ let adTime=at;const adFeed=createRussianFeedPartners({pool,now:()=>adTime,allowManagedVideos:true});
+ await assert.rejects(adFeed.readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
+ await assert.rejects(ads.select('bad','ci-partner-valid',ad.id),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(ads.select('fixture','ci-partner-future',ad.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
+ const chosen=await ads.select('fixture','ci-partner-valid',ad.id);assert.equal(chosen.isSelected,true);
+ assert.equal((await adFeed.list(adViewer)).partners.find(x=>x.id==='ci-partner-valid').videoAssetId,ad.id);
+ assert.equal((await adFeed.readVideo(adViewer,'ci-partner-valid',ad.id)).length,ad.bytes);
+ await assert.rejects(createRussianFeedPartners({pool,now:()=>adTime}).readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
+ await assert.rejects(adFeed.readVideo(randomUUID(),'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
+ adTime=Date.parse('2027-01-01T00:00:00Z');await assert.rejects(adFeed.readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
  // The story profile must output true 9:16, including landscape sources.
  const horizontal=join(dir,'horizontal.mp4'),vertical=join(dir,'story-normalized.mp4'),normal=join(dir,'feed-normalized.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=640x360:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',horizontal],{timeout:20000});
