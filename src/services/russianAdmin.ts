@@ -4,6 +4,8 @@ export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
 export type PartnerMediaState='protected'|'awaiting_archive'|'review_candidate';
 export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:number;state:PartnerMediaState;reasons:string[];automaticDeletion:false};
 export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';total:number;protected:number;awaitingArchive:number;reviewCandidates:number;items:PartnerMediaRow[];nextCursor:string|null};
+export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string};
+export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
@@ -74,6 +76,10 @@ function crmEntry(v:unknown){
 }
 /** Dedicated admin transport. The host supplies a private gateway, not the
  * user API. No stage secret, Firebase token, storage or public URL here. */
+function campaignImage(v:unknown,campaignId:string):CampaignImage{
+ const r=obj(v);if(r.campaignId!==campaignId)throw invalid();
+ return {id:hex64(r.id),campaignId,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288),createdAt:date(r.createdAt)};
+}
 export function createRussianAdminClient({request,now=Date.now}:{request:RussianTransport;now?:()=>number}){
  let session:Session|null=null,generation=0,challenge:string|null=null;
  const pending=new Map<string,string>();
@@ -174,6 +180,24 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
    try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/catalog/photos/upload',{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');const assetId=hex64(r.id);if(r.path!=='/catalog-photos/asset-'+assetId+'.webp')throw invalid();return {id:assetId,path:r.path as string,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288)};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async uploadCampaignImage(campaignId:string,file:File,signal?:AbortSignal){
+   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
+   const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
+   try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/partners/campaign-images/upload/'+id(campaignId),{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return campaignImage(r,campaignId);}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async campaignImageSummary(signal?:AbortSignal):Promise<CampaignImageSummary>{
+   const r=await admin('/partners/campaign-images/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,Number.MAX_SAFE_INTEGER);
+   return {count:integer(r.count,0,Number.MAX_SAFE_INTEGER),bytes:integer(r.bytes,0,quotaBytes),quotaBytes};
+  },
+  async campaignImages(campaignId:string,signal?:AbortSignal){
+   const r=await admin('/partners/campaign-images/list',{campaignId:id(campaignId)},signal);
+   if(!Array.isArray(r.items)||r.items.length>8)throw invalid();
+   const items=r.items.map(v=>campaignImage(v,campaignId));if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+  },
+  async campaignImagePreview(campaignId:string,assetId:string,signal?:AbortSignal){
+   const r=await admin('/partners/campaign-images/preview',{campaignId:id(campaignId),id:hex64(assetId)},signal,'webp');
+   if(!(r.blob instanceof Blob)||r.blob.size>524288)throw invalid();return r.blob;
   },
   async partnerAdRequests(status:AdStatus|'all',after:AdCursor|null,signal?:AbortSignal){
    const r=await admin('/partners/ad-requests/list',{status,after},signal);
