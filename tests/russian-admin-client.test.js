@@ -91,3 +91,15 @@ test('verification conflict does not retry or change expected version',async()=>
  let calls=0;const f=fixture({'/verification/review':i=>{calls++;assert.equal(JSON.parse(i.body).expectedVersion,row.requestVersion);return json({error:'ADMIN_VERIFICATION_STALE'},409);}});
  await f.login();await assert.rejects(f.client.review(row,'approve','Verified fixture evidence','pro'),{status:409});assert.equal(calls,1);assert.equal(row.status,'pending');
 });
+
+test('moderation conflicts retain original revision and never retry automatically',async()=>{
+ const calls=[];const f=fixture({'/moderation/suspension':i=>{calls.push(JSON.parse(i.body));return json({error:'ADMIN_MODERATION_STALE'},409);},'/moderation/post-visibility':i=>{calls.push(JSON.parse(i.body));return json({error:'ADMIN_MODERATION_STALE'},409);}});
+ await f.login();await assert.rejects(f.client.setSuspension({userId:'owner',revision:3,suspended:true,reason:'Synthetic reason'}),{status:409});
+ await assert.rejects(f.client.setPostHidden({postId:'fixture',revision:4,hidden:true,reason:'Synthetic reason'}),{status:409});assert.deepEqual(calls.map(x=>x.revision),[3,4]);assert.ok(f.client.getSession());
+});
+test('report and group-message conflicts do not replay decision',async()=>{
+ const calls=[];const f=fixture({'/reports/review':i=>{calls.push(JSON.parse(i.body));return json({error:'ADMIN_REPORT_STALE'},409);},'/reports/moderate-message':i=>{calls.push(JSON.parse(i.body));return json({error:'ADMIN_REPORT_STALE'},409);}});
+ await f.login();const row={id:'f'.repeat(64),source:'city',status:'reviewing',revision:2};
+ await assert.rejects(f.client.reviewReport(row,'resolved','Synthetic reason'),{status:409});
+ await assert.rejects(f.client.moderateCityMessage(row,5,true,'Synthetic reason'),{status:409});assert.equal(calls.length,2);assert.equal(calls[0].revision,2);assert.equal(calls[1].messageRevision,5);assert.equal(row.status,'reviewing');
+});
