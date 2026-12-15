@@ -1,3 +1,4 @@
+import {bikePeakKmh,validBikePeak} from '../shared/bike-peak.js';
 import {createHash} from 'node:crypto';
 import {cleanRunPoints,validateRunTrace} from './run-policy.js';
 import {RUN_RANKING_CONSENT_VERSION,RUN_SYNC_CONSENT_VERSION,MAX_RUN_POINTS,isGpsActivity} from '../shared/run-limits.js';
@@ -15,7 +16,7 @@ const RATE={read:90,write:20};
 export const fail=(message,status=400,code='RUN_INVALID')=>Object.assign(new Error(message),{status,code});
 export const safeId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(id)&&!/^__.*__$/.test(id);
 export const idOrFail=id=>{if(!safeId(id))throw fail('Некорректный идентификатор пробежки');return id;};
-export const summary=(id,v)=>({id,activity:v.activity==='bike'?'bike':'run',startedAt:v.startedAt,endedAt:v.endedAt,meters:v.meters,durationMs:v.activeMs,elapsedMs:v.elapsedMs,breaks:v.breaks,pointCount:v.pointCount,early:v.early===true,validation:v.courseStatus==='passed'?'official_course_plausibility':'gps_plausibility',rankingEligible:v.activity!=='bike'&&v.rankingEligible===true,...(v.courseId?{courseId:v.courseId,courseRevision:v.courseRevision,courseStatus:v.courseStatus}:{}),...(v.courseStatus==='passed'?{courseElapsedMs:v.elapsedMs}:{})});
+export const summary=(id,v)=>({id,activity:v.activity==='bike'?'bike':'run',startedAt:v.startedAt,endedAt:v.endedAt,meters:v.meters,durationMs:v.activeMs,elapsedMs:v.elapsedMs,breaks:v.breaks,pointCount:v.pointCount,early:v.early===true,validation:v.courseStatus==='passed'?'official_course_plausibility':'gps_plausibility',rankingEligible:v.activity!=='bike'&&v.rankingEligible===true,...(v.activity==='bike'?{maxSpeedKmh:validBikePeak(v.maxSpeedKmh)?v.maxSpeedKmh:null}:{}),...(v.courseId?{courseId:v.courseId,courseRevision:v.courseRevision,courseStatus:v.courseStatus}:{}),...(v.courseStatus==='passed'?{courseElapsedMs:v.elapsedMs}:{})});
 export function splitRunTrace(points){
  const chunks=[];
  for(let i=0;i<points.length;i+=RUN_CHUNK_POINTS){
@@ -47,7 +48,7 @@ export function preparePersonalRun(body,now=Date.now(),lookup=findRunCourse){
  // Ignore absolute wall-clock shifts and reported accuracy in replay detection.
  const traceHash=createHash('sha256').update(JSON.stringify(points.map(p=>[Math.round(p.lat*1e6),Math.round(p.lng*1e6),Math.round((p.at-points[0].at)/1000)]))).digest('hex');
  const hash=createHash('sha256').update(JSON.stringify({points,early:body.early,...(activity==='bike'?{activity}:{}),...(specified?{courseId:body.courseId,courseRevision:body.courseRevision,rankingConsent:body.rankingConsent}:{})})).digest('hex');
- return {id,chunks,traceHash,record:{hash,activity,startedAt:points[0].at,endedAt:points.at(-1).at,meters:Math.round(result.meters*100)/100,activeMs:result.activeMs,elapsedMs:result.elapsedMs,breaks:result.breaks,pointCount:points.length,chunkCount:chunks.length,early:body.early,validation:'gps_plausibility',consentVersion:RUN_SYNC_CONSENT_VERSION,createdAt:now,...courseFields}};
+ return {id,chunks,traceHash,record:{hash,activity,...(activity==='bike'?{maxSpeedKmh:bikePeakKmh(points)}:{}),startedAt:points[0].at,endedAt:points.at(-1).at,meters:Math.round(result.meters*100)/100,activeMs:result.activeMs,elapsedMs:result.elapsedMs,breaks:result.breaks,pointCount:points.length,chunkCount:chunks.length,early:body.early,validation:'gps_plausibility',consentVersion:RUN_SYNC_CONSENT_VERSION,createdAt:now,...courseFields}};
 }
 export function nextRunRate(previous,kind,now){
  if(!['read','write'].includes(kind))throw fail('Некорректное действие');

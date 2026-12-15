@@ -1,3 +1,4 @@
+import {bikePeakKmh} from '../../shared/bike-peak.js';
 import {BikeSpeedometer} from './BikeSpeedometer';
 import {emptyBikeSpeed,suspendBikeSpeed,updateBikeSpeed,type BikeSpeed} from '../lib/bikeSpeed';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,7 +20,7 @@ import {RUN_COURSES,findRunCourse,type VerifiedCourse,type RunCourse} from '../.
 import {MAX_RUN_MS,RUN_RANKING_CONSENT_VERSION} from '../../shared/run-limits.js';
 import {androidRunGpsAvailable,androidRunGpsSupportsBike,nativeRunGps,nativePauseMessage,type NativeRunSnapshot} from '../services/nativeRunGps';
 import {mergeNativeRunPoints} from '../lib/nativeRunMerge';
-import {formatAverageSpeed,formatActiveKcal,gpsBrand,parseEnergyWeight,validEnergyWeight} from '../lib/gpsActivityMetrics';
+import {formatBikePeak,formatAverageSpeed,formatActiveKcal,gpsBrand,parseEnergyWeight,validEnergyWeight} from '../lib/gpsActivityMetrics';
 import {hasDrawableRunTrack} from '../lib/runMapGeometry';
 import { makeRunCard, type RunCardBackground, type RunCardFormat } from '../lib/runCard';
 
@@ -48,7 +49,7 @@ function Trace({points,target}: {points:RunPoint[];target?:RunPoint[]}) {
   </svg>;
 }
 
-function RunScore({meters,duration,activity,energyWeightKg,finished=false}:{meters:number;duration:number;activity:GpsActivity;energyWeightKg?:number;finished?:boolean}){
+function RunScore({meters,duration,activity,energyWeightKg,maxSpeedKmh,finished=false}:{meters:number;duration:number;activity:GpsActivity;energyWeightKg?:number;maxSpeedKmh?:number|null;finished?:boolean}){
   const pace=formatRunPace(duration,meters),speed=formatAverageSpeed(duration,meters,activity),energy=formatActiveKcal({activity,meters,durationMs:duration,energyWeightKg});
   return <div className="sb-elite-card sb-run-score sb-run-score-grid">
     {finished&&<h3 className="sb-elite-heading">SB<span>78</span> {gpsBrand(activity)}</h3>}
@@ -57,6 +58,7 @@ function RunScore({meters,duration,activity,energyWeightKg,finished=false}:{mete
       <div><Clock size={15}/><strong>{formatRunTime(duration)}</strong><small>Время</small></div>
       {activity==='run'&&<div><Gauge size={15}/><strong>{pace||'—'}</strong><small>Темп, мин/км</small></div>}
       <div><Gauge size={15}/><strong>{speed||'—'}</strong><small>Ср. скорость, км/ч</small></div>
+      {activity==='bike'&&finished&&<div><Gauge size={15}/><strong>{formatBikePeak(maxSpeedKmh)||'—'}</strong><small>Макс. GPS, км/ч</small></div>}
       <div><Flame size={15}/><strong>{energy||'—'}</strong><small>Активные ккал · оценка</small></div>
     </div>
   </div>;
@@ -144,6 +146,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   const [previewError,setPreviewError]=useState('');
   const [creatingCard,setCreatingCard]=useState(false);
   const [points,setPoints]=useState<RunPoint[]>(initialDraft?.run.points||[]);
+  const tracePeak=useMemo(()=>activity==='bike'?bikePeakKmh(points):null,[activity,points]);
   const [meters,setMeters]=useState(initialDraft?.run.meters||0);
   const [elapsed,setElapsed]=useState(initialDraft?.run.durationMs||0);
   const [lastAccuracy,setLastAccuracy]=useState<number>();
@@ -175,7 +178,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   function stop(){active.current=false;generation.current++;stopRef.current?.();stopRef.current=null;}
   function makeSnapshot(early=false):PersonalRun{
     if(!runIdRef.current)runIdRef.current=globalThis.crypto?.randomUUID?.()||String(Date.now());
-    return {id:runIdRef.current,activity:activityRef.current,energyWeightKg:energyWeightRef.current,endedAt:Date.now(),durationMs:Math.round(elapsedNow()),meters:metersRef.current,points:pointsRef.current,routeId:routeIdRef.current,early,...(officialSelection.current?{courseId:officialSelection.current.id,courseRevision:officialSelection.current.revision}:{})};
+    return {id:runIdRef.current,activity:activityRef.current,...(activityRef.current==='bike'?{maxSpeedKmh:bikePeakKmh(pointsRef.current)}:{}),energyWeightKg:energyWeightRef.current,endedAt:Date.now(),durationMs:Math.round(elapsedNow()),meters:metersRef.current,points:pointsRef.current,routeId:routeIdRef.current,early,...(officialSelection.current?{courseId:officialSelection.current.id,courseRevision:officialSelection.current.revision}:{})};
   }
   function persist(phase:PendingRun['phase']='paused',run?:PersonalRun){
     if(!pointsRef.current.length)return true;
@@ -427,7 +430,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
       <div className={`sb-elite-segments ${bike?'':'sb-run-segments'}`}><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>{bike?'Поездка':'Пробежка'}</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button>{!bike&&city==='spb'&&<button type="button" aria-pressed={view==='official'} onClick={()=>setView('official')}>Трассы SB78</button>}</div>
       {view==='start'?<div className="sb-elite-card sb-run-intro">{bike?<Bike size={36}/>:<Footprints size={36}/>}<h3 className="sb-elite-heading">{official?official.name:route?'Повторить маршрут':bike?'Свободная велопрогулка':'Свободная пробежка'}</h3><p>{bike?'Время, дистанция и средняя скорость по GPS.':'Время, дистанция, средняя скорость и темп по GPS.'} {backgroundCapable?'На Android GPS может продолжаться при блокировке экрана через системное уведомление. Разрешите уведомления, чтобы использовать фон.':'Запись работает на открытом экране.'} Черновик остаётся на устройстве. Историю можно хранить только здесь или синхронизировать с аккаунтом.</p>{(route||official)&&<><Trace points={[]} target={official?coursePoints(official):route?.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void chooseRoute()}>{bike?'Свободная велопрогулка':'Свободная пробежка'}</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play size={18}/> Начать запись GPS</button></div>:view==='routes'?<>
         <p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. {bike?'Веломаршруты хранятся отдельно и не участвуют в беговом рейтинге.':'Личные маршруты не участвуют в рейтинге трасс SB78.'}</p>
-        {visibleHistory.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy||(!r.serverSaved&&r.points.length<2)||r.meters<=0} onClick={()=>void chooseRoute(r)}><Route size={24}/><span><strong>{km(r.meters)} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}{formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))?` · ${formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))} км/ч`:''}{!bike&&formatRunPace(r.durationMs,r.meters)?` · ${formatRunPace(r.durationMs,r.meters)} /км`:''}</small><small>{r.serverSaved?'В аккаунте':r.syncState==='pending'?'Ожидает отправки':'На устройстве'}{formatActiveKcal(r)?` · ${formatActiveKcal(r)} ккал`:''}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>void removeRun(r)}><Trash2 size={18}/></button></div>)}
+        {visibleHistory.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy||(!r.serverSaved&&r.points.length<2)||r.meters<=0} onClick={()=>void chooseRoute(r)}><Route size={24}/><span><strong>{km(r.meters)} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}{formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))?` · ${formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))} км/ч`:''}{!bike&&formatRunPace(r.durationMs,r.meters)?` · ${formatRunPace(r.durationMs,r.meters)} /км`:''}</small><small>{r.serverSaved?'В аккаунте':r.syncState==='pending'?'Ожидает отправки':'На устройстве'}{bike&&formatBikePeak(r.maxSpeedKmh)?` · Макс. GPS ${formatBikePeak(r.maxSpeedKmh)} км/ч`:''}{formatActiveKcal(r)?` · ${formatActiveKcal(r)} ккал`:''}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>void removeRun(r)}><Trash2 size={18}/></button></div>)}
         {cursor&&syncEnabled&&<button type="button" className="sb-elite-card sb-run-history" onClick={()=>void loadMore()} disabled={syncBusy}>Загрузить ещё</button>}
         {!visibleHistory.length&&<div className="sb-elite-card sb-run-intro"><Route size={32}/><p>{bike?'Пока нет записанных велопрогулок.':'Пока нет записанных пробежек.'}</p><button type="button" className="sb-elite-action" onClick={()=>setView('start')}>{bike?'Первая велопрогулка':'Первая пробежка'}</button></div>}
       </>:<>
@@ -446,14 +449,14 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     </>}
     {['locating','running','paused'].includes(mode)&&<>
       <p role="status" className="sb-run-status">{mode==='locating'?'Ищем надёжный GPS-сигнал…':mode==='paused'?'На паузе':'Идёт запись GPS'}{lastAccuracy!==undefined&&` · ±${Math.round(lastAccuracy)} м`}</p>
-      {bike?<BikeSpeedometer speed={bikeSpeed} mode={mode==='paused'?'paused':mode==='locating'?'locating':'running'} meters={meters} duration={elapsed} accuracy={lastAccuracy} weight={weight}/>:<RunScore meters={meters} duration={elapsed} activity={activity} energyWeightKg={weight}/>}<Trace points={points} target={official?coursePoints(official):route?.points}/>
+      {bike?<BikeSpeedometer speed={bikeSpeed} tracePeak={tracePeak} mode={mode==='paused'?'paused':mode==='locating'?'locating':'running'} meters={meters} duration={elapsed} accuracy={lastAccuracy} weight={weight}/>:<RunScore meters={meters} duration={elapsed} activity={activity} energyWeightKg={weight}/>}<Trace points={points} target={official?coursePoints(official):route?.points}/>
       <div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={()=>void pauseCurrent()} disabled={nativeAction||nativeRecovering}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={()=>void finish()} disabled={nativeAction||nativeRecovering}><Square/>Завершить</button></div>
       {official&&<button type="button" className="sb-run-discard" onClick={()=>void finish(true)} disabled={nativeAction||nativeRecovering}>Завершить досрочно</button>}
       <p className="sb-elite-muted text-xs">{backgroundActive?'Android записывает GPS в фоне. Остановить запись можно здесь или в системном уведомлении. При остановке системы последние сохранённые точки останутся на устройстве.':nativeSession.current?'Проверяем запуск службы Android…':'При сворачивании запись ставится на паузу, а черновик сохраняется на устройстве.'}</p>
       {mode==='paused'&&<button type="button" className="sb-run-discard" onClick={()=>void discard()} disabled={nativeAction||nativeRecovering}><Trash2 size={16}/> Удалить черновик</button>}
     </>}
     {mode==='result'&&result&&<>
-      <RunScore meters={result.meters} duration={result.durationMs} activity={gpsActivityOf(result)} energyWeightKg={result.energyWeightKg} finished/><div className="sb-elite-card sb-run-card-options sb-gps-energy"><label>Масса тела для оценки ккал · необязательно<input type="text" inputMode="decimal" maxLength={6} aria-label="Масса тела, кг" placeholder="кг" value={weightInput} disabled={saving} onChange={e=>updateEnergyWeight(e.target.value)}/></label>{weightInput.trim()&&!weight&&<p role="alert" className="sb-elite-muted text-xs">Укажите массу от 30 до 250 кг или оставьте поле пустым.</p>}<p className="sb-elite-muted text-xs">Ориентировочные активные ккал по средней скорости и времени, без расхода в покое. {bike?'Для обычного велосипеда; уклон, ветер и электропривод не учтены.':'Не учитывает индивидуальную физиологию, рельеф и нагрузку.'} Масса сохраняется только на этом устройстве и не добавляется на карточку.</p></div><Trace points={result.points}/>
+      <RunScore meters={result.meters} duration={result.durationMs} activity={gpsActivityOf(result)} energyWeightKg={result.energyWeightKg} maxSpeedKmh={result.maxSpeedKmh} finished/><div className="sb-elite-card sb-run-card-options sb-gps-energy"><label>Масса тела для оценки ккал · необязательно<input type="text" inputMode="decimal" maxLength={6} aria-label="Масса тела, кг" placeholder="кг" value={weightInput} disabled={saving} onChange={e=>updateEnergyWeight(e.target.value)}/></label>{weightInput.trim()&&!weight&&<p role="alert" className="sb-elite-muted text-xs">Укажите массу от 30 до 250 кг или оставьте поле пустым.</p>}<p className="sb-elite-muted text-xs">Ориентировочные активные ккал по средней скорости и времени, без расхода в покое. {bike?'Для обычного велосипеда; уклон, ветер и электропривод не учтены.':'Не учитывает индивидуальную физиологию, рельеф и нагрузку.'} Масса сохраняется только на этом устройстве и не добавляется на карточку.</p></div><Trace points={result.points}/>
       <p className="sb-elite-muted text-sm">{result.courseId?(result.rankingEligible?'Результат добавлен в рейтинг трассы.':result.courseStatus==='passed'?'Трасса проверена сервером; результат остаётся личным.':result.courseStatus==='duplicate'?'Этот трек уже учтён. Повторный результат сохранён лично.':result.serverSaved?'Трасса не прошла проверку рейтинга. Результат сохранён лично.':'Рейтинг возможен только после серверной проверки полного маршрута.'):bike?'Личная велопрогулка. Не участвует в беговом рейтинге.':'Личная пробежка. Не участвует в рейтингах.'} Серверные награды за GPS не начисляются.</p>
       {result.routeId&&<p className="sb-elite-muted text-sm">{result.early?'Маршрут завершён досрочно — только личный результат.':'Маршрут пройден по данным этого устройства.'}</p>}
       {result.courseId&&['verified','mapped'].includes(findRunCourse(result.courseId)?.status??'')&&!result.early&&!saved&&<div className="sb-elite-card sb-run-card-options sb-run-sync-options"><label><span>Участвовать в рейтинге трассы</span><input type="checkbox" checked={rankingOptIn&&syncEnabled} disabled={!syncEnabled||saving} onChange={e=>setRankingOptIn(e.target.checked)}/></label><p className="sb-elite-muted text-xs">{syncEnabled?'При успешной проверке будут видны только псевдоним и общее время с паузами. GPS-трек не публикуется.':'Для участия сначала включите личную историю в аккаунте.'}</p></div>}

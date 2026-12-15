@@ -3,13 +3,13 @@ import {Bike,Clock,Gauge,MapPin,Route} from 'lucide-react';
 import {bikeSpeedReading,type BikeSpeed} from '../lib/bikeSpeed';
 import {formatAverageSpeed,formatActiveKcal} from '../lib/gpsActivityMetrics';
 import {formatRunTime} from '../lib/runTracking';
-type Props={speed:BikeSpeed;mode:'locating'|'running'|'paused';meters:number;duration:number;accuracy?:number;weight?:number};
+type Props={speed:BikeSpeed;tracePeak:number|null;mode:'locating'|'running'|'paused';meters:number;duration:number;accuracy?:number;weight?:number};
 const num=(v:number|null)=>v===null?'—':v.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
 const polar=(r:number,a:number)=>({x:160+r*Math.cos(a*Math.PI/180),y:160+r*Math.sin(a*Math.PI/180)});
 const ticks=Array.from({length:41},(_,i)=>({i,outer:polar(104,135+i*6.75),inner:polar(i%10===0?91:98,135+i*6.75)}));
 const numbers=[0,20,40,60,80].map(v=>({v,...polar(77,135+270*v/80)}));
 const a=polar(128,135),b=polar(128,405),arc='M '+a.x+' '+a.y+' A 128 128 0 1 1 '+b.x+' '+b.y;
-export function BikeSpeedometer({speed,mode,meters,duration,accuracy,weight}:Props){
+export function BikeSpeedometer({speed,tracePeak,mode,meters,duration,accuracy,weight}:Props){
  const gradient=useId(),[clock,setClock]=useState(Date.now);
  useEffect(()=>{setClock(Date.now());if(mode==='paused')return;const t=window.setInterval(()=>setClock(Date.now()),500);return()=>window.clearInterval(t);},[mode]);
  const current=mode==='running'?bikeSpeedReading(speed,Math.max(clock,speed.at)):null;
@@ -28,7 +28,7 @@ export function BikeSpeedometer({speed,mode,meters,duration,accuracy,weight}:Pro
     <text x="160" y="126" textAnchor="middle" className="sb-bike-dial-label">СКОРОСТЬ</text><text x="160" y="183" textAnchor="middle" className="sb-bike-dial-number">{num(current)}</text><text x="160" y="206" textAnchor="middle" className="sb-bike-dial-unit">КМ/Ч</text><text x="160" y="264" textAnchor="middle" className="sb-bike-dial-label">SB78 PERFORMANCE</text>
    </svg>
   </div>
-  <div className="sb-bike-speed-stats"><div><Gauge size={17}/><small>СРЕДНЯЯ · КМ/Ч</small><strong>{formatAverageSpeed(duration,meters,'bike')||'—'}</strong></div><div><Gauge size={17}/><small>МАКС. · КМ/Ч*</small><strong>{num(speed.peak)}</strong></div><div><Route size={17}/><small>ДИСТАНЦИЯ · КМ</small><strong>{(meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div><div><Clock size={17}/><small>ВРЕМЯ</small><strong>{formatRunTime(duration)}</strong></div></div>
-  <p className="sb-elite-muted sb-bike-footnote">* Максимум по надёжным показаниям текущего сеанса экрана. {formatActiveKcal({activity:'bike',meters,durationMs:duration,energyWeightKg:weight})? 'Активные ккал: '+formatActiveKcal({activity:'bike',meters,durationMs:duration,energyWeightKg:weight})+'. ':''}При потере сигнала скорость не удерживается. Смотрите на дорогу.</p>
+  <div className="sb-bike-speed-stats"><div><Gauge size={17}/><small>СРЕДНЯЯ · КМ/Ч</small><strong>{formatAverageSpeed(duration,meters,'bike')||'—'}</strong></div><div><Gauge size={17}/><small>МАКС. · КМ/Ч*</small><strong>{num(tracePeak)}</strong></div><div><Route size={17}/><small>ДИСТАНЦИЯ · КМ</small><strong>{(meters/1000).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})}</strong></div><div><Clock size={17}/><small>ВРЕМЯ</small><strong>{formatRunTime(duration)}</strong></div></div>
+  <p className="sb-elite-muted sb-bike-footnote">* Максимальная скорость подтверждается двумя последовательными участками GPS-трека. {formatActiveKcal({activity:'bike',meters,durationMs:duration,energyWeightKg:weight})? 'Активные ккал: '+formatActiveKcal({activity:'bike',meters,durationMs:duration,energyWeightKg:weight})+'. ':''}При потере сигнала скорость не удерживается. Смотрите на дорогу.</p>
  </section>;
 }

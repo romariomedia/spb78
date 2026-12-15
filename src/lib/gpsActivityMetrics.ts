@@ -1,3 +1,4 @@
+import {validBikePeak} from '../../shared/bike-peak.js';
 import {gpsSpeedLimit} from '../../shared/run-limits.js';
 import {gpsActivityOf,formatRunTime,formatRunPace,type GpsActivity,type PersonalRun} from './runTracking';
 
@@ -8,6 +9,7 @@ export function averageSpeedKmh(durationMs:number,meters:number,activity?:GpsAct
 export function formatAverageSpeed(durationMs:number,meters:number,activity?:GpsActivity):string|null{
  const value=averageSpeedKmh(durationMs,meters,activity);return value===null?null:value.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1});
 }
+export function formatBikePeak(v:unknown):string|null{return validBikePeak(v)?v.toLocaleString('ru-RU',{minimumFractionDigits:1,maximumFractionDigits:1}):null;}
 export function validEnergyWeight(value:unknown):value is number{return typeof value==='number'&&Number.isFinite(value)&&value>=30&&value<=250;}
 export function parseEnergyWeight(text:string):number|undefined{const input=text.trim();if(!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(input))return undefined;const value=Number(input.replace(',','.'));return validEnergyWeight(value)?value:undefined;}
 /** Broad speed categories from the 2024 Adult Compendium. Not a medical measurement or a training target. */
@@ -33,5 +35,6 @@ export function gpsBrand(activity:GpsActivity){return activity==='bike'?'BIKE':'
 export function gpsCardMetrics(run:PersonalRun):{label:string;value:string}[]{
  const activity=gpsActivityOf(run),items=[{label:'ВРЕМЯ',value:formatRunTime(run.durationMs)},{label:'СР. СКОРОСТЬ · КМ/Ч',value:formatAverageSpeed(run.durationMs,run.meters,activity)||'—'}];
  if(activity==='run')items.push({label:'ТЕМП · МИН/КМ',value:formatRunPace(run.durationMs,run.meters)||'—'});
+ if(activity==='bike'&&validBikePeak(run.maxSpeedKmh))items.push({label:'МАКС. GPS · КМ/Ч',value:formatBikePeak(run.maxSpeedKmh)!});
  items.push({label:'АКТ. ККАЛ · ОЦЕНКА',value:formatActiveKcal(run)||'—'});return items;
 }

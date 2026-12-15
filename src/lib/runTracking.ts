@@ -1,5 +1,5 @@
 export type RunPoint = { lat: number; lng: number; accuracy: number; at: number; segment?: number };
-export type PersonalRun = { activity?:GpsActivity; energyWeightKg?:number; id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean; serverSaved?: boolean; syncState?: 'pending'|'synced'|'local-only'; courseId?:string; courseRevision?:string; courseStatus?:string; rankingConsent?:string; rankingEligible?:boolean; courseElapsedMs?:number };
+export type PersonalRun = { activity?:GpsActivity; maxSpeedKmh?:number|null; energyWeightKg?:number; id: string; endedAt: number; durationMs: number; meters: number; points: RunPoint[]; routeId?: string; early: boolean; serverSaved?: boolean; syncState?: 'pending'|'synced'|'local-only'; courseId?:string; courseRevision?:string; courseStatus?:string; rankingConsent?:string; rankingEligible?:boolean; courseElapsedMs?:number };
 const STORAGE_PREFIX = 'sb78_personal_runs_v1:';
 import {MAX_RUN_POINTS,MAX_RUN_MS,MAX_RUN_ACCURACY,MAX_RUN_GAP_MS,isGpsActivity,gpsSpeedLimit,type GpsActivity} from '../../shared/run-limits.js';
 export {MAX_RUN_POINTS};

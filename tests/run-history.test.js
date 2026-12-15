@@ -21,3 +21,5 @@ test('bike sync retains its activity and local estimation weight without transmi
  const localBike={...local,activity:'bike',energyWeightKg:70};const merged=mergeRunHistory([localBike],[{...remote,activity:'bike'}],[],[]);assert.equal(merged[0].activity,'bike');assert.equal(merged[0].energyWeightKg,70);
  const remoteOnly=mergeRunHistory([],[{...remote,id:'b',activity:'bike'}],[],[]);assert.equal(remoteOnly[0].activity,'bike');assert.equal(remoteOnly[0].energyWeightKg,undefined);
 });
+
+test('bike peak is server-derived, absent or invalid old summaries remain unknown',()=>{const r={...remote,activity:'bike',maxSpeedKmh:36};assert.equal(mergeRunHistory([], [r],[],[])[0].maxSpeedKmh,36);assert.equal(mergeRunHistory([{...local,activity:'bike',maxSpeedKmh:79}],[{...r,maxSpeedKmh:100}],[],[])[0].maxSpeedKmh,null);});

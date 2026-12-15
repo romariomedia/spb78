@@ -1,3 +1,4 @@
+import {validBikePeak} from '../../shared/bike-peak.js';
 import {makeRunCard,type RunCardBackground,type RunCardFormat} from '../lib/runCard';
 import {readPersonalRuns,readPendingRun,gpsActivityOf,type PersonalRun} from '../lib/runTracking';
 import {hasDrawableRunTrack} from '../lib/runMapGeometry';
@@ -33,7 +34,7 @@ export function createRussianRunCardClient({session,loadTrack,render=makeRunCard
    if(!run||(run.serverSaved&&['map','trace'].includes(options.background))){
     const remote=await loadTrack(uid,id);await check(uid,current.sessionId,version);
     if(remote.id!==id)throw Error('Пробежка не найдена.');
-    run={...run,id:remote.id,activity:remote.activity==='bike'?'bike':'run',meters:remote.meters,durationMs:remote.durationMs,endedAt:remote.endedAt,early:remote.early,points:remote.points??[],courseId:remote.courseId,courseRevision:remote.courseRevision,courseStatus:remote.courseStatus,courseElapsedMs:remote.courseElapsedMs,rankingEligible:remote.rankingEligible,serverSaved:true};
+    run={...run,id:remote.id,activity:remote.activity==='bike'?'bike':'run',meters:remote.meters,maxSpeedKmh:remote.activity==='bike'&&validBikePeak(remote.maxSpeedKmh)?remote.maxSpeedKmh:null,durationMs:remote.durationMs,endedAt:remote.endedAt,early:remote.early,points:remote.points??[],courseId:remote.courseId,courseRevision:remote.courseRevision,courseStatus:remote.courseStatus,courseElapsedMs:remote.courseElapsedMs,rankingEligible:remote.rankingEligible,serverSaved:true};
    }
    if(!Number.isFinite(run.meters)||run.meters<0||!Number.isFinite(run.durationMs)||run.durationMs<0||!Number.isFinite(run.endedAt))throw Error('Некорректный результат.');
    if(['map','trace'].includes(options.background)&&!hasDrawableRunTrack(run.points))throw Error('Недостаточно GPS-точек для изображения маршрута.');

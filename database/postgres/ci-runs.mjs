@@ -32,7 +32,10 @@ try{
  await assert.rejects(act(b,'get',{id:body.id}),{code:'RUN_NOT_FOUND'});
  await assert.rejects(runs.action(a,{...body,early:false}),{code:'RUN_CONFLICT'});
  const bike=await runs.action(a,{...body,id:'bike',activity:'bike'});
- assert.equal(bike.run.activity,'bike');
+ assert.equal(bike.run.activity,'bike');assert.ok(Math.abs(bike.run.maxSpeedKmh-9)<.2);
+ assert.equal((await act(a,'get',{id:'bike'})).run.maxSpeedKmh,bike.run.maxSpeedKmh);
+ assert.equal((await act(a,'list')).runs.find(r=>r.id==='bike').maxSpeedKmh,bike.run.maxSpeedKmh);
+ await assert.rejects(runs.action(a,{...body,id:'fake-peak',activity:'bike',maxSpeedKmh:79}),{code:'RUN_INVALID'});
  const route=await runs.action(a,{...body,id:'course',early:false,courseId:'park-300',courseRevision:'v1',rankingConsent:RUN_RANKING_CONSENT_VERSION});
  assert.equal(route.run.rankingEligible,false);
  assert.deepEqual(await act(a,'leaderboard',{courseId:'park-300',courseRevision:'v1'}),{available:false,entries:[]});
