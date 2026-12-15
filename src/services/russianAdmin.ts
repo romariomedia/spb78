@@ -148,7 +148,15 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const r=await admin('/reports/detail',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER)},signal),item=reportRow(r);
    if(item.id!==row.id||item.revision!==row.revision||!Array.isArray(r.excerpt)||r.excerpt.length<1||r.excerpt.length>5)throw invalid();
    const excerpt=r.excerpt.map(v=>{const m=obj(v);return {senderId:id(m.senderId,128),text:optionalText(m.text,1000),createdAt:date(m.createdAt),deletedAt:optionalDate(m.deletedAt)};});
-   return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),excerpt};
+   const m=r.cityModeration==null?null:obj(r.cityModeration);if(m&&(item.source!=='city'||typeof m.hidden!=='boolean'))throw invalid();
+   const cityModeration=m?{hidden:m.hidden as boolean,revision:integer(m.revision,1,Number.MAX_SAFE_INTEGER)}:null;
+   return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),excerpt,cityModeration};
+  },
+  async moderateCityMessage(row:ReportRow,messageRevision:number,hidden:boolean,note:string,signal?:AbortSignal){
+   if(row.source!=='city'||!['reviewing','resolved'].includes(row.status)||typeof hidden!=='boolean'||note.trim().length<5)throw invalid();
+   const r=await admin('/reports/moderate-message',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER),messageRevision:integer(messageRevision,1,Number.MAX_SAFE_INTEGER),hidden,note:str(note.trim(),500)},signal);
+   if(r.ok!==true||r.hidden!==hidden||r.revision!==messageRevision+1&&r.revision!==messageRevision)throw invalid();
+   return {hidden,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER)};
   },
   async reviewReport(row:ReportRow,status:Exclude<ReportStatus,'new'>,note:string,signal?:AbortSignal){
    if(!(row.status==='new'&&status==='reviewing'||row.status==='reviewing'&&['resolved','dismissed'].includes(status))||note.trim().length<5)throw invalid();

@@ -54,6 +54,9 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.place_catalog','DELETE') THEN
     RAISE EXCEPTION 'Catalog archive tombstones must be preserved';
   END IF;
+  IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.city_meeting_messages','DELETE') OR NOT has_column_privilege('sb78_runtime','sb78.city_meeting_messages','moderation_hidden','UPDATE') THEN
+    RAISE EXCEPTION 'Unexpected city message moderation privileges';
+  END IF;
   IF has_table_privilege('sb78_runtime','sb78.chat_reports','DELETE') OR has_column_privilege('sb78_runtime','sb78.chat_reports','excerpt','UPDATE') THEN
     RAISE EXCEPTION 'Complaint evidence must be immutable for runtime';
   END IF;

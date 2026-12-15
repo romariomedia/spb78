@@ -22,7 +22,7 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
     JOIN sb78.city_meeting_members y ON y.meeting_id=g.id AND y.user_id=m.sender_user_id AND y.joined
     JOIN sb78.users u ON u.id=x.user_id JOIN sb78.users s ON s.id=y.user_id
     LEFT JOIN sb78.users o ON o.id=g.owner_user_id
-    WHERE m.id=$1 AND s.id<>u.id AND m.message_seq>x.last_read_seq AND g.status='open'
+    WHERE m.id=$1 AND NOT m.moderation_hidden AND s.id<>u.id AND m.message_seq>x.last_read_seq AND g.status='open'
     AND g.starts_at + CASE WHEN g.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END > $3::timestamptz
     AND c.city='spb' AND c.published AND NOT c.archived
     AND (g.kind='event' AND c.starts_at=g.starts_at OR g.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false))

@@ -59,7 +59,26 @@ export function createRussianComplaintsAdmin({pool,requireAdmin,now=Date.now}={}
     if(!r)throw fail('ADMIN_REPORT_NOT_FOUND',404);
     if(r.revision!==revision)throw fail('ADMIN_REPORT_STALE',409);
     await audit(db,email,'report.read',reportId,null,{revision});
-    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note};
+    const message=r.source==='city'?(await db.query('SELECT moderation_hidden,moderation_revision FROM sb78.city_meeting_messages WHERE id=$1 AND meeting_id=$2',[r.city_message_id,r.city_meeting_id])).rows[0]:null;
+    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note,cityModeration:message?{hidden:message.moderation_hidden,revision:message.moderation_revision}:null};
+   });
+  },
+  async moderateMessage(token,{reportId,revision,messageRevision,hidden,note}={}){
+   const email=await authorize(token),reason=clean(note,500);
+   if(!hex(reportId)||!Number.isSafeInteger(revision)||revision<1||!Number.isSafeInteger(messageRevision)||messageRevision<1||typeof hidden!=='boolean'||reason===null||reason.length<5)throw fail('ADMIN_INVALID_INPUT');
+   return tx(pool,async db=>{
+    const {rows:[r]}=await db.query('SELECT * FROM sb78.chat_reports WHERE id=$1 FOR UPDATE',[reportId]);
+    if(!r||r.source!=='city')throw fail('ADMIN_REPORT_NOT_FOUND',404);
+    if(r.revision!==revision||!['reviewing','resolved'].includes(r.status))throw fail('ADMIN_REPORT_STALE',409);
+    // Lock the meeting before the message, as in user history and report submission.
+    await db.query('SELECT id FROM sb78.city_meetings WHERE id=$1 FOR UPDATE',[r.city_meeting_id]);
+    const {rows:[m]}=await db.query('SELECT id,moderation_hidden,moderation_revision FROM sb78.city_meeting_messages WHERE id=$1 AND meeting_id=$2 FOR UPDATE',[r.city_message_id,r.city_meeting_id]);
+    if(!m)throw fail('ADMIN_REPORT_NOT_FOUND',404);
+    if(m.moderation_revision!==messageRevision)throw fail('ADMIN_REPORT_STALE',409);
+    if(m.moderation_hidden===hidden)return {ok:true,hidden,revision:messageRevision};
+    const {rows:[next]}=await db.query('UPDATE sb78.city_meeting_messages SET moderation_hidden=$2,moderation_revision=moderation_revision+1 WHERE id=$1 RETURNING moderation_revision',[m.id,hidden]);
+    await audit(db,email,hidden?'report.message.hide':'report.message.restore',reportId,{hidden:m.moderation_hidden,revision:messageRevision},{hidden,revision:next.moderation_revision,messageId:m.id,reason});
+    return {ok:true,hidden,revision:next.moderation_revision};
    });
   },
   async review(token,{reportId,revision,status,note}={}){

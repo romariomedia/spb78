@@ -48,6 +48,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
  if(complaints){
   app.post('/reports/list',async(req,res)=>res.json(await complaints.list(tokenFrom(req),req.body)));
   app.post('/reports/detail',async(req,res)=>res.json(await complaints.detail(tokenFrom(req),req.body)));
+  app.post('/reports/moderate-message',async(req,res)=>res.json(await complaints.moderateMessage(tokenFrom(req),req.body)));
   app.post('/reports/review',async(req,res)=>res.json(await complaints.review(tokenFrom(req),req.body)));
  }
  if(moderation){

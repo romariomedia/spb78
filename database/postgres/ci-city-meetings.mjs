@@ -41,7 +41,19 @@ try{
  const report=await admin.detail('fixture',{reportId,revision:1});
  assert.equal(report.source,'city');assert.equal(report.targetUserId,member);assert.equal(report.excerpt.length,1);assert.equal(report.excerpt[0].text,msg.text);
  assert.ok((await admin.list('fixture',{limit:50})).items.some(x=>x.id===reportId&&x.source==='city'&&!('excerpt' in x)));
+ await assert.rejects(admin.moderateMessage('fixture',{reportId,revision:1,messageRevision:1,hidden:true,note:'Synthetic hide'}),{code:'ADMIN_REPORT_STALE'});
  await admin.review('fixture',{reportId,revision:1,status:'reviewing',note:'Synthetic review'});
+ assert.equal((await admin.detail('fixture',{reportId,revision:2})).cityModeration.hidden,false);
+ await assert.rejects(admin.moderateMessage('ordinary',{reportId,revision:2,messageRevision:1,hidden:true,note:'Synthetic hide'}),{code:'ADMIN_ACCESS_DENIED'});
+ const hide=await admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:1,hidden:true,note:'Synthetic hide'});assert.equal(hide.revision,2);
+ assert.ok(!(await svc.history(owner,{meetingId:m.id})).messages.some(x=>x.id===sent.id));
+ assert.ok(!(await svc.history(member,{meetingId:m.id})).messages.some(x=>x.id===sent.id));
+ await assert.rejects(svc.send(member,msg),{code:'CITY_MEETING_MESSAGE_HIDDEN'});
+ await assert.rejects(svc.read(owner,{meetingId:m.id,messageId:sent.id}),{code:'CITY_MEETING_NOT_FOUND'});
+ await assert.rejects(admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:1,hidden:false,note:'Synthetic stale'}),{code:'ADMIN_REPORT_STALE'});
+ const hiddenReport=await admin.detail('fixture',{reportId,revision:2});assert.equal(hiddenReport.excerpt[0].text,msg.text);assert.equal(hiddenReport.cityModeration.hidden,true);
+ const restored=await admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:2,hidden:false,note:'Synthetic restore'});assert.equal(restored.revision,3);assert.ok((await svc.history(owner,{meetingId:m.id})).messages.some(x=>x.id===sent.id));
+ await assert.rejects(pool.query("UPDATE sb78.city_meeting_messages SET content='tampered' WHERE id=$1",[sent.id]),{code:'42501'});
  await admin.review('fixture',{reportId,revision:2,status:'resolved',note:'Synthetic resolved'});
  await assert.rejects(pool.query("UPDATE sb78.chat_reports SET city_message_id=$2 WHERE id=$1",[reportId,randomUUID()]),{code:'42501'});
  const sent3=(await svc.send(member,{...msg,requestId:randomUUID()})).message;
@@ -51,6 +63,14 @@ try{
  const status=async id=>(await pool.query("SELECT status FROM sb78.push_outbox WHERE city_message_id=$1",[id])).rows[0]?.status;
  assert.equal(await status(sent.id),'skipped');assert.equal(await status(sent2.id),'skipped');assert.equal(await status(sent3.id),'sent');
  const push=delivered.find(e=>e.messageId===sent3.id);assert.equal(push?.kind,'city_message');assert.equal(push?.meetingId,m.id);assert.equal(push?.message,'Новое сообщение в группе');assert.ok(!('text' in push));
+ const hiddenPending=(await svc.send(member,{...msg,requestId:randomUUID()})).message;
+ const hiddenPendingReport=(await svc.report(owner,{...reportBody,messageId:hiddenPending.id})).reportId;
+ await admin.review('fixture',{reportId:hiddenPendingReport,revision:1,status:'reviewing',note:'Synthetic review'});
+ const beforeHide=await count(owner);
+ await admin.moderateMessage('fixture',{reportId:hiddenPendingReport,revision:2,messageRevision:1,hidden:true,note:'Synthetic hide pending'});
+ assert.equal(await count(owner),beforeHide-1);
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}assert.equal(await status(hiddenPending.id),'skipped');
+ assert.equal(delivered.some(e=>e.messageId===hiddenPending.id),false);
  const sent4=(await svc.send(owner,{...msg,requestId:randomUUID()})).message;
 
  await assert.rejects(svc.read(owner,{meetingId:m.id,messageId:randomUUID()}),{code:'CITY_MEETING_NOT_FOUND'});

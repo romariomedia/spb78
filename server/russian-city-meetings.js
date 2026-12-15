@@ -24,7 +24,7 @@ async function view(db,r,uid,at){
 }
 async function requireJoined(db,id,uid){if(!(await db.query('SELECT 1 FROM sb78.city_meeting_members WHERE meeting_id=$1 AND user_id=$2 AND joined',[id,uid])).rowCount)throw fail('DENIED',403);}
 async function unread(db,r,u){
- const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[]))",[r.id,u.id,blocked(u)]);
+ const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND NOT m.moderation_hidden AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[]))",[r.id,u.id,blocked(u)]);
  return q.n;
 }
 async function change(db,r,uid,joined,at){
@@ -87,7 +87,7 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
   const {meetingId,messageId,reason}=input||{},details=input?.details??'';
   if(!idOk(meetingId)||!idOk(messageId)||!['unsafe','harassment','spam','fake','other'].includes(reason)||typeof details!=='string'||details.trim().length>800||Object.keys(input||{}).some(k=>!['meetingId','messageId','reason','details'].includes(k)))throw fail('INVALID');
   return tx(pool,async db=>{await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['reporter:'+uid]);const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
-   const {rows:[m]}=await db.query("SELECT m.id,m.sender_user_id,m.content,m.created_at FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND s.id<>$3 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
+   const {rows:[m]}=await db.query("SELECT m.id,m.sender_user_id,m.content,m.created_at FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND NOT m.moderation_hidden AND s.id<>$3 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
    if(!m)throw fail('REPORT_DENIED',403);
    const at=now(),day=new Date(at).toISOString().slice(0,10),id=hash(JSON.stringify(['city-report',uid,m.id,day]));
    const existing=await db.query('SELECT id FROM sb78.chat_reports WHERE id=$1',[id]);if(existing.rowCount)return {ok:true,reportId:id};
@@ -100,7 +100,7 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
  async read(uid,{meetingId,messageId}={}){
   if(!idOk(messageId))throw fail('INVALID');
   return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
-   const {rows:[m]}=await db.query("SELECT m.message_seq FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
+   const {rows:[m]}=await db.query("SELECT m.message_seq FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND m.id=$2 AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT (s.id=ANY($4::varchar[]))",[r.id,messageId,uid,blocked(u)]);
    if(!m)throw fail('NOT_FOUND',404);
    await db.query("UPDATE sb78.city_meeting_members SET last_read_seq=GREATEST(last_read_seq,$3::bigint) WHERE meeting_id=$1 AND user_id=$2 AND joined",[r.id,uid,m.message_seq]);
    return {meetingId:r.id,unreadCount:await unread(db,r,u)};
@@ -109,14 +109,14 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
  async history(uid,{meetingId,cursor=null}={}){
   if(cursor!==null&&(!cursor||!idOk(cursor.id)||typeof cursor.at!=='string'||!Number.isFinite(Date.parse(cursor.at))))throw fail('INVALID');
   return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
-   const {rows}=await db.query("SELECT m.* FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4::timestamptz,$5::varchar)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51",[r.id,uid,blocked(u),cursor?.at??null,cursor?.id??null]);
+   const {rows}=await db.query("SELECT m.* FROM sb78.city_meeting_messages m JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) AND ($4::timestamptz IS NULL OR (m.created_at,m.id)<($4::timestamptz,$5::varchar)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51",[r.id,uid,blocked(u),cursor?.at??null,cursor?.id??null]);
    const page=rows.slice(0,50),last=page.at(-1);return {archived:archived(r,now()),readThroughId:page.reduce((latest,m)=>!latest||BigInt(m.message_seq)>BigInt(latest.message_seq)?m:latest,null)?.id??null,messages:page.reverse().map(m=>({id:m.id,text:m.content,createdAt:new Date(m.created_at).toISOString(),mine:m.sender_user_id===uid})),nextCursor:rows.length>50?{id:last.id,at:new Date(last.created_at).toISOString()}:null};
   });
  },
  async send(uid,{meetingId,requestId,text}={}){
   if(!idOk(requestId)||requestId.length<8)throw fail('INVALID');const content=field(text,2000,1);
   return tx(pool,async db=>{const u=await actor(db,uid),r=await row(db,meetingId,u);await requireJoined(db,r.id,uid);
-   const id='cm_'+hash(r.id+':'+uid+':'+requestId),{rows:[old]}=await db.query('SELECT * FROM sb78.city_meeting_messages WHERE id=$1',[id]);if(old){if(old.content!==content)throw fail('CONFLICT',409);return {message:{id:old.id,text:old.content,createdAt:new Date(old.created_at).toISOString(),mine:true}};}
+   const id='cm_'+hash(r.id+':'+uid+':'+requestId),{rows:[old]}=await db.query('SELECT * FROM sb78.city_meeting_messages WHERE id=$1',[id]);if(old){if(old.content!==content)throw fail('CONFLICT',409);if(old.moderation_hidden)throw fail('MESSAGE_HIDDEN',409);return {message:{id:old.id,text:old.content,createdAt:new Date(old.created_at).toISOString(),mine:true}};}
    const at=now();if(archived(r,at))throw fail('CLOSED',409);await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['city-send:'+uid]);
    const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.city_meeting_messages WHERE sender_user_id=$1 AND created_at>$2',[uid,new Date(at-60000)]);if(q.n>=10)throw fail('LIMIT',429);
    const {rows:[m]}=await db.query('INSERT INTO sb78.city_meeting_messages(id,meeting_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,r.id,uid,content,new Date(at)]);
