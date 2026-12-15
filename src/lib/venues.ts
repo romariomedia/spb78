@@ -19,6 +19,7 @@ export interface SportVenue {
   reviews?: number;
   website?: string;
   status: VenueCatalogStatus;
+  description?: string;
   note?: string;
   photos?: string[];
   /** Direct confirmation by the venue/club, not inferred from public data. */

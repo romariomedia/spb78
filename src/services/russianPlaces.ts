@@ -1,3 +1,4 @@
+import {catalogPhoto,catalogPhotos} from '../../shared/catalog-photos.js';
 import type {CityId} from '../../shared/cities.js';
 import type {SportVenue} from '../lib/venues';
 import type {MassageListing} from './massage';
@@ -25,11 +26,6 @@ function url(v:unknown,booking=false):string{
  try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{/* invalid */}
  throw invalid();
 }
-function picture(v:unknown):string{
- const s=str(v,1800,true);
- if(/^\/(?:venues|venue-covers|media)\/[A-Za-z0-9_./%-]+$/.test(s)&&!s.includes('..')&&!/%2e|%2f|%5c/i.test(s))return s;
- return url(s);
-}
 function strings(v:unknown,max:number,count:number,required=false):string[]{
  if(v===undefined&&!required)return [];
  if(!Array.isArray(v)||v.length>count||required&&!v.length)throw invalid();
@@ -47,13 +43,13 @@ function venue(v:unknown):SportVenue{
  if(status!=='curated'&&status!=='needs_confirmation'&&status!=='restricted')throw invalid();
  const p=r.coordinates;
  return {id:r.id,name:str(r.name,160,true),address:str(r.address,300,true),sports:strings(r.sports,60,12,true),status,
- networkId:str(r.networkId,80)||undefined,checkedAt:str(r.checkedAt,10)||undefined,phone:str(r.phone,80)||undefined,hours:str(r.hours,180)||undefined,priceText:str(r.priceText,180)||undefined,note:str(r.note,1000)||undefined,contactName:str(r.contactName,160)||undefined,website:url(r.website)||undefined,
- coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:strings(r.photos,1800,8).map(picture),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true};
+ networkId:str(r.networkId,80)||undefined,checkedAt:str(r.checkedAt,10)||undefined,phone:str(r.phone,80)||undefined,hours:str(r.hours,180)||undefined,priceText:str(r.priceText,180)||undefined,description:str(r.description,3000)||undefined,note:str(r.note,1000)||undefined,contactName:str(r.contactName,160)||undefined,website:url(r.website)||undefined,
+ coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:catalogPhotos(r.photos),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true};
 }
 function massage(v:unknown):MassageListing{
  const r=base(v),providerType=r.providerType;
  if(providerType!=='salon'&&providerType!=='private'||!Array.isArray(r.media)||r.media.length>8)throw invalid();
- const media:MassageListing['media']=r.media.map(x=>{const m=obj(x);if(m.type!=='image'&&m.type!=='video')throw invalid();return {type:m.type,url:url(str(m.url,1800,true))};});
+ const media:MassageListing['media']=r.media.map(x=>{const m=obj(x);if(m.type!=='image'&&m.type!=='video')throw invalid();return {type:m.type,url:m.type==='image'?catalogPhoto(m.url):url(str(m.url,1800,true))};});
  const research=r.research==null?undefined:obj(r.research);
  const rating=research?numeric(research.rating,5):undefined,reviewCount=research?numeric(research.reviewCount,Number.MAX_SAFE_INTEGER,true):undefined;
  if(research&&(rating===undefined||reviewCount===undefined||!/^\d{4}-\d{2}-\d{2}$/.test(str(research.checkedAt,10))))throw invalid();

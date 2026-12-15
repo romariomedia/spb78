@@ -7,11 +7,11 @@ const text=(v:unknown)=>typeof v==='string'?v:'';
 const lines=(v:unknown)=>Array.isArray(v)?v.filter(x=>typeof x==='string').join('\n'):'';
 const split=(v:string)=>v.split('\n').map(x=>x.trim()).filter(Boolean);
 const common=[['name','Название'],['address','Адрес'],['priceText','Цена / тариф'],['phone','Телефон'],['hours','Время работы']] as const;
-const venueFields=[['note','Описание и примечания'],['website','Официальный сайт'],['contactName','Контакт'],['networkId','ID сети'],['checkedAt','Дата проверки (ГГГГ-ММ-ДД)']] as const;
+const venueFields=[['description','Подробное описание'],['note','Примечания'],['website','Официальный сайт'],['contactName','Контакт'],['networkId','ID сети'],['checkedAt','Дата проверки (ГГГГ-ММ-ДД)']] as const;
 const wellnessFields=[['description','Описание'],['services','Услуги'],['district','Район'],['bookingUrl','Ссылка записи или tel:']] as const;
 const safeUrl=(v:string,local=false,booking=false)=>{
  if(!v)return true;
- if(local&&/^\/(?:venues|venue-covers|media)\/[A-Za-z0-9_./%-]+$/.test(v)&&!v.includes('..')&&!/%2e|%2f|%5c/i.test(v))return true;
+ if(local&&/^\/(?:venues|venue-covers|media|catalog-photos)\/[A-Za-z0-9_./%-]+$/.test(v)&&!v.includes('..')&&!/%2e|%2f|%5c/i.test(v))return true;
  if(booking&&/^tel:\+?[\d ()-]{5,25}$/.test(v))return true;
  try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}
 };
@@ -30,7 +30,7 @@ function validate(d:Draft){
   if(Array.isArray(c.amenities)&&(c.amenities.length>20||c.amenities.some(x=>typeof x!=='string'||x.length>80)))throw Error('Не более 20 удобств по 80 символов.');
   if(c.coordinates!=null){const p=c.coordinates as {lat?:number;lng?:number};if(typeof p.lat!=='number'||typeof p.lng!=='number'||!Number.isFinite(p.lat)||!Number.isFinite(p.lng)||Math.abs(p.lat)>90||Math.abs(p.lng)>180)throw Error('Проверьте координаты.');}
  }else{
-  if(!safeUrl(text(c.bookingUrl),false,true)||!Array.isArray(c.media)||c.media.length>8||c.media.some(x=>!x||!['image','video'].includes(x.type)||typeof x.url!=='string'||!x.url||!safeUrl(x.url)))throw Error('Проверьте ссылку записи и медиа.');
+  if(!safeUrl(text(c.bookingUrl),false,true)||!Array.isArray(c.media)||c.media.length>8||c.media.some(x=>!x||!['image','video'].includes(x.type)||typeof x.url!=='string'||!x.url||!safeUrl(x.url,x.type==='image')))throw Error('Проверьте ссылку записи и медиа.');
   if(c.isPublished===true&&(!text(c.bookingUrl)||text(c.description).trim().length<10||!text(c.priceText).trim()||!text(c.address).trim()))throw Error('Для публикации заполните описание, цену, адрес и запись.');
  }
 }
@@ -59,14 +59,14 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  }
  function archive(p:AdminPlace){if(!window.confirm('Архивировать карточку? Она исчезнет из каталога, но сохранится в базе.'))return;void act(async s=>{await source.archivePlace(p,s);if(!s.aborted){setDraft(null);setNotice('Карточка архивирована.');setRev(x=>x+1);}});}
  const edit=(key:string,label:string,max:number)=><label key={key} className="block text-xs">{label}<textarea rows={key==='description'||key==='note'?3:1} className={field} maxLength={max} value={text(draft?.card[key])} onChange={e=>patch(key,e.target.value)}/></label>;
- return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Каталоги города</h2><p className="text-xs text-slate-400">Публикация карточки не отменяет ограничения B2B. Фото добавляются ссылками, без загрузки файлов.</p>
+ return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Каталоги города</h2><p className="text-xs text-slate-400">Публикация карточки не отменяет ограничения B2B. Фото добавляются ссылками или локальными путями, первое фото — обложка. До 8 файлов. Загрузка файлов через админку пока не подключена.</p>
  {error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
  <fieldset disabled={busy||!!draft} className="grid gap-2 sm:grid-cols-2"><select className={field} value={type} onChange={e=>{setType(e.target.value as AdminPlaceType);setAfter(null);}}><option value="venue">Спортивные площадки</option><option value="massage">Wellness</option></select><select className={field} value={city} onChange={e=>{setCity(e.target.value as AdminPlaceCity);setAfter(null);}}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select><select className={field} value={status} onChange={e=>{setStatus(e.target.value as AdminPlaceStatus);setAfter(null);}}><option value="all">Все карточки</option><option value="published">Опубликованные</option><option value="draft">Черновики</option><option value="archived">Архив</option></select><div className="flex gap-2"><input className={field} value={search} maxLength={100} placeholder="Название, адрес или ID" onChange={e=>setSearch(e.target.value)}/><button className="sb-profile-outline" onClick={()=>{setAfter(null);setQuery(search.trim());setRev(x=>x+1);}}>Найти</button></div></fieldset>
  <button className="sb-elite-action" disabled={busy||!!draft} onClick={()=>open(initial(type,city))}>Добавить карточку</button>
  {draft&&<div className="rounded-xl border border-lime-300/30 p-3 space-y-3"><h3 className="font-bold">{draft.revision?'Редактирование':'Новая карточка'}</h3><p className="text-xs break-all">{draft.subjectId} · версия {draft.revision}{draft.archived?' · архив':''}</p>
  <fieldset disabled={busy} className="space-y-2">{common.map(([k,label])=>edit(k,label,k==='name'?(draft.subjectType==='venue'?160:100):k==='address'?300:k==='priceText'?(draft.subjectType==='venue'?180:1500):k==='phone'?(draft.subjectType==='venue'?80:40):draft.subjectType==='venue'?180:300))}
  {draft.subjectType==='venue'?<>
- {venueFields.map(([k,label])=>edit(k,label,k==='note'?1000:k==='website'?1800:k==='networkId'?80:k==='checkedAt'?10:160))}
+ {venueFields.map(([k,label])=>edit(k,label,k==='description'?3000:k==='note'?1000:k==='website'?1800:k==='networkId'?80:k==='checkedAt'?10:160))}
  <label className="block text-xs">Виды спорта (по одному на строку)<textarea className={field} value={multiline.sports} onChange={e=>{setMultiline(v=>({...v,sports:e.target.value}));patch('sports',split(e.target.value));}}/></label>
  <label className="block text-xs">Удобства<textarea className={field} value={multiline.amenities} onChange={e=>{setMultiline(v=>({...v,amenities:e.target.value}));patch('amenities',split(e.target.value));}}/></label>
  <label className="block text-xs">Фото (до 8 HTTPS-ссылок или путей ресурсов)<textarea rows={4} className={field} value={multiline.photos} onChange={e=>{setMultiline(v=>({...v,photos:e.target.value}));patch('photos',split(e.target.value));}}/></label>
@@ -75,7 +75,7 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  </>:<>
  <select className={field} value={text(draft.card.providerType)} onChange={e=>patch('providerType',e.target.value)}><option value="salon">Салон / SPA</option><option value="private">Частный специалист</option></select>
  {wellnessFields.map(([k,label])=>edit(k,label,k==='description'?5000:k==='services'?2000:k==='district'?100:1800))}
- <label className="block text-xs">Медиа: image HTTPS-ссылка или video HTTPS-ссылка, по одному на строку<textarea rows={4} className={field} value={multiline.media} onChange={e=>{setMultiline(v=>({...v,media:e.target.value}));patch('media',parseMedia(e.target.value));}}/></label>
+ <label className="block text-xs">Медиа: image HTTPS-ссылка или локальный путь, video HTTPS-ссылка — по одному на строку<textarea rows={4} className={field} value={multiline.media} onChange={e=>{setMultiline(v=>({...v,media:e.target.value}));patch('media',parseMedia(e.target.value));}}/></label>
  </>}
  <label className="flex gap-2"><input type="checkbox" checked={draft.card.isPublished===true} onChange={e=>patch('isPublished',e.target.checked)}/>Опубликовать</label>
  {draft.subjectType==='massage'&&draft.card.providerType==='private'&&draft.card.isPublished===true&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Подтверждаю наличие согласия специалиста на публикацию данных.</label>}</fieldset>

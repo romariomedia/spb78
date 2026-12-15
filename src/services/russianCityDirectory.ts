@@ -1,3 +1,4 @@
+import {catalogPhotos} from '../../shared/catalog-photos.js';
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {CITY_DIRECTORY_KINDS,type DirectoryCard,type DirectoryKind} from '../../shared/city-directory-policy.js';
 import type {CityId} from '../../shared/cities.js';
@@ -17,7 +18,7 @@ function parse(v:unknown,kind:DirectoryKind):DirectoryCard{
   return {...base,startsAt:r.startsAt,dateKey,time,sport:string(r.sport,80),league:string(r.league,120,true),locationName:string(r.locationName,180),ticketUrl,organizerUrl,isMediaLeague:r.isMediaLeague};
  }
  const region=r.region;if(region!=='spb'&&region!=='lo'&&region!=='karelia')throw invalidSocial();
- return {...base,region,format:string(r.format,100),pace:string(r.pace,100),plan:string(r.plan,2000),access:string(r.access,2000),photoCredit:string(r.photoCredit,300,true),phone:string(r.phone,80,true),website:link(r.website),hours:string(r.hours,300,true),priceText:string(r.priceText,500,true),priceCheckedAt:string(r.priceCheckedAt,40,true),seasonStatus:string(r.seasonStatus,20)};
+ return {...base,photos:catalogPhotos(r.photos,safePhoto),region,format:string(r.format,100),pace:string(r.pace,100),plan:string(r.plan,2000),access:string(r.access,2000),photoCredit:string(r.photoCredit,300,true),phone:string(r.phone,80,true),website:link(r.website),hours:string(r.hours,300,true),priceText:string(r.priceText,500,true),priceCheckedAt:string(r.priceCheckedAt,40,true),seasonStatus:string(r.seasonStatus,20)};
 }
 export function createRussianCityDirectoryClient(options:RussianClientOptions){
  const api=createRussianSessionTransport(options);

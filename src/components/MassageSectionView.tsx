@@ -1,3 +1,4 @@
+import {CatalogPhotoGallery} from './CatalogPhotoGallery';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {ArrowUpRight,MapPin,Sparkles} from 'lucide-react';
 import type {MassageListing} from '../services/massage';
@@ -31,7 +32,7 @@ export function MassageSectionView({initialItemId,city='spb',catalogSource,autho
   <Modal isOpen={!!selected} onClose={()=>setSelected(null)} title={selected?.name||'Массаж'} maxWidth="lg">
    {selected&&<div className="space-y-5">
     <p className="text-xs font-bold uppercase tracking-wide text-lime-300">{selected.providerType==='salon'?'Массажный салон':'Частный специалист'}</p>
-    <div className="space-y-3">{selected.media.map((media,i)=>media.type==='image'?<img key={i} src={media.url} alt={`${selected.name} — фото ${i+1}`} loading="lazy" decoding="async" className="max-h-96 w-full rounded-2xl object-contain bg-slate-950"/>:<video key={i} src={media.url} controls playsInline preload="none" className="max-h-96 w-full rounded-2xl bg-slate-950"/>)}</div>
+    <div className="space-y-3"><CatalogPhotoGallery title={selected.name} photos={selected.media.filter(m=>m.type==='image').map(m=>m.url)} localOnly={catalogSource.scopeKey.startsWith('supabase:')} className="aspect-[16/10] min-h-[200px] max-h-96 rounded-2xl"/>{!catalogSource.scopeKey.startsWith('supabase:')&&selected.media.filter(m=>m.type==='video').map((media,i)=><video key={i} src={media.url} controls playsInline preload="none" className="max-h-96 w-full rounded-2xl bg-slate-950"/>)}</div>
     {selected.research&&<div className="rounded-2xl border border-amber-300/20 bg-amber-300/5 p-4 text-sm"><p className="font-bold text-amber-200">★ {selected.research.rating.toFixed(1)} / 5 · Яндекс · {selected.research.reviewCount} отзывов</p><p className="mt-2 text-xs text-slate-400">Подборка SportBuddy. Рейтинг и отзывы — снимок открытого источника на {selected.research.checkedAt.split('-').reverse().join('.')}; показатели могут измениться.</p><a href={selected.research.reviewUrl} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex min-h-11 items-center gap-2 text-lime-300">Читать отзывы <ArrowUpRight size={16}/></a></div>}
     <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{selected.description}</p>
     {selected.services&&<div><h4 className="font-bold mb-2">Услуги</h4><p className="whitespace-pre-wrap text-sm">{selected.services}</p></div>}

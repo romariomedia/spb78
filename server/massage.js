@@ -1,3 +1,4 @@
+import {catalogPhoto} from '../shared/catalog-photos.js';
 const fail=message=>{throw Object.assign(new Error(message),{status:400});};
 const text=(value,max)=>typeof value==='string'?value.trim().slice(0,max):'';
 function url(value,booking=false){
@@ -16,7 +17,7 @@ export function sanitizeMassage(input={},existing={}){
   services:text(value.services,2000),priceText:text(value.priceText,1500),
   address:text(value.address,300),district:text(value.district,100),hours:text(value.hours,300),
   phone:text(value.phone,40),bookingUrl:url(value.bookingUrl,true),
-  media:media.map(item=>{if(!item||!['image','video'].includes(item.type))fail('Неизвестный тип медиа');const src=url(item.url);if(!src)fail('Добавьте ссылку медиа');return {type:item.type,url:src};}),
+  media:media.map(item=>{if(!item||!['image','video'].includes(item.type))fail('Неизвестный тип медиа');let src;try{src=item.type==='image'?catalogPhoto(item.url):url(item.url);}catch{fail('Некорректная ссылка фото');}if(!src)fail('Добавьте ссылку медиа');return {type:item.type,url:src};}),
   isPublished:value.isPublished===true
  };
  if(result.name.length<2)fail('Укажите название салона или имя специалиста');

@@ -1,9 +1,10 @@
+import {CatalogPhotoGallery} from './CatalogPhotoGallery';
 import { CITIES, inCity, type CityId } from '../../shared/cities.js';
 import { VENUE_NETWORKS, venueNetworkGroups } from '../lib/venueNetworks';
 import { useBackLayer } from '../hooks/useMobileNavigation';
 import React, { lazy, Suspense, useEffect, useMemo, useState, useRef, useDeferredValue } from 'react';
 import {
-  ArrowLeft, Building2, CheckCircle2, ChevronLeft, ChevronRight, Clock3, ExternalLink,
+  ArrowLeft, Building2, CheckCircle2, ChevronRight, Clock3, ExternalLink,
   List, Map as MapIcon, MapPin, Phone, Search, ShieldCheck, Star, Trophy, X
 } from 'lucide-react';
 import {
@@ -113,77 +114,7 @@ const VenuePriceInfo: React.FC<{ venue: SportVenue; compact?: boolean }> = ({ ve
   );
 };
 
-const VenueGallery: React.FC<{ venue: SportVenue }> = ({ venue }) => {
-  const photos = venue.photos?.filter(Boolean) ?? [];
-  const [index, setIndex] = useState(0);
-  const [touchStart, setTouchStart] = useState<number | null>(null);
-
-  useEffect(() => setIndex(0), [venue.id]);
-
-  if (!photos.length) return <VenueHero venue={venue} />;
-
-  const go = (next: number) => {
-    const normalized = (next + photos.length) % photos.length;
-    setIndex(normalized);
-  };
-
-  return (
-    <div
-      className="relative h-[46vh] min-h-[260px] max-h-[430px] overflow-hidden bg-slate-950"
-      onTouchStart={event => setTouchStart(event.touches[0]?.clientX ?? null)}
-      onTouchEnd={event => {
-        if (touchStart === null) return;
-        const end = event.changedTouches[0]?.clientX ?? touchStart;
-        const delta = end - touchStart;
-        if (Math.abs(delta) > 45) go(index + (delta < 0 ? 1 : -1));
-        setTouchStart(null);
-      }}
-    >
-      <img
-        src={photos[index]}
-        alt={`${venue.name}: фото ${index + 1}`}
-        className="h-full w-full object-cover"
-        loading="eager"
-      />
-      <div className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-950 via-slate-950/35 to-transparent" />
-      {photos.length > 1 && (
-        <>
-          <button
-            type="button"
-            aria-label="Предыдущее фото"
-            onClick={() => go(index - 1)}
-            className="absolute left-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-slate-950/70 border border-white/10 backdrop-blur flex items-center justify-center active:scale-95"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <button
-            type="button"
-            aria-label="Следующее фото"
-            onClick={() => go(index + 1)}
-            className="absolute right-3 top-1/2 -translate-y-1/2 w-11 h-11 rounded-full bg-slate-950/70 border border-white/10 backdrop-blur flex items-center justify-center active:scale-95"
-          >
-            <ChevronRight className="w-5 h-5" />
-          </button>
-          <div className="absolute bottom-4 inset-x-0 flex items-center justify-center gap-1.5">
-            {photos.map((_, dot) => (
-              <button
-                key={dot}
-                type="button"
-                aria-label={`Фото ${dot + 1}`}
-                onClick={() => setIndex(dot)}
-                className={`h-1.5 rounded-full transition-all ${dot === index ? 'w-6 bg-white' : 'w-1.5 bg-white/50'}`}
-              />
-            ))}
-          </div>
-          <div className="absolute top-3 right-3 rounded-full bg-slate-950/70 border border-white/10 px-2.5 py-1 text-[10px] font-black backdrop-blur">
-            {index + 1}/{photos.length}
-          </div>
-        </>
-      )}
-    </div>
-  );
-};
-
+const VenueGallery: React.FC<{venue:SportVenue;localOnly?:boolean}> = ({venue,localOnly}) => <CatalogPhotoGallery title={venue.name} photos={venue.photos??[]} localOnly={localOnly} fallback={<VenueHero venue={venue}/>}/>;
 
 export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb',catalogSource,cachedVenues,authoritative=true,mapEnabled=true,requireTileConsent=false }) => {
   const [view, setView] = useState<'list' | 'map'>('list');
@@ -281,7 +212,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
 
       {selected ? (
         <div className="mx-auto max-w-3xl pb-28">
-          <VenueGallery venue={selected} />
+          <VenueGallery venue={selected} localOnly={catalogSource.scopeKey.startsWith('supabase:')} />
 
           <div className="px-4 -mt-3 relative z-10 space-y-4">
             <section className="rounded-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl">
@@ -346,9 +277,9 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
             )}
 
             {selected.checkedAt && <p className="text-[10px] text-slate-500">Адрес сверён с официальным сайтом: {selected.checkedAt.split('-').reverse().join('.')}. Перед визитом проверьте режим работы.</p>}
-            {selected.note && (
+            {(selected.description||selected.note) && (
               <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-xs text-slate-300 leading-relaxed">
-                {selected.note}
+                {selected.description||selected.note}
               </section>
             )}
 
