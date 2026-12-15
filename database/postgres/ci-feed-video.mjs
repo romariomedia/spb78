@@ -33,7 +33,7 @@ try{
  assert.deepEqual((await ads.list('fixture','ci-partner-valid')).items,[ad]);
  assert.equal((await ads.preview('fixture','ci-partner-valid',ad.id)).length,ad.bytes);
  await assert.rejects(ads.preview('fixture','ci-partner-future',ad.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
- assert.deepEqual(await ads.summary('fixture'),{count:1,bytes:ad.bytes,quotaBytes:64*1024*1024});
+ const liveSummary=await ads.summary('fixture');assert.equal(liveSummary.count,1);assert.equal(liveSummary.bytes,ad.bytes);assert.equal(liveSummary.quotaBytes,64*1024*1024);assert.equal(liveSummary.states.protected.bytes,ad.bytes);
  const adViewer=randomUUID();await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic advertising viewer','active')",[adViewer]);
  let adTime=at;const adFeed=createRussianFeedPartners({pool,now:()=>adTime,allowManagedVideos:true});
  await assert.rejects(adFeed.readVideo(adViewer,'ci-partner-valid',ad.id),{code:'MEDIA_NOT_FOUND'});
@@ -48,12 +48,16 @@ try{
  const early=await ads.archiveStatus('fixture','ci-partner-valid');assert.equal(early.eligible,false);
  await assert.rejects(ads.confirmArchive('fixture',{...early,reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
  const archivedAds=createRussianCampaignVideos({pool,now:()=>Date.parse('2027-01-08T00:00:00Z'),requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
+ const waiting=await archivedAds.summary('fixture');assert.equal(waiting.states.awaiting_archive.bytes,ad.bytes);
+ const reserveAds=createRussianCampaignVideos({pool,now:()=>Date.parse('2027-01-03T00:00:00Z'),requireAdmin:async()=>({authorized:true,email:'admin@example.test'})});
+ assert.equal((await reserveAds.summary('fixture')).states.grace.bytes,ad.bytes);
  const ready=await archivedAds.archiveStatus('fixture','ci-partner-valid');assert.equal(ready.eligible,true);assert.equal(ready.manifest[0].isSelected,true);
  await assert.rejects(archivedAds.confirmArchive('bad',{...ready,reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(archivedAds.confirmArchive('fixture',{...ready,manifest:[{...ready.manifest[0],bytes:1}],reference:'video-fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
  const archived=await archivedAds.confirmArchive('fixture',{...ready,reference:'video-fixture-archive',confirmed:true});assert.equal(archived.confirmation.reference,'video-fixture-archive');
  assert.deepEqual(await archivedAds.confirmArchive('fixture',{...ready,reference:'video-fixture-archive',confirmed:true}),archived);
  assert.equal((await archivedAds.preview('fixture','ci-partner-valid',ad.id)).length,ad.bytes);
+ const readySummary=await archivedAds.summary('fixture');assert.equal(readySummary.states.review_candidate.bytes,ad.bytes);assert.equal(readySummary.bytes,ad.bytes);
  // The story profile must output true 9:16, including landscape sources.
  const horizontal=join(dir,'horizontal.mp4'),vertical=join(dir,'story-normalized.mp4'),normal=join(dir,'feed-normalized.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=640x360:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',horizontal],{timeout:20000});

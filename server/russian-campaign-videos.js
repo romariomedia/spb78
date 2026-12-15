@@ -1,3 +1,4 @@
+import {summarizeCampaignStorage} from './russian-campaign-storage-summary.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {normalizeRussianVideo,VIDEO_LIMITS} from './russian-videos.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
@@ -87,7 +88,7 @@ export function createRussianCampaignVideos({pool,requireAdmin,now=Date.now,norm
    }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   },
   async summary(token){
-   await admin(token);const {rows:[r]}=await pool.query('SELECT count(*)::int AS count,COALESCE(sum(octet_length(content)),0)::bigint AS bytes FROM sb78.campaign_video_assets');return {count:r.count,bytes:Number(r.bytes),quotaBytes:CAMPAIGN_VIDEO_LIMITS.totalBytes};
+   await admin(token);return summarizeCampaignStorage(pool,'video',now(),CAMPAIGN_VIDEO_LIMITS.totalBytes);
   },
   async preview(token,campaignId,id){
    await admin(token);await campaign(pool,campaignId);if(!assetOk(id))throw fail('ADMIN_INVALID_INPUT');

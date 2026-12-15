@@ -14,7 +14,7 @@ export type CampaignRetirementRow={confirmationId:string;campaignId:string;campa
 export type CampaignRetirementReport={asOf:string;graceDays:number;totals:{campaigns:number;images:number;contentBytes:number};items:CampaignRetirementRow[];nextCursor:string|null};
 export type CampaignVideo={id:string;campaignId:string;bytes:number;createdAt:string;mimeType:'video/mp4';isSelected:boolean};
 export type CampaignVideoArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isSelected:boolean}[];confirmation:CampaignArchiveState['confirmation']};
-export type CampaignVideoSummary={count:number;bytes:number;quotaBytes:number};
+export type CampaignVideoSummary=CampaignImageSummary;
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
@@ -235,7 +235,11 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   },
   async campaignVideoSummary(signal?:AbortSignal):Promise<CampaignVideoSummary>{
    const r=await admin('/partners/campaign-videos/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,64*1024*1024);
-   return {count:integer(r.count,0,Number.MAX_SAFE_INTEGER),bytes:integer(r.bytes,0,quotaBytes),quotaBytes};
+   const count=integer(r.count,0,Number.MAX_SAFE_INTEGER),bytes=integer(r.bytes,0,quotaBytes),raw=obj(r.states);
+   if(r.automaticDeletion!==false)throw invalid();
+   const states=Object.fromEntries((['protected','grace','awaiting_archive','review_candidate'] as const).map(key=>{const x=obj(raw[key]);return [key,{count:integer(x.count,0,count),bytes:integer(x.bytes,0,bytes)}];})) as CampaignImageSummary['states'];
+   if(Object.values(states).reduce((n,x)=>n+x.count,0)!==count||Object.values(states).reduce((n,x)=>n+x.bytes,0)!==bytes)throw invalid();
+   return {count,bytes,quotaBytes,graceDays:integer(r.graceDays,1,365),asOf:date(r.asOf),states,automaticDeletion:false};
   },
   async campaignVideoPreview(campaignId:string,assetId:string,signal?:AbortSignal){
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');

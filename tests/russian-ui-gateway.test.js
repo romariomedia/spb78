@@ -48,3 +48,19 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
   assert.equal((await localFetch(base+'/stage-api/complaints/arbitrary',{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,404);
  }finally{await new Promise(r=>server.close(r));}
 });
+
+test('campaign video gateway requires user bearer and never exposes admin media routes',async()=>{
+ const key='a'.repeat(64),calls=[];
+ const app=createRussianUiGateway({stageKey:key,fetchImpl:async(url,init)=>{calls.push({url,init});return new Response(Buffer.from('0000ftyp123456789'),{headers:{'content-type':'video/mp4'}});}});
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ try{
+  const base='http://127.0.0.1:'+server.address().port,headers={Host:'127.0.0.1:3013','X-SB78-UI':'1',Authorization:'Bearer fixture'},asset='a'.repeat(64),path='/partners/campaign-videos/fixture/'+asset;
+  assert.equal((await localFetch(base+'/stage-api'+path,{headers:{...headers,Authorization:''}})).status,401);
+  assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,200);
+  assert.equal(calls[0].url,'http://127.0.0.1:3011'+path);assert.equal(calls[0].init.headers.Authorization,'Bearer fixture');
+  for(const endpoint of ['/partners/campaign-videos/upload/fixture','/partners/campaign-videos/select','/partners/campaign-videos/confirm-archive','/partners/campaign-media/retirement-history']){
+   assert.equal((await localFetch(base+'/stage-api'+endpoint,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:'{}'})).status,404);
+  }
+  assert.equal(calls.length,1);
+ }finally{await new Promise(r=>server.close(r));}
+});
