@@ -8,6 +8,7 @@ export type PlaceEventType='view'|'click'|'lead';
 export type PlaceEventTarget='card'|'profile'|'website'|'phone'|'booking'|'training'|'directions';
 export interface PlaceCatalogSource{
  scopeKey:string;
+ readPartnerVideo?:(type:'venue'|'massage',id:string,asset:string,signal?:AbortSignal)=>Promise<Blob>;
  loadVenues:(city:CityId,signal?:AbortSignal)=>Promise<SportVenue[]>;
  loadMassage:(city:CityId,signal?:AbortSignal)=>Promise<MassageListing[]>;
  track:(type:'venue'|'massage',id:string,event:PlaceEventType,target:PlaceEventTarget)=>Promise<void>;
@@ -38,13 +39,19 @@ function base(v:unknown):Record<string,unknown>&{id:string;isPublished:true;isPr
  const r=obj(v);if(!idOk(r.id)||r.isPublished!==true||r.archived===true||typeof r.isPromoted!=='boolean')throw invalid();
  return {...r,id:r.id,isPublished:true as const,isPromoted:r.isPromoted};
 }
+const videoId=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
+function videos(v:unknown):string[]{
+ if(v===undefined)return [];
+ if(!Array.isArray(v)||v.length>3||!v.every(videoId)||new Set(v).size!==v.length)throw invalid();
+ return [...v];
+}
 function venue(v:unknown):SportVenue{
  const r=base(v),status=r.status;
  if(status!=='curated'&&status!=='needs_confirmation'&&status!=='restricted')throw invalid();
  const p=r.coordinates;
  return {id:r.id,name:str(r.name,160,true),address:str(r.address,300,true),sports:strings(r.sports,60,12,true),status,
  networkId:str(r.networkId,80)||undefined,checkedAt:str(r.checkedAt,10)||undefined,phone:str(r.phone,80)||undefined,hours:str(r.hours,180)||undefined,priceText:str(r.priceText,180)||undefined,description:str(r.description,3000)||undefined,note:str(r.note,1000)||undefined,contactName:str(r.contactName,160)||undefined,website:url(r.website)||undefined,
- coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:catalogPhotos(r.photos),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true};
+ coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:catalogPhotos(r.photos),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true,partnerVideoIds:videos(r.partnerVideoIds)};
 }
 function massage(v:unknown):MassageListing{
  const r=base(v),providerType=r.providerType;
@@ -53,7 +60,7 @@ function massage(v:unknown):MassageListing{
  const research=r.research==null?undefined:obj(r.research);
  const rating=research?numeric(research.rating,5):undefined,reviewCount=research?numeric(research.reviewCount,Number.MAX_SAFE_INTEGER,true):undefined;
  if(research&&(rating===undefined||reviewCount===undefined||!/^\d{4}-\d{2}-\d{2}$/.test(str(research.checkedAt,10))))throw invalid();
- return {id:r.id,providerType,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl)}:undefined};
+ return {id:r.id,providerType,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,partnerVideoIds:videos(r.partnerVideoIds),isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl)}:undefined};
 }
 /** A new instance per authenticated login. No Firebase, persistent cache,
  * bundled-card fallback or stage key. The caller must replace it on logout. */
@@ -80,6 +87,26 @@ export function createRussianPlaceClient({uid,sessionId,session,request}:{uid:st
   scopeKey:'supabase:'+uid+':'+sessionId,
   loadVenues:(city,signal)=>load('venue',city,venue,signal),
   loadMassage:(city,signal)=>load('massage',city,massage,signal),
+  async readPartnerVideo(type,id,asset,signal){
+   if(!['venue','massage'].includes(type)||!idOk(id)||!videoId(asset))throw invalid();
+   const c=new AbortController(),abort=()=>c.abort();
+   if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+   const timer=setTimeout(abort,30000);
+   const check=async()=>{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const current=await api.requireSession(uid,sessionId);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');return current;};
+   try{
+    const current=await check(),r=await request('/places/videos/read/'+type+'/'+id+'/'+asset,{method:'GET',headers:{Authorization:'Bearer '+current.accessToken},signal:c.signal,cache:'no-store',redirect:'error'});
+    await check();
+    if(!r.ok||!/^video\/mp4(?:;|$)/i.test(r.headers.get('content-type')||''))throw Error('Видео недоступно.');
+    const limit=8*1024*1024,declared=r.headers.get('content-length');
+    if(declared!==null&&(!/^\d+$/.test(declared)||Number(declared)>limit)){await r.body?.cancel().catch(()=>{});throw invalid();}
+    const reader=r.body?.getReader();if(!reader)throw invalid();
+    const chunks:BlobPart[]=[];let size=0;
+    try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>limit)throw invalid();chunks.push(new Uint8Array(next.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+    const blob=new Blob(chunks,{type:'video/mp4'});
+    if(blob.size<16||await blob.slice(4,8).text()!=='ftyp')throw invalid();
+    await check();return blob;
+   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
   async track(type,id,event,target){
    // Analytics is best-effort; do not retry, queue or fall back to another identity.
    try{if(idOk(id))await api.post(uid,sessionId,'/business/event',{subjectType:type,subjectId:id,eventType:event,target});}catch{/* optional metric */}

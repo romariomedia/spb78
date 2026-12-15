@@ -22,6 +22,7 @@ export interface SportVenue {
   description?: string;
   note?: string;
   photos?: string[];
+  partnerVideoIds?: string[];
   /** Direct confirmation by the venue/club, not inferred from public data. */
   isVerified?: boolean;
   /** Paid priority placement in the recommended catalog. */

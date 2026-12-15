@@ -91,6 +91,9 @@ try{
  await assert.rejects(cards.save(owner,{subjectType:'venue',subjectId,revision:owned.revision,changes:{partnerVideoIds:[randomUUID()]},published:true}),{code:'SOCIAL_INVALID_INPUT'});
  const published=await cards.save(owner,{subjectType:'venue',subjectId,revision:owned.revision,changes:{partnerVideoIds:[draftVideo.id]},published:true});
  assert.equal((await partner.readPublished(viewer,'venue',subjectId,draftVideo.id)).mimeType,'video/mp4');
+ await pool.query("UPDATE sb78.users SET raw_profile=COALESCE(raw_profile,'{}'::jsonb)||jsonb_build_object('blockedUserIds',jsonb_build_array($2::text)) WHERE id=$1",[viewer,owner]);
+ await assert.rejects(partner.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'blockedUserIds' WHERE id=$1",[viewer]);
  const disabled=createRussianPartnerVideos({pool,media,now:partnerClock});
  await assert.rejects(disabled.readPublished(viewer,'venue',subjectId,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  const catalog=createRussianPlaceCatalog({pool,now:partnerClock,allowPartnerVideos:true});

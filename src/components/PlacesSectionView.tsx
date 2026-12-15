@@ -1,3 +1,4 @@
+import {PartnerCatalogVideo} from './PartnerCatalogVideo';
 import {CatalogPhotoGallery} from './CatalogPhotoGallery';
 import { CITIES, inCity, type CityId } from '../../shared/cities.js';
 import { VENUE_NETWORKS, venueNetworkGroups } from '../lib/venueNetworks';
@@ -213,6 +214,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
       {selected ? (
         <div className="mx-auto max-w-3xl pb-28">
           <VenueGallery venue={selected} localOnly={catalogSource.scopeKey.startsWith('supabase:')} />
+          {isOpen&&<PartnerCatalogVideo key={selected.id} source={catalogSource} type="venue" subjectId={selected.id} ids={selected.partnerVideoIds}/> }
 
           <div className="px-4 -mt-3 relative z-10 space-y-4">
             <section className="rounded-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl">

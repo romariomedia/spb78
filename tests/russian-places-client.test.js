@@ -30,3 +30,15 @@ test('Wellness keeps safe booking/media fields and rejects unsafe URLs',async()=
  assert.equal((await setup(async()=>page([card])).client.loadMassage('spb'))[0].bookingUrl,card.bookingUrl);
  await assert.rejects(setup(async()=>page([{...card,bookingUrl:'javascript:alert(1)'}])).client.loadMassage('spb'));
 });
+
+test('partner catalogue video is lazy, session-bound, bounded and validates MP4',async()=>{
+ const id='12345678-1234-1234-1234-123456789012',calls=[],bytes=new TextEncoder().encode('0000ftyp123456789');
+ const f=setup(async(path,init)=>{calls.push(path);assert.equal(init.headers.Authorization,'Bearer token');return path==='/places/list'?page([{...venue('a'),partnerVideoIds:[id]}]):new Response(bytes,{headers:{'content-type':'video/mp4'}});});
+ const rows=await f.client.loadVenues('spb');assert.deepEqual(rows[0].partnerVideoIds,[id]);assert.deepEqual(calls,['/places/list']);
+ assert.equal((await f.client.readPartnerVideo('venue','a',id)).size,bytes.length);assert.equal(calls[1],'/places/videos/read/venue/a/'+id);
+ await assert.rejects(f.client.readPartnerVideo('venue','a','invalid'));
+ for(const response of [()=>new Response('invalid content!',{headers:{'content-type':'video/mp4'}}),()=>new Response(bytes,{headers:{'content-type':'video/mp4','content-length':'8388609'}}),()=>new Response(new Uint8Array(8388609),{headers:{'content-type':'video/mp4'}}),()=>json({error:'MEDIA_NOT_FOUND'},404)])await assert.rejects(setup(async()=>response()).client.readPartnerVideo('venue','a',id));
+ await assert.rejects(setup(async()=>page([{...venue('a'),partnerVideoIds:[id,id]}])).client.loadVenues('spb'));
+ let finish;const pending=new Promise(r=>{finish=r;});const s=setup(async()=>pending),run=s.client.readPartnerVideo('venue','a',id);
+ await new Promise(r=>setImmediate(r));s.change({uid:'one',sessionId:'new',accessToken:'new'});finish(new Response(bytes,{headers:{'content-type':'video/mp4'}}));await assert.rejects(run,/Аккаунт изменился/);
+});
