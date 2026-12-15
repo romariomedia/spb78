@@ -27,3 +27,6 @@ Run `node ops/russian-migration-audit.mjs` after npm ci. Outputs only source pat
 ## Acceptance criteria
 
 All feature groups tested through the new transport, no Firebase Auth/Firestore/Cloudinary traffic in the new runtime; intentional FCM and other external dependencies documented. Security, real restore, device and load checks pass; rollback procedure rehearsed. No arbitrary percentage of completion inferred from number of SQL migrations or CI runs.
+
+## Direct messaging integration
+StageCommunity now acknowledges the latest fetched incoming message in a visible tab (manual fallback), shows read receipts, polls typing status only while a direct chat is open and visible, and uses server-side 5-second expiry. Direct report UI sends only chat ID, target, reason and comment; evidence stays server-derived. Inbox includes friend/match notifications and read actions. Gateway explicitly allows typing and complaint POST paths only. No live message subscription, device delivery test or persistent send outbox across unmounts; legacy main app unchanged. CI gateway test checks auth, exact forwarding and rejection of arbitrary paths.
