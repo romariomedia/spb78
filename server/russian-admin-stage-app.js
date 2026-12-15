@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -26,7 +26,21 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   let uploading=false;
   app.post('/catalog/photos/upload',async(req,res,next)=>{await auth.requireAdmin(tokenFrom(req));if(!['image/jpeg','image/png','image/webp'].includes(req.get('content-type')))throw fail('ADMIN_INVALID_INPUT',400);if(uploading)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploading=true;let done=false;const release=()=>{if(!done){done=true;uploading=false;}};res.once('finish',release);res.once('close',release);next();},express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.json(await catalogPhotos.upload(tokenFrom(req),req.body,req.get('content-type'))));
  }
+ if(campaignImages){
+  let uploadingCampaignImage=false;
+  app.post('/partners/campaign-images/upload/:id',async(req,res,next)=>{
+   await auth.requireAdmin(tokenFrom(req));
+   if(!['image/jpeg','image/png','image/webp'].includes(req.get('content-type')))throw fail('ADMIN_INVALID_INPUT',400);
+   if(uploadingCampaignImage)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploadingCampaignImage=true;
+   let released=false;const release=()=>{if(!released){released=true;uploadingCampaignImage=false;}};res.once('finish',release);res.once('close',release);next();
+  },express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.status(201).json(await campaignImages.upload(tokenFrom(req),req.params.id,req.body,req.get('content-type'))));
+ }
  app.use(express.json({limit:'16kb',strict:true}));
+ if(campaignImages){
+  app.post('/partners/campaign-images/list',async(req,res)=>res.json(await campaignImages.list(tokenFrom(req),req.body?.campaignId)));
+  app.post('/partners/campaign-images/summary',async(req,res)=>res.json(await campaignImages.summary(tokenFrom(req))));
+  app.post('/partners/campaign-images/preview',async(req,res)=>res.type('image/webp').send(await campaignImages.preview(tokenFrom(req),req.body?.campaignId,req.body?.id)));
+ }
  if(catalogPhotos)app.post('/catalog/photos/preview',async(req,res)=>res.type('image/webp').send(await catalogPhotos.preview(tokenFrom(req),req.body?.id)));
  app.get('/health',(req,res)=>res.json({status:'ok',stage:'russian-admin',production:false}));
  app.post('/auth/request-otp',async(req,res)=>{
