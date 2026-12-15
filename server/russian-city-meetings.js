@@ -1,3 +1,4 @@
+import {PUBLIC_DISSEMINATION_VERSION} from '../shared/public-consent-policy.js';
 import {createHash} from 'node:crypto';
 import {hasPremiumAccess} from '../shared/access-policy.js';
 const fail=(code,status=400)=>Object.assign(Error('CITY_MEETING_'+code),{code:'CITY_MEETING_'+code,status});
@@ -33,7 +34,13 @@ async function views(db,rows,uid,at,user=null){
  }
  return rows.map(r=>({...formatView(r,uid,at,members.get(r.id)??{count:0,joined:false}),...(user?{unreadCount:unreadCounts.get(r.id)??0}:{})}));
 }
-async function view(db,r,uid,at){return (await views(db,[r],uid,at))[0];}
+async function view(db,r,uid,at){
+ const result=(await views(db,[r],uid,at))[0];
+ if(r.kind!=='event')return result;
+ const u=await actor(db,uid);
+ const {rows}=await db.query("SELECT s.id,s.display_name,s.raw_profile->>'avatarAssetId' AS avatar FROM sb78.city_meeting_members m JOIN sb78.users s ON s.id=m.user_id JOIN sb78.public_dissemination_consents c ON c.user_id=s.id AND c.active AND c.version=$4 AND c.groups ? 'identity' WHERE m.meeting_id=$1 AND m.joined AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) ORDER BY s.id LIMIT 100",[r.id,uid,blocked(u),PUBLIC_DISSEMINATION_VERSION]);
+ return {...result,participants:rows.map(p=>({id:p.id,name:(p.display_name||'Спортсмен').slice(0,180),avatarAssetId:typeof p.avatar==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p.avatar)?p.avatar:null}))};
+}
 async function requireJoined(db,id,uid){if(!(await db.query('SELECT 1 FROM sb78.city_meeting_members WHERE meeting_id=$1 AND user_id=$2 AND joined',[id,uid])).rowCount)throw fail('DENIED',403);}
 async function unread(db,r,u){
  const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND NOT m.moderation_hidden AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[]))",[r.id,u.id,blocked(u)]);
