@@ -1,5 +1,6 @@
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
 import {createRussianSessionTransport,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
+export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
 export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
 export type BusinessPlan={subjectType:BusinessSubjectType;label:string;monthlyRub:number;yearlyRub:number;promotionRub:number;promotionDays:7;revision:number};
@@ -43,12 +44,28 @@ function contract(v:unknown):Contract{
  if(r.product!=='business_subscription'&&r.product!=='business_promotion'||r.currency!=='RUB')throw invalid();
  return {id:id(r.id),contractNumber:str(r.contractNumber,100),contractVersion:str(r.contractVersion,100),subjectType:type(r.subjectType),subjectId:id(r.subjectId),subjectLabel:str(r.subjectLabel,180),product:r.product,amountRub:number(r.amountRub,10000000,false),currency:'RUB',createdAt:date(r.createdAt),serviceStart:date(r.serviceStart),serviceUntil:date(r.serviceUntil),test:bool(r.test)};
 }
+function partnerCard(v:unknown):PartnerCard{
+ const r=obj(v);if(r.subjectType!=='venue'&&r.subjectType!=='massage')throw invalid();
+ const card=obj(r.card),revision=number(r.revision);if(!revision||typeof card.name!=='string'||!card.name.trim())throw invalid();
+ return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable)};
+}
 export function createRussianBusinessClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  const api=createRussianSessionTransport({session,request});
  const get=async(path:string,signal?:AbortSignal)=>obj(await api.get(uid,sessionId,path,signal));
  const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>obj(await api.post(uid,sessionId,path,body,signal));
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,
+  async cards(signal?:AbortSignal){
+   const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
+   const pilotFrom=date(r.pilotFrom),pilotUntil=date(r.pilotUntil),pilotActive=bool(r.pilotActive);
+   if(Date.parse(pilotUntil)<=Date.parse(pilotFrom)||new Set(items.map(x=>x.subjectType+':'+x.subjectId)).size!==items.length||!pilotActive&&items.some(x=>x.editable))throw invalid();
+   return {items,pilotFrom,pilotUntil,pilotActive};
+  },
+  async saveCard(row:PartnerCard,changes:Record<string,unknown>,published:boolean,signal?:AbortSignal){
+   const next=partnerCard(await post('/business/cards/save',{subjectType:row.subjectType,subjectId:id(row.subjectId),revision:number(row.revision),changes,published},signal));
+   if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||next.revision!==row.revision+1||next.published!==published)throw invalid();
+   return next;
+  },
   async configuration(signal?:AbortSignal){
    const r=await get('/business/state',signal);
    if(r.checkoutAvailable!==false)throw invalid();

@@ -1,3 +1,4 @@
+import {PartnerCardsPanel} from './PartnerCardsPanel';
 import {useEffect,useRef,useState} from 'react';
 import {legalDraft,type RussianBusinessClient,type LegalDraft,type CrmCursor,type ContractCursor,type Contract} from '../services/russianBusiness';
 type Source=RussianBusinessClient;
@@ -48,6 +49,7 @@ function BusinessView({source}:{source:Source}){
   <p className="sb-box-note">Оплата размещения и продвижения в новой версии пока отключена. Тестовые платежи не входят в реальную выручку.</p>
   {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}{notice&&<p role="status" className="text-sm text-lime-300">{notice}</p>}
   {cfg&&<div className="space-y-2"><h4 className="font-bold">Тарифы</h4>{cfg.plans.map(p=><div key={p.subjectType} className="rounded-xl border border-slate-700 p-3"><strong>{p.label}</strong><p className="text-sm">{money(p.monthlyRub)} / месяц · {money(p.yearlyRub)} / год</p><p className="text-xs text-slate-400">Продвижение на 7 дней: {money(p.promotionRub)}</p></div>)}</div>}
+  <PartnerCardsPanel source={source}/>
   <h4 className="font-bold">Мои размещения</h4>
   {loading&&<p role="status">Загружаем статистику…</p>}
   {crm?.entries.length===0&&<p className="text-sm text-slate-400">На этой странице нет размещений.</p>}
