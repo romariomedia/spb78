@@ -3,7 +3,7 @@ import {promisify} from 'node:util';
 import {mkdtemp,writeFile,readFile,stat,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {requireRussianStoryPublisher} from './russian-stories.js';
+import {requireRussianStoryUpload} from './russian-stories.js';
 import {feedCutoff} from '../shared/feed-retention.js';
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
 const exec=promisify(execFile),MIB=1024*1024;
@@ -65,14 +65,14 @@ export function createRussianVideoService({pool,media,now=Date.now,normalize=nor
    if(busy)throw fail('MEDIA_UPLOAD_BUSY',429);
    busy=true;let db,locked=false,destroy=false;
    try{
-    if(purpose==='story-video')await requireRussianStoryPublisher(pool,uid,now());else await active(uid);db=await pool.connect();
+    if(purpose==='story-video')await requireRussianStoryUpload(pool,uid,now());else await active(uid);db=await pool.connect();
     const {rows:[lock]}=await db.query("SELECT pg_try_advisory_lock(hashtext('sb78-feed-video-worker')) AS locked");locked=lock.locked;
     if(!locked)throw fail('MEDIA_UPLOAD_BUSY',429);
     const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=$3",[uid,new Date(now()-86400000),purpose]);
     if(q.total>=20||q.recent>=(purpose==='story-video'?5:3))throw fail('MEDIA_QUOTA_EXCEEDED',429);
     const result=await normalize(bytes,{portrait:purpose==='story-video'});
     if(!mp4(result)||result.length>VIDEO_LIMITS.outputBytes)throw fail('MEDIA_INVALID_FILE');
-    if(purpose==='story-video')await requireRussianStoryPublisher(db,uid,now());
+    if(purpose==='story-video')await requireRussianStoryUpload(db,uid,now());
     const saved=await media.upload(uid,result,'video/mp4',{purpose,db});
     return {...saved,purpose};
    }finally{

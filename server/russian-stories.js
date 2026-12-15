@@ -11,6 +11,13 @@ function assertStoryPublisher(u,at){
 export async function requireRussianStoryPublisher(db,uid,at,lock=false){
  const u=await actor(db,uid,lock);assertStoryPublisher(u,at);return u;
 }
+async function requireStoryQuota(db,uid,at){
+ const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.stories WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);if(q.n>=5)throw fail('STORY_LIMIT',429);
+}
+export async function requireRussianStoryUpload(db,uid,at,lock=false){
+ await requireRussianStoryPublisher(db,uid,at,lock);
+ await requireStoryQuota(db,uid,at);
+}
 const view=r=>({id:r.id,authorId:r.author_user_id,authorName:r.display_name||'Спортсмен',avatarAssetId:uuid(r.avatar)?r.avatar:null,mediaAssetId:r.media_asset_id,mediaType:r.media_type==='video'?'video':'image',caption:r.caption,createdAt:Date.parse(r.created_at),expiresAt:Date.parse(r.expires_at)});
 export function createRussianStories({pool,now=Date.now,allowVideos=false}){
  return {
@@ -19,7 +26,7 @@ export function createRussianStories({pool,now=Date.now,allowVideos=false}){
  const db=await pool.connect();try{await db.query('BEGIN');const u=await actor(db,uid,true),at=now(),id=createHash('sha256').update(uid+':'+b.requestId).digest('hex');
  assertStoryPublisher(u,at);
  const {rows:[old]}=await db.query('SELECT * FROM sb78.stories WHERE id=$1',[id]);if(old){if(old.media_asset_id!==b.mediaAssetId||old.caption!==b.caption.trim()||old.removed_at||Date.parse(old.expires_at)<=at)throw fail('STORY_CONFLICT',409);await db.query('COMMIT');return {id};}
- const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.stories WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);if(q.n>=5)throw fail('STORY_LIMIT',429);
+ await requireStoryQuota(db,uid,at);
  const found=await db.query("SELECT id FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND metadata->>'visibility'='private' AND ((mime_type='image/jpeg' AND media_type='image' AND metadata->>'purpose'='story-image') OR ($4 AND mime_type='video/mp4' AND media_type='video' AND bytes<=8388608 AND metadata->>'purpose'='story-video')) AND created_at>$3 FOR UPDATE",[b.mediaAssetId,uid,new Date(at-3600000),allowVideos]);if(!found.rowCount)throw fail('STORY_MEDIA_NOT_FOUND',404);
  await db.query('INSERT INTO sb78.stories(id,author_user_id,media_asset_id,caption,created_at,expires_at) VALUES($1,$2,$3,$4,$5,$6)',[id,uid,b.mediaAssetId,b.caption.trim(),new Date(at),new Date(at+86400000)]);await db.query('COMMIT');return {id};
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}},

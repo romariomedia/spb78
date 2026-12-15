@@ -81,6 +81,9 @@ try{
  const remaining=[];for(let i=0;i<3;i++){const id=await asset();remaining.push(id);await stories.create(owner,payload(id));}
  const extra=payload(await asset());
  await assert.rejects(stories.create(owner,extra),{code:'STORY_LIMIT'});
+ // At the common publication cap neither image decoding nor video transcoding may start.
+ await assert.rejects(images.upload(owner,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_LIMIT'});
+ await assert.rejects(videos.upload(owner,fakeMp4,'video/mp4','story-video'),{code:'STORY_LIMIT'});
  at+=86400000;
  await denied(videos,viewer,v.mediaAssetId);
  await denied(videos,owner,v.mediaAssetId);
