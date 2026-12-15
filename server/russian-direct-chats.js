@@ -74,22 +74,24 @@ export function createRussianDirectChatService({pool,now=Date.now}){
   },
   async list(uid){
    if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
-   const {rows}=await pool.query(`SELECT c.id,c.updated_at,other.user_id AS target,
+   const {rows}=await pool.query(`WITH selected AS MATERIALIZED (SELECT c.id,c.updated_at,other.user_id AS target,
     (f.user_id IS NOT NULL AND g.user_id IS NOT NULL) AS is_friend,
     EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id))) AS is_match,
-    EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=c.id AND ((b.trainer_user_id=u.id AND b.client_user_id=v.id) OR (b.trainer_user_id=v.id AND b.client_user_id=u.id))) AS is_trainer,
-    (SELECT count(*)::int FROM sb78.chat_messages m WHERE m.chat_id=c.id AND m.sender_user_id=other.user_id AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')) AS unread,
-    last.id AS message_id,last.sender_user_id,last.content,last.created_at,last.deleted_at,last.source_payload
+    EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=c.id AND ((b.trainer_user_id=u.id AND b.client_user_id=v.id) OR (b.trainer_user_id=v.id AND b.client_user_id=u.id))) AS is_trainer
     FROM sb78.chats c JOIN sb78.chat_members mine ON mine.chat_id=c.id AND mine.user_id=$1 AND mine.left_at IS NULL
     JOIN sb78.chat_members other ON other.chat_id=c.id AND other.user_id<>$1 AND other.left_at IS NULL
     JOIN sb78.users u ON u.id=$1 JOIN sb78.users v ON v.id=other.user_id
     LEFT JOIN sb78.friendships f ON f.user_id=$1 AND f.friend_user_id=v.id
     LEFT JOIN sb78.friendships g ON g.user_id=v.id AND g.friend_user_id=$1
-    LEFT JOIN LATERAL (SELECT * FROM sb78.chat_messages WHERE chat_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) last ON true
     WHERE ((f.user_id IS NOT NULL AND g.user_id IS NOT NULL) OR EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id))) OR EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=c.id AND ((b.trainer_user_id=u.id AND b.client_user_id=v.id) OR (b.trainer_user_id=v.id AND b.client_user_id=u.id)))) AND c.kind='direct' AND u.status='active' AND v.status='active'
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND v.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? v.id,false) AND NOT COALESCE((v.raw_profile->'blockedUserIds') ? u.id,false)
-    ORDER BY c.updated_at DESC,c.id DESC LIMIT 100`,[uid]);
+    ORDER BY c.updated_at DESC,c.id DESC LIMIT 100)
+    SELECT c.*,
+    (SELECT count(*)::int FROM sb78.chat_messages m WHERE m.chat_id=c.id AND m.sender_user_id=c.target AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')) AS unread,
+    last.id AS message_id,last.sender_user_id,last.content,last.created_at,last.deleted_at,last.source_payload
+    FROM selected c LEFT JOIN LATERAL (SELECT id,sender_user_id,content,created_at,deleted_at,source_payload FROM sb78.chat_messages WHERE chat_id=c.id ORDER BY created_at DESC,id DESC LIMIT 1) last ON true
+    ORDER BY c.updated_at DESC,c.id DESC`,[uid]);
    return {chats:rows.map(r=>({chatId:r.id,targetUserId:r.target,updatedAt:r.updated_at,unreadCount:r.unread,isFriend:r.is_friend,isMatch:r.is_match,isTrainer:r.is_trainer,lastMessage:r.message_id?view({...r,id:r.message_id}):null}))};
   },
   async read(uid,{targetUserId,messageId}={}){
@@ -110,7 +112,8 @@ export function createRussianDirectChatService({pool,now=Date.now}){
    if(beforeId!==undefined&&(typeof beforeId!=='string'||!/^dm_[a-f0-9]{64}$/.test(beforeId)))throw fail('SOCIAL_INVALID_INPUT');
    return transaction(uid,targetUserId,async(db,id)=>{
     if(beforeId&&!(await db.query('SELECT 1 FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2',[beforeId,id])).rowCount)throw fail('SOCIAL_INVALID_INPUT');
-    const {rows}=await db.query('SELECT m.* FROM sb78.chat_messages m WHERE m.chat_id=$1 AND ($2::varchar IS NULL OR (m.created_at,m.id)<(SELECT created_at,id FROM sb78.chat_messages WHERE id=$2 AND chat_id=$1)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51',[id,beforeId??null]);
+    const fields='SELECT m.id,m.sender_user_id,m.content,m.created_at,m.deleted_at,m.source_payload FROM sb78.chat_messages m WHERE m.chat_id=$1';
+    const {rows}=await db.query(fields+(beforeId?' AND (m.created_at,m.id)<(SELECT created_at,id FROM sb78.chat_messages WHERE id=$2 AND chat_id=$1)':'')+' ORDER BY m.created_at DESC,m.id DESC LIMIT 51',beforeId?[id,beforeId]:[id]);
     const page=rows.slice(0,50);
     return {chatId:id,messages:page.map(view),nextCursor:rows.length>50?page[49].id:null};
    });

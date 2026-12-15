@@ -119,15 +119,17 @@ export function createRussianTrainingService({pool,now=Date.now}){
  async inbox(uid,{archived=false}={}){
   if(typeof archived!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
   await user(pool,uid);
-  const {rows}=await pool.query(`SELECT t.id,t.title,t.sport,t.status,t.starts_at,c.updated_at,
-    (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count,
-    (SELECT count(*)::int FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$1 WHERE m.chat_id=c.id AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$1 AND m.message_seq>cm.training_last_read_seq) AS unread_count
+  const {rows}=await pool.query(`WITH selected AS MATERIALIZED (SELECT t.id,t.title,t.sport,t.status,t.starts_at,c.updated_at,c.id AS chat_id,cm.training_last_read_seq
     FROM sb78.training_members mine JOIN sb78.trainings t ON t.id=mine.training_id
     JOIN sb78.chats c ON c.training_id=t.id AND c.id='training_'||t.id AND c.kind='group'
     JOIN sb78.chat_members cm ON cm.chat_id=c.id AND cm.user_id=mine.user_id AND cm.left_at IS NULL
     JOIN sb78.users u ON u.id=mine.user_id AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     WHERE mine.user_id=$1 AND mine.status='joined' AND (($2::boolean AND t.status IN ('completed','cancelled')) OR (NOT $2::boolean AND t.status='active'))
-    ORDER BY c.updated_at DESC,t.id LIMIT 101`,[uid,archived]);
+    ORDER BY c.updated_at DESC,t.id LIMIT 101)
+    SELECT t.*,
+    (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count,
+    (SELECT count(*)::int FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$1 WHERE m.chat_id=t.chat_id AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$1 AND m.message_seq>t.training_last_read_seq) AS unread_count
+    FROM selected t ORDER BY t.updated_at DESC,t.id`,[uid,archived]);
   return {groups:rows.slice(0,100).map(r=>({id:r.id,title:r.title,sport:r.sport||'',archived:r.status!=='active',participantCount:r.participant_count,unreadCount:r.unread_count,updatedAt:new Date(r.updated_at).toISOString(),startsAt:new Date(r.starts_at).toISOString()})),hasMore:rows.length>100};
  },
  async report(uid,input={}){
