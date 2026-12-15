@@ -1,0 +1,23 @@
+import {defineConfig} from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
+import {resolve,dirname} from 'node:path';
+import {mkdir,copyFile} from 'node:fs/promises';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('.',import.meta.url));
+const out=resolve(root,'dist-russian-admin-stage');
+export default defineConfig({
+ root:resolve(root,'admin-stage-ui'),publicDir:false,
+ plugins:[react(),tailwindcss(),{name:'sb78-admin-static',async closeBundle(){
+  for(const name of ['fonts/exo2-italic-cyrillic.woff2','fonts/exo2-italic-latin.woff2','fonts/manrope-cyrillic.woff2','fonts/manrope-latin.woff2','fonts/Exo2-OFL.txt','fonts/Manrope-OFL.txt','elite/s78-original.png','elite/box-reward-examples.webp']){
+   const target=resolve(out,name);await mkdir(dirname(target),{recursive:true});await copyFile(resolve(root,'public',name),target);
+  }
+ }},{name:'sb78-admin-isolation',generateBundle(_options,bundle){
+  for(const entry of Object.values(bundle))if(entry.type==='chunk')for(const id of Object.keys(entry.modules)){
+   const n=id.replaceAll('\\','/');
+   if(/\/node_modules\/(?:firebase|@firebase|firebase-admin|@vkid)\//.test(n)||/\/src\/(?:App\.tsx|main\.tsx|stage\/|services\/(?:nativePush|auth|firebase|russianAuth|russianModules)\.[^/]+$)/.test(n))this.error('User or legacy module in admin stage: '+n);
+  }
+ }}],
+ build:{outDir:out,emptyOutDir:true,sourcemap:false,assetsInlineLimit:0,target:'es2020'},
+ server:{host:'127.0.0.1'}
+});

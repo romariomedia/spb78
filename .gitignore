@@ -11,3 +11,5 @@ coverage/
 android/app/google-services.json
 
 dist-russian-stage/
+
+dist-russian-admin-stage/

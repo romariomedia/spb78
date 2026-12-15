@@ -1,0 +1,11 @@
+import {createRoot} from 'react-dom/client';
+import {ShieldCheck} from 'lucide-react';
+import {RussianAdminEconomyPanel} from '../components/RussianAdminEconomyPanel';
+import {createRussianAdminClient} from '../services/russianAdmin';
+import {createRussianAdminUiTransport} from '../services/russianAdminUiTransport';
+import '../index.css';
+import './adminStage.css';
+const source=createRussianAdminClient({request:createRussianAdminUiTransport()});
+const root=document.getElementById('root');
+if(!root)throw Error('ADMIN_UI_ROOT_MISSING');
+createRoot(root).render(<main className="sb-elite-shell sb-admin-stage"><header className="sb-admin-mast"><div className="sb-admin-brand"><img src="/elite/s78-original.png" alt="" width={48} height={48}/><div><h1>SportBuddy78</h1><p>Панель администратора</p></div></div><div className="sb-admin-private"><ShieldCheck size={18}/><span>Закрытый тестовый контур</span></div></header><div className="sb-admin-content"><RussianAdminEconomyPanel source={source}/></div><footer>SB78 · Изолированная инфраструктура · Рабочая платформа не подключена</footer></main>);

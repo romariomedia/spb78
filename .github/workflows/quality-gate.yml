@@ -47,6 +47,9 @@ jobs:
       - name: Изолированная сборка Supabase UI
         run: npx --no-install vite build --config vite.russian-stage.config.ts
 
+      - name: Изолированная сборка административного интерфейса
+        run: npm run build:admin-stage
+
       - name: Проверка сохранности визуальных материалов
         if: github.ref == 'refs/heads/migration/russian-supabase-1'
         run: node ops/russian-visual-assets-check.mjs

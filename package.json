@@ -13,7 +13,8 @@
     "test:server": "node --test tests/server.test.js",
     "test": "node --test tests/*.test.js",
     "ios:sync": "node scripts/prepare-ios-assets.mjs && npm run build && cap sync ios",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "build:admin-stage": "vite build --config vite.russian-admin-stage.config.ts"
   },
   "dependencies": {
     "@capacitor/android": "8.5.1",

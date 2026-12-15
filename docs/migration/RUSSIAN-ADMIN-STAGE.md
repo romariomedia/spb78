@@ -24,3 +24,5 @@ All routes require X-SB78-Admin-Stage-Key and reject browser origins/forwarded r
 Session and verification routes require Authorization: Bearer <admin sessionId>, not a Supabase user JWT or body session ID. Do not copy tokens or secrets to logs. CI uses disposable data and fake SMTP; production admin UI and trainer/document workflows remain separate gates.
 
 Private administrative UI gateway transport: `ops/russian-admin-ui-stage.mjs` requires SB_RUSSIAN_ADMIN_UI_STAGE_ENABLED=yes and the existing separate SB_ADMIN_STAGE_KEY. Listens only on 127.0.0.1:3014; access over SSH local port forwarding to the same loopback port. No public deployment or production route. The separate admin frontend entrypoint is not yet attached. The upstream stage still verifies OTP and bearer sessions.
+
+Admin browser entrypoint now builds separately using `npm run build:admin-stage`. Build the user stage too if local catalogue image previews are required. The opt-in runner serves its own dist at 127.0.0.1:3014. Use a private SSH tunnel on port 3014; the stage key stays in the server environment. No nginx/public route. Real OTP delivery and browser smoke have not been performed by CI.

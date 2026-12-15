@@ -14,6 +14,13 @@ export function RussianAdminEconomyPanel({source}:Props){
  const [session,setSession]=useState(source.getSession),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[otp,setOtp]=useState(''),[challenge,setChallenge]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const lock=useRef(false),life=useRef<AbortController|null>(null);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();source.reset();life.current=null;};},[source]);
+ useEffect(()=>{
+  if(!session)return;
+  const expire=()=>{if(!source.getSession()){source.reset();setSession(null);setChallenge(false);setOtp('');setPassword('');setError('Срок административной сессии истёк. Войдите заново.');}};
+  const timer=setTimeout(expire,Math.max(1,Math.min(2147483647,Date.parse(session.expiresAt)-Date.now()+5)));
+  document.addEventListener('visibilitychange',expire);
+  return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',expire);};
+ },[source,session]);
  async function login(){
   const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');
   try{

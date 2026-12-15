@@ -1,4 +1,5 @@
 import express from 'express';
+import {resolve} from 'node:path';
 const host='127.0.0.1:3014',origin='http://'+host,upstream='http://127.0.0.1:3012';
 const gets=new Set(['/auth/session','/analytics/dashboard','/business/settings','/rewards/state','/premium/prices']);
 const posts=new Set([
@@ -17,7 +18,7 @@ const photoUpload=/^\/partners\/campaign-images\/upload\/[A-Za-z0-9_-]{1,180}$/;
 const videoUpload=/^\/partners\/campaign-videos\/upload\/[A-Za-z0-9_-]{1,180}$/;
 const previewTypes=new Map([['/verification/evidence','image/jpeg'],['/catalog/photos/preview','image/webp'],['/partners/campaign-images/preview','image/webp'],['/partners/campaign-videos/preview','video/mp4']]);
 const forwarded=['forwarded','x-forwarded-for','x-forwarded-host','x-forwarded-proto','x-forwarded-port','x-real-ip'];
-export function createRussianAdminUiGateway({stageKey,dist,fetchImpl=fetch}={}){
+export function createRussianAdminUiGateway({stageKey,dist,catalogDist,fetchImpl=fetch}={}){
  if(typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw Error('ADMIN_UI_KEY_REQUIRED');
  const app=express();app.disable('x-powered-by');app.disable('etag');app.set('trust proxy',false);
  app.use((req,res,next)=>{
@@ -52,6 +53,14 @@ export function createRussianAdminUiGateway({stageKey,dist,fetchImpl=fetch}={}){
   }catch(e){if(!res.headersSent&&!res.destroyed)res.status(e?.status===413?413:503).json({error:e?.status===413?'ADMIN_STAGE_PAYLOAD_TOO_LARGE':'ADMIN_UI_UNAVAILABLE'});}
   finally{clearTimeout(timer);res.removeListener('close',abort);if(binary)uploading=false;active--;}
  });
+ // Reuse only public catalogue artwork from the separately built user stage.
+ // Never serve its HTML, JS, private asset routes or arbitrary directories.
+ if(catalogDist)for(const directory of ['venues','venue-covers','catalog-photos','leisure','media/massage']){
+  app.use('/'+directory,(req,res,next)=>{
+   if(!/\.(?:webp|jpg|jpeg|png|svg)$/i.test(req.path))return res.status(404).end();
+   next();
+  },express.static(resolve(catalogDist,directory),{index:false,dotfiles:'deny',redirect:false,fallthrough:false,cacheControl:false}));
+ }
  if(dist)app.use(express.static(dist,{index:'index.html',dotfiles:'deny',redirect:false,fallthrough:false,cacheControl:false}));
  app.use((_req,res)=>res.status(404).json({error:'NOT_FOUND'}));
  return app;
