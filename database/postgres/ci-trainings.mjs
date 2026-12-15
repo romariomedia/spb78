@@ -37,6 +37,8 @@ try{
  await deny(service.messages(joined,{trainingId}),'TRAINING_ACCESS_DENIED');
  await service.membership(joined,{trainingId,joined:true});
  await deny(service.messages(other,{trainingId}),'TRAINING_ACCESS_DENIED');
+ assert.ok((await service.inbox(joined)).groups.some(g=>g.id===trainingId));
+ assert.ok(!(await service.inbox(other)).groups.some(g=>g.id===trainingId));
  const msg={trainingId,requestId:randomUUID(),text:'Synthetic message'};
  const sent=await service.sendMessage(joined,msg);
  assert.equal((await service.sendMessage(joined,msg)).message.id,sent.message.id);
@@ -67,6 +69,8 @@ try{
  await deny(service.complete(joined,{trainingId}),'TRAINING_ACCESS_DENIED');
  assert.equal((await service.complete(owner,{trainingId})).training.isCompleted,true);
  assert.equal((await service.messages(joined,{trainingId})).archived,true);
+ assert.ok(!(await service.inbox(joined)).groups.some(g=>g.id===trainingId));
+ assert.ok((await service.inbox(joined,{archived:true})).groups.some(g=>g.id===trainingId&&g.archived));
  await deny(service.sendMessage(joined,{...msg,requestId:randomUUID()}),'TRAINING_CLOSED');
  const credits=await Promise.allSettled([1,2].map(()=>service.credit(joined,{trainingId,source:'participant-completion'})));
  assert.equal(credits.filter(x=>x.status==='fulfilled').length,1);
