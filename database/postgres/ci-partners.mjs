@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {createRussianPartnerMediaInventory} from '../../server/russian-partner-media-inventory.js';
+import {createRussianPartnerMediaInventory,createRussianPartnerMediaAdmin} from '../../server/russian-partner-media-inventory.js';
 import {createRussianFeedPartners,createRussianPartnerAdmin} from '../../server/russian-feed-partners.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),db=await pool.connect(),uid=randomUUID();
@@ -25,6 +25,10 @@ try{
  const shared=mediaInventory.items.find(x=>x.path==='/catalog-photos/partners/test.webp');
  assert.ok(shared);assert.equal(shared.state,'protected');assert.ok(shared.reasons.includes('unpublished'));
  assert.equal(shared.automaticDeletion,false);
+ const mediaAdmin=createRussianPartnerMediaAdmin({inventory:createRussianPartnerMediaInventory({pool:db,now:()=>Date.parse('2027-02-01T00:00:00Z')}),requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
+ await assert.rejects(mediaAdmin.list('invalid'),{code:'ADMIN_ACCESS_DENIED'});
+ const protectedMedia=await mediaAdmin.list('fixture',{state:'protected'});
+ assert.ok(protectedMedia.items.some(x=>x.path===shared.path&&x.campaignCount>1));
  const result=await partners.list(uid);
  assert.equal(result.visible,true);
  assert.deepEqual(result.partners.map(x=>x.id),['ci-partner-valid','ci-partner-unsafe','ci-partner-approved']);

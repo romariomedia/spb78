@@ -1,6 +1,9 @@
 import {parseAdRequest,adId,type AdStatus,type AdCursor,type AdRequest} from './partnerAdRequests';
 import type {RussianTransport} from './russianSessionTransport';
 export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
+export type PartnerMediaState='protected'|'awaiting_archive'|'review_candidate';
+export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:number;state:PartnerMediaState;reasons:string[];automaticDeletion:false};
+export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';total:number;protected:number;awaitingArchive:number;reviewCandidates:number;items:PartnerMediaRow[];nextCursor:string|null};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
@@ -182,6 +185,21 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async reviewPartnerAd(row:AdminAdRequest,status:Exclude<AdStatus,'new'>,response:string,signal?:AbortSignal){
    const next=parseAdRequest(await admin('/partners/ad-requests/review',{id:adId(row.id),revision:row.revision,status,response:str(response.trim(),1000)},signal));
    if(next.id!==row.id||next.revision!==row.revision+1||next.status!==status)throw invalid();return next;
+  },
+  async partnerMediaInventory(state:PartnerMediaState|'all',after:string|null,signal?:AbortSignal):Promise<PartnerMediaReport>{
+   const path=(v:unknown)=>{const value=str(v,512);if(!/^\/catalog-photos\/partners\/[a-z0-9_-]+\.(?:webp|jpe?g|png|mp4)$/.test(value))throw invalid();return value;};
+   const r=await admin('/partners/media-inventory',{state,after:after===null?null:path(after),limit:20},signal);
+   if(r.mode!=='read_only'||!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const total=integer(r.total,0,Number.MAX_SAFE_INTEGER),protectedCount=integer(r.protected,0,total),awaitingArchive=integer(r.awaitingArchive,0,total),reviewCandidates=integer(r.reviewCandidates,0,total);
+   if(protectedCount+awaitingArchive+reviewCandidates!==total)throw invalid();
+   const items:PartnerMediaRow[]=r.items.map(v=>{const x=obj(v),st=x.state;
+    if(st!=='protected'&&st!=='awaiting_archive'&&st!=='review_candidate'||state!=='all'&&st!==state||x.automaticDeletion!==false||!Array.isArray(x.campaignIds)||x.campaignIds.length>20||!Array.isArray(x.reasons)||x.reasons.length>8)throw invalid();
+    const reasons=x.reasons.map(v=>str(v,50));if(reasons.some(v=>!['invalid_schedule','retention_hold','unpublished','current_or_scheduled','grace_period','catalogue_reference','archive_not_confirmed'].includes(v)))throw invalid();
+    return {path:path(x.path),campaignIds:x.campaignIds.map(v=>id(v)),campaignCount:integer(x.campaignCount,x.campaignIds.length,Number.MAX_SAFE_INTEGER),state:st,reasons,automaticDeletion:false};
+   });
+   const nextCursor=r.nextCursor===null?null:path(r.nextCursor);
+   if(nextCursor===after&&after!==null||new Set(items.map(x=>x.path)).size!==items.length)throw invalid();
+   return {asOf:date(r.asOf),graceDays:integer(r.graceDays,1,365),mode:'read_only',total,protected:protectedCount,awaitingArchive,reviewCandidates,items,nextCursor};
   },
   async partners(after:string|null,signal?:AbortSignal){
    const r=await admin('/partners/list',{after:after===null?null:id(after),limit:20},signal);

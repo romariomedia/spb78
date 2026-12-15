@@ -52,3 +52,19 @@ export function createRussianPartnerMediaInventory({pool,now=Date.now}={}){
   return planPartnerMediaRetirement(data.campaigns,data.other_cards,now());
  }});
 }
+
+/** Authenticated paginated inventory: no storage operations. */
+export function createRussianPartnerMediaAdmin({inventory,requireAdmin}={}){
+ const fail=(code,status)=>Object.assign(Error(code),{code,status});
+ return Object.freeze({async list(token,input={}){
+  const session=await requireAdmin(token);
+  if(session?.authorized!==true||!session.email)throw fail('ADMIN_ACCESS_DENIED',403);
+  const {state='all',after=null,limit=20}=input??{};
+  if(!['all','protected','awaiting_archive','review_candidate'].includes(state)||after!==null&&(!pathOk(after)||after.length>512)||!Number.isInteger(limit)||limit<1||limit>50)throw fail('ADMIN_INVALID_INPUT',400);
+  const report=await inventory.preview();
+  const matches=report.items.filter(x=>(state==='all'||x.state===state)&&(after===null||x.path.localeCompare(after)>0));
+  const items=matches.slice(0,limit).map(x=>({...x,campaignIds:x.campaignIds.slice(0,20),campaignCount:x.campaignIds.length}));
+  const {items:all,...summary}=report;
+  return {...summary,items,nextCursor:matches.length>limit?items.at(-1).path:null};
+ }});
+}

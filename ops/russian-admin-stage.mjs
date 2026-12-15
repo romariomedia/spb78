@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianPartnerMediaInventory,createRussianPartnerMediaAdmin} from '../server/russian-partner-media-inventory.js';
 import {createRussianPartnerAdmin} from '../server/russian-feed-partners.js';
 import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
@@ -54,7 +55,8 @@ try{
  if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
  const partnerAds=process.env.SB_RUSSIAN_PARTNER_AD_REQUESTS_STAGE_ENABLED==='yes'?createRussianPartnerAdAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(partnerAds)await pool.query('SELECT 1 FROM sb78.partner_ad_requests LIMIT 1');
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,places,catalogPhotos,moderation,complaints,analytics,stageKey});
+ const partnerMedia=partners?createRussianPartnerMediaAdmin({inventory:createRussianPartnerMediaInventory({pool}),requireAdmin:auth.requireAdmin}):undefined;
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,places,catalogPhotos,moderation,complaints,analytics,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();
