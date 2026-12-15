@@ -35,6 +35,19 @@ try{
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
  assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[]})]);
+ // Nearby is district-based and never uses caller-supplied coordinates.
+ assert.deepEqual(await service.nearby(b),{districtId:null,profiles:[],hasMore:false});
+ await service.updateProfile(b,{districtId:'khb-centralny'});
+ assert.equal((await service.nearby(b)).profiles.length,0);
+ await service.consent(a,{...consent,groups:['identity','profile','location']});
+ const sameDistrict=await service.nearby(b);
+ assert.equal(sameDistrict.districtId,'khb-centralny');assert.equal(sameDistrict.hasMore,false);
+ assert.deepEqual(sameDistrict.profiles.map(x=>x.id),[a]);
+ assert.equal(sameDistrict.profiles[0].lat,undefined);assert.equal(sameDistrict.profiles[0].lng,undefined);assert.equal(sameDistrict.profiles[0].email,undefined);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({blockedUserIds:[b]})]);
+ assert.equal((await service.nearby(b)).profiles.length,0);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[a]);
+ await service.updateProfile(b,{districtId:'khb-kirovsky'});assert.equal((await service.nearby(b)).profiles.length,0);
  // Related profiles must not depend on city or the discovery page.
  assert.deepEqual((await service.relatedProfiles(b,[a,c])).profiles,[]);
  await pool.query("INSERT INTO sb78.friendships(user_id,friend_user_id) VALUES($1,$2),($2,$1)",[b,c]);
@@ -48,7 +61,7 @@ try{
  await assert.rejects(service.relatedProfiles(b,[b]),{code:'SOCIAL_INVALID_INPUT'});
  await assert.rejects(service.relatedProfiles(b,[a,a]),{code:'SOCIAL_INVALID_INPUT'});
  await service.consent(a,{operation:'revoke'});assert.deepEqual((await service.relatedProfiles(b,[a])).profiles,[]);assert.equal((await service.discover(b,'khb')).profiles.some(x=>x.id===a),false);
- assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,2);
+ assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,3);
  await assert.rejects(pool.query('UPDATE sb78.public_consent_events SET action=\'revoke\' WHERE user_id=$1',[a]),{code:'42501'});
  await assert.rejects(service.createPost(b,{...publication,content:'test'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
  await assert.rejects(service.createPost(c,{...publication,content:'test'}),{code:'SOCIAL_PREMIUM_REQUIRED'});

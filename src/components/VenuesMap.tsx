@@ -45,7 +45,7 @@ export default function VenuesMap({ venues, onSelect,city='spb',requireTileConse
         <FitVenues city={city} points={points} />
         {groups.map(group => <Marker key={group.venues.map(v=>v.id).join('|')} position={group.point}
           title={group.venues.map(v=>v.name).join(', ')}
-          icon={L.divIcon({className:'sportbuddy-venue-marker',html:`<div style="width:36px;height:36px;border-radius:12px;background:var(--sb-elite-accent,#bef264);color:#0f172a;border:2px solid white;display:grid;place-items:center;font-weight:900;box-shadow:0 3px 12px #0006">${group.venues.length > 1 ? group.venues.length : '●'}</div>`,iconSize:[36,36],iconAnchor:[18,36],popupAnchor:[0,-32]})}>
+          icon={L.divIcon({className:'sportbuddy-venue-marker',html:`<div class="sb-venue-marker-inner">${group.venues.length > 1 ? group.venues.length : '●'}</div>`,iconSize:[36,36],iconAnchor:[18,36],popupAnchor:[0,-32]})}>
           <Popup maxWidth={285} minWidth={230}>
             <div className="max-h-64 space-y-3 overflow-y-auto">
               {group.venues.map(venue=><div key={venue.id} className="border-b border-slate-700 pb-3 last:border-0">

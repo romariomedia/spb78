@@ -88,7 +88,7 @@ export function createRussianSocialClient(options:RussianClientOptions){
   async nearby(signal?:AbortSignal){
    const r=await send('/profiles/nearby',{},signal),districtId=r.districtId===null?null:string(r.districtId,120),hasMore=boolean(r.hasMore);
    if(districtId!==null&&!getDistrict(districtId))throw invalidSocial();
-   const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(!districtId||p.districtId!==districtId||p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION||typeof p.name!=='string')throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
+   const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(!districtId||p.districtId!==districtId||p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION||typeof p.name!=='string')throw invalidSocial();const fields=profileFields(p);delete fields.lastGeoAt;delete fields.hasUsedGeolocation;return {...fields,id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
    if(new Set(profiles.map(x=>x.id)).size!==profiles.length||districtId===null&&hasMore)throw invalidSocial();
    return {districtId,profiles,hasMore};
   },

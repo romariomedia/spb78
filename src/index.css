@@ -1597,3 +1597,6 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-bike-speed-stats svg{color:var(--sb-elite-accent);}.sb-bike-speed-stats small{font-size:9px;font-weight:750;color:var(--sb-elite-muted);letter-spacing:.035em;}
 .sb-bike-speed-stats strong{grid-column:1/-1;font-size:clamp(20px,5vw,27px);font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;}.sb-bike-footnote{font-size:10px;line-height:1.5;margin:10px 0 0;}
 @media(prefers-reduced-motion:reduce){.sb-bike-speedometer *{animation:none!important;transition:none!important;}}
+
+/* Map pins: CSP-compatible original marker styling. */
+.sb-venue-marker-inner{width:36px;height:36px;border-radius:12px;background:var(--sb-elite-accent,#bef264);color:#0f172a;border:2px solid white;display:grid;place-items:center;font-weight:900;box-shadow:0 3px 12px #0006}
