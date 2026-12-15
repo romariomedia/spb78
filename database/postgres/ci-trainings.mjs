@@ -137,9 +137,14 @@ try{
  assert.equal(new Date(starts.find(x=>x.id===east.id).starts_at).toISOString(),'2026-12-14T23:00:00.000Z');
  assert.equal(new Date(starts.find(x=>x.id===west.id).starts_at).toISOString(),'2026-12-14T17:00:00.000Z');
  await service.checkin(owner,{trainingId:east.id,lat:eastern.lat,lng:eastern.lng});
+ await deny(service.complete(owner,{trainingId:east.id}),'TRAINING_NOT_STARTED');
+ await deny(service.update(owner,{trainingId:east.id,training:{...eastern,time:'10:00'}}),'TRAINING_CHECKIN_LOCKED');
+ await service.update(owner,{trainingId:east.id,training:{...eastern,title:'Updated title only'}});
  await service.checkin(owner,{trainingId:west.id,lat:training.lat,lng:training.lng});
  clock=Date.parse('2026-12-14T21:00:00Z');
  await deny(service.complete(owner,{trainingId:west.id}),'TRAINING_CLOSED');
+ await deny(service.complete(owner,{trainingId:east.id}),'TRAINING_NOT_STARTED');
+ clock=Date.parse('2026-12-14T23:01:00Z');
  await service.complete(owner,{trainingId:east.id});
  await service.credit(owner,{trainingId:east.id,source:'organizer-completion'});
  assert.equal((await service.weeklyCredits(owner)).completed,2);
@@ -149,6 +154,11 @@ try{
  const incomplete=await service.weeklyCredits(other);assert.equal(incomplete.completed,null);assert.equal(incomplete.knownCompleted,0);assert.equal(incomplete.complete,false);
  clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
+ await service.membership(member,{trainingId:cancelled.id,joined:true});
+ await service.checkin(member,{trainingId:cancelled.id,lat:training.lat,lng:training.lng});
+ await service.membership(member,{trainingId:cancelled.id,joined:false});
+ await service.membership(member,{trainingId:cancelled.id,joined:true});
+ assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[cancelled.id,member])).rows[0].checked_in_at,null);
  await service.cancel(owner,{trainingId:cancelled.id});
  assert.equal((await service.messages(owner,{trainingId:cancelled.id})).archived,true);
  console.log('Training lifecycle, concurrent capacity and credit, geolocation, ratings, chat isolation and archives verified');

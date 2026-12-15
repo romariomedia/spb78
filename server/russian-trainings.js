@@ -92,6 +92,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const ids=await members(db,trainingId);
    if(r.status==='completed')return {training:view(r,ids)};
    if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   if(!r.starts_at||Date.parse(r.starts_at)>now())throw fail('TRAINING_NOT_STARTED',409);
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at)throw fail('TRAINING_CHECKIN_REQUIRED',409);
    const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(now()).toISOString()})])).rows[0];
@@ -258,6 +259,8 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(d.participantsMax<ids.length)throw fail('TRAINING_FULL',409);
    // Do not invalidate existing participants by changing eligibility or city.
    if(ids.length>1&&(d.participantGender!==r.gender_filter||d.cityId!==r.source_payload.cityId))throw fail('TRAINING_ACCESS_DENIED',409);
+   const scheduleChanged=trainingStart(d)!==Date.parse(r.starts_at)||d.lat!==Number(r.latitude)||d.lng!==Number(r.longitude)||d.venueId!==(r.venue_id||'')||d.address!==(r.source_payload.address||'');
+   if(scheduleChanged&&(await db.query("SELECT 1 FROM sb78.training_members WHERE training_id=$1 AND status='joined' AND checked_in_at IS NOT NULL LIMIT 1",[trainingId])).rowCount)throw fail('TRAINING_CHECKIN_LOCKED',409);
    const payload={...d,requestFingerprint:r.source_payload.requestFingerprint};
    const updated=(await db.query("UPDATE sb78.trainings SET title=$2,sport=$3,description=$4,starts_at=$5,venue_id=$6,latitude=$7,longitude=$8,gender_filter=$9,source_payload=$10::jsonb,updated_at=now() WHERE id=$1 RETURNING *",[trainingId,d.title,d.sport,d.description,new Date(trainingStart(d)),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify(payload)])).rows[0];
    return {training:view(updated,ids)};
@@ -293,7 +296,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
     else {const owner=await user(db,r.owner_user_id);if((u.raw_profile?.blockedUserIds||[]).includes(owner.id)||(owner.raw_profile?.blockedUserIds||[]).includes(uid))throw fail('TRAINING_ACCESS_DENIED',403);}
     if(r.gender_filter&&r.gender_filter!=='any'&&(u.gender!==r.gender_filter||u.raw_profile?.genderSet===false))throw fail('TRAINING_ACCESS_DENIED',403);
     const max=r.source_payload.participantsMax;if(!Number.isInteger(max)||ids.length>=max)throw fail('TRAINING_FULL',409);
-    await db.query("INSERT INTO sb78.training_members(training_id,user_id) VALUES($1,$2) ON CONFLICT(training_id,user_id) DO UPDATE SET status='joined',joined_at=now()",[trainingId,uid]);
+    await db.query("INSERT INTO sb78.training_members(training_id,user_id) VALUES($1,$2) ON CONFLICT(training_id,user_id) DO UPDATE SET status='joined',joined_at=now(),checked_in_at=NULL",[trainingId,uid]);
    }else await db.query("UPDATE sb78.training_members SET status='left' WHERE training_id=$1 AND user_id=$2",[trainingId,uid]);
    await syncChat(db,trainingId);
    return {joined,participantIds:await members(db,trainingId)};
