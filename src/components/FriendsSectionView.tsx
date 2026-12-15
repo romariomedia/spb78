@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { AvatarImage } from './AvatarImage';
 import { motion } from 'framer-motion';
 import { UserPlus, UserCheck, UserX, MessageCircle, Users2, Lock } from 'lucide-react';

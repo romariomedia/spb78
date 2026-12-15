@@ -10,13 +10,13 @@ import { sharedSports, visibleMatches } from '../lib/elitePeople';
 export type PeopleSection = 'search' | 'matches' | 'friends';
 export type PeopleMode = 'cards' | 'map' | 'nearby';
 
-export function ElitePeopleNav({section, onChange, matchCount, requestCount,matchLabel='Совпадения'}: {section:PeopleSection; onChange:(value:PeopleSection)=>void; matchCount:number; requestCount:number;matchLabel?:string}) {
+export function ElitePeopleNav({section, onChange, matchCount, requestCount}: {section:PeopleSection; onChange:(value:PeopleSection)=>void; matchCount:number; requestCount:number}) {
   return <header className="sb-people-header">
     <div className="sb-people-kicker"><span/> SPORTBUDDY<span className="sb-people-kicker-brand">78</span> / COMMUNITY</div>
     <h1 className="sb-elite-heading">ЛЮДИ</h1>
     <p>Найди своих. Тренируйтесь вместе.</p>
     <nav aria-label="Раздел Люди" className="sb-elite-segments sb-people-segments">
-      {([['search','Знакомства',0],['matches',matchLabel,matchCount],['friends','Друзья',requestCount]] as const).map(([id,label,count])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>onChange(id)}>{label}{count>0&&<span className="sb-people-count">{count}</span>}</button>)}
+      {([['search','Знакомства',0],['matches','Совпадения',matchCount],['friends','Друзья',requestCount]] as const).map(([id,label,count])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>onChange(id)}>{label}{count>0&&<span className="sb-people-count">{count}</span>}</button>)}
     </nav>
   </header>;
 }
@@ -78,9 +78,9 @@ export function EliteMatches({user,allUsers,loading,onSearch,onOpen,onChat,isPre
   return <EliteMatchesView matches={visibleMatches(user,allUsers)} loading={loading} onSearch={onSearch} onOpen={onOpen} onChat={onChat} isPremium={isPremium} image={m=>avatarUrl(m.avatar,160)}/>;
 }
 export type PeoplePreview={id:string;name:string;sports:string[];avatar?:string;locationName?:string;totalWorkouts?:number;dailyMedalStreak?:number;subscriptionPlan?:string};
-export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSearch,onOpen,onChat,isPremium,image,busy=false,matchLabel='Совпадения'}:{matches:T[];loading:boolean;onSearch:()=>void;onOpen:(u:T)=>void;onChat:(u:T)=>void;isPremium:boolean;image:(u:T)=>string|undefined;busy?:boolean;matchLabel?:string}){
+export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSearch,onOpen,onChat,isPremium,image,busy=false}:{matches:T[];loading:boolean;onSearch:()=>void;onOpen:(u:T)=>void;onChat:(u:T)=>void;isPremium:boolean;image:(u:T)=>string|undefined;busy?:boolean}){
   return <section className="sb-people-matches">
-    <div className="sb-elite-card sb-people-match-intro"><Heart size={24} aria-hidden/><div><h2 className="sb-elite-heading">{matchLabel}</h2><p>Взаимные симпатии — повод для совместной тренировки.</p></div></div>
+    <div className="sb-elite-card sb-people-match-intro"><Heart size={24} aria-hidden/><div><h2 className="sb-elite-heading">Совпадения</h2><p>Взаимные симпатии — повод для совместной тренировки.</p></div></div>
     {!matches.length&&!loading&&<ElitePeopleEmpty title="Пока нет доступных совпадений" description="Продолжи знакомиться со спортсменами своего города." action="Продолжить поиск" onAction={onSearch}/>}
     {loading&&<p role="status" className="sb-people-note">Загружаем анкеты…</p>}
     {matches.map(m=><article key={m.id} className="sb-elite-card sb-people-match-row">
