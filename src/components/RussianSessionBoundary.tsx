@@ -7,7 +7,8 @@ import type {RussianTransport} from '../services/russianSessionTransport';
  * legacy components still contain Firebase effects and local mirrors. */
 export function RussianSessionBoundary({auth,request,children,showSessionHeader=true}:{auth:RussianAuthController;request:RussianTransport;showSessionHeader?:boolean;children:(account:RussianAccount,modules:RussianModules)=>ReactNode}){
  const account=useSyncExternalStore(auth.subscribe,auth.getAccount,auth.getAccount);
- const modules=useMemo(()=>account?createRussianModules({auth,account,request}):null,[auth,account,request]);
+ const uid=account?.uid,sessionId=account?.sessionId;
+ const modules=useMemo(()=>uid&&sessionId?createRussianModules({auth,account:{uid,sessionId},request}):null,[auth,uid,sessionId,request]);
  if(!account||!modules)return <RussianAuthScreen auth={auth}/>;
  return <section key={modules.scopeKey}>{showSessionHeader&&<div className="flex justify-between items-center"><span>{account.name} · {account.city}</span><button className="sb-profile-outline" onClick={()=>{auth.logout();}}>Выйти</button></div>}{children(account,modules)}</section>;
 }

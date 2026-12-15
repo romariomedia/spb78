@@ -31,3 +31,17 @@ test('logout invalidates late login and refresh results',async()=>{
  let finish;const pending=new Promise(r=>{finish=r;});const f=fixture({'/auth/login':()=>pending});const attempt=f.login();await new Promise(r=>setImmediate(r));f.auth.logout();finish(json(tokens));await assert.rejects(attempt,/Сессия изменилась/);assert.equal(f.auth.getAccount(),null);
  let done;const refreshing=new Promise(r=>{done=r;});const g=fixture({'/auth/refresh':()=>refreshing});await g.login();g.advance(3550000);const request=g.auth.session();await new Promise(r=>setImmediate(r));g.auth.logout();done(json(tokens));await assert.rejects(request);assert.equal(g.auth.getAccount(),null);
 });
+
+test('revalidation updates canonical profile metadata without changing session generation',async()=>{
+ let me={uid:'one',name:'Иван',city:'Санкт-Петербург'};
+ const f=fixture({'/auth/me':()=>json(me)});
+ await f.login();const prior=await f.auth.session();let notifications=0;const off=f.auth.subscribe(()=>notifications++);
+ me={...me,city:'Хабаровск'};await f.auth.revalidate();assert.equal(f.auth.getAccount().city,'Хабаровск');assert.equal((await f.auth.session()).sessionId,prior.sessionId);assert.equal(notifications,1);
+ await f.auth.revalidate();assert.equal(notifications,1);
+ me={...me,name:'fixture@example.test'};await f.auth.revalidate();assert.equal(f.auth.getAccount().name,'Спортсмен');off();
+});
+test('late profile revalidation cannot overwrite a later login',async()=>{
+ let finish,mode='initial';const delayed=new Promise(r=>{finish=r;});
+ const f=fixture({'/auth/me':()=>mode==='delayed'?delayed:json({uid:'one',name:'Иван',city:'Санкт-Петербург'})});
+ await f.login();mode='delayed';const old=f.auth.revalidate();await new Promise(r=>setImmediate(r));f.auth.logout();mode='initial';await f.login();const current=f.auth.getAccount();finish(json({uid:'one',name:'Старое имя',city:'Хабаровск'}));await assert.rejects(old,/Сессия изменилась/);assert.equal(f.auth.getAccount(),current);
+});

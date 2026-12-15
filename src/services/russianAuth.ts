@@ -41,11 +41,18 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
   if(typeof expires!=='number'||!Number.isFinite(expires)||expires<=0||expires>86400)throw invalid();
   return {uid:uid(r.uid),sessionId,accessToken:token(r.accessToken),refreshToken:token(r.refreshToken),expiresAt:now()+expires*1000};
  }
+ function accountFrom(me:Record<string,unknown>,next:RussianClientSession):RussianAccount{
+  if(me.uid!==next.uid||typeof me.name!=='string'||!me.name.trim()||me.name.length>180||typeof me.city!=='string'||!me.city.trim()||me.city.length>220)throw invalid();
+  // Never render an e-mail address as a person's display name. Legacy
+  // placeholders are not treated as a reason to require registration again.
+  const name=normalizePersonName(me.name);
+  return {uid:next.uid,sessionId:next.sessionId,name:isUsablePersonName(name)?name:'Спортсмен',city:me.city.trim()};
+ }
  async function establish(r:Record<string,unknown>,epoch:number,signal?:AbortSignal){
   const next=parse(r,newId());
   const me=await call('/auth/me',null,epoch,next.accessToken,signal);
-  if(me.uid!==next.uid||typeof me.name!=='string'||!me.name.trim()||me.name.length>180||typeof me.city!=='string'||!me.city.trim()||me.city.length>220)throw invalid();
-  guard(epoch,signal);tokens=next;account={uid:next.uid,sessionId:next.sessionId,name:me.name,city:me.city};intent=null;emit();return account;
+  const verified=accountFrom(me,next);
+  guard(epoch,signal);tokens=next;account=verified;intent=null;emit();return account;
  }
  async function refresh():Promise<Tokens|null>{
   const current=tokens;if(!current)return null;
@@ -97,9 +104,9 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
    return establish(r,epoch,signal);
   },
   async revalidate(signal?:AbortSignal){
-   const s=await session();if(!s)return null;
    const epoch=generation;
-   try{const r=await call('/auth/me',null,epoch,s.accessToken,signal);if(r.uid!==s.uid)throw invalid();return account;}
+   const s=await session();guard(epoch,signal);if(!s)return null;
+   try{const r=await call('/auth/me',null,epoch,s.accessToken,signal),next=accountFrom(r,s);guard(epoch,signal);if(account?.sessionId!==s.sessionId)throw changed();if(account.name!==next.name||account.city!==next.city){account=next;emit();}return account;}
    catch(e){if(epoch===generation&&e instanceof RussianAuthError&&[401,403,404].includes(e.status))clear();throw e;}
   },
   logout(){clear();}

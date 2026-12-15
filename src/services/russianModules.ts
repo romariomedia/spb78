@@ -19,7 +19,7 @@ import {createRussianMessagingClient} from './russianMessaging';
 import {createRussianPushClient} from './russianPush';
 /** One module bundle per login, not per token rotation. Stale bundles
  * cannot silently adopt a later login, even for the same user. */
-export function createRussianModules({auth,account,request,analyticsAllowed=()=>false}:{auth:RussianAuthController;account:RussianAccount;request:RussianTransport;analyticsAllowed?:()=>boolean}){
+export function createRussianModules({auth,account,request,analyticsAllowed=()=>false}:{auth:RussianAuthController;account:Pick<RussianAccount,'uid'|'sessionId'>;request:RussianTransport;analyticsAllowed?:()=>boolean}){
  const {uid,sessionId}=account;
  const session=async()=>{const s=await auth.session();return s?.uid===uid&&s.sessionId===sessionId?s:null;};
  const options={uid,sessionId,session,request};
