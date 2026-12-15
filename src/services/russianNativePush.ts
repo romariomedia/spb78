@@ -1,3 +1,4 @@
+import {russianPushDestination,type PushDestination} from './russianPushDestination';
 import {Capacitor} from '@capacitor/core';
 import {PushNotifications} from '@capacitor/push-notifications';
 import {createPushOperationQueue} from '../../shared/push-operation-queue.js';
@@ -7,7 +8,7 @@ export const androidPushAvailable=()=>Capacitor.isNativePlatform()&&Capacitor.ge
 type Driver=Pick<typeof PushNotifications,'checkPermissions'|'requestPermissions'|'createChannel'|'addListener'|'register'|'unregister'|'removeAllDeliveredNotifications'>;
 type State={scope:string;status:'off'|'busy'|'on'|'error';notice:string};
 export function createRussianNativePush({auth,available,driver=PushNotifications}:{auth:Pick<RussianAuthController,'getAccount'|'subscribe'>;available:boolean;driver?:Driver}){
- const queue=createPushOperationQueue(),listeners=new Set<()=>void>();let state:State={scope:'',status:'off',notice:''},bound:RussianModules|null=null,nativeTouched=false;
+ const queue=createPushOperationQueue(),listeners=new Set<()=>void>();let action:PushDestination|null=null;const seen=new Set<string>();let state:State={scope:'',status:'off',notice:''},bound:RussianModules|null=null,nativeTouched=false;
  const emit=(s:State)=>{state=s;for(const fn of listeners)fn();};
  const scope=()=>{const a=auth.getAccount();return a?'supabase:'+a.uid+':'+a.sessionId:'';};
  const current=(m:RussianModules,epoch:number)=>scope()===m.scopeKey&&queue.generation===epoch;
@@ -23,8 +24,14 @@ export function createRussianNativePush({auth,available,driver=PushNotifications
   if(failed)throw Error('Отключение уведомлений подтверждено не полностью.');
  }
  let lastScope=scope();
- auth.subscribe(()=>{const next=scope();if(next===lastScope)return;lastScope=next;queue.invalidate();const old=bound;bound=null;emit({scope:next,status:'off',notice:''});if(available&&(old||nativeTouched))void queue.enqueue(()=>cleanup(old)).catch(()=>{});});
+ auth.subscribe(()=>{const next=scope();if(next===lastScope)return;lastScope=next;action=null;seen.clear();queue.invalidate();const old=bound;bound=null;emit({scope:next,status:'off',notice:''});if(available&&(old||nativeTouched))void queue.enqueue(()=>cleanup(old)).catch(()=>{});});
+ if(available)void driver.addListener('pushNotificationActionPerformed',event=>{
+  const account=auth.getAccount(),destination=russianPushDestination(event.notification.data,account?.uid??'');
+  if(!account||!destination||seen.has(destination.eventId))return;
+  if(seen.size>=100)seen.delete(seen.values().next().value!);seen.add(destination.eventId);action=destination;for(const fn of listeners)fn();
+ }).catch(()=>{});
  return {
+  getAction:()=>action,consumeAction(eventId:string){if(action?.eventId===eventId){action=null;for(const fn of listeners)fn();}},
   available,getSnapshot:()=>state,subscribe(fn:()=>void){listeners.add(fn);return()=>{listeners.delete(fn);};},
   enable(m:RussianModules){const epoch=queue.generation;return queue.enqueue(async()=>{
    if(!available||!current(m,epoch))throw Error('Android-уведомления недоступны.');bound=m;emit({scope:m.scopeKey,status:'busy',notice:''});

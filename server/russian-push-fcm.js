@@ -21,7 +21,7 @@ export function createRussianFcmDelivery({devices,messaging,now=Date.now}){
   const result=await messaging.sendEachForMulticast({
    tokens:entries.map(d=>d.token),
    notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':(kind==='city_message'||kind==='training_message')?'Новое сообщение в группе':'Новое сообщение'},
-   data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:kind==='city_message'?{meetingId:event.meetingId,messageId:event.messageId}:kind==='training_message'?{trainingId:event.trainingId,messageId:event.messageId}:{messageId:String(event.messageId)})},
+   data:{eventId:String(event.eventId),recipient:String(event.recipientUserId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:kind==='city_message'?{meetingId:event.meetingId,messageId:event.messageId}:kind==='training_message'?{trainingId:event.trainingId,messageId:event.messageId}:{messageId:String(event.messageId),...(typeof event.chatId==='string'&&/^direct_[a-f0-9]{64}$/.test(event.chatId)?{chatId:event.chatId}:{})})},
    android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId),icon:'ic_stat_sportbuddy',channelId:'sportbuddy',visibility:'private'}},
    webpush:{notification:{tag:String(event.eventId),icon:'https://sportbuddy78.pro/notification-brand-v1.png',badge:'https://sportbuddy78.pro/notification-badge-v1.png'}}
   });

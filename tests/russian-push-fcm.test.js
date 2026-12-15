@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {createRussianFcmDelivery} from '../server/russian-push-fcm.js';
-const event={recipientUserId:'synthetic-user',eventId:'synthetic-event',messageId:'synthetic-message',text:'private'};
+const event={recipientUserId:'synthetic-user',eventId:'synthetic-event',messageId:'synthetic-message',text:'PRIVATE_FIXTURE_SECRET_123'};
 test('FCM sends generic notification and revokes invalid device',async()=>{
  const revoked=[];
  const devices={tokens:async()=>[{token:'device-a',platform:'android'},{token:'device-b',platform:'web'}],revoke:async(...args)=>revoked.push(args)};
@@ -14,7 +14,7 @@ test('FCM sends generic notification and revokes invalid device',async()=>{
   assert.equal(payload.android.notification.icon,'ic_stat_sportbuddy');
   assert.equal(payload.webpush.notification.icon,'https://sportbuddy78.pro/notification-brand-v1.png');
   assert.equal(payload.webpush.notification.badge,'https://sportbuddy78.pro/notification-badge-v1.png');
-  assert.ok(!JSON.stringify(payload).includes('private'));
+  assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));
   return {successCount:1,responses:[{success:true},{success:false,error:{code:'messaging/registration-token-not-registered'}}]};
  }};
  assert.deepEqual(await createRussianFcmDelivery({devices,messaging})(event),{delivered:1});
@@ -38,12 +38,12 @@ test('booking FCM uses status-specific generic copy and no personal data',async(
   bodies.push(payload.notification.body);
   assert.equal(payload.data.kind,'trainer_booking');
   assert.equal(payload.data.bookingEventId,'synthetic-booking-event');
-  assert.ok(!JSON.stringify(payload).includes('private'));
+  assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));
   assert.equal('messageId' in payload.data,false);
   return {successCount:1,responses:[{success:true}]};
  }};
  const deliver=createRussianFcmDelivery({devices,messaging});
- for(const bookingStatus of ['pending','accepted','rejected','cancelled'])await deliver({...event,kind:'trainer_booking',bookingStatus,bookingEventId:'synthetic-booking-event',note:'private'});
+ for(const bookingStatus of ['pending','accepted','rejected','cancelled'])await deliver({...event,kind:'trainer_booking',bookingStatus,bookingEventId:'synthetic-booking-event',note:'PRIVATE_FIXTURE_SECRET_123'});
  assert.equal(new Set(bodies).size,4);
  await assert.rejects(deliver({...event,kind:'trainer_booking',bookingStatus:'invalid',bookingEventId:'synthetic-booking-event'}),/Invalid booking push event/);
 });
@@ -57,9 +57,11 @@ test('approved notification artwork and transparent badge are valid local PNGs',
  assert.equal(b.format,'png');assert.equal(b.width,96);assert.equal(b.height,96);assert.equal(b.hasAlpha,true);
 });
 
-test('training message push contains only generic copy and opaque routing ids',async()=>{const devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.notification.body,'Новое сообщение в группе');assert.deepEqual(payload.data,{eventId:event.eventId,kind:'training_message',trainingId:'tr_fixture',messageId:event.messageId});assert.ok(!JSON.stringify(payload).includes('private'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});assert.deepEqual(await deliver({...event,kind:'training_message',trainingId:'tr_fixture'}),{delivered:1});await assert.rejects(deliver({...event,kind:'training_message'}),/Invalid training push event/);});
+test('training message push contains only generic copy and opaque routing ids',async()=>{const devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.notification.body,'Новое сообщение в группе');assert.deepEqual(payload.data,{eventId:event.eventId,recipient:event.recipientUserId,kind:'training_message',trainingId:'tr_fixture',messageId:event.messageId});assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});assert.deepEqual(await deliver({...event,kind:'training_message',trainingId:'tr_fixture'}),{delivered:1});await assert.rejects(deliver({...event,kind:'training_message'}),/Invalid training push event/);});
 
 test('partial FCM retry targets only unconfirmed devices within the same worker',async()=>{
  const calls=[],devices={tokens:async()=>[{token:'first',platform:'android'},{token:'second',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{calls.push(payload.tokens);assert.equal(payload.android.notification.channelId,'sportbuddy');return calls.length===1?{successCount:1,responses:[{success:true},{success:false,error:{code:'messaging/server-unavailable'}}]}:{successCount:1,responses:[{success:true}]};}};
  const deliver=createRussianFcmDelivery({devices,messaging});await assert.rejects(deliver(event),/FCM delivery incomplete/);assert.deepEqual(await deliver(event),{delivered:2});assert.deepEqual(calls,[['first','second'],['second']]);
 });
+
+test('direct notification carries account-bound opaque chat ID and no message text',async()=>{const chatId='direct_'+'a'.repeat(64),devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.data.recipient,event.recipientUserId);assert.equal(payload.data.chatId,chatId);assert.equal(payload.android.notification.visibility,'private');assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};await createRussianFcmDelivery({devices,messaging})({...event,chatId});});
