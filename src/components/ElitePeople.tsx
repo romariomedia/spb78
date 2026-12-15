@@ -10,21 +10,21 @@ import { sharedSports, visibleMatches } from '../lib/elitePeople';
 export type PeopleSection = 'search' | 'matches' | 'friends';
 export type PeopleMode = 'cards' | 'map' | 'nearby';
 
-export function ElitePeopleNav({section, onChange, matchCount, requestCount}: {section:PeopleSection; onChange:(value:PeopleSection)=>void; matchCount:number; requestCount:number}) {
+export function ElitePeopleNav({section, onChange, matchCount, requestCount,matchLabel='Совпадения'}: {section:PeopleSection; onChange:(value:PeopleSection)=>void; matchCount:number; requestCount:number;matchLabel?:string}) {
   return <header className="sb-people-header">
     <div className="sb-people-kicker"><span/> SPORTBUDDY<span className="sb-people-kicker-brand">78</span> / COMMUNITY</div>
     <h1 className="sb-elite-heading">ЛЮДИ</h1>
     <p>Найди своих. Тренируйтесь вместе.</p>
     <nav aria-label="Раздел Люди" className="sb-elite-segments sb-people-segments">
-      {([['search','Знакомства',0],['matches','Совпадения',matchCount],['friends','Друзья',requestCount]] as const).map(([id,label,count])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>onChange(id)}>{label}{count>0&&<span className="sb-people-count">{count}</span>}</button>)}
+      {([['search','Знакомства',0],['matches',matchLabel,matchCount],['friends','Друзья',requestCount]] as const).map(([id,label,count])=><button key={id} type="button" aria-pressed={section===id} onClick={()=>onChange(id)}>{label}{count>0&&<span className="sb-people-count">{count}</span>}</button>)}
     </nav>
   </header>;
 }
 
-export function ElitePeopleControls({sports, sport, mode, onSport, onMode}: {sports:string[];sport:string;mode:PeopleMode;onSport:(s:string)=>void;onMode:(m:PeopleMode)=>void}) {
+export function ElitePeopleControls({sports, sport, mode, onSport, onMode,enabledModes=['cards','map','nearby']}: {sports:string[];sport:string;mode:PeopleMode;onSport:(s:string)=>void;onMode:(m:PeopleMode)=>void;enabledModes?:readonly PeopleMode[]}) {
   return <div id="sb-discover-controls" className="sb-elite-card sb-people-controls">
     <div className="sb-elite-segments sb-people-segments" aria-label="Способ поиска">
-      {([{id:'cards',label:'Анкеты',Icon:Users},{id:'map',label:'Карта',Icon:Map},{id:'nearby',label:'Рядом',Icon:Radar}] as const).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>onMode(id)}><Icon size={15} aria-hidden/>{label}</button>)}
+      {([{id:'cards',label:'Анкеты',Icon:Users},{id:'map',label:'Карта',Icon:Map},{id:'nearby',label:'Рядом',Icon:Radar}] as const).map(({id,label,Icon})=><button key={id} type="button" aria-pressed={mode===id} disabled={!enabledModes.includes(id)} title={!enabledModes.includes(id)?'Пока недоступно':undefined} onClick={()=>onMode(id)}><Icon size={15} aria-hidden/>{label}</button>)}
     </div>
     <div className="sb-people-filter-label"><Dumbbell size={15} aria-hidden/> Вид спорта</div>
     <div className="sb-people-filters" aria-label="Фильтр по виду спорта">
@@ -75,25 +75,31 @@ export function ElitePeopleEmpty({title,description,action,onAction,disabled=fal
 }
 
 export function EliteMatches({user,allUsers,loading,onSearch,onOpen,onChat,isPremium}: {user:UserProfile;allUsers:UserProfile[];loading:boolean;onSearch:()=>void;onOpen:(u:UserProfile)=>void;onChat:(u:UserProfile)=>void;isPremium:boolean}) {
-  const matches=visibleMatches(user,allUsers);
+  return <EliteMatchesView matches={visibleMatches(user,allUsers)} loading={loading} onSearch={onSearch} onOpen={onOpen} onChat={onChat} isPremium={isPremium} image={m=>avatarUrl(m.avatar,160)}/>;
+}
+export type PeoplePreview={id:string;name:string;sports:string[];avatar?:string;locationName?:string;totalWorkouts?:number;dailyMedalStreak?:number;subscriptionPlan?:string};
+export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSearch,onOpen,onChat,isPremium,image,busy=false,matchLabel='Совпадения'}:{matches:T[];loading:boolean;onSearch:()=>void;onOpen:(u:T)=>void;onChat:(u:T)=>void;isPremium:boolean;image:(u:T)=>string|undefined;busy?:boolean;matchLabel?:string}){
   return <section className="sb-people-matches">
-    <div className="sb-elite-card sb-people-match-intro"><Heart size={24} aria-hidden/><div><h2 className="sb-elite-heading">Совпадения</h2><p>Взаимные симпатии — повод для совместной тренировки.</p></div></div>
+    <div className="sb-elite-card sb-people-match-intro"><Heart size={24} aria-hidden/><div><h2 className="sb-elite-heading">{matchLabel}</h2><p>Взаимные симпатии — повод для совместной тренировки.</p></div></div>
     {!matches.length&&!loading&&<ElitePeopleEmpty title="Пока нет доступных совпадений" description="Продолжи знакомиться со спортсменами своего города." action="Продолжить поиск" onAction={onSearch}/>}
     {loading&&<p role="status" className="sb-people-note">Загружаем анкеты…</p>}
     {matches.map(m=><article key={m.id} className="sb-elite-card sb-people-match-row">
-      <button className="sb-people-person" type="button" onClick={()=>onOpen(m)}><AvatarImage src={avatarUrl(m.avatar,160)} alt="" className="sb-people-avatar"/><span><strong>{m.name}</strong><small>{m.sports.slice(0,3).join(' · ')||'Спортсмен'}</small></span><ChevronRight size={18} aria-hidden/></button>
-      <button type="button" className="sb-elite-action" onClick={()=>onChat(m)}>{isPremium?<ArrowRight size={16} aria-hidden/>:<Lock size={16} aria-hidden/>} Начать общение</button>
+      <button className="sb-people-person" type="button" disabled={busy} onClick={()=>onOpen(m)}><AvatarImage src={image(m)} alt="" className="sb-people-avatar"/><span><strong>{m.name}</strong><small>{m.sports.slice(0,3).join(' · ')||'Спортсмен'}</small></span><ChevronRight size={18} aria-hidden/></button>
+      <button type="button" className="sb-elite-action" disabled={busy} onClick={()=>onChat(m)}>{isPremium?<ArrowRight size={16} aria-hidden/>:<Lock size={16} aria-hidden/>} Начать общение</button>
     </article>)}
   </section>;
 }
 
 export function EliteMatchContent({user,match,isPremium}: {user:UserProfile|null;match:UserProfile;isPremium:boolean}) {
+  return <EliteMatchView user={user?{...user,avatar:avatarUrl(user.avatar,240)}:null} match={{...match,avatar:avatarUrl(match.avatar,240)}} isPremium={isPremium}/>;
+}
+export function EliteMatchView({user,match,isPremium}:{user:PeoplePreview|null;match:PeoplePreview;isPremium:boolean}){
   const sports=sharedSports(user?.sports||[],match.sports);
   return <div className="sb-people-match-content">
     <div className="sb-match-portraits">
-      <AvatarImage src={avatarUrl(user?.avatar,240)} alt={user?.name||'Ваш профиль'} className="sb-match-portrait"/>
+      <AvatarImage src={user?.avatar} alt={user?.name||'Ваш профиль'} className="sb-match-portrait"/>
       <div className="sb-match-connection"><Heart size={28} aria-hidden/></div>
-      <AvatarImage src={avatarUrl(match.avatar,240)} alt={match.name} className="sb-match-portrait"/>
+      <AvatarImage src={match.avatar} alt={match.name} className="sb-match-portrait"/>
     </div>
     <span className="sb-people-match-badge"><Check size={15} aria-hidden/> ВЗАИМНОЕ СОВПАДЕНИЕ</span>
     <h2>{match.name}</h2>
