@@ -1,0 +1,13 @@
+[Unit]
+Description=SportBuddy78 campaign video retirement (isolated stage sample)
+[Service]
+Type=oneshot
+User=sportbuddy-stage
+WorkingDirectory=/opt/sportbuddy78-russian-stage
+EnvironmentFile=/etc/sportbuddy78/russian-stage.env
+ExecStart=/usr/bin/node ops/russian-campaign-video-retirement.mjs --apply
+TimeoutStartSec=2min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

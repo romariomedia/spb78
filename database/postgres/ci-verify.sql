@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>71 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 71)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>72 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 72)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
@@ -100,6 +100,9 @@ BEGIN
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.campaign_video_archive_confirmations','INSERT') OR NOT has_table_privilege('sb78_runtime','sb78.campaign_video_archive_confirmations','SELECT') OR has_table_privilege('sb78_runtime','sb78.campaign_video_archive_confirmations','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_video_archive_confirmations','DELETE') THEN
     RAISE EXCEPTION 'Video archive confirmations must be append-only';
+  END IF;
+  IF NOT has_function_privilege('sb78_runtime','sb78.retire_archived_campaign_videos(integer)','EXECUTE') OR has_function_privilege('anon','sb78.retire_archived_campaign_videos(integer)','EXECUTE') OR has_function_privilege('authenticated','sb78.retire_archived_campaign_videos(integer)','EXECUTE') OR has_function_privilege('service_role','sb78.retire_archived_campaign_videos(integer)','EXECUTE') OR NOT has_table_privilege('sb78_runtime','sb78.campaign_video_retirement_receipts','SELECT') OR has_table_privilege('sb78_runtime','sb78.campaign_video_retirement_receipts','INSERT') OR has_table_privilege('sb78_runtime','sb78.campaign_video_retirement_receipts','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_video_retirement_receipts','DELETE') THEN
+    RAISE EXCEPTION 'Unexpected campaign video retirement privileges';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';
