@@ -26,3 +26,5 @@ test('group history cursor follows oldest returned message and invalidates on re
  assert.equal((await f.client.messages(training.id)).archived,true);
  let finish;const pending=new Promise(r=>{finish=r;});const g=fixture({'/trainings/messages':()=>pending});const run=g.client.messages(training.id);await new Promise(r=>setImmediate(r));g.change({uid:'a',sessionId:'two',accessToken:'new'});finish(json({chatId:'training_'+training.id,archived:false,messages:[m],nextCursor:null}));await assert.rejects(run,/Аккаунт изменился/);
 });
+
+test('home requests the nearest bounded city-specific trainings, rejects mixed city and out-of-order results',async()=>{const f=fixture({'/trainings/home':i=>{assert.equal(JSON.parse(i.body).cityId,'spb');return json({trainings:[training]});}});assert.equal((await f.client.home('spb'))[0].id,training.id);for(const rows of [[{...training,cityId:'khb'}],[training,{...training,id:'earlier',time:'14:00'}],Array.from({length:5},(_,i)=>({...training,id:'tr_'+i}))]){const g=fixture({'/trainings/home':()=>json({trainings:rows})});await assert.rejects(g.client.home('spb'));}});

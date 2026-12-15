@@ -33,6 +33,12 @@ export function createRussianTrainingClient(options:RussianClientOptions){
  const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>object(await api.post(uid,sessionId,path,body,signal));
  const action=async(path:string,id:string,body:Record<string,unknown>,signal?:AbortSignal)=>{const r=training((await post(path,{trainingId:tid(id),...body},signal)).training);if(r.id!==id)throw invalidSocial();return r;};
  return Object.freeze({
+  async home(cityId:CityId,signal?:AbortSignal){
+   if(cityId!=='spb'&&cityId!=='khb')throw invalidSocial();
+   const r=await post('/trainings/home',{cityId},signal),rows=array(r.trainings,4,training);
+   if(new Set(rows.map(t=>t.id)).size!==rows.length||rows.some(t=>t.cityId!==cityId||t.status!=='active')||rows.some((t,i)=>i>0&&trainingStart(t)<trainingStart(rows[i-1]!)))throw invalidSocial();
+   return rows;
+  },
   async list(cityId:CityId,history=false,signal?:AbortSignal){
    if(cityId!=='spb'&&cityId!=='khb'||typeof history!=='boolean')throw invalidSocial();
    const r=await post('/trainings/list',{cityId,history},signal),rows=array(r.trainings,100,training);

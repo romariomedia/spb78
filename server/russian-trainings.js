@@ -57,6 +57,12 @@ export function createRussianTrainingService({pool,now=Date.now}){
   const rows=(await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND (starts_at>$4 OR EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')))) ORDER BY starts_at DESC,id LIMIT 100) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at DESC,s.id",[cityId,history,uid,new Date(now())])).rows;
   return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },
+ async home(uid,{cityId}={}){
+  await user(pool,uid);
+  if(!Object.hasOwn(CITIES,cityId))throw fail('TRAINING_INVALID_REQUEST');
+  const {rows}=await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND starts_at>=$2 ORDER BY starts_at,id LIMIT 4) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at,s.id",[cityId,new Date(now())]);
+  return {trainings:rows.map(r=>view(r,r.participant_ids))};
+ },
  async checkin(uid,{trainingId,lat,lng}={}){
   if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
   return tx(pool,async db=>{

@@ -17,8 +17,13 @@ try{
  assert.deepEqual((await service.list(owner,{cityId:'spb'})).trainings.find(x=>x.id===trainingId).participantIds,[owner]);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"isSuspended\":true}'::jsonb WHERE id=$1",[outsider]);
  await deny(service.list(outsider,{cityId:'spb'}),'TRAINING_ACCOUNT_UNAVAILABLE');
+ await deny(service.home(outsider,{cityId:'spb'}),'TRAINING_ACCOUNT_UNAVAILABLE');
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'isSuspended' WHERE id=$1",[outsider]);
  assert.equal((await service.create(owner,body)).training.id,trainingId);
+ const upcoming=[];for(const time of ['16:00','14:00','17:00','13:00','18:00']){const r=(await service.create(owner,{training:{...training,time},requestId:randomUUID()})).training;ids.push(r.id);upcoming.push(r);}
+ const home=(await service.home(owner,{cityId:'spb'})).trainings;
+ assert.equal(home.length,4);assert.deepEqual(home.map(r=>r.time),['13:00','14:00','15:00','16:00']);
+ for(const r of upcoming)await service.cancel(owner,{trainingId:r.id});
  await deny(service.create(owner,{...body,training:{...training,title:'Changed'}}),'TRAINING_REQUEST_CONFLICT');
  await deny(service.update(member,{trainingId,training}),'TRAINING_ACCESS_DENIED');
  await service.update(owner,{trainingId,training:{...training,title:'Updated training'}});
