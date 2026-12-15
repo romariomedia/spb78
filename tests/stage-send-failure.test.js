@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const b=await build({stdin:{contents:"export {rejectedSend,deniedChat} from './src/stage/stageSendFailure';export {RussianClientError} from './src/services/russianSessionTransport';",resolveDir:process.cwd()},bundle:true,format:'esm',platform:'node',write:false});const {rejectedSend,deniedChat,RussianClientError}=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].text).toString('base64'));
+test('explicit rejection unlocks draft, uncertain failure preserves request key',()=>{for(const [status,code] of [[429,'TRAINING_CHAT_RATE_LIMIT'],[409,'TRAINING_CLOSED'],[403,'SOCIAL_ACCESS_DENIED'],[400,'SOCIAL_INVALID_INPUT'],[429,'CITY_MEETING_LIMIT']])assert.equal(rejectedSend(new RussianClientError(status,code)),true);for(const e of [new Error('network'),new DOMException('abort','AbortError'),new RussianClientError(500,'TRAINING_CLOSED'),new RussianClientError(409,'UNAVAILABLE'),new RussianClientError(429,'UNAVAILABLE')])assert.equal(rejectedSend(e),false);assert.equal(deniedChat(new RussianClientError(403,'SOCIAL_ACCESS_DENIED')),true);});

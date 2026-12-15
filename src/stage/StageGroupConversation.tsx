@@ -6,7 +6,7 @@ import {StageCityReport} from './StageCityReport';
 import {groupMessage,type GroupEntry} from './stageGroupPresentation';
 import type {ChatMessage} from '../lib/types';
 import type {RussianModules} from '../services/russianModules';
-import {RussianClientError} from '../services/russianSessionTransport';
+import {deniedChat,rejectedSend} from './stageSendFailure';
 type TrainingCursor=Awaited<ReturnType<RussianModules['trainings']['messages']>>['nextCursor'];
 type CityCursor=Awaited<ReturnType<RussianModules['cityMeetings']['history']>>['nextCursor'];
 type PageCursor={source:'training';value:NonNullable<TrainingCursor>}|{source:'city';value:NonNullable<CityCursor>};
@@ -14,7 +14,7 @@ export function StageGroupConversation({entry,uid,modules,onBack,onUnread}:{entr
  const [rows,setRows]=useState<ChatMessage[]>([]),[cursor,setCursor]=useState<PageCursor|null>(null),[archived,setArchived]=useState(entry.archived),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[draft,setDraft]=useState(''),[report,setReport]=useState<string|null>(null);
  const background=useRef<AbortController|null>(null),[refreshError,setRefreshError]=useState(false);
  const life=useRef<AbortController|null>(null),lock=useRef(false),pending=useRef<{key:string;text:string}|null>(null),scrollRef=useRef<HTMLDivElement|null>(null);
- async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;background.current?.abort();lock.current=true;setBusy(true);setError('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted){if(e instanceof RussianClientError&&[401,403,404].includes(e.status)){setRows([]);setLoaded(false);setCursor(null);setReport(null);}setError(e instanceof Error?e.message:'Не удалось выполнить запрос.');}}finally{if(!c.signal.aborted){lock.current=false;setBusy(false);}}}
+ async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;background.current?.abort();lock.current=true;setBusy(true);setError('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted){if(deniedChat(e)){pending.current=null;setDraft('');setRows([]);setLoaded(false);setCursor(null);setReport(null);}setError(e instanceof Error?e.message:'Не удалось выполнить запрос.');}}finally{if(!c.signal.aborted){lock.current=false;setBusy(false);}}}
  async function load(s:AbortSignal,before:PageCursor|null=null){
   let page:ChatMessage[],next:PageCursor|null,readOnly:boolean;
   if(entry.source==='training'){
@@ -28,7 +28,7 @@ export function StageGroupConversation({entry,uid,modules,onBack,onUnread}:{entr
   }
   if(s.aborted)return;
   setRows(old=>[...new Map((before?[...page,...old]:page).map(m=>[m.id,m])).values()].sort((a,b)=>a.timestamp-b.timestamp||a.id.localeCompare(b.id)));
-  setCursor(next);setArchived(readOnly);setLoaded(true);setRefreshError(false);
+  setCursor(next);setArchived(readOnly);if(readOnly&&pending.current){pending.current=null;setDraft('');}setLoaded(true);setRefreshError(false);
  }
  useEffect(()=>{const c=new AbortController();life.current=c;void act(s=>load(s));return()=>{c.abort();life.current=null;lock.current=false;};},[modules,entry.id,entry.source]);
  useStageVisibleRefresh(loaded&&!archived,modules.scopeKey+':'+entry.thread.id,8000,async outer=>{
@@ -37,10 +37,10 @@ export function StageGroupConversation({entry,uid,modules,onBack,onUnread}:{entr
   const ctrl=new AbortController();background.current=ctrl;
   const abort=()=>ctrl.abort();if(outer.aborted)abort();else outer.addEventListener('abort',abort,{once:true});
   try{await load(ctrl.signal);if(!ctrl.signal.aborted&&box)requestAnimationFrame(()=>{if(!ctrl.signal.aborted&&scrollRef.current===box)box.scrollTop=box.scrollHeight;});}
-  catch(e){if(!ctrl.signal.aborted){setRefreshError(true);if(e instanceof RussianClientError&&[401,403,404].includes(e.status)){setRows([]);setLoaded(false);setCursor(null);setReport(null);setError('Доступ к переписке изменился.');}}}
+  catch(e){if(!ctrl.signal.aborted){setRefreshError(true);if(deniedChat(e)){setRows([]);setLoaded(false);setCursor(null);setReport(null);setError('Доступ к переписке изменился.');}}}
   finally{outer.removeEventListener('abort',abort);if(background.current===ctrl)background.current=null;}
  });
- function send(){if(!loaded||archived||lock.current||!draft.trim())return;const p=pending.current??{key:crypto.randomUUID(),text:draft.trim()};if(p.text!==draft.trim())return;pending.current=p;void act(async s=>{if(entry.source==='training')await modules.trainings.sendMessage(entry.id,p.key,p.text,s);else await modules.cityMeetings.send(entry.id,p.key,p.text,s);if(!s.aborted){pending.current=null;setDraft('');await load(s);}});}
+ function send(){if(!loaded||archived||lock.current||!draft.trim())return;const p=pending.current??{key:crypto.randomUUID(),text:draft.trim()};if(p.text!==draft.trim())return;pending.current=p;void act(async s=>{try{if(entry.source==='training')await modules.trainings.sendMessage(entry.id,p.key,p.text,s);else await modules.cityMeetings.send(entry.id,p.key,p.text,s);}catch(e){if(!s.aborted&&rejectedSend(e))pending.current=null;throw e;}if(!s.aborted){pending.current=null;setDraft('');await load(s);}});}
  function back(){if(lock.current||pending.current){setError('Сначала подтвердите отправку сообщения.');return;}onBack();}
  const thread={...entry.thread,messages:rows,archivedAt:archived?(entry.thread.archivedAt??entry.thread.createdAt):undefined};
  return <section className="space-y-3">{error&&<p role="alert">{error}</p>}{!loaded?<><button disabled={busy} onClick={back}>К диалогам</button><button disabled={busy} onClick={()=>void act(s=>load(s))}>Загрузить переписку</button>{busy&&<p role="status">Загрузка сообщений…</p>}</>:<EliteChatConversation thread={thread} user={{id:uid,matchIds:[]}} users={[]} scrollRef={scrollRef} offline={refreshError} safetyWarning={null} typingNames={[]} draft={draft} sending={busy} draftLocked={!!pending.current} replyTarget={null} deleteTarget={null} trainings={[]} allowInvitations={false} allowReply={false} allowDelete={false} allowGroupReport hideReceipt onReportMessage={setReport} onBack={back} onReport={()=>{}} onDraft={v=>{if(!lock.current&&!pending.current)setDraft(v);}} onSend={send} onReply={()=>{}} onDeleteTarget={()=>{}} onDelete={()=>{}} onDismissWarning={()=>{}} onTraining={()=>{}}/>}{rows.length>50&&<p className="sb-chat-note">Просмотр ранней истории. Обновите переписку для возврата к последним сообщениям.</p>}{cursor&&<button disabled={busy||!!pending.current} onClick={()=>void act(s=>load(s,cursor))}>Ранние сообщения</button>}<button disabled={busy} onClick={()=>void act(s=>load(s))}>Обновить переписку</button>{pending.current&&<p role="status">Отправка не подтверждена. Повтор использует исходный идентификатор.</p>}{report&&<Modal variant="elite" isOpen onClose={()=>setReport(null)} title="Пожаловаться на сообщение"><StageCityReport modules={modules} meetingId={entry.id} messageId={report} source={entry.source}/></Modal>}</section>;

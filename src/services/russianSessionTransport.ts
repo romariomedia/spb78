@@ -1,7 +1,7 @@
 export type RussianClientSession={uid:string;sessionId:string;accessToken:string};
 export type RussianTransport=(path:string,init:RequestInit)=>Promise<Response>;
 export class RussianClientError extends Error{
- constructor(readonly status:number,readonly code:string){super(status===401?'Войдите в аккаунт заново.':'Не удалось выполнить запрос.');}
+ constructor(readonly status:number,readonly code:string){super(status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');}
 }
 export function createRussianSessionTransport({session,request}:{session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  async function requireSession(uid:string,sessionId:string){
