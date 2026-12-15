@@ -13,8 +13,12 @@ const body={action:'save',id:'test-run',points,early:true,consentVersion:RUN_SYN
 const act=(uid,action,input={})=>runs.action(uid,{action,...input});
 try{
  for(const id of [a,b])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic runner','active')",[id]);
- assert.equal((await runs.courses(a)).courses.length,3);
- assert.ok((await runs.courses(a)).courses.every(c=>c.status==='survey_required'));
+ const catalog=(await runs.courses(a)).courses;
+ assert.equal(catalog.length,4);
+ assert.equal(catalog.filter(c=>c.status==='mapped').length,3);
+ assert.equal(catalog.find(c=>c.id==='alexandriysky').status,'mapped');
+ assert.equal(catalog.find(c=>c.id==='primorsky-victory').status,'survey_required');
+ assert.deepEqual(await act(a,'leaderboard',{courseId:'alexandriysky',courseRevision:'catalog-v1'}),{available:true,entries:[]});
  await assert.rejects(runs.action(a,{...body,consentVersion:'old'}),{code:'RUN_CONSENT_REQUIRED'});
  await assert.rejects(runs.action(a,{...body,meters:5000}),{code:'RUN_INVALID'});
  const pair=await Promise.all([runs.action(a,body),runs.action(a,body)]);

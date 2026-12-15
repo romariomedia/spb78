@@ -1,3 +1,5 @@
+import {BikeSpeedometer} from './BikeSpeedometer';
+import {emptyBikeSpeed,suspendBikeSpeed,updateBikeSpeed,type BikeSpeed} from '../lib/bikeSpeed';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
@@ -74,7 +76,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   const weight=parseEnergyWeight(weightInput);
   function changeActivity(next:GpsActivity){
     if(modeRef.current!=='ready'||nativeRecovering)return;
-    activityRef.current=next;setActivity(next);setRoute(undefined);routeIdRef.current=undefined;setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setError('');
+    activityRef.current=next;setActivity(next);setBikeSpeed(emptyBikeSpeed());setRoute(undefined);routeIdRef.current=undefined;setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setError('');
     if(next==='bike'&&view==='official')setView('start');
   }
   function updateEnergyWeight(value:string){
@@ -145,6 +147,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   const [meters,setMeters]=useState(initialDraft?.run.meters||0);
   const [elapsed,setElapsed]=useState(initialDraft?.run.durationMs||0);
   const [lastAccuracy,setLastAccuracy]=useState<number>();
+  const [bikeSpeed,setBikeSpeed]=useState<BikeSpeed>(emptyBikeSpeed);
   const nativeAvailable=allowNative&&androidRunGpsAvailable();
   const [nativeRecovering,setNativeRecovering]=useState(nativeAvailable);
   const [nativeBikeAvailable,setNativeBikeAvailable]=useState(false);
@@ -186,6 +189,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     for(const p of snapshot.points)if(Number.isSafeInteger(p.at))nativeCursor.current=Math.max(nativeCursor.current,p.at);
     setPoints(merged.points);setMeters(merged.meters);setElapsed(merged.elapsedMs);
     const last=merged.points.at(-1);if(last)setLastAccuracy(last.accuracy);
+    if(activityRef.current==='bike'){const now=Date.now();setBikeSpeed(old=>{if(snapshot.state!=='recording'||snapshot.signalWeak)return suspendBikeSpeed(old);let next=old;for(const p of snapshot.points){if(p.at>(next.fix?.at??0)&&p.at>=now-6000)next=updateBikeSpeed(next,p,now);}return next;});}
     if(merged.points.length!==previous||Date.now()-draftWriteAt.current>=5000)persist();
   }
   async function pollNative(force=false){
@@ -225,7 +229,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   }
   function hold(){
     elapsedRef.current=elapsedNow();beganRef.current=null;setElapsed(elapsedRef.current);
-    stop();changeMode('paused');return persist();
+    stop();setBikeSpeed(suspendBikeSpeed);changeMode('paused');return persist();
   }
   useEffect(()=>{
     if(!nativeAvailable)return;
@@ -289,11 +293,12 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     setBackgroundActive(false);
     if(pointsRef.current[0]&&Date.now()-pointsRef.current[0].at>=MAX_RUN_MS){setError('Достигнут предел продолжительности 24 часа. Завершите активность.');return;}
     if(pointsRef.current.length>=MAX_RUN_POINTS){setError('Достигнут предел GPS-точек. Завершите и сохраните активность.');return;}
-    stop();setError('');setRestored(false);setLastAccuracy(undefined);changeMode('locating');
+    stop();setError('');setRestored(false);setLastAccuracy(undefined);setBikeSpeed(suspendBikeSpeed);changeMode('locating');
     const token=generation.current;active.current=true;segmentRef.current++;
-    const onPosition=(p:{coords:{latitude:number;longitude:number;accuracy:number};timestamp:number})=>{
+    const onPosition=(p:{coords:{latitude:number;longitude:number;accuracy:number;speed?:number|null};timestamp:number})=>{
       if(!active.current||token!==generation.current)return;
       setLastAccuracy(Number.isFinite(p.coords.accuracy)?p.coords.accuracy:undefined);
+      if(activityRef.current==='bike'){const fix={lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,at:p.timestamp,speed:p.coords.speed,segment:segmentRef.current};const now=Date.now();setBikeSpeed(old=>updateBikeSpeed(old,fix,now));}
       const accepted=acceptRunPoint(pointsRef.current,{lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,at:p.timestamp},segmentRef.current,activityRef.current);
       if(!accepted)return;
       segmentRef.current=accepted.point.segment??segmentRef.current;
@@ -305,6 +310,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     };
     const onError=(error?:unknown,fatal=false)=>{
       if(token!==generation.current)return;
+      if(activityRef.current==='bike')setBikeSpeed(suspendBikeSpeed);
       const code=(error as {code?:string|number})?.code;
       if(fatal||code===1||code==='OS-PLUG-GLOC-0003'||code==='OS-PLUG-GLOC-0007'){
         hold();setError('GPS недоступен. Проверьте разрешение на точное местоположение и повторите.');
@@ -374,7 +380,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
   }
   function reset(){
     stop();nativeSession.current=null;setBackgroundActive(false);screenOnly.current=false;nativeCursor.current=0;setCardPhoto(undefined);setCardBackground('city');setMapConsent(false);setCardPreview(null);setCardFormat('square');pointsRef.current=[];metersRef.current=0;elapsedRef.current=0;beganRef.current=null;segmentRef.current=0;runIdRef.current='';routeIdRef.current=undefined;
-    setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setSaved(false);setError('');setDraftError(false);setRestored(false);setLastAccuracy(undefined);changeMode('ready');
+    setBikeSpeed(emptyBikeSpeed());setPoints([]);setMeters(0);setElapsed(0);setResult(undefined);setRoute(undefined);setOfficial(undefined);officialSelection.current=undefined;setRankingOptIn(false);setSaved(false);setError('');setDraftError(false);setRestored(false);setLastAccuracy(undefined);changeMode('ready');
   }
   async function discard(){
     if(nativeControl.current||!window.confirm('Удалить незавершённую активность и её GPS-данные с этого устройства?'))return;
@@ -440,7 +446,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     </>}
     {['locating','running','paused'].includes(mode)&&<>
       <p role="status" className="sb-run-status">{mode==='locating'?'Ищем надёжный GPS-сигнал…':mode==='paused'?'На паузе':'Идёт запись GPS'}{lastAccuracy!==undefined&&` · ±${Math.round(lastAccuracy)} м`}</p>
-      <RunScore meters={meters} duration={elapsed} activity={activity} energyWeightKg={weight}/><Trace points={points} target={official?coursePoints(official):route?.points}/>
+      {bike?<BikeSpeedometer speed={bikeSpeed} mode={mode==='paused'?'paused':mode==='locating'?'locating':'running'} meters={meters} duration={elapsed} accuracy={lastAccuracy} weight={weight}/>:<RunScore meters={meters} duration={elapsed} activity={activity} energyWeightKg={weight}/>}<Trace points={points} target={official?coursePoints(official):route?.points}/>
       <div className="sb-run-buttons">{mode==='paused'?<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play/>Продолжить</button>:<button className="sb-elite-card" type="button" onClick={()=>void pauseCurrent()} disabled={nativeAction||nativeRecovering}><Pause/>Пауза</button>}<button className="sb-elite-card" type="button" onClick={()=>void finish()} disabled={nativeAction||nativeRecovering}><Square/>Завершить</button></div>
       {official&&<button type="button" className="sb-run-discard" onClick={()=>void finish(true)} disabled={nativeAction||nativeRecovering}>Завершить досрочно</button>}
       <p className="sb-elite-muted text-xs">{backgroundActive?'Android записывает GPS в фоне. Остановить запись можно здесь или в системном уведомлении. При остановке системы последние сохранённые точки останутся на устройстве.':nativeSession.current?'Проверяем запуск службы Android…':'При сворачивании запись ставится на паузу, а черновик сохраняется на устройстве.'}</p>

@@ -1575,3 +1575,25 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-entry-install{align-self:flex-end;justify-self:end}
 .sb-entry-install>button{flex:0 0 auto}
 @media(max-width:360px){.sb-entry-auth .sb-entry-browse{font-size:10px;padding-inline:6px}}
+
+/* SB78 BIKE: instrument panel follows the existing athlete accent. */
+.sb-bike-speedometer { padding:14px;overflow:hidden;background:radial-gradient(ellipse at 50% 33%,color-mix(in srgb,var(--sb-elite-accent) 9%,transparent),transparent 65%),var(--sb-elite-card,#151b1d); }
+.sb-bike-speed-head {display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--sb-elite-accent);font-size:11px;font-weight:800;letter-spacing:.08em;}
+.sb-bike-speed-head span,.sb-bike-speed-head small {display:flex;align-items:center;gap:6px;}.sb-bike-speed-head small{font-size:11px;color:var(--sb-elite-muted);letter-spacing:0;}
+.sb-bike-dial{width:min(100%,360px);margin:0 auto;}.sb-bike-dial svg{display:block;width:100%;height:auto;overflow:visible;}
+.sb-bike-ring-track{stroke:color-mix(in srgb,var(--sb-elite-accent) 15%,var(--sb-elite-border));}
+.sb-bike-ring-glow{filter:blur(5px);stroke-opacity:.55;}
+.sb-bike-ring-glow,.sb-bike-ring-value{transition:stroke-dasharray .45s cubic-bezier(.2,.8,.2,1),opacity .3s ease;}
+.sb-bike-tick{stroke:var(--sb-elite-muted);opacity:.45;transition:stroke .3s ease,opacity .3s ease;}.sb-bike-tick.is-active{stroke:var(--sb-elite-accent);opacity:1;}
+.sb-bike-scale{font-size:11px;font-weight:700;fill:var(--sb-elite-muted);}
+.sb-bike-dial-label{font-size:10px;font-weight:700;letter-spacing:2px;fill:var(--sb-elite-muted);}
+.sb-bike-dial-number{font-size:55px;letter-spacing:-2px;font-weight:900;font-variant-numeric:tabular-nums;fill:currentColor;}
+.sb-bike-dial-unit{font-size:13px;font-weight:850;letter-spacing:2px;fill:var(--sb-elite-accent);}
+.sb-bike-speedometer[data-mode="locating"] .sb-bike-ring-track{animation:sb-bike-search 1.8s ease-in-out infinite;}
+.sb-bike-speedometer[data-mode="paused"] .sb-bike-ring-track{opacity:.5;}
+@keyframes sb-bike-search{0%,100%{opacity:.45}50%{opacity:1}}
+.sb-bike-speed-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.sb-bike-speed-stats>div{display:grid;grid-template-columns:17px minmax(0,1fr);align-items:center;gap:4px 7px;padding:12px;border:1px solid var(--sb-elite-border);border-radius:14px;background:color-mix(in srgb,var(--sb-elite-accent) 3%,transparent);}
+.sb-bike-speed-stats svg{color:var(--sb-elite-accent);}.sb-bike-speed-stats small{font-size:9px;font-weight:750;color:var(--sb-elite-muted);letter-spacing:.035em;}
+.sb-bike-speed-stats strong{grid-column:1/-1;font-size:clamp(20px,5vw,27px);font-variant-numeric:tabular-nums;line-height:1.15;white-space:nowrap;}.sb-bike-footnote{font-size:10px;line-height:1.5;margin:10px 0 0;}
+@media(prefers-reduced-motion:reduce){.sb-bike-speedometer *{animation:none!important;transition:none!important;}}
