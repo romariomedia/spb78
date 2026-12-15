@@ -43,7 +43,7 @@ const message=(e:unknown)=>e instanceof RussianClientError&&Object.prototype.has
 export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  const api=createRussianSessionTransport({session,request});
  const get=async(path:string,signal?:AbortSignal)=>obj(await api.get(uid,sessionId,path,signal));
- const post=async(path:string,body:Record<string,unknown>)=>obj(await api.post(uid,sessionId,path,body));
+ const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>obj(await api.post(uid,sessionId,path,body,signal));
  const checkUser=async(user:UserProfile)=>{if(user.id!==uid)throw Error('Аккаунт изменился.');await api.requireSession(uid,sessionId);};
  async function premium(signal?:AbortSignal):Promise<PremiumState>{
   const r=await get('/premium/state',signal);
@@ -58,8 +58,8 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
   const r=await get('/rewards/state',signal);
   return {...inventory(r),totalWorkouts:integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER),boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt)};
  }
- async function loadCodes():Promise<PromoCode[]>{
-  const r=await get('/rewards/promos');
+ async function loadCodes(signal?:AbortSignal):Promise<PromoCode[]>{
+  const r=await get('/rewards/promos',signal);
   if(!Array.isArray(r.promos)||r.promos.length>10000)throw invalid();
   const result=r.promos.map(p=>parsePromo(p,uid));
   if(new Set(result.map(p=>p.code)).size!==result.length)throw invalid();return result;
@@ -72,6 +72,27 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');
    if(p.active!==b.premium||p.beta&&b.boxEnabled||p.betaEndsAt!==b.launchAt)throw Error('Статус изменился. Обновите профиль.');
    return {premium:p,box:b};
+  },
+  async redeemOwn(rawCode:string,signal?:AbortSignal){
+   try{
+    const normalized=code(rawCode.trim().toUpperCase()),p=await premium(signal);
+    if(p.beta)throw Error(errors.SOCIAL_REWARD_NOT_AVAILABLE);
+    const r=await post('/rewards/redeem',{code:normalized},signal);
+    if(r.code!==normalized)throw invalid();
+    return {code:normalized,premiumUntil:date(r.premiumUntil),days:integer(r.days,1,365),title:text(r.title,160)};
+   }catch(e){throw Error(message(e));}
+  },
+  async openOwn(tierIndex:number,signal?:AbortSignal){
+   try{
+    const tier=tiers[tierIndex];if(!Number.isInteger(tierIndex)||!tier)throw invalid();
+    const b=await box(signal);
+    if(!b.boxEnabled||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    const r=await post('/rewards/box',{tierIndex},signal),inv=inventory(r),wonItem=reward(r.reward);
+    if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
+    const promo=r.promo==null?undefined:parsePromo(r.promo,uid);
+    if((wonItem.category==='premium')!==!!promo||promo&&promo.source!=='box')throw invalid();
+    return {...inv,wonItem,promo};
+   }catch(e){throw Error(message(e));}
   },
   async redeem(user:UserProfile,rawCode:string):Promise<RedeemResult>{
    try{
