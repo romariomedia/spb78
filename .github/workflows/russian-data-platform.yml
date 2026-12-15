@@ -96,6 +96,7 @@ jobs:
           NODE
       - name: Test restricted runtime login and synthetic identity
         env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
           SB_MIGRATION_CI: "yes"
           SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres
         run: |

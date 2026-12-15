@@ -1,3 +1,4 @@
+import {createRussianCampaignRetirementHistory} from './russian-campaign-retirement-history.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {PARTNER_MEDIA_GRACE_DAYS} from './russian-partner-media-inventory.js';
 import {normalizeCatalogImage} from './russian-catalog-photos.js';
@@ -22,7 +23,9 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
  }
  const view=r=>({id:r.id,campaignId:r.campaign_id,width:r.width,height:r.height,bytes:Number(r.bytes),createdAt:new Date(r.created_at).toISOString(),isCover:r.is_cover===true});
  const projection='id,campaign_id,width,height,octet_length(content) AS bytes,created_at,is_cover';
+ const retirementHistory=createRussianCampaignRetirementHistory({pool,requireAdmin,now});
  return Object.freeze({
+  retirementHistory:retirementHistory.list,
   async upload(token,campaignId,bytes,mime){
    const email=await auth(token);await campaign(pool,campaignId,true);
    const img=await normalize(bytes,mime);

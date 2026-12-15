@@ -8,6 +8,8 @@ if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool();let at=Date.parse('2026-12-20T12:00:00Z');const now=()=>at;
 const service=createRussianCampaignImages({pool,now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
 try{
+ await assert.rejects(service.retirementHistory('bad'),{code:'ADMIN_ACCESS_DENIED'});
+ const history=await service.retirementHistory('fixture');assert.deepEqual(history.totals,{campaigns:0,images:0,contentBytes:0});assert.deepEqual(history.items,[]);
  const png=await sharp({create:{width:1800,height:1000,channels:3,background:'#344455'}}).png().toBuffer();
  await assert.rejects(service.upload('bad','ci-partner-valid',png,'image/png'),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(service.upload('fixture','ci-partner-expired',png,'image/png'),{code:'ADMIN_PARTNER_CAMPAIGN_ENDED'});

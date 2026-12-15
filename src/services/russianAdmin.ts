@@ -7,6 +7,8 @@ export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';to
 export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string;isCover:boolean};
 export type CampaignStorageState='protected'|'grace'|'awaiting_archive'|'review_candidate';
 export type CampaignArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isCover:boolean}[];confirmation:{id:string;reference:string;confirmedBy:string;confirmedAt:string}|null};
+export type CampaignRetirementRow={confirmationId:string;campaignId:string;campaignName:string;retiredAt:string;imageCount:number;contentBytes:number};
+export type CampaignRetirementReport={asOf:string;graceDays:number;totals:{campaigns:number;images:number;contentBytes:number};items:CampaignRetirementRow[];nextCursor:string|null};
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
@@ -199,6 +201,14 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async confirmCampaignArchive(state:CampaignArchiveState,reference:string,signal?:AbortSignal){
    const next=campaignArchive(await admin('/partners/campaign-images/confirm-archive',{campaignId:id(state.campaignId),endsAt:state.endsAt,manifest:state.manifest,reference:str(reference.trim(),300),confirmed:true},signal),state.campaignId);
    if(!next.confirmation)throw invalid();return next;
+  },
+  async campaignRetirementHistory(after:string|null,signal?:AbortSignal):Promise<CampaignRetirementReport>{
+   const r=await admin('/partners/campaign-images/retirement-history',{after:after===null?null:uuid(after),limit:20},signal),totals=obj(r.totals);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items=r.items.map(value=>{const x=obj(value);return {confirmationId:uuid(x.confirmationId),campaignId:id(x.campaignId),campaignName:str(x.campaignName,180),retiredAt:date(x.retiredAt),imageCount:integer(x.imageCount,1,8),contentBytes:integer(x.contentBytes,12,4194304)};});
+   const nextCursor=r.nextCursor===null?null:uuid(r.nextCursor);
+   if(new Set(items.map(x=>x.confirmationId)).size!==items.length||nextCursor!==null&&(nextCursor===after||nextCursor!==items.at(-1)?.confirmationId))throw invalid();
+   return {asOf:date(r.asOf),graceDays:integer(r.graceDays,1,365),totals:{campaigns:integer(totals.campaigns,items.length,Number.MAX_SAFE_INTEGER),images:integer(totals.images,items.reduce((n,x)=>n+x.imageCount,0),Number.MAX_SAFE_INTEGER),contentBytes:integer(totals.contentBytes,items.reduce((n,x)=>n+x.contentBytes,0),Number.MAX_SAFE_INTEGER)},items,nextCursor};
   },
   async campaignImageSummary(signal?:AbortSignal):Promise<CampaignImageSummary>{
    const r=await admin('/partners/campaign-images/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,Number.MAX_SAFE_INTEGER);
