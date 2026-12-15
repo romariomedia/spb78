@@ -27,4 +27,6 @@ target="$base/$(date -u +%Y%m%dT%H%M%SZ)-${stage##*.}"
 [[ ! -e "$target" ]] || { echo 'BACKUP_DESTINATION_EXISTS' >&2; exit 1; }
 mv -T -- "$stage" "$target"
 trap - EXIT
+# A successful archive remains successful even if the separate receipt fails.
+node "$(dirname "${BASH_SOURCE[0]}")/russian-backup-status.mjs" database "$(stat -c %s "$target/sb78.dump")" || echo 'BACKUP_STATUS_WRITE_FAILED' >&2
 printf 'Backup saved: %s (%s bytes)\n' "$target" "$(stat -c %s "$target/sb78.dump")"

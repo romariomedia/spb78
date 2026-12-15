@@ -1,7 +1,7 @@
 import express from 'express';
 import {resolve} from 'node:path';
 const host='127.0.0.1:3014',origin='http://'+host,upstream='http://127.0.0.1:3012';
-const gets=new Set(['/auth/session','/analytics/dashboard','/storage/dashboard','/business/settings','/rewards/state','/premium/prices']);
+const gets=new Set(['/auth/session','/analytics/dashboard','/storage/dashboard','/diagnostics/dashboard','/business/settings','/rewards/state','/premium/prices']);
 const posts=new Set([
  '/auth/request-otp','/auth/verify-otp','/auth/revoke',
  '/verification/list','/verification/review','/verification/evidence',
@@ -26,6 +26,7 @@ export function createRussianAdminUiGateway({stageKey,dist,catalogDist,fetchImpl
   if(req.get('host')!==host||forwarded.some(h=>req.get(h)!==undefined)||(req.get('origin')!==undefined&&req.get('origin')!==origin)||req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'ADMIN_UI_LOCAL_ONLY'});
   next();
  });
+ app.get('/health',(req,res)=>res.json({status:'ok',stage:'russian-admin-ui',production:false}));
  let uploading=false,active=0;
  app.use('/admin-stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';

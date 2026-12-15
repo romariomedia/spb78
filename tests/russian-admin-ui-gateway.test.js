@@ -8,12 +8,17 @@ test('private admin gateway uses exact routes and server-only key',async()=>{
  const calls=[],app=createRussianAdminUiGateway({stageKey:key,fetchImpl:async(url,init)=>{calls.push({url,init});return new Response('{}',{headers:{'content-type':'application/json'}});}});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
  try{
-  const base='http://127.0.0.1:'+server.address().port+'/admin-stage-api',headers={Host:'127.0.0.1:3014','X-SB78-Admin-UI':'1',Origin:'http://127.0.0.1:3014',Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  const originUrl='http://127.0.0.1:'+server.address().port,base=originUrl+'/admin-stage-api',headers={Host:'127.0.0.1:3014','X-SB78-Admin-UI':'1',Origin:'http://127.0.0.1:3014',Authorization:'Bearer '+token,'Content-Type':'application/json'};
+  assert.equal((await http(originUrl+'/health','GET',headers)).status,200);
+  assert.equal((await http(originUrl+'/health','GET',{...headers,Host:'evil.test'})).status,403);
   assert.equal((await http(base+'/auth/session','GET',headers)).status,200);
   assert.equal(calls[0].url,'http://127.0.0.1:3012/auth/session');assert.equal(calls[0].init.headers['X-SB78-Admin-Stage-Key'],key);
   assert.equal(calls[0].init.headers.Origin,undefined);
   assert.equal((await http(base+'/storage/dashboard','GET',headers)).status,200);assert.equal(calls.at(-1).url,'http://127.0.0.1:3012/storage/dashboard');
   assert.equal((await http(base+'/storage/dashboard','POST',headers,'{}')).status,404);
+  assert.equal((await http(base+'/diagnostics/dashboard','GET',headers)).status,200);assert.equal(calls.at(-1).url,'http://127.0.0.1:3012/diagnostics/dashboard');
+  assert.equal((await http(base+'/diagnostics/dashboard','POST',headers,'{}')).status,404);
+  assert.equal((await http(base+'/diagnostics/dashboard','GET',{...headers,Authorization:''})).status,401);
   for(const extra of [{Host:'evil.test'},{Origin:'https://evil.test'},{'X-Forwarded-For':'127.0.0.1'},{'X-SB78-Admin-Stage-Key':key},{'X-SB78-UI':'1','X-SB78-Admin-UI':''}])assert.equal((await http(base+'/auth/session','GET',{...headers,...extra})).status,403);
   assert.equal((await http(base+'/auth/session','GET',{...headers,Authorization:'Bearer user-jwt'})).status,401);
   assert.equal((await http(base+'/partners/feed','GET',headers)).status,404);

@@ -391,6 +391,19 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
    if(next.subjectType!==place.subjectType||next.subjectId!==place.subjectId||!next.archived||next.published||next.revision!==place.revision+1)throw invalid();return next;
   },
+  async systemDiagnostics(signal?:AbortSignal){
+   const r=await admin('/diagnostics/dashboard',null,signal);
+   if(r.mode!=='read_only'||r.scope!=='runtime_host'||!Array.isArray(r.services)||r.services.length!==5||!Array.isArray(r.backups)||r.backups.length!==2)throw invalid();
+   const n=(v:unknown)=>integer(v,0,Number.MAX_SAFE_INTEGER),nullable=(v:unknown)=>v===null?null:n(v);
+   const oneOf=(v:unknown,keys:string[])=>{const k=str(v,30);if(!keys.includes(k))throw invalid();return k;};
+   const resources=obj(r.resources),cpu=obj(resources.cpu),cores=nullable(cpu.cores),usagePercent=cpu.usagePercent===null?null:num(cpu.usagePercent);
+   if(cores!==null&&cores<1||usagePercent!==null&&(usagePercent>100||cores===null))throw invalid();
+   const capacity=(v:unknown)=>{if(v===null)return null;const x=obj(v),totalBytes=n(x.totalBytes),availableBytes=nullable(x.availableBytes);if(!totalBytes||availableBytes!==null&&availableBytes>totalBytes)throw invalid();return {totalBytes,availableBytes};};
+   const services=r.services.map(v=>{const x=obj(v),status=oneOf(x.status,['ok','unavailable','unknown']),latencyMs=nullable(x.latencyMs);if((status==='ok')!==(latencyMs!==null))throw invalid();return {id:oneOf(x.id,['database','user_api','admin_api','user_ui','admin_ui']),status,latencyMs};});
+   const asOf=date(r.asOf),backups=r.backups.map(v=>{const x=obj(v),completedAt=optionalDate(x.completedAt),bytes=nullable(x.bytes);if((completedAt===null)!==(bytes===null)||bytes===0||completedAt&&Date.parse(completedAt)>Date.parse(asOf)+60000)throw invalid();return {kind:oneOf(x.kind,['database','media']),completedAt,bytes};});
+   if(new Set(services.map(x=>x.id)).size!==5||new Set(backups.map(x=>x.kind)).size!==2)throw invalid();
+   return {asOf,resources:{cpu:{cores,usagePercent},memory:capacity(resources.memory),disk:capacity(resources.disk)},services,backups};
+  },
   async storageDashboard(signal?:AbortSignal){
    const r=await admin('/storage/dashboard',null,signal);
    if(r.mode!=='read_only'||r.vpsDiskBytes!==null||!Array.isArray(r.groups)||r.groups.length!==3||!Array.isArray(r.external)||r.external.length!==3||!Array.isArray(r.jobs)||r.jobs.length!==5)throw invalid();

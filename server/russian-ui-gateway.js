@@ -22,6 +22,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
   if(req.get('host')!==host||req.get('x-forwarded-for')||req.get('x-forwarded-host')||req.get('forwarded')||(req.get('origin')&&req.get('origin')!==origin)||req.get('sec-fetch-site')==='cross-site')return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
   next();
  });
+ app.get('/health',(req,res)=>res.json({status:'ok',stage:'russian-user-ui',production:false}));
  app.get(/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/,async(req,res)=>{
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),10000),abort=()=>ctrl.abort();res.once('close',abort);
   try{const r=await fetchImpl(upstream+'/catalog/photos/'+req.params[0],{headers:{'X-SB78-Stage-Key':stageKey},signal:ctrl.signal,redirect:'error'});
