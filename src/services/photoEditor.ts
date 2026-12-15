@@ -1,9 +1,23 @@
-export type PhotoFilter = 'original' | 'warm' | 'cool' | 'mono';
-export interface PhotoEdits { aspect: 'original' | 'square' | 'portrait' | 'story'; turn: number; zoom: number; x: number; y: number; brightness: number; contrast: number; filter: PhotoFilter }
-export const defaultEdits: PhotoEdits = { aspect: 'original', turn: 0, zoom: 1, x: 50, y: 50, brightness: 100, contrast: 100, filter: 'original' };
+export const photoPresets = {
+ original:{label:'Оригинал',r:1,g:1,b:1,sat:1,contrast:1,light:1,fade:0},
+ warm:{label:'Тепло',r:1.10,g:1.02,b:.90,sat:1,contrast:1,light:1,fade:0},
+ cool:{label:'Прохлада',r:.91,g:1.02,b:1.10,sat:1,contrast:1,light:1,fade:0},
+ mono:{label:'Ч/Б',r:1,g:1,b:1,sat:0,contrast:1,light:1,fade:0},
+ vivid:{label:'Энергия',r:1.03,g:1.01,b:.98,sat:1.34,contrast:1.12,light:1.04,fade:0},
+ golden:{label:'Золотой час',r:1.12,g:1.04,b:.86,sat:1.13,contrast:1.04,light:1.05,fade:.025},
+ cinema:{label:'Кино',r:1.02,g:1.04,b:1.08,sat:.78,contrast:1.28,light:.94,fade:.02},
+ film:{label:'Плёнка',r:1.06,g:1.02,b:.94,sat:.78,contrast:.92,light:1.04,fade:.10},
+ urban:{label:'Город',r:.97,g:1.02,b:1.06,sat:.68,contrast:1.22,light:1.01,fade:.02},
+ frost:{label:'Мороз',r:.92,g:1.03,b:1.15,sat:.91,contrast:1.08,light:1.07,fade:.03},
+ noir:{label:'Нуар',r:1,g:1,b:1,sat:0,contrast:1.38,light:.91,fade:0},
+ soft:{label:'Мягкий свет',r:1.04,g:1.01,b:1.02,sat:.86,contrast:.86,light:1.09,fade:.05}
+} as const;
+export type PhotoFilter=keyof typeof photoPresets;
+export interface PhotoEdits { aspect: 'original' | 'square' | 'portrait' | 'story' | 'landscape'; turn: number; zoom: number; x: number; y: number; brightness: number; contrast: number; filter: PhotoFilter; intensity?: number }
+export const defaultEdits: PhotoEdits = { aspect: 'original', turn: 0, zoom: 1, x: 50, y: 50, brightness: 100, contrast: 100, filter: 'original', intensity: 100 };
 export const filterCss = (e: PhotoEdits) => `brightness(${e.brightness}%) contrast(${e.contrast}%) ${e.filter === 'warm' ? 'sepia(25%) saturate(115%)' : e.filter === 'cool' ? 'saturate(85%) hue-rotate(12deg)' : e.filter === 'mono' ? 'grayscale(1)' : ''}`;
 export function cropRect(width: number, height: number, e: PhotoEdits) {
-  const ratio = e.aspect === 'square' ? 1 : e.aspect === 'portrait' ? 4/5 : e.aspect === 'story' ? 9/16 : width/height;
+  const ratio = e.aspect === 'square' ? 1 : e.aspect === 'portrait' ? 4/5 : e.aspect === 'story' ? 9/16 : e.aspect === 'landscape' ? 16/9 : width/height;
   let w = width, h = w/ratio;
   if (h > height) { h = height; w = h*ratio; }
   w /= e.zoom; h /= e.zoom;
@@ -36,12 +50,11 @@ export function renderPhoto(img: HTMLImageElement, e: PhotoEdits, maxSide = 1600
   // Pixel processing works on mobile browsers that ignore canvas.filter.
   const pixels=ctx.getImageData(0,0,out.width,out.height), d=pixels.data;
   const brightness=e.brightness/100, contrast=e.contrast/100;
+  const p=photoPresets[e.filter], amount=Math.max(0,Math.min(1,(e.intensity??100)/100));
   for(let i=0;i<d.length;i+=4){
-    let red=d[i]!,green=d[i+1]!,blue=d[i+2]!;
-    if(e.filter==='mono'){red=green=blue=.299*red+.587*green+.114*blue;}
-    if(e.filter==='warm'){red*=1.10;green*=1.02;blue*=.90;}
-    if(e.filter==='cool'){red*=.91;green*=1.02;blue*=1.10;}
-    d[i]=((red*brightness)-128)*contrast+128;d[i+1]=((green*brightness)-128)*contrast+128;d[i+2]=((blue*brightness)-128)*contrast+128;
+    const r=d[i]!,g=d[i+1]!,b=d[i+2]!,l=.299*r+.587*g+.114*b;
+    const mix=(v:number,channel:number,gain:number)=>{const colored=(l+(channel-l)*p.sat)*gain;const filtered=((colored*p.light-128)*p.contrast+128)*(1-p.fade)+255*p.fade;return ((v+(filtered-v)*amount)*brightness-128)*contrast+128;};
+    d[i]=mix(r,r,p.r);d[i+1]=mix(g,g,p.g);d[i+2]=mix(b,b,p.b);
   }
   ctx.putImageData(pixels,0,0);rotated.width=rotated.height=1;
   return out;
