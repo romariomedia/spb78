@@ -1,11 +1,18 @@
+import {createHash} from 'node:crypto';
 // The caller supplies an explicitly configured Firebase Messaging instance.
 // No Firebase Auth, Firestore, or default application initialization is used.
 const invalid=new Set(['messaging/registration-token-not-registered','messaging/invalid-registration-token']);
-export function createRussianFcmDelivery({devices,messaging}){
+export function createRussianFcmDelivery({devices,messaging,now=Date.now}){
  if(!devices||typeof messaging?.sendEachForMulticast!=='function')throw Error('Explicit FCM transport required');
+ const partial=new Map(),ttl=86400000,maxEvents=512;
+ const hash=token=>createHash('sha256').update(token).digest('hex');
  return async function deliver(event){
-  const entries=(await devices.tokens(event.recipientUserId)).filter(d=>d.platform==='android'||d.platform==='web');
-  if(!entries.length)return {delivered:0};
+  const at=now(),key=JSON.stringify([event.recipientUserId,event.eventId]);
+  for(const [k,v] of partial)if(v.until<=at)partial.delete(k);
+  const seen=partial.get(key)??{until:at+ttl,sent:new Set()};
+  const entries=(await devices.tokens(event.recipientUserId)).filter(d=>(d.platform==='android'||d.platform==='web')&&!seen.sent.has(hash(d.token)));
+  if(!entries.length){partial.delete(key);return {delivered:seen.sent.size};}
+  if(!partial.has(key)){if(partial.size>=maxEvents)partial.delete(partial.keys().next().value);partial.set(key,seen);}
   const kind=event.kind==='trainer_booking'?'trainer_booking':event.kind==='match'?'match':event.kind==='city_message'?'city_message':event.kind==='training_message'?'training_message':'direct_message';
   const bookingMessages={pending:'Новая заявка на персональную тренировку',accepted:'Заявка на тренировку подтверждена',rejected:'Заявка на тренировку отклонена',cancelled:'Заявка на тренировку отменена'};
   if(kind==='trainer_booking'&&(!Object.hasOwn(bookingMessages,event.bookingStatus)||typeof event.bookingEventId!=='string'||!event.bookingEventId))throw Error('Invalid booking push event');
@@ -15,9 +22,11 @@ export function createRussianFcmDelivery({devices,messaging}){
    tokens:entries.map(d=>d.token),
    notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':(kind==='city_message'||kind==='training_message')?'Новое сообщение в группе':'Новое сообщение'},
    data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:kind==='city_message'?{meetingId:event.meetingId,messageId:event.messageId}:kind==='training_message'?{trainingId:event.trainingId,messageId:event.messageId}:{messageId:String(event.messageId)})},
-   android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId),icon:'ic_stat_sportbuddy'}},
+   android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId),icon:'ic_stat_sportbuddy',channelId:'sportbuddy',visibility:'private'}},
    webpush:{notification:{tag:String(event.eventId),icon:'https://sportbuddy78.pro/notification-brand-v1.png',badge:'https://sportbuddy78.pro/notification-badge-v1.png'}}
   });
+  if(!Array.isArray(result.responses)||result.responses.length!==entries.length)throw Error('FCM delivery incomplete');
+  for(let i=0;i<result.responses.length;i++)if(result.responses[i].success===true)seen.sent.add(hash(entries[i].token));
   let retry=false;
   for(let i=0;i<result.responses.length;i++){
    const response=result.responses[i];
@@ -26,6 +35,6 @@ export function createRussianFcmDelivery({devices,messaging}){
    else retry=true;
   }
   if(retry)throw Error('FCM delivery incomplete');
-  return {delivered:result.successCount};
+  partial.delete(key);return {delivered:seen.sent.size};
  };
 }

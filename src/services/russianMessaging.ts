@@ -1,10 +1,15 @@
 import {createRussianSessionTransport} from './russianSessionTransport';
-import {object,string,identifier,prefixed,boolean,count,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
+import {object,string,identifier,prefixed,boolean,count,number,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 const chatId=(v:unknown)=>prefixed(v,'direct'),messageId=(v:unknown)=>prefixed(v,'dm');
 function message(v:unknown,uid:string,target?:string){
  const r=object(v),senderId=identifier(r.senderId),deletedAt=nullableDate(r.deletedAt);
  if(target&&senderId!==uid&&senderId!==target||deletedAt&&r.text!==null||!deletedAt&&r.text===null)throw invalidSocial();
  return {id:messageId(r.id),senderId,text:deletedAt?null:string(r.text,2000),createdAt:timestamp(r.createdAt),deletedAt,readAt:nullableDate(r.readAt),replyToId:r.replyToId===null?null:messageId(r.replyToId)};
+}
+export type RussianNotificationPreferences={messages:boolean;friends:boolean;trainings:boolean;quiet:boolean;quietStart:number;quietEnd:number};
+function notificationSettings(v:unknown):RussianNotificationPreferences{
+ const r=object(v),hour=(v:unknown)=>{const n=number(v,0,23);if(!Number.isInteger(n))throw invalidSocial();return n;};
+ return {messages:boolean(r.messages),friends:boolean(r.friends),trainings:boolean(r.trainings),quiet:boolean(r.quiet),quietStart:hour(r.quietStart),quietEnd:hour(r.quietEnd)};
 }
 export function createRussianMessagingClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);
@@ -32,6 +37,14 @@ export function createRussianMessagingClient(options:RussianClientOptions){
   async unread(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/unread',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return count(r.unreadCount);},
   async typing(targetUserId:string,typing:boolean,signal?:AbortSignal){const r=await send('/chats/direct/typing',{targetUserId:target(targetUserId),typing:boolean(typing)},signal);if(r.typing!==typing)throw invalidSocial();return chatId(r.chatId);},
   async typingStatus(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/typing-status',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return boolean(r.typing);},
+  async notificationSettings(signal?:AbortSignal){return notificationSettings((await get('/notifications/settings',signal)).settings);},
+  async updateNotificationSettings(patch:Partial<RussianNotificationPreferences>,signal?:AbortSignal){
+   const keys=['messages','friends','trainings','quiet','quietStart','quietEnd'];
+   if(!patch||!Object.keys(patch).length||Object.entries(patch).some(([k,v])=>!keys.includes(k)||(['quietStart','quietEnd'].includes(k)?typeof v!=='number'||!Number.isInteger(v)||v<0||v>23:typeof v!=='boolean')))throw invalidSocial();
+   const settings=notificationSettings((await send('/notifications/settings',{patch},signal)).settings);
+   if(Object.entries(patch).some(([k,v])=>settings[k as keyof RussianNotificationPreferences]!==v))throw invalidSocial();
+   return settings;
+  },
   async notifications(signal?:AbortSignal){
    const r=await get('/notifications/list',signal);
    return array(r.notifications,100,v=>{const n=object(v),kind=n.kind;if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match')throw invalidSocial();return {id:identifier(n.id),actorId:identifier(n.actorId),kind:kind as 'friend_request'|'friend_accepted'|'match',requestId:n.requestId===null?null:identifier(n.requestId),createdAt:timestamp(n.createdAt),readAt:nullableDate(n.readAt)};});

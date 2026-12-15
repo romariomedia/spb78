@@ -22,13 +22,13 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
   assert.equal((await localFetch(base+'/stage-api/matches/state',{headers})).status,200);
   assert.equal(calls[2].url,'http://127.0.0.1:3011/matches/state');
   assert.equal(calls.length,3);
-  for(const path of ['/profiles/nearby','/chats/direct/typing','/chats/direct/typing-status','/complaints','/sport-id/profile','/sport-id/claim','/sport-id/redeem','/sport-id/publication','/sport-id/verification/request','/sport-id/trainers','/sport-id/trainer/save','/sport-id/trainer/submit','/sport-id/trainer/cancel','/sport-id/trainer/services','/sport-id/trainer/bookings/list','/sport-id/trainer/bookings/mutate','/sport-id/trainer/bookings/notifications/read','/trainings/home','/rewards/redeem','/rewards/box','/business/dashboard','/business/legal-profile','/business/contracts']){
+  for(const path of ['/notifications/settings','/profiles/nearby','/chats/direct/typing','/chats/direct/typing-status','/complaints','/sport-id/profile','/sport-id/claim','/sport-id/redeem','/sport-id/publication','/sport-id/verification/request','/sport-id/trainers','/sport-id/trainer/save','/sport-id/trainer/submit','/sport-id/trainer/cancel','/sport-id/trainer/services','/sport-id/trainer/bookings/list','/sport-id/trainer/bookings/mutate','/sport-id/trainer/bookings/notifications/read','/trainings/home','/rewards/redeem','/rewards/box','/business/dashboard','/business/legal-profile','/business/contracts']){
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json',Authorization:''}})).status,401);
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,200);
    assert.equal(calls.at(-1).url,'http://127.0.0.1:3011'+path);
    assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,path==='/business/legal-profile'?200:404);
   }
-  for(const path of ['/sport-id/state','/sport-id/rewards','/sport-id/verification/requests','/sport-id/trainer','/sport-id/trainer/bookings/notifications','/premium/state','/rewards/state','/rewards/promos','/business/state','/business/legal-profile','/trainings/weekly-credits']){
+  for(const path of ['/notifications/settings','/sport-id/state','/sport-id/rewards','/sport-id/verification/requests','/sport-id/trainer','/sport-id/trainer/bookings/notifications','/premium/state','/rewards/state','/rewards/promos','/business/state','/business/legal-profile','/trainings/weekly-credits']){
    assert.equal((await localFetch(base+'/stage-api'+path,{headers:{...headers,Authorization:''}})).status,401);
    assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,200);
    assert.equal(calls.at(-1).url,'http://127.0.0.1:3011'+path);

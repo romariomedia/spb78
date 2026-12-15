@@ -1,3 +1,4 @@
+import {cleanSettings} from './notification-policy.js';
 import {randomUUID} from 'node:crypto';
 import {CITIES} from '../shared/cities.js';
 import {getDistrict,validateDistrictId} from '../shared/districts.js';
@@ -79,6 +80,18 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    const {rows}=await db.query(`UPDATE sb78.users SET raw_profile=$2::jsonb,bio=$3,district_id=$4,location_name=$5,birth_date=$6,updated_at=now() WHERE id=$1 RETURNING *`,[uid,JSON.stringify(next),next.bio??row.bio,next.districtId??row.district_id,next.locationName??row.location_name,birthDate]);
    return {profile:record(rows[0])};
   });},
+  async notificationSettings(uid){
+   const row=await active(pool,uid);return {settings:cleanSettings(row.raw_profile?.notificationSettings)};
+  },
+  async updateNotificationSettings(uid,patch){
+   const keys=['messages','friends','trainings','quiet','quietStart','quietEnd'];
+   if(!patch||typeof patch!=='object'||Array.isArray(patch)||!Object.keys(patch).length||Object.entries(patch).some(([k,v])=>!keys.includes(k)||(['quietStart','quietEnd'].includes(k)?!Number.isInteger(v)||v<0||v>23:typeof v!=='boolean')))throw err('SOCIAL_INVALID_NOTIFICATION_SETTINGS');
+   return tx(pool,async db=>{
+    const row=await active(db,uid,true),settings=cleanSettings({...cleanSettings(row.raw_profile?.notificationSettings),...patch});
+    await db.query("UPDATE sb78.users SET raw_profile=COALESCE(raw_profile,'{}'::jsonb)||jsonb_build_object('notificationSettings',$2::jsonb),updated_at=now() WHERE id=$1",[uid,JSON.stringify(settings)]);
+    return {settings};
+   });
+  },
   async consent(uid,body={}){
    const op=body.operation||'get';
    if(op==='get'){await active(pool,uid);const {rows}=await pool.query('SELECT * FROM sb78.public_dissemination_consents WHERE user_id=$1',[uid]);return {version:PUBLIC_DISSEMINATION_VERSION,availableGroups:PUBLIC_CONSENT_GROUP_IDS,consent:publicConsentState({publicDissemination:consentRaw(rows[0])})};}

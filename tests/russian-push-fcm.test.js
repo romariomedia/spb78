@@ -58,3 +58,8 @@ test('approved notification artwork and transparent badge are valid local PNGs',
 });
 
 test('training message push contains only generic copy and opaque routing ids',async()=>{const devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.notification.body,'Новое сообщение в группе');assert.deepEqual(payload.data,{eventId:event.eventId,kind:'training_message',trainingId:'tr_fixture',messageId:event.messageId});assert.ok(!JSON.stringify(payload).includes('private'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});assert.deepEqual(await deliver({...event,kind:'training_message',trainingId:'tr_fixture'}),{delivered:1});await assert.rejects(deliver({...event,kind:'training_message'}),/Invalid training push event/);});
+
+test('partial FCM retry targets only unconfirmed devices within the same worker',async()=>{
+ const calls=[],devices={tokens:async()=>[{token:'first',platform:'android'},{token:'second',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{calls.push(payload.tokens);assert.equal(payload.android.notification.channelId,'sportbuddy');return calls.length===1?{successCount:1,responses:[{success:true},{success:false,error:{code:'messaging/server-unavailable'}}]}:{successCount:1,responses:[{success:true}]};}};
+ const deliver=createRussianFcmDelivery({devices,messaging});await assert.rejects(deliver(event),/FCM delivery incomplete/);assert.deepEqual(await deliver(event),{delivered:2});assert.deepEqual(calls,[['first','second'],['second']]);
+});

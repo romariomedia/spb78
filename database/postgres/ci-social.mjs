@@ -16,6 +16,11 @@ async function fixture(id,name,city,verified,premium){
 }
 try{
  await fixture(a,'Synthetic A','khb',true,true);await fixture(b,'Synthetic B','khb',false,true);await fixture(c,'Synthetic C','spb',true,false);
+ const defaults=(await service.notificationSettings(a)).settings;assert.equal(defaults.messages,true);
+ await Promise.all([service.updateNotificationSettings(a,{messages:false}),service.updateNotificationSettings(a,{quiet:true,quietStart:22,quietEnd:7})]);
+ const prefs=(await service.notificationSettings(a)).settings;assert.equal(prefs.messages,false);assert.equal(prefs.quiet,true);assert.equal(prefs.quietStart,22);assert.equal((await service.notificationSettings(b)).settings.messages,true);
+ await assert.rejects(service.updateNotificationSettings(a,{quietStart:24}),{code:'SOCIAL_INVALID_NOTIFICATION_SETTINGS'});
+ await assert.rejects(service.updateNotificationSettings(a,{events:false}),{code:'SOCIAL_INVALID_NOTIFICATION_SETTINGS'});
  assert.equal((await service.profile(a)).profile.email,a+'@example.test');assert.equal((await service.profile(a)).profile.hiddenFixture,undefined);
  await assert.rejects(service.updateProfile(a,{isVerified:true}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
  await assert.rejects(service.updateProfile(a,{gender:'female'}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
@@ -26,7 +31,7 @@ try{
  await assert.rejects(service.consent(a,{...consent,confirmed:false}),{code:'SOCIAL_CONSENT_REQUIRED'});
  await service.consent(a,consent);await service.consent(c,consent);
  const nearby=(await service.discover(b,'khb')).profiles;assert.equal(nearby.some(x=>x.id===c),false);
- const found=nearby.find(x=>x.id===a);assert.equal(found.name,'Synthetic A');assert.equal(found.bio,'Synthetic training');assert.equal(found.email,undefined);assert.equal(found.phone,undefined);assert.equal(found.districtId,undefined);
+ const found=nearby.find(x=>x.id===a);assert.equal(found.name,'Synthetic A');assert.equal(found.bio,'Synthetic training');assert.equal(found.email,undefined);assert.equal(found.phone,undefined);assert.equal(found.notificationSettings,undefined);assert.equal(found.districtId,undefined);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({age:30,hideBirthDate:true})]);
  assert.equal((await service.discover(b,'khb')).profiles.find(x=>x.id===a).age,undefined);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[a,JSON.stringify({blockedUserIds:[b]})]);
