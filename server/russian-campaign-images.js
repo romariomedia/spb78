@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {PARTNER_MEDIA_GRACE_DAYS} from './russian-partner-media-inventory.js';
 import {normalizeCatalogImage} from './russian-catalog-photos.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(v);
@@ -54,8 +55,21 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
   },
   async summary(token){
    await auth(token);
-   const {rows:[r]}=await pool.query('SELECT count(*)::int AS count,COALESCE(sum(octet_length(content)),0)::bigint AS bytes FROM sb78.campaign_image_assets');
-   return {count:r.count,bytes:Number(r.bytes),quotaBytes:CAMPAIGN_IMAGE_LIMITS.totalBytes};
+   const at=now(),grace=new Date(at-PARTNER_MEDIA_GRACE_DAYS*86400000);
+   // One snapshot, count actual stored content, no lifecycle mutation.
+   const {rows}=await pool.query(`WITH classified AS (
+    SELECT octet_length(a.content)::bigint AS bytes,
+     CASE WHEN p.card->'retentionHold'='true'::jsonb OR NOT p.published THEN 'protected'
+          WHEN p.ends_at>$1 THEN 'protected'
+          WHEN p.ends_at>$2 THEN 'grace'
+          WHEN p.card->'mediaArchiveConfirmed' IS DISTINCT FROM 'true'::jsonb THEN 'awaiting_archive'
+          ELSE 'review_candidate' END AS state
+    FROM sb78.campaign_image_assets a JOIN sb78.feed_partner_offers p ON p.id=a.campaign_id
+   ) SELECT state,count(*)::int AS count,COALESCE(sum(bytes),0)::bigint AS bytes FROM classified GROUP BY state`,[new Date(at),grace]);
+   const states=Object.fromEntries(['protected','grace','awaiting_archive','review_candidate'].map(state=>[state,{count:0,bytes:0}]));
+   for(const r of rows)states[r.state]={count:r.count,bytes:Number(r.bytes)};
+   const totals=Object.values(states).reduce((a,r)=>({count:a.count+r.count,bytes:a.bytes+r.bytes}),{count:0,bytes:0});
+   return {...totals,quotaBytes:CAMPAIGN_IMAGE_LIMITS.totalBytes,graceDays:PARTNER_MEDIA_GRACE_DAYS,asOf:new Date(at).toISOString(),states,automaticDeletion:false};
   },
   async preview(token,campaignId,id){
    await auth(token);await campaign(pool,campaignId);

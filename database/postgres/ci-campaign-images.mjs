@@ -18,7 +18,7 @@ try{
  assert.deepEqual((await service.list('fixture','ci-partner-valid')).items,[first]);
  await assert.rejects(service.preview('fixture','ci-partner-future',first.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
  assert.equal((await service.preview('fixture','ci-partner-valid',first.id)).length,first.bytes);
- const sum=await service.summary('fixture');assert.equal(sum.count,2);assert.equal(sum.bytes,first.bytes+other.bytes);
+ const sum=await service.summary('fixture');assert.equal(sum.count,2);assert.equal(sum.bytes,first.bytes+other.bytes);assert.equal(sum.states.protected.bytes,sum.bytes);assert.equal(sum.automaticDeletion,false);
  await assert.rejects(service.selectCover('bad','ci-partner-valid',first.id),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(service.selectCover('fixture','ci-partner-future',first.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
  const feed=createRussianFeedPartners({pool,now,allowManagedImages:true});
@@ -32,5 +32,14 @@ try{
  await assert.rejects(feed.readImage('ci-partner-future',other.id),{code:'MEDIA_NOT_FOUND'});
  at=Date.parse('2027-01-01T00:00:00Z');
  await assert.rejects(feed.readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
+ const grace=await service.summary('fixture');
+ assert.equal(grace.states.grace.bytes,first.bytes);
+ assert.equal(grace.states.protected.bytes,other.bytes);
+ at=Date.parse('2027-01-08T00:00:00Z');
+ const expired=await service.summary('fixture');
+ assert.equal(expired.states.awaiting_archive.bytes,first.bytes+other.bytes);
+ assert.equal(expired.states.review_candidate.count,0);
+ assert.equal(expired.count,2);
+ assert.equal(expired.bytes,sum.bytes);
  console.log('Campaign images: admin scope, expiry, compression, per-campaign deduplication and exact byte accounting passed');
 }finally{await pool.end();}
