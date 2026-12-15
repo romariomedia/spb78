@@ -110,9 +110,12 @@ export function StageCommunity({account,modules,initialMessages=false,isPremium=
   void loadGroups(ctrl.signal,showArchive);
   return()=>ctrl.abort();
  },[modules,mode,target,group,showArchive]);
+ const groupLoadVersion=useRef(0);
+ useStageVisibleRefresh(mode==='messages'&&!target&&!group&&!showArchive,modules.scopeKey+':groups',20000,async s=>{if(!lock.current)await loadGroups(s,false);});
  async function loadGroups(s:AbortSignal,archive:boolean){
+  const version=++groupLoadVersion.current;
   const [t,g]=await Promise.allSettled([modules.trainings.inbox(archive,s),archive?modules.cityMeetings.archive(s):modules.cityMeetings.inbox(s)]);
-  if(s.aborted)return;
+  if(s.aborted||version!==groupLoadVersion.current)return;
   setGroups([...t.status==='fulfilled'?t.value.groups.map(x=>trainingEntry(x,account.uid)):[],...g.status==='fulfilled'?g.value.meetings.map(x=>cityEntry(x,account.uid)):[]].sort((a,b)=>b.thread.lastMessageAt-a.thread.lastMessageAt));
   setGroupsError(t.status==='rejected'||g.status==='rejected'?'Не удалось загрузить часть групповых чатов.':'');
   setGroupsMore(t.status==='fulfilled'&&t.value.hasMore||g.status==='fulfilled'&&g.value.hasMore);

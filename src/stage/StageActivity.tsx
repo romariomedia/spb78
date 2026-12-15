@@ -40,6 +40,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  function save(){const value={...draft};void act(async s=>{if(form==='edit'&&current){const t=await modules.trainings.update(current.id,value,s);if(!s.aborted)replace(t);}else{createKey.current??=crypto.randomUUID();const t=await modules.trainings.create(value,createKey.current,s);if(!s.aborted){createKey.current=null;replace(t);setSelected(t.id);}}if(!s.aborted){setForm(null);setNotice('Тренировка сохранена сервером.');}});}
  async function loadChat(id:string,s:AbortSignal,before:GroupCursor|null=null){
   const r=await modules.trainings.messages(id,before,s);
+  if(!before&&r.readThroughId&&!s.aborted&&document.visibilityState==='visible'){try{await modules.trainings.read(id,r.readThroughId,s);}catch{if(!s.aborted)setError('Не удалось обновить отметку прочтения.');}}
   if(!s.aborted){setMessages(old=>before?[...new Map([...r.messages,...old].map(m=>[m.id,m])).values()]:r.messages);setCursor(r.nextCursor);setArchived(r.archived);setChat(true);}
  }
  function send(){if(!current||!text.trim()||archived)return;const value=messageKey.current??{id:current.id,key:crypto.randomUUID(),text:text.trim()};if(value.id!==current.id||value.text!==text.trim())return;messageKey.current=value;void act(async s=>{const m=await modules.trainings.sendMessage(value.id,value.key,value.text,s);if(!s.aborted){messageKey.current=null;setText('');setMessages(old=>[...new Map([...old,m].map(x=>[x.id,x])).values()]);}});}
