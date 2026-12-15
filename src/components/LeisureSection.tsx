@@ -1,3 +1,4 @@
+import {LeisureCover as Cover} from './LeisureCover';
 import {lazy,Suspense} from 'react';
 const MassageSection = lazy(() => import('./MassageSection').then(module => ({default:module.MassageSection})));
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -17,14 +18,6 @@ const primary='min-h-11 rounded-xl bg-lime-300 px-4 py-3 text-sm font-bold text-
 const secondary='min-h-11 rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-200 disabled:opacity-50';
 const mergeEvents=(old:LeisureEvent[],next:LeisureEvent[])=>[...new Map([...old,...next].map(event=>[event.id,event])).values()].sort((a,b)=>a.startsAt-b.startsAt);
 const eventTime=(event:LeisureEvent)=>new Intl.DateTimeFormat('ru-RU',{dateStyle:'long',timeStyle:'short',timeZone:'Europe/Moscow'}).format(event.startsAt)+' МСК';
-function Cover({place,hero=false}:{place:LeisureDestination;hero?:boolean}){
- const [failed,setFailed]=useState(false);
- return <div className={`relative overflow-hidden bg-slate-800 ${hero?'h-64 sm:h-80':'aspect-[16/10]'}`}>
-  {!failed?<img src={place.photo} alt={place.name} width="1200" height="750" loading={hero?'eager':'lazy'} decoding="async" className="h-full w-full object-cover transition duration-500 group-hover:scale-105" onError={()=>setFailed(true)}/>:<div className="flex h-full items-center justify-center text-slate-300">Фото временно недоступно</div>}
-  <div className="absolute inset-0 bg-gradient-to-t from-slate-950/95 via-transparent to-slate-950/10"/>
-  <div className="absolute bottom-4 left-4 right-4"><p className="text-[10px] uppercase tracking-[.18em] text-lime-200">{LEISURE_REGIONS[place.region]}</p><h3 className={`${hero?'text-3xl':'text-xl'} mt-1 font-bold tracking-tight text-white`}>{place.name}</h3></div>
- </div>;
-}
 export default function LeisureSection({user,users,isPremium,initialEventId,initialCategory='all',initialDestinationId,onOpenTariff,onOpenUser}:Props){
  const [view,setView]=useState<'places'|'events'|'massage'>('places');
  const [region,setRegion]=useState('all'),[category,setCategory]=useState<'all'|'destination'|'rink'>(initialCategory),[search,setSearch]=useState(''),[mine,setMine]=useState(false);

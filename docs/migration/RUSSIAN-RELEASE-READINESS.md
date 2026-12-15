@@ -88,3 +88,6 @@ Migration 038 extends the existing report sources and message visibility fields 
 
 ## Chat security audit checkpoint
 Both workflows on 18241b2 failed at syntax parsing of two training read SQL string literals; corrected delimiters. Audited direct and group client mutation handling: explicit application-level rate limits/conflicts unlock the draft, unknown network/5xx failures keep idempotency keys, access denial clears local conversation and unlocks navigation, archived groups cannot remain trapped in pending sends. Added focused client regression test. This is a targeted audit, not a penetration test; full device QA and further checks of stale history, global header counts and push navigation remain pending. No production deployment.
+
+## City catalog visual reuse
+Both moderation repair workflows passed on 224fa83. Existing CityHubView retains original tiles; event card presentation and leisure cover extracted for reuse by the original wrappers and isolated stage. Stage event filters 7/30 days and sports, leisure/rink regional filters, source/ticket links, original local posters copied into stage build. Event list does not invent attendance counts; opens server-backed event detail for attendance and group membership. No external data refresh, no production deployment, map and full visual/device acceptance still pending.
