@@ -1,5 +1,5 @@
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
-import {createRussianSessionTransport,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
+import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
 export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
@@ -53,8 +53,36 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
  const api=createRussianSessionTransport({session,request});
  const get=async(path:string,signal?:AbortSignal)=>obj(await api.get(uid,sessionId,path,signal));
  const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>obj(await api.post(uid,sessionId,path,body,signal));
+ async function partnerPhoto<T>(path:string,init:RequestInit,parse:(r:Response)=>Promise<T>,signal?:AbortSignal){
+  const c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,30000);
+  const check=async()=>{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const current=await api.requireSession(uid,sessionId);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');return current;};
+  try{
+   const current=await check(),r=await request(path,{...init,headers:{...init.headers,Authorization:'Bearer '+current.accessToken},signal:c.signal,cache:'no-store',redirect:'error'});await check();
+   if(!r.ok){const data=r.headers.get('content-type')?.includes('application/json')?obj(await r.json()):{};await check();throw new RussianClientError(r.status,typeof data.error==='string'?data.error:'UNAVAILABLE');}
+   const result=await parse(r);await check();return result;
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+ }
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,
+  async uploadCardPhoto(row:PartnerCard,file:Blob,signal?:AbortSignal){
+   if(!row.editable||!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
+   return partnerPhoto('/business/photos/upload/'+row.subjectType+'/'+id(row.subjectId),{method:'POST',headers:{'Content-Type':file.type},body:file},async r=>{
+    if(!r.headers.get('content-type')?.includes('application/json'))throw invalid();const x=obj(await r.json()),asset=str(x.id,64);
+    if(!/^[a-f0-9]{64}$/.test(asset)||x.path!=='/catalog-photos/asset-'+asset+'.webp')throw invalid();
+    const width=number(x.width,1600),height=number(x.height,1600),bytes=number(x.bytes,524288);if(!width||!height||bytes<12)throw invalid();
+    return {id:asset,path:x.path as string,width,height,bytes};
+   },signal);
+  },
+  async previewCardPhoto(row:PartnerCard,asset:string,signal?:AbortSignal){
+   if(!/^[a-f0-9]{64}$/.test(asset))throw invalid();
+   return partnerPhoto('/business/photos/preview/'+row.subjectType+'/'+id(row.subjectId)+'/'+asset,{method:'GET'},async r=>{
+    if(!/^image\\/webp(?:;|$)/i.test(r.headers.get('content-type')||''))throw invalid();
+    const reader=r.body?.getReader();if(!reader)throw invalid();let size=0;const chunks:BlobPart[]=[];
+    try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>524288)throw invalid();chunks.push(new Uint8Array(next.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
+    const blob=new Blob(chunks,{type:'image/webp'});if(blob.size<12||await blob.slice(0,4).text()!=='RIFF'||await blob.slice(8,12).text()!=='WEBP')throw invalid();return blob;
+   },signal);
+  },
   async cards(signal?:AbortSignal){
    const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
    const pilotFrom=date(r.pilotFrom),pilotUntil=date(r.pilotUntil),pilotActive=bool(r.pilotActive);
