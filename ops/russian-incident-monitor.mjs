@@ -6,6 +6,7 @@ import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../server/russian-postgres.js';
 import {collectSystemSnapshot} from '../server/russian-system-diagnostics.js';
 import {readIncidentState,observations,advanceIncidents,acknowledgeIncidents} from '../server/russian-incident-monitor.js';
+import {sendHeartbeat} from '../server/russian-external-monitor.js';
 import {createRussianMonitorMail} from '../server/russian-monitor-mail.js';
 const args=process.argv.slice(2),apply=args[0]==='--apply';
 if(args.length>1||args.length===1&&!apply||apply&&process.env.SB_RUSSIAN_INCIDENT_MONITOR_ENABLED!=='yes')throw Error('MONITOR_EXPLICIT_ENABLE_REQUIRED');
@@ -35,6 +36,11 @@ try{
   const mail=createRussianMonitorMail(),previous=await stateRead(),{state,notices}=advanceIncidents(previous,observed,at);
   await stateWrite(state);
   if(notices.length){await mail.send(notices);await stateWrite(acknowledgeIncidents(state,notices,Date.now()));}
+  if(process.env.SB_MONITOR_HEARTBEAT_ENABLED==='yes'){
+   const key=process.env.SB_MONITOR_HEARTBEAT_KEY;
+   if(!key||key.toLowerCase()===userStageKey.toLowerCase()||key.toLowerCase()===adminStageKey.toLowerCase())throw Error('HEARTBEAT_CONFIG_INVALID');
+   await sendHeartbeat({url:process.env.SB_MONITOR_HEARTBEAT_URL,key});
+  }
   console.log(JSON.stringify({observed,noticesSent:notices.length,active:Object.keys(state.items).filter(k=>state.items[k].active)}));
  }
 }catch{console.error('INCIDENT_MONITOR_FAILED');process.exitCode=1;}

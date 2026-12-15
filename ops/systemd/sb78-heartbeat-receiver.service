@@ -1,0 +1,22 @@
+[Unit]
+Description=SportBuddy78 signed heartbeat receiver (sample, separate host)
+After=network.target
+
+[Service]
+Type=simple
+User=sportbuddy-monitor
+WorkingDirectory=/opt/sportbuddy78-monitor
+EnvironmentFile=/etc/sportbuddy78/heartbeat-receiver.env
+StateDirectory=sportbuddy78-external-monitor
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/node ops/russian-heartbeat-receiver.mjs
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

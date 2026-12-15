@@ -1,0 +1,11 @@
+[Unit]
+Description=SportBuddy78 independent external check every five minutes (sample, not installed)
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=5min
+AccuracySec=15s
+Unit=sb78-external-monitor.service
+
+[Install]
+WantedBy=timers.target
