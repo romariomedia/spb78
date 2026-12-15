@@ -1,8 +1,8 @@
 import express from 'express';
 const port=3013,host='127.0.0.1:'+port,origin='http://'+host;
 const upstream='http://127.0.0.1:3011';
-const jsonPosts=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh','/profile/update','/profile/consent','/feed/list','/feed/create','/feed/mutate','/images/profile','/profiles/discover','/matches/mutate','/friends/mutate','/chats/direct/history','/chats/direct/send','/chats/direct/read','/chats/direct/remove','/chats/direct/typing','/chats/direct/typing-status','/complaints','/notifications/read','/trainings/list','/trainings/create','/trainings/update','/trainings/membership','/trainings/checkin','/trainings/complete','/trainings/cancel','/trainings/credit','/trainings/rate','/trainings/messages','/trainings/send-message','/places/list','/city/catalog','/city/meetings/inbox','/city/meetings/archive','/city/meetings/list','/city/meetings/create','/city/meetings/attend','/city/meetings/membership','/city/meetings/cancel','/city/meetings/history','/city/meetings/read','/city/meetings/send','/city/meetings/report','/business/event']);
-const jsonGets=new Set(['/auth/me','/profile/me','/images/profile','/friends/list','/chats/direct/list','/notifications/list','/matches/state']);
+const jsonPosts=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh','/profile/update','/profile/consent','/feed/list','/feed/create','/feed/mutate','/images/profile','/profiles/discover','/matches/mutate','/friends/mutate','/chats/direct/history','/chats/direct/send','/chats/direct/read','/chats/direct/remove','/chats/direct/typing','/chats/direct/typing-status','/complaints','/notifications/read','/trainings/list','/trainings/create','/trainings/update','/trainings/membership','/trainings/checkin','/trainings/complete','/trainings/cancel','/trainings/credit','/trainings/rate','/trainings/messages','/trainings/send-message','/places/list','/city/catalog','/city/meetings/inbox','/city/meetings/archive','/city/meetings/list','/city/meetings/create','/city/meetings/attend','/city/meetings/membership','/city/meetings/cancel','/city/meetings/history','/city/meetings/read','/city/meetings/send','/city/meetings/report','/business/event','/sport-id/profile','/sport-id/claim','/sport-id/redeem','/sport-id/verification/request','/sport-id/publication']);
+const jsonGets=new Set(['/auth/me','/profile/me','/images/profile','/friends/list','/chats/direct/list','/notifications/list','/matches/state','/sport-id/state','/sport-id/rewards','/sport-id/verification/requests']);
 const unauth=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh']);
 const read=/^\/(?:images|videos)\/read\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const uploads=/^\/images\/upload\/(?:avatar|portfolio|feed-image)$/;
@@ -18,7 +18,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
  app.use('/stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';
   if(req.get('x-sb78-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-stage-key'))return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
-  const video=method==='POST'&&path==='/videos/upload',image=method==='POST'&&uploads.test(path),binary=video||image;
+  const video=method==='POST'&&path==='/videos/upload',image=method==='POST'&&(uploads.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
   if(!(method==='GET'&&(jsonGets.has(path)||read.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
   const authorization=req.get('authorization')||'';
   if(!unauth.has(path)&&!/^Bearer [^\s]{1,8192}$/.test(authorization))return res.status(401).json({error:'STAGE_AUTH_REQUIRED'});

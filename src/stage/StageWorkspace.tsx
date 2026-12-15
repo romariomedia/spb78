@@ -1,3 +1,4 @@
+import {StageSportId} from './StageSportId';
 import {useEffect,useRef,useState} from 'react';
 import type {RussianAccount} from '../services/russianAuth';
 import type {RussianModules} from '../services/russianModules';
@@ -21,13 +22,13 @@ function Asset({modules,id,video,expiresAt}:{modules:RussianModules;id:string;vi
  },[modules,id,video,requested,expiresAt]);
  return <div>{url?(video?<video controls playsInline preload="none" src={url}/>:<img className="post-image" src={url} alt="Фото публикации"/>):<button disabled={loading} onClick={()=>setRequested(true)}>{loading?'Загрузка…':video?'Загрузить видео':'Показать фото'}</button>}{error&&<p role="alert">{error}</p>}</div>;
 }
-function StageProfile({modules}:{modules:RussianModules}){
+function StageProfile({modules,onSportId}:{modules:RussianModules;onSportId:()=>void}){
  const [profile,setProfile]=useState<Profile|null>(null),[bio,setBio]=useState(''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[rev,setRev]=useState(0),[photo,setPhoto]=useState<Awaited<ReturnType<RussianModules['images']['profile']>>|null>(null);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[modules]);
  useEffect(()=>{let live=true;const c=new AbortController();setProfile(null);setPhoto(null);setError('');Promise.all([modules.social.profile(c.signal),modules.images.profile(c.signal)]).then(([p,ph])=>{if(live){setProfile(p);setBio(typeof p.bio==='string'?p.bio:'');setPhoto(ph);}}).catch(e=>{if(live)setError(msg(e));});return()=>{live=false;c.abort();};},[modules,rev]);
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');try{await fn(c.signal);if(!c.signal.aborted)setRev(x=>x+1);}catch(e){if(!c.signal.aborted)setError(msg(e));}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
- return <section className="panel"><h2>Профиль</h2>{error&&<p role="alert">{error}</p>}{profile&&<><h3>{profile.name}</h3><p>{profile.cityId==='spb'?'Санкт-Петербург':'Хабаровск'}</p><label>О себе<textarea maxLength={1000} value={bio} disabled={busy} onChange={e=>setBio(e.target.value)}/></label><button disabled={busy} onClick={()=>void act(async s=>{await modules.social.updateProfile({bio},s);})}>Сохранить</button></>}
+ return <section className="panel"><h2>Профиль</h2><button className="sb-profile-outline" onClick={onSportId}>СПОРТИВНЫЙ ID и прогресс</button>{error&&<p role="alert">{error}</p>}{profile&&<><h3>{profile.name}</h3><p>{profile.cityId==='spb'?'Санкт-Петербург':'Хабаровск'}</p><label>О себе<textarea maxLength={1000} value={bio} disabled={busy} onChange={e=>setBio(e.target.value)}/></label><button disabled={busy} onClick={()=>void act(async s=>{await modules.social.updateProfile({bio},s);})}>Сохранить</button></>}
  {photo&&<><h3>Аватар</h3>{photo.avatarAssetId&&<Asset key={photo.avatarAssetId} modules={modules} id={photo.avatarAssetId} video={false}/>}<label>Выбрать новое фото<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(!file)return;const p=photo;void act(async s=>{const a=await modules.images.upload(file,'avatar',s);await modules.images.setProfile({...p,avatarAssetId:a.id},s);});}}/></label><p className="muted">Фото не становится общедоступным без отдельного согласия.</p></>}
  <button disabled={busy} onClick={()=>setRev(x=>x+1)}>Обновить</button></section>;
 }
@@ -48,7 +49,7 @@ function StageFeed({modules,account}:{modules:RussianModules;account:RussianAcco
  {cursor&&<button disabled={busy} onClick={()=>void act(s=>load(s,true))}>Ещё публикации</button>}</section>;
 }
 export function StageWorkspace({account,modules}:{account:RussianAccount;modules:RussianModules}){
- const [section,setSection]=useState<'feed'|'profile'|'people'|'activity'|'city'>('feed');
+ const [section,setSection]=useState<'feed'|'profile'|'people'|'activity'|'city'|'sportId'>('feed');
  const [venue,setVenue]=useState<SportVenue|null>(null);
- return <><nav className="tabs"><button aria-pressed={section==='feed'} onClick={()=>setSection('feed')}>Лента</button><button aria-pressed={section==='people'} onClick={()=>setSection('people')}>Люди</button><button aria-pressed={section==='activity'} onClick={()=>setSection('activity')}>Активность</button><button aria-pressed={section==='city'} onClick={()=>setSection('city')}>Город</button><button aria-pressed={section==='profile'} onClick={()=>setSection('profile')}>Профиль</button></nav>{section==='feed'?<StageFeed account={account} modules={modules}/>:section==='profile'?<StageProfile modules={modules}/>:section==='people'?<StageCommunity account={account} modules={modules}/>:section==='activity'?<StageActivity account={account} modules={modules} initialVenue={venue} onVenueConsumed={()=>setVenue(null)}/>:<StageCity modules={modules} onCreateTraining={v=>{setVenue(v);setSection('activity');}}/>}</>;
+ return <><nav className="tabs"><button aria-pressed={section==='feed'} onClick={()=>setSection('feed')}>Лента</button><button aria-pressed={section==='people'} onClick={()=>setSection('people')}>Люди</button><button aria-pressed={section==='activity'} onClick={()=>setSection('activity')}>Активность</button><button aria-pressed={section==='city'} onClick={()=>setSection('city')}>Город</button><button aria-pressed={section==='profile'||section==='sportId'} onClick={()=>setSection('profile')}>Профиль</button></nav>{section==='feed'?<StageFeed account={account} modules={modules}/>:section==='profile'?<StageProfile modules={modules} onSportId={()=>setSection('sportId')}/>:section==='sportId'?<StageSportId key={modules.scopeKey} modules={modules} onBack={()=>setSection('profile')}/>:section==='people'?<StageCommunity account={account} modules={modules}/>:section==='activity'?<StageActivity account={account} modules={modules} initialVenue={venue} onVenueConsumed={()=>setVenue(null)}/>:<StageCity modules={modules} onCreateTraining={v=>{setVenue(v);setSection('activity');}}/>}</>;
 }
