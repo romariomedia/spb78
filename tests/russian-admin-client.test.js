@@ -78,3 +78,16 @@ test('premium tariff save checks exact price and next revision, no blind retry o
  assert.deepEqual(await f.client.savePremiumPrices(input),{...input,revision:2});
  const g=fixture({'/premium/prices':()=>json({...input,revision:1})});await g.login();await assert.rejects(g.client.savePremiumPrices(input));
 });
+
+test('named promo retry retains request ID and returns previously issued code',async()=>{
+ const ids=[];let calls=0;const code='SPB-'+'A'.repeat(24);
+ const f=fixture({'/rewards/promo':i=>{const b=JSON.parse(i.body);ids.push(b.requestId);assert.equal(b.userId,'owner');return ++calls===1?json({error:'ADMIN_STAGE_UNAVAILABLE'},503):json({code,source:'partner',days:7,created:false});}});
+ await f.login();const input={userId:'owner',days:7,title:'Synthetic promo'};
+ await assert.rejects(f.client.issuePromo(input),{status:503});
+ assert.deepEqual(await f.client.issuePromo(input),{code,created:false});assert.equal(ids[0],ids[1]);
+});
+test('verification conflict does not retry or change expected version',async()=>{
+ const row={id:'f'.repeat(64),userId:'owner',userName:'Fixture',claimType:'trainer',title:'Fixture trainer',sport:'Football',note:'',officialUrl:'',evidenceIds:[],status:'pending',requestVersion:'12345678-1234-1234-1234-123456789013',createdAt:at,trainerLevel:'',reviewNote:''};
+ let calls=0;const f=fixture({'/verification/review':i=>{calls++;assert.equal(JSON.parse(i.body).expectedVersion,row.requestVersion);return json({error:'ADMIN_VERIFICATION_STALE'},409);}});
+ await f.login();await assert.rejects(f.client.review(row,'approve','Verified fixture evidence','pro'),{status:409});assert.equal(calls,1);assert.equal(row.status,'pending');
+});
