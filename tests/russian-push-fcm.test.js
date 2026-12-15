@@ -80,3 +80,20 @@ test('training changes and cancellation carry no private details',async()=>{cons
 test('city event push carries only an opaque catalogue id and account-bound routing',async()=>{const devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.notification.body,'Новое спортивное событие');assert.deepEqual(payload.data,{eventId:event.eventId,recipient:event.recipientUserId,kind:'event_new',catalogId:'fixture-event'});assert.equal(payload.android.ttl,60000);assert.equal(payload.webpush.headers.TTL,'60');assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});await deliver({...event,kind:'event_new',catalogId:'fixture-event',ttlMs:60000});await assert.rejects(deliver({...event,kind:'event_new',catalogId:'../admin',ttlMs:60000}),/Invalid city event/);});
 
 test('city event changes carry only opaque catalogue id',async()=>{const bodies=[],devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{bodies.push(payload.notification.body);assert.deepEqual(payload.data,{eventId:event.eventId,recipient:event.recipientUserId,kind:payload.data.kind,catalogId:'fixture-event'});assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});for(const kind of ['event_changed','event_cancelled'])await deliver({...event,kind,catalogId:'fixture-event',ttlMs:60000});assert.deepEqual(bodies,['Изменилось спортивное событие','Спортивное событие отменено']);});
+
+test('persisted delivery receipts survive a new adapter instance',async()=>{
+ const tokens=[{token:'device-first',platform:'android'},{token:'device-second',platform:'web'}],calls=[],stored=[];
+ const devices={tokens:async()=>tokens};
+ const first=createRussianFcmDelivery({devices,messaging:{sendEachForMulticast:async payload=>{calls.push(payload.tokens);return {responses:[{success:true},{success:false,error:{code:'messaging/server-unavailable'}}]};}}});
+ const recordAccepted=async hashes=>stored.push(...hashes);
+ await assert.rejects(first({...event,acceptedHashes:[],recordAccepted}),/FCM delivery incomplete/);
+ assert.equal(stored.length,1);assert.equal(stored[0],createHash('sha256').update('device-first').digest('hex'));
+ const next=createRussianFcmDelivery({devices,messaging:{sendEachForMulticast:async payload=>{calls.push(payload.tokens);return {responses:[{success:true}]};}}});
+ assert.deepEqual(await next({...event,acceptedHashes:stored.slice(),recordAccepted}),{delivered:2});
+ assert.deepEqual(calls,[['device-first','device-second'],['device-second']]);assert.equal(stored.length,2);
+});
+test('invalid FCM device revocation is bound to the registration generation',async()=>{
+ const calls=[],devices={tokens:async()=>[{token:'device-a',platform:'android',generation:'fixture-encrypted-generation'}],revoke:async()=>assert.fail('Unconditional revocation'),revokeIfCurrent:async(...a)=>calls.push(a)};
+ const deliver=createRussianFcmDelivery({devices,messaging:{sendEachForMulticast:async()=>({responses:[{success:false,error:{code:'messaging/registration-token-not-registered'}}]})}});
+ assert.deepEqual(await deliver(event),{delivered:0});assert.deepEqual(calls,[['synthetic-user',{token:'device-a',generation:'fixture-encrypted-generation'}]]);
+});

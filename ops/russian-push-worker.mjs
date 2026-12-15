@@ -11,6 +11,8 @@ import {createRussianFcmDelivery} from '../server/russian-push-fcm.js';
 if(process.env.SB_RUSSIAN_PUSH_WORKER_ENABLED!=='yes')throw Error('PUSH_EXPLICIT_ENABLE_REQUIRED');
 const projectId=process.env.SB_PUSH_FCM_PROJECT_ID;
 if(!projectId||!process.env.GOOGLE_APPLICATION_CREDENTIALS)throw Error('PUSH_EXPLICIT_CREDENTIALS_REQUIRED');
+const parallelism=Number(process.env.SB_PUSH_PARALLELISM??2);
+if(!Number.isInteger(parallelism)||parallelism<1||parallelism>4)throw Error('PUSH_PARALLELISM_INVALID');
 const pool=createRussianPostgresPool();
 let app,stopping=false;
 const stop=()=>{stopping=true;};
@@ -24,7 +26,7 @@ try{
  const deliver=createRussianFcmDelivery({devices,messaging:getMessaging(app)});
  const worker=createRussianPushOutbox({pool,deliver});
  while(!stopping){
-  try{if(!await worker.runOnce()&&!stopping)await sleep(1000);}
+  try{if(!await worker.runBatch(parallelism)&&!stopping)await sleep(1000);}
   catch{console.error('PUSH_WORKER_ITERATION_FAILED');if(!stopping)await sleep(5000);}
  }
 }catch{console.error('PUSH_WORKER_STARTUP_FAILED');process.exitCode=1;}

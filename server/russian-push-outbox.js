@@ -7,8 +7,11 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
  async function finish(job,status,delay=0){
   await pool.query("UPDATE sb78.push_outbox SET status=$3,next_attempt_at=clock_timestamp()+($4::int * interval '1 second'),lease_until=NULL,lease_token=NULL WHERE id=$1 AND lease_token=$2 AND status='processing'",[job.id,job.lease_token,status,delay]);
  }
- return {async runOnce(){
-  await pool.query("UPDATE sb78.push_outbox SET status='skipped',lease_until=NULL,lease_token=NULL WHERE status IN ('pending','processing') AND expires_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp())");
+ async function expire(){
+  await pool.query(`WITH due AS (SELECT id FROM sb78.push_outbox WHERE status IN ('pending','processing') AND expires_at<=clock_timestamp() AND (lease_until IS NULL OR lease_until<=clock_timestamp()) ORDER BY expires_at,id LIMIT 200 FOR UPDATE SKIP LOCKED)
+    UPDATE sb78.push_outbox q SET status='skipped',lease_until=NULL,lease_token=NULL FROM due WHERE q.id=due.id`);
+ }
+ async function runClaim(){
   const {rows}=await pool.query(`WITH candidate AS (
    SELECT id FROM sb78.push_outbox WHERE expires_at>clock_timestamp() AND next_attempt_at<=clock_timestamp()
    AND (status='pending' OR (status='processing' AND lease_until<=clock_timestamp()))
@@ -83,13 +86,27 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
    if(!((cityEvent||eventChange)?settings.events:(job.kind==='trainer_booking'||discovery||change)?settings.trainings:(job.kind==='match'||friend)?settings.friends:settings.messages)){await finish(job,'skipped');return true;}
    if(isQuiet(settings,now(),profile.cityId)){await finish(job,'pending',900);return true;}
    if(job.attempts>=5){await finish(job,'failed');return true;}
-   const attempt=await pool.query("UPDATE sb78.push_outbox SET attempts=attempts+1 WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() RETURNING attempts",[job.id,job.lease_token]);
+   const attempt=await pool.query("UPDATE sb78.push_outbox SET attempts=attempts+1 WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() AND expires_at>clock_timestamp() RETURNING attempts,GREATEST(0,floor(extract(epoch FROM (expires_at-clock_timestamp()))*1000))::bigint AS remaining_ms",[job.id,job.lease_token]);
    if(!attempt.rowCount)return true;
-   const result=await deliver({eventId:job.id,recipientUserId:job.recipient_user_id,title:'SportBuddy78',message:job.kind==='event_changed'?'Изменилось время или место события':job.kind==='event_cancelled'?'Спортивное событие отменено':cityEvent?'Новое спортивное событие':job.kind==='training_changed'?'Изменилось время, место или вид спорта тренировки':job.kind==='training_cancelled'?'Тренировка отменена':discovery?'Новая тренировка рядом':job.kind==='trainer_booking'?'Обновление заявки на тренировку':job.kind==='friend_request'?'Новая заявка в друзья':job.kind==='friend_accepted'?'Заявка в друзья принята':job.kind==='match'?'Новая взаимная симпатия':(job.kind==='city_message'||job.kind==='training_message')?'Новое сообщение в группе':'Новое сообщение',kind:job.kind,...(eventChange?{catalogId:job.event_catalog_id,ttlMs:job.kind==='event_cancelled'?86400000:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:cityEvent?{catalogId:job.event_catalog_id,ttlMs:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:change?{trainingId:job.training_id,ttlMs:job.kind==='training_cancelled'?86400000:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:discovery?{trainingId:job.training_id,ttlMs:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:job.kind==='trainer_booking'?{bookingEventId:job.booking_event_id,bookingStatus:eligible[0].booking_status}:(job.kind==='match'||friend)?{notificationId:job.notification_id}:job.kind==='city_message'?{meetingId:eligible[0].meeting_id,messageId:job.city_message_id}:job.kind==='training_message'?{trainingId:eligible[0].training_id,messageId:job.message_id}:{messageId:job.message_id,chatId:eligible[0].chat_id})});
+   const accepted=new Set(job.delivered_token_hashes??[]);
+   const recordAccepted=async hashes=>{
+    if(!Array.isArray(hashes)||hashes.some(h=>typeof h!=='string'||! /^[a-f0-9]{64}$/.test(h)))throw Error('PUSH_RECEIPT_INVALID');
+    const next=[...new Set([...accepted,...hashes])];if(next.length>250)throw Error('PUSH_RECEIPT_LIMIT');
+    const saved=await pool.query("UPDATE sb78.push_outbox SET delivered_token_hashes=$3::jsonb WHERE id=$1 AND lease_token=$2 AND status='processing' AND lease_until>clock_timestamp() RETURNING id",[job.id,job.lease_token,JSON.stringify(next)]);
+    if(!saved.rowCount)throw Error('PUSH_LEASE_LOST');for(const h of next)accepted.add(h);
+   };
+   const result=await deliver({remainingTtlMs:Number(attempt.rows[0].remaining_ms),acceptedHashes:[...accepted],recordAccepted,eventId:job.id,recipientUserId:job.recipient_user_id,title:'SportBuddy78',message:job.kind==='event_changed'?'Изменилось время или место события':job.kind==='event_cancelled'?'Спортивное событие отменено':cityEvent?'Новое спортивное событие':job.kind==='training_changed'?'Изменилось время, место или вид спорта тренировки':job.kind==='training_cancelled'?'Тренировка отменена':discovery?'Новая тренировка рядом':job.kind==='trainer_booking'?'Обновление заявки на тренировку':job.kind==='friend_request'?'Новая заявка в друзья':job.kind==='friend_accepted'?'Заявка в друзья принята':job.kind==='match'?'Новая взаимная симпатия':(job.kind==='city_message'||job.kind==='training_message')?'Новое сообщение в группе':'Новое сообщение',kind:job.kind,...(eventChange?{catalogId:job.event_catalog_id,ttlMs:job.kind==='event_cancelled'?86400000:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:cityEvent?{catalogId:job.event_catalog_id,ttlMs:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:change?{trainingId:job.training_id,ttlMs:job.kind==='training_cancelled'?86400000:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:discovery?{trainingId:job.training_id,ttlMs:Math.max(0,Math.min(3600000,Date.parse(eligible[0].starts_at)-now()))}:job.kind==='trainer_booking'?{bookingEventId:job.booking_event_id,bookingStatus:eligible[0].booking_status}:(job.kind==='match'||friend)?{notificationId:job.notification_id}:job.kind==='city_message'?{meetingId:eligible[0].meeting_id,messageId:job.city_message_id}:job.kind==='training_message'?{trainingId:eligible[0].training_id,messageId:job.message_id}:{messageId:job.message_id,chatId:eligible[0].chat_id})});
    await finish(job,result?.delivered===0?'skipped':'sent');
   }catch{
    await finish(job,job.attempts>=4?'failed':'pending',Math.min(3600,30*2**Math.min(job.attempts,7)));
   }
   return true;
- }};
+ }
+ return Object.freeze({async runOnce(){await expire();return runClaim();},async runBatch(parallelism=2){
+  if(!Number.isInteger(parallelism)||parallelism<1||parallelism>4)throw Error('PUSH_PARALLELISM_INVALID');
+  await expire();
+  const settled=await Promise.allSettled(Array.from({length:parallelism},()=>runClaim()));
+  if(settled.some(x=>x.status==='rejected'))throw Error('PUSH_BATCH_FAILED');
+  return settled.filter(x=>x.value===true).length;
+ }});
 }

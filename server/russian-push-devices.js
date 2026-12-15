@@ -30,9 +30,13 @@ export function createRussianPushDevices({pool,key}){
    await pool.query('UPDATE sb78.push_devices SET revoked_at=COALESCE(revoked_at,now()) WHERE token_hash=$1 AND user_id=$2',[hash(token),uid]);
    return {revoked:true};
   },
-  async tokens(uid){
-   const {rows}=await pool.query("SELECT d.token_hash,d.token_ciphertext,d.platform FROM sb78.push_devices d JOIN sb78.users u ON u.id=d.user_id WHERE d.user_id=$1 AND d.revoked_at IS NULL AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY d.updated_at DESC LIMIT 50",[uid]);
-   return rows.map(r=>({token:decrypt(r.token_ciphertext,r.token_hash),platform:r.platform}));
+  async revokeIfCurrent(uid,{token,generation}={}){
+   if(!validToken(token)||typeof generation!=='string'||!generation)throw fail('SOCIAL_INVALID_INPUT');
+   await pool.query('UPDATE sb78.push_devices SET revoked_at=now() WHERE token_hash=$1 AND user_id=$2 AND token_ciphertext=$3 AND revoked_at IS NULL',[hash(token),uid,generation]);
+  },
+  async tokens(uid,{includeGeneration=false}={}){
+   const {rows}=await pool.query("SELECT d.token_hash,d.token_ciphertext,d.platform FROM sb78.push_devices d JOIN sb78.users u ON u.id=d.user_id WHERE d.user_id=$1 AND d.revoked_at IS NULL AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY d.updated_at DESC,d.token_hash LIMIT 50",[uid]);
+   return rows.map(r=>({token:decrypt(r.token_ciphertext,r.token_hash),platform:r.platform,...(includeGeneration?{generation:r.token_ciphertext}:{})}));
   }
  };
 }
