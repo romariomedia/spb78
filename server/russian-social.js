@@ -47,17 +47,30 @@ function checkedPatch(input,current){
 const text=(value,max)=>typeof value==='string'&&value.trim().length<=max?value.trim():null;
 const publicationConfirmed=body=>body?.publicConsentConfirmed===true&&body.publicConsentVersion===FEED_PUBLICATION_CONSENT_VERSION;
 const checkId=id=>{if(typeof id!=='string'||!/^post_[a-f0-9-]{36}$/.test(id))throw err('SOCIAL_INVALID_POST');return id;};
-async function loadPosts(db,rows){
+const commentView=c=>({id:c.id,postId:c.post_id,authorId:c.author_user_id,authorName:c.display_name||'Спортсмен',authorAvatar:c.avatar_url||'',content:c.content,createdAt:iso(c.created_at)});
+const postView=row=>({id:row.id,authorId:row.author_user_id,authorName:row.display_name||'Спортсмен',authorAvatar:row.avatar_url||'',authorPlan:row.subscription_plan,sportTag:row.sport_tag||'',content:row.content||'',...(row.media_asset_id?{mediaAssetId:row.media_asset_id,mediaType:row.media_type}:{}),createdAt:iso(row.created_at)});
+const commentCursor=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(v);
+async function loadPosts(db,rows,uid,summary=false){
+ if(summary){
+  if(!rows.length)return [];
+  const ids=rows.map(row=>row.id);
+  const {rows:stats}=await db.query(`WITH ids AS (SELECT unnest($1::varchar[]) AS id),
+    likes AS (SELECT l.post_id,count(*)::int AS count,COALESCE(bool_or(l.user_id=$3),false) AS liked FROM sb78.feed_likes l JOIN sb78.users u ON u.id=l.user_id AND u.status='active' WHERE l.post_id=ANY($1::varchar[]) GROUP BY l.post_id),
+    comments AS (SELECT c.post_id,count(*)::int AS count FROM sb78.feed_comments c JOIN sb78.users u ON u.id=c.author_user_id AND u.status='active' WHERE c.status='active' AND c.publication_consent_version=$2 AND c.post_id=ANY($1::varchar[]) GROUP BY c.post_id)
+    SELECT ids.id,COALESCE(likes.count,0) AS likes_count,COALESCE(likes.liked,false) AS liked,COALESCE(comments.count,0) AS comments_count FROM ids LEFT JOIN likes ON likes.post_id=ids.id LEFT JOIN comments ON comments.post_id=ids.id`,[ids,FEED_PUBLICATION_CONSENT_VERSION,uid]);
+  const byId=new Map(stats.map(s=>[s.id,s]));
+  return rows.map(row=>{const s=byId.get(row.id);return {...postView(row),format:'summary',likesCount:s.likes_count,likedByViewer:s.liked,commentsCount:s.comments_count};});
+ }
  if(!rows.length)return [];
  const ids=rows.map(row=>row.id);
  const likes=(await db.query(`SELECT l.post_id,l.user_id FROM sb78.feed_likes l JOIN sb78.users u ON u.id=l.user_id AND u.status='active' WHERE l.post_id=ANY($1::varchar[]) ORDER BY l.created_at,l.user_id`,[ids])).rows;
  const comments=(await db.query(`SELECT c.id,c.post_id,c.author_user_id,c.content,c.created_at,u.display_name,u.avatar_url FROM sb78.feed_comments c
  JOIN sb78.users u ON u.id=c.author_user_id AND u.status='active'
  WHERE c.status='active' AND c.publication_consent_version=$2 AND c.post_id=ANY($1::varchar[]) ORDER BY c.created_at,c.id`,[ids,FEED_PUBLICATION_CONSENT_VERSION])).rows;
- return rows.map(row=>{
-  const ownComments=comments.filter(c=>c.post_id===row.id).map(c=>({id:c.id,postId:c.post_id,authorId:c.author_user_id,authorName:c.display_name||'Спортсмен',authorAvatar:c.avatar_url||'',content:c.content,createdAt:iso(c.created_at)}));
-  return {id:row.id,authorId:row.author_user_id,authorName:row.display_name||'Спортсмен',authorAvatar:row.avatar_url||'',authorPlan:row.subscription_plan,sportTag:row.sport_tag||'',content:row.content||'',...(row.media_asset_id?{mediaAssetId:row.media_asset_id,mediaType:row.media_type}:{}),createdAt:iso(row.created_at),likes:likes.filter(l=>l.post_id===row.id).map(l=>l.user_id),commentsCount:ownComments.length,comments:ownComments};
- });
+ const liked=new Map(ids.map(id=>[id,[]])),discussions=new Map(ids.map(id=>[id,[]]));
+ for(const l of likes)liked.get(l.post_id).push(l.user_id);
+ for(const c of comments)discussions.get(c.post_id).push(commentView(c));
+ return rows.map(row=>{const ownComments=discussions.get(row.id);return {...postView(row),likes:liked.get(row.id),commentsCount:ownComments.length,comments:ownComments};});
 }
 const postSelect=`SELECT p.id,p.author_user_id,p.sport_tag,p.content,p.created_at,p.media_asset_id,p.media_type,u.display_name,u.avatar_url,u.subscription_plan
  FROM sb78.feed_posts p JOIN sb78.users u ON u.id=p.author_user_id AND u.status='active'
@@ -147,13 +160,26 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
     ORDER BY u.id`,[uid,ids,PUBLIC_DISSEMINATION_VERSION]);
    return {profiles:rows.map(projectPublic).filter(Boolean)};
   },
-  async listFeed(uid,cursor){
+  async listFeed(uid,cursor,summary=false){
+   if(typeof summary!=='boolean')throw err('SOCIAL_INVALID_FEED_OPERATION');
    await active(pool,uid);if(cursor!==undefined&&cursor!==null)checkId(cursor);
    const at=now();
    const {rows}=await pool.query(postSelect+' AND p.created_at>$3 AND p.created_at<=$4 AND ($2::varchar IS NULL OR p.id>$2) ORDER BY p.id LIMIT 50',[FEED_PUBLICATION_CONSENT_VERSION,cursor??null,feedCutoff(at),new Date(at)]);
-   return {posts:await loadPosts(pool,rows),nextCursor:rows.length===50?rows.at(-1).id:null,retentionDays:FEED_RETENTION_DAYS};
+   return {posts:await loadPosts(pool,rows,uid,summary),nextCursor:rows.length===50?rows.at(-1).id:null,retentionDays:FEED_RETENTION_DAYS};
+  },
+  async listComments(uid,{postId,cursor=null}={}){
+   await active(pool,uid);const id=checkId(postId);
+   if(cursor!==null&&!commentCursor(cursor))throw err('SOCIAL_INVALID_COMMENT');
+   await onePost(pool,id,now());
+   if(cursor!==null&&!(await pool.query('SELECT 1 FROM sb78.feed_comments WHERE post_id=$1 AND id=$2',[id,cursor])).rowCount)throw err('SOCIAL_INVALID_COMMENT');
+   const {rows}=await pool.query(`SELECT c.id,c.post_id,c.author_user_id,c.content,c.created_at,u.display_name,u.avatar_url FROM sb78.feed_comments c
+    JOIN sb78.users u ON u.id=c.author_user_id AND u.status='active'
+    WHERE c.post_id=$1 AND c.status='active' AND c.publication_consent_version=$2 AND ($3::varchar IS NULL OR (c.created_at,c.id)<(SELECT created_at,id FROM sb78.feed_comments WHERE post_id=$1 AND id=$3))
+    ORDER BY c.created_at DESC,c.id DESC LIMIT 51`,[id,FEED_PUBLICATION_CONSENT_VERSION,cursor]);
+   const page=rows.slice(0,50);return {postId:id,comments:page.map(commentView),nextCursor:rows.length>50?page.at(-1).id:null};
   },
   async createPost(uid,body={}){return tx(pool,async db=>{
+   if(body.summary!==undefined&&typeof body.summary!=='boolean')throw err('SOCIAL_INVALID_FEED_OPERATION');
    const user=await active(db,uid,true);if(!user.is_verified)throw err('SOCIAL_VERIFICATION_REQUIRED',403);
    if(!hasPremiumAccess(record(user),now()))throw err('SOCIAL_PREMIUM_REQUIRED',403);
    if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
@@ -165,9 +191,10 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
    const at=now(),id='post_'+randomUUID(),date=new Date(at).toISOString();
    await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,assetType]);
-   return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)]))[0]};
+   return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)],uid,body.summary===true))[0]};
   });},
   async mutateFeed(uid,body={}){return tx(pool,async db=>{
+   if(body.summary!==undefined&&typeof body.summary!=='boolean')throw err('SOCIAL_INVALID_FEED_OPERATION');
    const user=await active(db,uid,true),id=checkId(body.postId);
    if(body.operation==='remove'){
     const {rows:[p]}=await db.query("SELECT author_user_id,status FROM sb78.feed_posts WHERE id=$1 FOR UPDATE",[id]);
@@ -181,14 +208,14 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    if(body.operation==='like'){
     const removed=await db.query('DELETE FROM sb78.feed_likes WHERE post_id=$1 AND user_id=$2',[id,uid]);
     if(!removed.rowCount)await db.query('INSERT INTO sb78.feed_likes(post_id,user_id) VALUES($1,$2)',[id,uid]);
-    return {liked:!removed.rowCount,post:(await loadPosts(db,[post]))[0]};
+    return {liked:!removed.rowCount,post:(await loadPosts(db,[post],uid,body.summary===true))[0]};
    }
    if(body.operation==='comment'){
     if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
     const content=text(body.content,500);if(!content)throw err('SOCIAL_INVALID_COMMENT');
     const commentId='c_'+randomUUID(),createdAt=new Date(now()).toISOString();
     await db.query('INSERT INTO sb78.feed_comments(id,post_id,author_user_id,content,created_at,publication_consent_version,publication_consent_at) VALUES($1,$2,$3,$4,$5,$6,$5)',[commentId,id,uid,content,createdAt,FEED_PUBLICATION_CONSENT_VERSION]);
-    return {comment:{id:commentId,postId:id,authorId:uid,authorName:user.display_name||'Спортсмен',authorAvatar:user.avatar_url||'',content,createdAt},post:(await loadPosts(db,[post]))[0]};
+    return {comment:{id:commentId,postId:id,authorId:uid,authorName:user.display_name||'Спортсмен',authorAvatar:user.avatar_url||'',content,createdAt},post:(await loadPosts(db,[post],uid,body.summary===true))[0]};
    }
    throw err('SOCIAL_INVALID_FEED_OPERATION');
   });}

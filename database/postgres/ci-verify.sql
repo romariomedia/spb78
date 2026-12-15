@@ -15,6 +15,7 @@ BEGIN
   IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>77 THEN
     RAISE EXCEPTION 'Unexpected private table count (expected 77)';
   END IF;
+  IF to_regclass('sb78.feed_visible_comments_page_idx') IS NULL OR to_regclass('sb78.feed_visible_posts_cursor_idx') IS NULL THEN RAISE EXCEPTION 'Missing feed read indexes'; END IF;
   IF to_regclass('sb78.trainings_city_home_idx') IS NULL OR to_regclass('sb78.training_members_joined_user_idx') IS NULL OR to_regclass('sb78.city_public_events_window_idx') IS NULL THEN RAISE EXCEPTION 'Missing read path indexes'; END IF;
   IF has_table_privilege('sb78_runtime','sb78.maintenance_status','DELETE') OR has_table_privilege('sb78_runtime','sb78.maintenance_status','TRUNCATE') OR NOT has_table_privilege('sb78_runtime','sb78.maintenance_status','SELECT') THEN RAISE EXCEPTION 'Unexpected maintenance status privileges'; END IF;
   FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
