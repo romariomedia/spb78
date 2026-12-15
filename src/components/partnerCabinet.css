@@ -85,3 +85,9 @@
 
 .sb-business-photo-host{display:grid;place-items:center;width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;position:absolute;inset:0}
 .sb-business-photo-host>img{width:100%;height:100%;object-fit:cover}
+
+.sb-business-video-section{display:grid;gap:12px;padding-top:14px;border-top:1px solid var(--business-line)}
+.sb-business-video-row{display:grid;grid-template-columns:30px minmax(0,1fr) 44px;align-items:center;gap:10px;padding:12px;border:1px solid var(--business-line);border-radius:12px;background:var(--business-ground)}
+.sb-business-video-row>div{display:grid;gap:4px}
+.sb-business-video-player{display:grid;gap:8px;padding:10px;border:1px solid var(--business-line);border-radius:14px;background:var(--business-ground)}
+.sb-business-video-player video{width:100%;max-height:360px;object-fit:contain;background:#000}

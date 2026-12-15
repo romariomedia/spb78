@@ -46,6 +46,8 @@ try{
  assert.equal(draftVideo.purpose,'partner-video');assert.ok(draftVideo.bytes<=8*1024*1024);
  assert.deepEqual(await partner.upload(owner,'venue',subjectId,data,'video/mp4'),draftVideo);
  assert.equal((await partner.preview(owner,'venue',subjectId,draftVideo.id)).mimeType,'video/mp4');
+ assert.deepEqual((await partner.list(owner,'venue',subjectId)).items,[draftVideo]);
+ await assert.rejects(partner.list(viewer,'venue',subjectId),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(partner.preview(viewer,'venue',subjectId,draftVideo.id),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(videos.read(owner,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
  await assert.rejects(social.createPost(owner,{publicConsentConfirmed:true,publicConsentVersion:FEED_PUBLICATION_CONSENT_VERSION,content:'Synthetic video',mediaAssetId:draftVideo.id}),{code:'MEDIA_NOT_FOUND'});

@@ -50,10 +50,11 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(partnerCards){
   const subject=async req=>(await account(tokenFrom(req))).uid;
-  app.get('/business/cards',async(req,res)=>res.json(await partnerCards.list(await subject(req))));
+  app.get('/business/cards',async(req,res)=>res.json({...await partnerCards.list(await subject(req)),videoDraftsEnabled:!!partnerVideos}));
   app.post('/business/cards/save',async(req,res)=>res.json(await partnerCards.save(await subject(req),req.body)));
  }
  if(partnerVideos){
+  app.get('/business/videos/list/:type/:id',async(req,res)=>res.json(await partnerVideos.list((await account(tokenFrom(req))).uid,req.params.type,req.params.id)));
   app.post('/business/videos/upload/:type/:id',async(req,res,next)=>{res.locals.partnerVideoUid=(await account(tokenFrom(req))).uid;next();},express.raw({type:'video/mp4',limit:RUSSIAN_MEDIA_LIMITS.video,inflate:false}),async(req,res)=>res.status(201).json(await partnerVideos.upload(res.locals.partnerVideoUid,req.params.type,req.params.id,req.body,req.get('content-type'))));
   app.get('/business/videos/preview/:type/:id/:asset',async(req,res)=>{const file=await partnerVideos.preview((await account(tokenFrom(req))).uid,req.params.type,req.params.id,req.params.asset);res.type(file.mimeType).send(file.bytes);});
  }

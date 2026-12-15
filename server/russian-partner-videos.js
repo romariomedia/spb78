@@ -21,6 +21,12 @@ export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=no
  }
  const result=r=>({id:r.id,mediaType:'video',mimeType:'video/mp4',purpose:'partner-video',bytes:Number(r.bytes)});
  return Object.freeze({
+  async list(uid,type,subjectId){
+   await scope(pool,uid,type,subjectId);
+   const {rows}=await pool.query("SELECT id,bytes FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 1 AND 8388608 AND metadata->>'visibility'='private' AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3 ORDER BY created_at DESC,id DESC LIMIT 3",[uid,type,subjectId]);
+   await scope(pool,uid,type,subjectId);
+   return {items:rows.map(result)};
+  },
   async upload(uid,type,subjectId,bytes,mime){
    if(mime!=='video/mp4'||!valid(bytes))throw fail('MEDIA_INVALID_FILE');
    if(bytes.length>PARTNER_VIDEO_LIMITS.inputBytes)throw fail('MEDIA_TOO_LARGE',413);
@@ -31,12 +37,12 @@ export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=no
     db=await pool.connect();const {rows:[lock]}=await db.query("SELECT pg_try_advisory_lock(hashtext('sb78-feed-video-worker')) AS locked");locked=lock.locked;
     if(!locked)throw fail('MEDIA_UPLOAD_BUSY',429);
     const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE owner_user_id=$1 AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3)::int AS count,COALESCE(sum(bytes),0)::bigint AS total FROM sb78.media_assets WHERE provider='supabase_storage' AND cleanup_state<>'deleted' AND metadata->>'purpose'='partner-video'",[uid,type,subjectId]);
-    if(q.count>=PARTNER_VIDEO_LIMITS.perCard||Number(q.total)+PARTNER_VIDEO_LIMITS.outputBytes>PARTNER_VIDEO_LIMITS.totalBytes)throw fail('MEDIA_QUOTA_EXCEEDED',429);
     const normalized=await normalize(bytes);if(!valid(normalized)||normalized.length>PARTNER_VIDEO_LIMITS.outputBytes)throw fail('MEDIA_INVALID_FILE');
     await scope(db,uid,type,subjectId);
     const sha=createHash('sha256').update(normalized).digest('hex');
     const {rows:[existing]}=await db.query("SELECT id,bytes FROM sb78.media_assets WHERE owner_user_id=$1 AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3 AND sha256=$4 AND cleanup_state='live' LIMIT 1",[uid,type,subjectId,sha]);
     if(existing)return result(existing);
+    if(q.count>=PARTNER_VIDEO_LIMITS.perCard||Number(q.total)+normalized.length>PARTNER_VIDEO_LIMITS.totalBytes)throw fail('MEDIA_QUOTA_EXCEEDED',429);
     return result(await media.upload(uid,normalized,'video/mp4',{purpose:'partner-video',partnerScope:{type,id:subjectId},db}));
    }finally{
     try{if(locked)await db.query("SELECT pg_advisory_unlock(hashtext('sb78-feed-video-worker'))");}catch{destroy=true;}

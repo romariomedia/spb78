@@ -6,6 +6,7 @@ const jsonGets=new Set(['/business/ad-requests','/business/cards','/stories/list
 const unauth=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh']);
 const read=/^\/(?:images|videos)\/read\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const partnerVideoUpload=/^\/business\/videos\/upload\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}$/;
+const partnerVideoList=/^\/business\/videos\/list\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}$/;
 const partnerVideoPreview=/^\/business\/videos\/preview\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const partnerUpload=/^\/business\/photos\/upload\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}$/;
 const partnerPreview=/^\/business\/photos\/preview\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}\/[a-f0-9]{64}$/;
@@ -31,7 +32,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
   const path=req.path,method=req.method,mime=req.get('content-type')||'';
   if(req.get('x-sb78-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-stage-key'))return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
   const video=method==='POST'&&(path==='/videos/upload'||path==='/videos/story-upload'||partnerVideoUpload.test(path)),image=method==='POST'&&(uploads.test(path)||partnerUpload.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
-  if(!(method==='GET'&&(jsonGets.has(path)||read.test(path)||partnerPreview.test(path)||partnerVideoPreview.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
+  if(!(method==='GET'&&(jsonGets.has(path)||read.test(path)||partnerPreview.test(path)||partnerVideoPreview.test(path)||partnerVideoList.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
   const authorization=req.get('authorization')||'';
   if(!unauth.has(path)&&!/^Bearer [^\s]{1,8192}$/.test(authorization))return res.status(401).json({error:'STAGE_AUTH_REQUIRED'});
   if(method==='POST'&&(video?mime!=='video/mp4':image?!['image/jpeg','image/png','image/webp'].includes(mime):mime!=='application/json'))return res.status(415).json({error:'MEDIA_UNSUPPORTED_TYPE'});
