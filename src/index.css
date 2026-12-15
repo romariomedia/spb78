@@ -1600,3 +1600,14 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 
 /* Map pins: CSP-compatible original marker styling. */
 .sb-venue-marker-inner{width:36px;height:36px;border-radius:12px;background:var(--sb-elite-accent,#bef264);color:#0f172a;border:2px solid white;display:grid;place-items:center;font-weight:900;box-shadow:0 3px 12px #0006}
+
+/* Shared profile progress, including the strict-CSP stage. */
+.sb-medal-tone-bronze{color:#d97706}.sb-medal-tone-silver{color:#94a3b8}.sb-medal-tone-gold{color:#fbbf24}
+.sb-profile-level-meter>span[data-earned="0"]{width:0%}
+.sb-profile-level-meter>span[data-earned="1"]{width:14.285714285714285%}
+.sb-profile-level-meter>span[data-earned="2"]{width:28.57142857142857%}
+.sb-profile-level-meter>span[data-earned="3"]{width:42.857142857142854%}
+.sb-profile-level-meter>span[data-earned="4"]{width:57.14285714285714%}
+.sb-profile-level-meter>span[data-earned="5"]{width:71.42857142857143%}
+.sb-profile-level-meter>span[data-earned="6"]{width:85.71428571428571%}
+.sb-profile-level-meter>span[data-earned="7"]{width:100%}
