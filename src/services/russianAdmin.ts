@@ -6,6 +6,7 @@ export type PartnerMediaRow={path:string;campaignIds:string[];campaignCount:numb
 export type PartnerMediaReport={asOf:string;graceDays:number;mode:'read_only';total:number;protected:number;awaitingArchive:number;reviewCandidates:number;items:PartnerMediaRow[];nextCursor:string|null};
 export type CampaignImage={id:string;campaignId:string;width:number;height:number;bytes:number;createdAt:string;isCover:boolean};
 export type CampaignStorageState='protected'|'grace'|'awaiting_archive'|'review_candidate';
+export type CampaignArchiveState={campaignId:string;endsAt:string;eligible:boolean;manifest:{id:string;sha256:string;bytes:number;isCover:boolean}[];confirmation:{id:string;reference:string;confirmedBy:string;confirmedAt:string}|null};
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
@@ -77,6 +78,13 @@ function crmEntry(v:unknown){
 }
 /** Dedicated admin transport. The host supplies a private gateway, not the
  * user API. No stage secret, Firebase token, storage or public URL here. */
+function campaignArchive(v:unknown,campaignId:string):CampaignArchiveState{
+ const r=obj(v);if(r.campaignId!==campaignId||!Array.isArray(r.manifest)||r.manifest.length>8)throw invalid();
+ const manifest=r.manifest.map(x=>{const a=obj(x);return {id:hex64(a.id),sha256:hex64(a.sha256),bytes:integer(a.bytes,12,524288),isCover:bool(a.isCover)};});
+ if(new Set(manifest.map(x=>x.id)).size!==manifest.length)throw invalid();
+ const c=r.confirmation===null?null:obj(r.confirmation);
+ return {campaignId,endsAt:date(r.endsAt),eligible:bool(r.eligible),manifest,confirmation:c?{id:uuid(c.id),reference:str(c.reference,300),confirmedBy:str(c.confirmedBy,320),confirmedAt:date(c.confirmedAt)}:null};
+}
 function campaignImage(v:unknown,campaignId:string):CampaignImage{
  const r=obj(v);if(r.campaignId!==campaignId)throw invalid();
  return {id:hex64(r.id),campaignId,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288),createdAt:date(r.createdAt),isCover:bool(r.isCover)};
@@ -186,6 +194,11 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
    try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/partners/campaign-images/upload/'+id(campaignId),{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return campaignImage(r,campaignId);}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async campaignArchiveStatus(campaignId:string,signal?:AbortSignal){return campaignArchive(await admin('/partners/campaign-images/archive-status',{campaignId:id(campaignId)},signal),campaignId);},
+  async confirmCampaignArchive(state:CampaignArchiveState,reference:string,signal?:AbortSignal){
+   const next=campaignArchive(await admin('/partners/campaign-images/confirm-archive',{campaignId:id(state.campaignId),endsAt:state.endsAt,manifest:state.manifest,reference:str(reference.trim(),300),confirmed:true},signal),state.campaignId);
+   if(!next.confirmation)throw invalid();return next;
   },
   async campaignImageSummary(signal?:AbortSignal):Promise<CampaignImageSummary>{
    const r=await admin('/partners/campaign-images/summary',{},signal),quotaBytes=integer(r.quotaBytes,1,Number.MAX_SAFE_INTEGER);

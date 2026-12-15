@@ -23,6 +23,8 @@ try{
  await assert.rejects(service.selectCover('fixture','ci-partner-future',first.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
  const feed=createRussianFeedPartners({pool,now,allowManagedImages:true});
  await assert.rejects(feed.readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
+ const beforeArchive=await service.archiveStatus('fixture','ci-partner-valid');assert.equal(beforeArchive.eligible,false);
+ await assert.rejects(service.confirmArchive('fixture',{...beforeArchive,reference:'fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
  const cover=await service.selectCover('fixture','ci-partner-valid',first.id);assert.equal(cover.isCover,true);
  assert.equal((await feed.readImage('ci-partner-valid',first.id)).length,first.bytes);
  const viewer=randomUUID();await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic campaign viewer','active')",[viewer]);
@@ -33,13 +35,24 @@ try{
  at=Date.parse('2027-01-01T00:00:00Z');
  await assert.rejects(feed.readImage('ci-partner-valid',first.id),{code:'MEDIA_NOT_FOUND'});
  const grace=await service.summary('fixture');
- assert.equal(grace.states.grace.bytes,first.bytes);
- assert.equal(grace.states.protected.bytes,other.bytes);
+ assert.equal(grace.states.grace.bytes,first.bytes+other.bytes);
+ assert.equal(grace.states.protected.bytes,0);
  at=Date.parse('2027-01-08T00:00:00Z');
  const expired=await service.summary('fixture');
  assert.equal(expired.states.awaiting_archive.bytes,first.bytes+other.bytes);
  assert.equal(expired.states.review_candidate.count,0);
  assert.equal(expired.count,2);
  assert.equal(expired.bytes,sum.bytes);
+ const ready=await service.archiveStatus('fixture','ci-partner-valid');assert.equal(ready.eligible,true);assert.equal(ready.manifest.length,1);
+ await assert.rejects(service.confirmArchive('bad',{...ready,reference:'fixture-archive',confirmed:true}),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(service.confirmArchive('fixture',{...ready,manifest:[{...ready.manifest[0],bytes:1}],reference:'fixture-archive',confirmed:true}),{code:'ADMIN_CAMPAIGN_ARCHIVE_STALE'});
+ const confirmed=await service.confirmArchive('fixture',{...ready,reference:'fixture-archive',confirmed:true});
+ assert.equal(confirmed.confirmation.reference,'fixture-archive');
+ assert.deepEqual(await service.confirmArchive('fixture',{...ready,reference:'fixture-archive',confirmed:true}),confirmed);
+ const classified=await service.summary('fixture');
+ assert.equal(classified.states.review_candidate.bytes,first.bytes);
+ assert.equal(classified.states.awaiting_archive.bytes,other.bytes);
+ assert.equal(classified.bytes,sum.bytes);
+ assert.equal((await service.preview('fixture','ci-partner-valid',first.id)).length,first.bytes);
  console.log('Campaign images: admin scope, expiry, compression, per-campaign deduplication and exact byte accounting passed');
 }finally{await pool.end();}

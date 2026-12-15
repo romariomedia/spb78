@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>67 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 67)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>68 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 68)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
@@ -73,7 +73,7 @@ BEGIN
     RAISE EXCEPTION 'Missing story or partner table';
   END IF;
   FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
-    IF has_table_privilege(r,'sb78.stories','SELECT') OR has_table_privilege(r,'sb78.stories','INSERT') OR has_table_privilege(r,'sb78.feed_partner_offers','SELECT') OR has_table_privilege(r,'sb78.partner_ad_requests','SELECT') OR has_table_privilege(r,'sb78.partner_ad_requests','INSERT') OR has_table_privilege(r,'sb78.campaign_image_assets','SELECT') OR has_table_privilege(r,'sb78.campaign_image_assets','INSERT') THEN
+    IF has_table_privilege(r,'sb78.stories','SELECT') OR has_table_privilege(r,'sb78.stories','INSERT') OR has_table_privilege(r,'sb78.feed_partner_offers','SELECT') OR has_table_privilege(r,'sb78.partner_ad_requests','SELECT') OR has_table_privilege(r,'sb78.partner_ad_requests','INSERT') OR has_table_privilege(r,'sb78.campaign_image_assets','SELECT') OR has_table_privilege(r,'sb78.campaign_image_assets','INSERT') OR has_table_privilege(r,'sb78.campaign_archive_confirmations','SELECT') OR has_table_privilege(r,'sb78.campaign_archive_confirmations','INSERT') THEN
       RAISE EXCEPTION 'Unexpected public role access to stories or partners';
     END IF;
   END LOOP;
@@ -85,6 +85,9 @@ BEGIN
   END IF;
   IF NOT has_column_privilege('sb78_runtime','sb78.campaign_image_assets','is_cover','UPDATE') OR has_column_privilege('sb78_runtime','sb78.campaign_image_assets','content','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected campaign cover privileges';
+  END IF;
+  IF NOT has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','INSERT') OR NOT has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','SELECT') OR has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','UPDATE') OR has_table_privilege('sb78_runtime','sb78.campaign_archive_confirmations','DELETE') THEN
+    RAISE EXCEPTION 'Campaign archive confirmations must be append-only';
   END IF;
   IF (SELECT rolcanlogin FROM pg_roles WHERE rolname='sb78_api') THEN
     RAISE EXCEPTION 'Provisioning unexpectedly enabled login';

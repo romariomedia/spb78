@@ -9,9 +9,16 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
  async function auth(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  async function campaign(db,id,upload=false){
   if(!idOk(id))throw fail('ADMIN_INVALID_INPUT');
-  const {rows:[r]}=await db.query('SELECT id,ends_at FROM sb78.feed_partner_offers WHERE id=$1',[id]);
+  const {rows:[r]}=await db.query('SELECT id,ends_at,published,card FROM sb78.feed_partner_offers WHERE id=$1',[id]);
   if(!r)throw fail('ADMIN_PARTNER_CAMPAIGN_NOT_FOUND',404);
-  if(upload&&Date.parse(r.ends_at)<=now())throw fail('ADMIN_PARTNER_CAMPAIGN_ENDED',409);
+  if(upload&&Date.parse(r.ends_at)<=now())throw fail('ADMIN_PARTNER_CAMPAIGN_ENDED',409);return r;
+ }
+ const manifestSql="SELECT COALESCE(jsonb_agg(jsonb_build_object('id',id,'sha256',sha256,'bytes',octet_length(content),'isCover',is_cover) ORDER BY id),'[]'::jsonb) AS manifest FROM sb78.campaign_image_assets WHERE campaign_id=$1";
+ async function archiveState(db,campaignId){
+  const p=await campaign(db,campaignId),{rows:[snapshot]}=await db.query(manifestSql,[campaignId]);
+  const manifest=snapshot.manifest,eligible=p.published===true&&p.card?.retentionHold!==true&&Date.parse(p.ends_at)<=now()&&manifest.length>0;
+  const {rows:[r]}=await db.query('SELECT id,archive_reference,confirmed_by,confirmed_at FROM sb78.campaign_archive_confirmations WHERE campaign_id=$1 AND ends_at=$2 AND manifest=$3::jsonb',[campaignId,p.ends_at,JSON.stringify(manifest)]);
+  return {campaignId,endsAt:new Date(p.ends_at).toISOString(),eligible,manifest,confirmation:r?{id:r.id,reference:r.archive_reference,confirmedBy:r.confirmed_by,confirmedAt:new Date(r.confirmed_at).toISOString()}:null};
  }
  const view=r=>({id:r.id,campaignId:r.campaign_id,width:r.width,height:r.height,bytes:Number(r.bytes),createdAt:new Date(r.created_at).toISOString(),isCover:r.is_cover===true});
  const projection='id,campaign_id,width,height,octet_length(content) AS bytes,created_at,is_cover';
@@ -53,6 +60,22 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
     await db.query('COMMIT');return {...view(selected),isCover:true};
    }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
   },
+  async archiveStatus(token,campaignId){await auth(token);return archiveState(pool,campaignId);},
+  async confirmArchive(token,input={}){
+   const email=await auth(token),{campaignId,endsAt,manifest,reference,confirmed}=input??{};
+   if(!idOk(campaignId)||typeof endsAt!=='string'||!Number.isFinite(Date.parse(endsAt))||!Array.isArray(manifest)||manifest.length<1||manifest.length>8||typeof reference!=='string'||reference.trim().length<5||reference.trim().length>300||confirmed!==true)throw fail('ADMIN_INVALID_INPUT');
+   const db=await pool.connect();try{
+    await db.query('BEGIN');await auth(token);
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('sb78-campaign-image-upload'))");
+    const state=await archiveState(db,campaignId);
+    if(!state.eligible||state.endsAt!==endsAt||JSON.stringify(state.manifest.map(x=>[x.id,x.sha256,x.bytes,x.isCover]))!==JSON.stringify(manifest.map(x=>[x?.id,x?.sha256,x?.bytes,x?.isCover])))throw fail('ADMIN_CAMPAIGN_ARCHIVE_STALE',409);
+    if(state.confirmation){await db.query('COMMIT');return state;}
+    const id=randomUUID(),at=new Date(now()),ref=reference.trim();
+    await db.query('INSERT INTO sb78.campaign_archive_confirmations(id,campaign_id,ends_at,manifest,archive_reference,confirmed_by,confirmed_at) VALUES($1,$2,$3,$4::jsonb,$5,$6,$7)',[id,campaignId,endsAt,JSON.stringify(state.manifest),ref,email,at]);
+    await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),email,'partner.campaign_archive.confirm','campaign_archive',id,JSON.stringify({campaignId,endsAt,count:manifest.length})]);
+    await db.query('COMMIT');return {...state,confirmation:{id,reference:ref,confirmedBy:email,confirmedAt:at.toISOString()}};
+   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
+  },
   async summary(token){
    await auth(token);
    const at=now(),grace=new Date(at-PARTNER_MEDIA_GRACE_DAYS*86400000);
@@ -62,7 +85,7 @@ export function createRussianCampaignImages({pool,requireAdmin,now=Date.now,norm
      CASE WHEN p.card->'retentionHold'='true'::jsonb OR NOT p.published THEN 'protected'
           WHEN p.ends_at>$1 THEN 'protected'
           WHEN p.ends_at>$2 THEN 'grace'
-          WHEN p.card->'mediaArchiveConfirmed' IS DISTINCT FROM 'true'::jsonb THEN 'awaiting_archive'
+          WHEN NOT EXISTS(SELECT 1 FROM sb78.campaign_archive_confirmations r WHERE r.campaign_id=p.id AND r.ends_at=p.ends_at AND r.manifest=(SELECT jsonb_agg(jsonb_build_object('id',x.id,'sha256',x.sha256,'bytes',octet_length(x.content),'isCover',x.is_cover) ORDER BY x.id) FROM sb78.campaign_image_assets x WHERE x.campaign_id=p.id)) THEN 'awaiting_archive'
           ELSE 'review_candidate' END AS state
     FROM sb78.campaign_image_assets a JOIN sb78.feed_partner_offers p ON p.id=a.campaign_id
    ) SELECT state,count(*)::int AS count,COALESCE(sum(bytes),0)::bigint AS bytes FROM classified GROUP BY state`,[new Date(at),grace]);

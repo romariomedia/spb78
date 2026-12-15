@@ -39,6 +39,8 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
  if(campaignImages){
   app.post('/partners/campaign-images/list',async(req,res)=>res.json(await campaignImages.list(tokenFrom(req),req.body?.campaignId)));
   app.post('/partners/campaign-images/cover',async(req,res)=>res.json(await campaignImages.selectCover(tokenFrom(req),req.body?.campaignId,req.body?.id)));
+  app.post('/partners/campaign-images/archive-status',async(req,res)=>res.json(await campaignImages.archiveStatus(tokenFrom(req),req.body?.campaignId)));
+  app.post('/partners/campaign-images/confirm-archive',async(req,res)=>res.json(await campaignImages.confirmArchive(tokenFrom(req),req.body)));
   app.post('/partners/campaign-images/summary',async(req,res)=>res.json(await campaignImages.summary(tokenFrom(req))));
   app.post('/partners/campaign-images/preview',async(req,res)=>res.type('image/webp').send(await campaignImages.preview(tokenFrom(req),req.body?.campaignId,req.body?.id)));
  }
