@@ -51,13 +51,28 @@ export function renderPhoto(img: HTMLImageElement, e: PhotoEdits, maxSide = 1600
   const pixels=ctx.getImageData(0,0,out.width,out.height), d=pixels.data;
   const brightness=e.brightness/100, contrast=e.contrast/100;
   const p=photoPresets[e.filter], amount=Math.max(0,Math.min(1,(e.intensity??100)/100));
+  const gain=p.light*p.contrast*(1-p.fade),offset=(128-128*p.contrast)*(1-p.fade)+255*p.fade;
+  const mix=(v:number,l:number,channelGain:number)=>((v+(((l+(v-l)*p.sat)*channelGain*gain+offset)-v)*amount)*brightness-128)*contrast+128;
   for(let i=0;i<d.length;i+=4){
     const r=d[i]!,g=d[i+1]!,b=d[i+2]!,l=.299*r+.587*g+.114*b;
-    const mix=(v:number,channel:number,gain:number)=>{const colored=(l+(channel-l)*p.sat)*gain;const filtered=((colored*p.light-128)*p.contrast+128)*(1-p.fade)+255*p.fade;return ((v+(filtered-v)*amount)*brightness-128)*contrast+128;};
-    d[i]=mix(r,r,p.r);d[i+1]=mix(g,g,p.g);d[i+2]=mix(b,b,p.b);
+    d[i]=mix(r,l,p.r);d[i+1]=mix(g,l,p.g);d[i+2]=mix(b,l,p.b);
   }
   ctx.putImageData(pixels,0,0);rotated.width=rotated.height=1;
   return out;
+}
+/** Decode/downsample once, then render the same pixel pipeline for all small previews. */
+export function createFilterPreviewSource(img:HTMLImageElement):HTMLCanvasElement{
+ const c=document.createElement('canvas'),crop=cropRect(img.naturalWidth,img.naturalHeight,{...defaultEdits,aspect:'square'});
+ c.width=c.height=88;const ctx=c.getContext('2d');if(!ctx)throw new Error('Редактор недоступен');
+ ctx.drawImage(img,crop.x,crop.y,crop.w,crop.h,0,0,88,88);return c;
+}
+export async function renderFilterPreview(source:HTMLCanvasElement,filter:PhotoFilter):Promise<Blob>{
+ const c=document.createElement('canvas');c.width=c.height=88;
+ try{const ctx=c.getContext('2d');if(!ctx)throw new Error('Редактор недоступен');ctx.drawImage(source,0,0);
+ const pixels=ctx.getImageData(0,0,88,88),d=pixels.data,p=photoPresets[filter],gain=p.light*p.contrast*(1-p.fade),offset=(128-128*p.contrast)*(1-p.fade)+255*p.fade;
+ for(let i=0;i<d.length;i+=4){const r=d[i]!,g=d[i+1]!,b=d[i+2]!,l=.299*r+.587*g+.114*b;d[i]=(l+(r-l)*p.sat)*p.r*gain+offset;d[i+1]=(l+(g-l)*p.sat)*p.g*gain+offset;d[i+2]=(l+(b-l)*p.sat)*p.b*gain+offset;}
+ ctx.putImageData(pixels,0,0);return await new Promise<Blob>((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error('Предпросмотр недоступен')),'image/jpeg',.78));
+ }finally{c.width=c.height=1;}
 }
 export async function exportPhoto(img: HTMLImageElement, edits: PhotoEdits): Promise<File> {
  const canvas=renderPhoto(img,edits,1600);
