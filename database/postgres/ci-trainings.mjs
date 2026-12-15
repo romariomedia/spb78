@@ -59,6 +59,8 @@ try{
  assert.equal(delivered.some(e=>e.messageId===sent.message.id),false);
  // Repeated timestamp batches exercise pagination ties within the spam limit.
  for(let i=0;i<54;i++){if(i>0&&i%9===0)clock+=61000;await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});if(i===8)await deny(service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Rate limit'}),'TRAINING_CHAT_RATE_LIMIT');}
+ // PostgreSQL retains microseconds while JSON timestamps have millisecond precision.
+ await pool.query("UPDATE sb78.chat_messages SET created_at=created_at+interval '123 microseconds' WHERE chat_id=$1",['training_'+trainingId]);
  const first=await service.messages(owner,{trainingId});
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
  const push=delivered.find(e=>e.trainingId===trainingId);
@@ -71,6 +73,7 @@ try{
  assert.equal(second.messages.length,5);
  assert.equal(second.nextCursor,null);
  assert.equal(new Set([...first.messages,...second.messages].map(m=>m.id)).size,55);
+ await deny(service.messages(owner,{trainingId,before:new Date(first.nextCursor.before).toISOString(),beforeId:'missing'}),'TRAINING_INVALID_REQUEST');
  const mark=await service.read(owner,{trainingId,messageId:first.readThroughId});
  assert.equal((await service.read(owner,{trainingId,messageId:sent.message.id})).unreadCount,mark.unreadCount);
  assert.equal((await ownGroup()).unreadCount,mark.unreadCount);

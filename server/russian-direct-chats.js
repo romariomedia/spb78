@@ -11,7 +11,7 @@ export function createRussianDirectChatService({pool,now=Date.now}){
   try{
    await db.query('BEGIN');
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[JSON.stringify(['friends',...pair])]);
-   const {rows:users}=await db.query('SELECT id,status,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',[pair]);
+   const {rows:users}=await db.query('SELECT id,status,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id COLLATE "C" FOR UPDATE',[pair]);
    if(users.length!==2||users.some(u=>u.status!=='active'||u.raw_profile?.isSuspended===true||u.raw_profile?.blockedUserIds?.includes?.(u.id===uid?target:uid)))throw fail('SOCIAL_ACCESS_DENIED',403);
    const {rowCount}=await db.query('SELECT 1 FROM sb78.friendships WHERE (user_id=$1 AND friend_user_id=$2) OR (user_id=$2 AND friend_user_id=$1)',pair);
    if(rowCount!==2&&!(await db.query('SELECT 1 FROM sb78.match_pairs WHERE first_user_id=$1 AND second_user_id=$2 AND active',pair)).rowCount){
