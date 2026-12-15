@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readIncidentState,observations,advanceIncidents,acknowledgeIncidents,incidentEmail} from '../server/russian-incident-monitor.js';
+import {createRussianMonitorMail} from '../server/russian-monitor-mail.js';
+const t=Date.parse('2026-12-15T10:00:00Z'),minute=60000,hour=60*minute;
+test('incidents debounce, retry failed delivery, remind and recover without flapping',()=>{
+ let r=advanceIncidents(null,{database:'bad'},t);assert.deepEqual(r.notices,[]);
+ r=advanceIncidents(r.state,{database:'bad'},t+5*minute);assert.deepEqual(r.notices,[{key:'database',type:'incident'}]);
+ r=advanceIncidents(r.state,{database:'bad'},t+10*minute);assert.deepEqual(r.notices,[{key:'database',type:'incident'}]);
+ let s=acknowledgeIncidents(r.state,r.notices,t+10*minute);
+ r=advanceIncidents(s,{database:'bad'},t+15*minute);assert.deepEqual(r.notices,[]);
+ r=advanceIncidents(r.state,{database:'unknown'},t+20*minute);assert.equal(r.state.items.database.active,true);
+ r=advanceIncidents(r.state,{database:'bad'},t+7*hour);assert.deepEqual(r.notices,[{key:'database',type:'reminder'}]);
+ s=acknowledgeIncidents(r.state,r.notices,t+7*hour);
+ r=advanceIncidents(s,{database:'good'},t+7*hour+5*minute);assert.deepEqual(r.notices,[]);
+ r=advanceIncidents(r.state,{database:'good'},t+7*hour+10*minute);assert.deepEqual(r.notices,[{key:'database',type:'recovery'}]);
+ r=advanceIncidents(r.state,{database:'bad'},t+7*hour+15*minute);assert.deepEqual(r.notices,[]);
+ r=advanceIncidents(r.state,{database:'good'},t+7*hour+20*minute);assert.deepEqual(r.notices,[{key:'database',type:'recovery'}]);
+ s=acknowledgeIncidents(r.state,r.notices,t+7*hour+20*minute);assert.equal(s.items.database.announced,false);
+ assert.equal(s.items.database.active,false);
+});
+test('critical disk triggers immediately; unknown and backup opt-in are explicit',()=>{
+ const snapshot={resources:{cpu:{usagePercent:85},memory:{totalBytes:100,availableBytes:20},disk:{totalBytes:100*1024**3,availableBytes:512*1024**2}},services:[{id:'database',status:'unavailable'}],backups:[]};
+ const o=observations(snapshot,{now:t});assert.equal(o.disk,'critical');assert.equal(o.cpu,'bad');assert.equal(o.memory,'good');assert.equal(o.backup_database,'unknown');
+ assert.equal(observations(snapshot,{now:t,requireDatabaseBackup:true}).backup_database,'bad');
+ const r=advanceIncidents(null,o,t);assert.deepEqual(r.notices,[{key:'disk',type:'incident'}]);
+ assert.deepEqual(advanceIncidents(r.state,o,t+1000).notices,[]);
+ let s=advanceIncidents(null,{cpu:'bad'},t);
+ s=advanceIncidents(s.state,{cpu:'bad'},t+20*minute);assert.equal(s.state.items.cpu.active,false);
+ assert.throws(()=>readIncidentState({version:1,lastSample:null,items:{}}));
+ assert.throws(()=>incidentEmail([{key:'secret',type:'incident'}]));
+});
+test('SMTP uses dedicated fixed recipient and validated TLS',async()=>{
+ const config={SB_MONITOR_SMTP_HOST:'smtp.example.test',SB_MONITOR_SMTP_USER:'monitor@example.test',SB_MONITOR_SMTP_PASS:'fixture',SB_MONITOR_EMAIL:'operator@example.test',SB_MONITOR_SMTP_PORT:'587'};
+ let options,message;
+ const mail=createRussianMonitorMail(config,{createTransport:o=>{options=o;return {sendMail:async m=>{message=m;return {accepted:['operator@example.test']};}};}});
+ await mail.send([{key:'disk',type:'incident'}]);assert.equal(message.to,'operator@example.test');assert.equal(options.requireTLS,true);assert.equal(options.tls.rejectUnauthorized,true);assert.match(message.text,/Корневой раздел/);assert.ok(!message.text.includes('fixture'));
+ const rejected=createRussianMonitorMail(config,{createTransport:()=>({sendMail:async()=>({accepted:[]})})});
+ await assert.rejects(rejected.send([{key:'disk',type:'incident'}]),/MONITOR_SMTP_NOT_ACCEPTED/);
+ assert.throws(()=>createRussianMonitorMail({...config,SB_MONITOR_EMAIL:'operator@example.test\nother@example.test'}));
+});

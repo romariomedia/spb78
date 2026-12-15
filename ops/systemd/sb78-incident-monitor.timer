@@ -1,0 +1,11 @@
+[Unit]
+Description=SportBuddy78 local incident checks every five minutes (sample, not installed)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+Unit=sb78-incident-monitor.service
+
+[Install]
+WantedBy=timers.target

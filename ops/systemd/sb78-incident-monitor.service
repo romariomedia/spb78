@@ -1,0 +1,17 @@
+[Unit]
+Description=SportBuddy78 independent local incident monitor (sample, isolated stage only)
+
+[Service]
+Type=oneshot
+User=sportbuddy-stage
+WorkingDirectory=/opt/sportbuddy78-russian-stage
+EnvironmentFile=/etc/sportbuddy78/monitor-stage.env
+StateDirectory=sportbuddy78-monitor
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/flock -n /var/lib/sportbuddy78-monitor/run.lock /usr/bin/node ops/russian-incident-monitor.mjs --apply
+TimeoutStartSec=90s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true

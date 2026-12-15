@@ -56,16 +56,17 @@ async function database(pool){
 }
 // Authentication on every request, coalesced fixed local probes, no commands,
 // hostnames, env values, process list, paths or arbitrary destinations.
-export function createRussianSystemDiagnostics({pool,requireAdmin,userStageKey,adminStageKey,fetchImpl=fetch,now=Date.now,resources=collectResources,backupReader=readBackupReceipt}={}){
- let cached=null,pending=null;
- async function snapshot(){
+export async function collectSystemSnapshot({pool,userStageKey,adminStageKey,fetchImpl=fetch,now=Date.now,resources=collectResources,backupReader=readBackupReceipt}={}){
   const at=now();
   const [resource,db,services,backups]=await Promise.all([
    resources(),database(pool),Promise.all(serviceDefs.map(d=>probe(d,{user:userStageKey,admin:adminStageKey},fetchImpl))),
    Promise.all(BACKUP_TYPES.map(async kind=>{const b=await backupReader(kind,{now:at}).catch(()=>null);return b?{kind,completedAt:b.completedAt,bytes:b.bytes}:{kind,completedAt:null,bytes:null};}))
   ]);
   return {asOf:new Date(now()).toISOString(),mode:'read_only',scope:'runtime_host',resources:resource,services:[db,...services],backups};
- }
+}
+export function createRussianSystemDiagnostics({requireAdmin,now=Date.now,...options}={}){
+ let cached=null,pending=null;
+ const snapshot=()=>collectSystemSnapshot({...options,now});
  return Object.freeze({async dashboard(token){
   const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);
   if(cached&&now()-Date.parse(cached.asOf)>=0&&now()-Date.parse(cached.asOf)<15000)return cached;
