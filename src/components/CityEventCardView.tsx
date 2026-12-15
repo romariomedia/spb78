@@ -1,7 +1,7 @@
 import {CalendarDays,ExternalLink,MapPin,Users} from 'lucide-react';
 import type {ReactNode} from 'react';
 type EventCard={id:string;title:string;description:string;address?:string;league?:string;sport?:string;locationName?:string};
-export function CityEventCardView({event,whenLabel,cover,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat}:{event:EventCard;whenLabel:string;cover?:ReactNode;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void}){
+export function CityEventCardView({event,whenLabel,cover,participants,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat}:{event:EventCard;whenLabel:string;cover?:ReactNode;participants?:ReactNode;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void}){
 return <article className="rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="space-y-3">
             {cover}
@@ -10,7 +10,7 @@ return <article className="rounded-xl border border-slate-800 bg-slate-950 p-2.5
               <h4 className="text-sm font-black leading-tight text-white">{event.title}</h4>
               <p className="flex items-center gap-1 text-[11px] text-slate-300"><CalendarDays className="h-3 w-3 shrink-0 text-sky-400"/>{whenLabel}</p>
               <p className="flex items-center gap-1 truncate text-[11px] text-slate-400"><MapPin className="h-3 w-3 shrink-0 text-sky-400"/>{event.locationName}</p>
-              {count!==undefined&&<p className="flex items-center gap-1 text-[10px] text-slate-500"><Users className="h-3 w-3"/>{count} идут</p>}
+              {participants??(count!==undefined&&<p className="flex items-center gap-1 text-[10px] text-slate-500"><Users className="h-3 w-3"/>{count} идут</p>)}
             </div>
           </div>
           <details className="mt-2 text-xs text-slate-400"><summary className="cursor-pointer py-1 text-sky-300">О событии</summary><p className="mt-1 leading-relaxed">{event.description}</p><p className="mt-1">{event.address}</p></details>

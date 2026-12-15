@@ -5,7 +5,7 @@ import type {RussianModules} from '../services/russianModules';
 import type {MeetingDraft} from '../services/russianCityMeetings';
 type M=Awaited<ReturnType<RussianModules['cityMeetings']['list']>>['meetings'][number];
 type History=Awaited<ReturnType<RussianModules['cityMeetings']['history']>>;
-function ParticipantAvatar({modules,person}:{modules:RussianModules;person:M['participants'][number]}){
+export function ParticipantAvatar({modules,person}:{modules:RussianModules;person:M['participants'][number]}){
  const [url,setUrl]=useState('');
  useEffect(()=>{const c=new AbortController();let owned='';setUrl('');if(person.avatarAssetId)modules.images.read(person.avatarAssetId,c.signal).then(b=>{if(!c.signal.aborted){owned=URL.createObjectURL(b);setUrl(owned);}}).catch(()=>{});return()=>{c.abort();if(owned)URL.revokeObjectURL(owned);};},[modules,person.avatarAssetId]);
  return <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-slate-950 bg-slate-700 text-xs font-bold text-white" title={person.name}>{url?<img src={url} alt={person.name} className="h-full w-full object-cover"/>:person.name.trim().slice(0,1).toUpperCase()}</span>;
