@@ -81,8 +81,19 @@ try{
  const publishedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:2,operation:'publish',notify:false});assert.equal(publishedAdmin.revision,3);assert.equal(publishedAdmin.published,true);
  assert.equal((await assets.publicRead(poster.id)).length,poster.bytes);
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.push_outbox WHERE event_catalog_id=$1',[adminEventId])).rows[0].n,0);
- const movedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:3,operation:'reschedule',card:{...event(adminEventId,'2026-12-27'),coverUrl:poster.path,checkedAt:'2026-12-15'},officialSourceUrl:'https://example.test/moved',checkedAt:'2026-12-15'});assert.equal(movedAdmin.revision,4);
- const cancelledAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:4,operation:'cancel',officialSourceUrl:'https://example.test/cancelled',checkedAt:'2026-12-15'});assert.equal(cancelledAdmin.archived,true);assert.equal(cancelledAdmin.card.ticketUrl,'');
+ const replacement=await assets.upload('fixture',await sharp({create:{width:721,height:451,channels:3,background:'#315a6b'}}).png().toBuffer(),'image/png',{eventPoster:true});
+ const editedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:3,operation:'content',card:{...eventCard,coverUrl:replacement.path,description:'Updated description'}});assert.equal(editedAdmin.revision,4);assert.equal(editedAdmin.card.description,'Updated description');assert.equal(editedAdmin.card.photo,replacement.path);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.push_outbox WHERE event_catalog_id=$1',[adminEventId])).rows[0].n,0);
+ await assert.rejects(assets.publicRead(poster.id),{code:'MEDIA_NOT_FOUND'});assert.equal((await assets.publicRead(replacement.id)).length,replacement.bytes);
+ await assert.rejects(eventAdmin.mutate('fixture',{id:adminEventId,revision:4,operation:'content',card:{...event(adminEventId,'2026-12-27'),coverUrl:replacement.path,checkedAt:'2026-12-15'}}),{code:'ADMIN_INVALID_INPUT'});
+ const {meeting:adminFan}=await meetings.attend(uid,{catalogId:adminEventId,joined:true});
+ const movedAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:4,operation:'reschedule',card:{...event(adminEventId,'2026-12-27'),coverUrl:replacement.path,checkedAt:'2026-12-15'},officialSourceUrl:'https://example.test/moved',checkedAt:'2026-12-15'});assert.equal(movedAdmin.revision,5);
+ const finalEdit=await eventAdmin.mutate('fixture',{id:adminEventId,revision:5,operation:'content',card:{...event(adminEventId,'2026-12-27'),coverUrl:replacement.path,checkedAt:'2026-12-15',officialSourceUrl:'https://example.test/moved',description:'Revised after moving'}});assert.equal(finalEdit.revision,6);
+ assert.equal((await meetings.list(uid,{kind:'event',catalogId:adminEventId})).meetings[0].id,adminFan.id);
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal(sent.filter(e=>e.catalogId===adminEventId&&e.kind==='event_changed').length,1);
+ const cancelledAdmin=await eventAdmin.mutate('fixture',{id:adminEventId,revision:6,operation:'cancel',officialSourceUrl:'https://example.test/cancelled',checkedAt:'2026-12-15'});assert.equal(cancelledAdmin.archived,true);assert.equal(cancelledAdmin.card.ticketUrl,'');
+ await assert.rejects(assets.publicRead(replacement.id),{code:'MEDIA_NOT_FOUND'});
  await assert.rejects(assets.publicRead(poster.id),{code:'MEDIA_NOT_FOUND'});
  const events=await service.list(uid,{kind:'event',city:'spb'});assert.ok(events.items.some(x=>x.id===fresh));assert.ok(!events.items.some(x=>x.id===hidden||x.id===expired));
  assert.ok((await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));

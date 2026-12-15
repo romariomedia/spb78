@@ -90,9 +90,10 @@ export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now
    else if(next.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
    if(next.startsAt<=now||next.sport!==old.card.sport||next.league!==old.card.league||next.title!==old.card.title||next.isMediaLeague!==old.card.isMediaLeague)throw fail('CITY_DIRECTORY_INVALID');
    if(next.startsAt===Date.parse(old.starts_at)&&next.address===old.card.address&&next.locationName===old.card.locationName)throw fail('CITY_DIRECTORY_NO_CHANGE',409);
+   if(old.card.retentionHold===true)next.retentionHold=true;
   }
   if(apply){
-   await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,published=$4,archived=$5,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1",[id,JSON.stringify(next),new Date(next.startsAt),!cancel,cancel]);
+   await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,published=$4,archived=$5,event_schedule_revision=revision+1,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1",[id,JSON.stringify(next),new Date(next.startsAt),!cancel,cancel]);
    await db.query("UPDATE sb78.city_meetings SET starts_at=$2,title=$3,status=$4 WHERE kind='event' AND catalog_id=$1",[id,new Date(next.startsAt),next.title,cancel?'cancelled':'open']);
    await enqueueCityEventChange(db,id,revision+1,cancel?'event_cancelled':'event_changed');
    if(adminEmail)await auditAdminEvent(db,adminEmail,operation,id,{revision,startsAt:Date.parse(old.starts_at)},{revision:revision+1,startsAt:next.startsAt,published:!cancel,archived:cancel});

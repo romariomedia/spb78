@@ -24,22 +24,33 @@ export function createRussianAdminEvents({pool,requireAdmin,now=Date.now}={}){
   },
   async mutate(token,input={}){
    const email=await auth(token),{id,revision,operation,card,notify,officialSourceUrl,checkedAt}=input;
-   if(!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','publish','reschedule','cancel'].includes(operation)||Object.keys(input).some(k=>!['id','revision','operation','card','notify','officialSourceUrl','checkedAt'].includes(k)))throw fail('ADMIN_INVALID_INPUT');
+   if(!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','publish','content','reschedule','cancel'].includes(operation)||Object.keys(input).some(k=>!['id','revision','operation','card','notify','officialSourceUrl','checkedAt'].includes(k)))throw fail('ADMIN_INVALID_INPUT');
    if(operation==='reschedule'||operation==='cancel'){
     if(revision<1||notify!==undefined||operation==='cancel'&&card!==undefined)throw fail('ADMIN_INVALID_INPUT');
     reviewedDate(checkedAt);
     if(operation==='reschedule')normalize(id,card);
     try{const x=await patchRussianCityEvent(pool,{id,revision,operation,...(operation==='reschedule'?{card}:{}) ,officialSourceUrl,checkedAt},{apply:true,now:now(),adminEmail:email});return {id,revision:x.revision,published:x.published,archived:x.archived,card:x.card};}catch(e){throw mapped(e);}
    }
-   if(operation==='publish'&&(revision<1||typeof notify!=='boolean'||card!==undefined)||operation==='save'&&(notify!==undefined||!card)||officialSourceUrl!==undefined||checkedAt!==undefined)throw fail('ADMIN_INVALID_INPUT');
-   const next=operation==='save'?normalize(id,card):null;
+   if(operation==='publish'&&(revision<1||typeof notify!=='boolean'||card!==undefined)||(operation==='save'||operation==='content')&&(notify!==undefined||!card)||officialSourceUrl!==undefined||checkedAt!==undefined)throw fail('ADMIN_INVALID_INPUT');
+   const next=operation==='save'||operation==='content'?normalize(id,card):null;
    const db=await pool.connect();try{
     await db.query('BEGIN');await auth(token);
     const {rows:[old]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind='event' AND id=$1 FOR UPDATE",[id]);
     if((old?.revision??0)!==revision)throw fail('ADMIN_EVENT_STALE',409);
-    if(old&&(old.city!=='spb'||old.archived||old.published))throw fail('ADMIN_EVENT_CLOSED',409);
+    if(operation==='content'){
+     if(!old||old.city!=='spb'||old.archived||!old.published||Date.parse(old.starts_at)<=now())throw fail('ADMIN_EVENT_CLOSED',409);
+    }else if(old&&(old.city!=='spb'||old.archived||old.published))throw fail('ADMIN_EVENT_CLOSED',409);
     let row;
-    if(operation==='save'){
+    if(operation==='content'){
+     // A presentation edit cannot change the event identity or its schedule.
+     const fixed=['id','kind','title','sport','league','isMediaLeague','startsAt','dateKey','time','locationName','address'];
+     if(fixed.some(k=>next[k]!==old.card[k])||next.startsAt!==Date.parse(old.starts_at)||!next.photo)throw fail('ADMIN_INVALID_INPUT');
+     await assertAdminEventPoster(db,next.photo,old.card.photo);
+     const fields=['description','photo','source','checkedAt','ticketUrl','organizerUrl'];
+     if(fields.every(k=>next[k]===old.card[k]))throw fail('ADMIN_EVENT_NO_CHANGE',409);
+     const updated={...old.card,...Object.fromEntries(fields.map(k=>[k,next[k]]))};
+     row=(await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,event_schedule_revision=COALESCE(event_schedule_revision,revision),revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1 RETURNING *",[id,JSON.stringify(updated)])).rows[0];
+    }else if(operation==='save'){
      await assertAdminEventPoster(db,next.photo,old?.card?.photo);
      if(next.startsAt<=now())throw fail('ADMIN_INVALID_INPUT');
      if(old){row=(await db.query("UPDATE sb78.city_public_catalog SET card=$2::jsonb,starts_at=$3,revision=revision+1,updated_at=now() WHERE kind='event' AND id=$1 RETURNING *",[id,JSON.stringify(next),new Date(next.startsAt)])).rows[0];}

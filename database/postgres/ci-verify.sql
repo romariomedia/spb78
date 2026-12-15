@@ -12,9 +12,17 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>73 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 73)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>76 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 76)';
   END IF;
+  IF NOT has_function_privilege('sb78_runtime','sb78.retire_city_event_media(integer)','EXECUTE') OR has_table_privilege('sb78_runtime','sb78.catalog_photo_assets','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','INSERT') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','UPDATE') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_static_poster_review','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_poster_candidates','DELETE') THEN
+    RAISE EXCEPTION 'Unexpected event media retention privileges';
+  END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_function_privilege(r,'sb78.retire_city_event_media(integer)','EXECUTE') OR has_table_privilege(r,'sb78.event_poster_candidates','SELECT') OR has_table_privilege(r,'sb78.event_retention_daily','SELECT') OR has_table_privilege(r,'sb78.event_static_poster_review','SELECT') THEN
+      RAISE EXCEPTION 'Unexpected public event retention privileges';
+    END IF;
+  END LOOP;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_credits','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_credits','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_credits','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_credits','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_credits','TRUNCATE') THEN
     RAISE EXCEPTION 'Training credits must be append-only for runtime';
   END IF;

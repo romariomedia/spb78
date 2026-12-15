@@ -38,7 +38,7 @@ function reportRow(v:unknown):ReportRow{
  return {id:hex64(r.id),source,reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
 export type AdminCityEvent={id:string;revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
-export type AdminCityEventOperation='save'|'publish'|'reschedule'|'cancel';
+export type AdminCityEventOperation='save'|'publish'|'content'|'reschedule'|'cancel';
 export type AdminPlaceType='venue'|'massage'|'destination'|'rink';
 export type AdminPlaceCity='spb'|'khb';
 export type AdminPlaceStatus='all'|'published'|'draft'|'archived';
@@ -368,7 +368,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   },
   async mutateCityEvent(input:{id:string;revision:number;operation:AdminCityEventOperation;card?:Record<string,unknown>;notify?:boolean;officialSourceUrl?:string;checkedAt?:string},signal?:AbortSignal){
    const next=adminCityEvent(await admin('/events/mutate',{...input,id:id(input.id),revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER)},signal));
-   if(next.id!==input.id||next.revision!==input.revision+1||next.published!==(input.operation==='publish'||input.operation==='reschedule')||next.archived!==(input.operation==='cancel'))throw invalid();return next;
+   if(next.id!==input.id||next.revision!==input.revision+1||next.published!==(input.operation==='publish'||input.operation==='reschedule'||input.operation==='content')||next.archived!==(input.operation==='cancel'))throw invalid();return next;
   },
   async places(input:{subjectType:AdminPlaceType;city:AdminPlaceCity;status:AdminPlaceStatus;search:string;after:string|null},signal?:AbortSignal){
    const r=await admin('/places/list',{...input,limit:20},signal);

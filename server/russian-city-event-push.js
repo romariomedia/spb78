@@ -38,7 +38,7 @@ export async function cityEventChangeRecipient(db,job,now){
  FROM sb78.city_public_catalog c JOIN sb78.city_meetings m ON m.kind=c.kind AND m.catalog_id=c.id
  JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$2 AND x.joined
  JOIN sb78.users u ON u.id=x.user_id
- WHERE c.kind='event' AND c.id=$1 AND c.revision=$3 AND m.starts_at=c.starts_at
+ WHERE c.kind='event' AND c.id=$1 AND COALESCE(c.event_schedule_revision,c.revision)=$3 AND m.starts_at=c.starts_at
  AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
  AND (($4='event_changed' AND c.published AND NOT c.archived AND m.status='open' AND c.starts_at>$5)
  OR ($4='event_cancelled' AND c.archived AND NOT c.published AND c.card->>'eventStatus'='cancelled' AND m.status='cancelled'))`,[job.event_catalog_id,job.recipient_user_id,job.event_revision,job.kind,new Date(now)])).rows[0];
