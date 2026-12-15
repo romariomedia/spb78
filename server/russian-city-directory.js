@@ -1,3 +1,4 @@
+import {catalogPhotos} from '../shared/catalog-photos.js';
 import {CITY_DIRECTORY_KINDS,normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const idOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,180}$/.test(v);
@@ -35,5 +36,22 @@ export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Dat
    if(inserted.rowCount)result.created++;else result.preserved++;
   }
   await db.query('COMMIT');return result;
+ }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
+}
+
+// Operator-only content patch; never alters publication, source, address or event schedule.
+export async function patchRussianLeisureContent(pool,input,{apply=false}={}){
+ const {kind,id,revision,description,photos}=input??{};
+ if(!['destination','rink'].includes(kind)||!idOk(id)||!Number.isSafeInteger(revision)||revision<1||Object.keys(input??{}).some(k=>!['kind','id','revision','description','photos'].includes(k))||typeof description!=='string'||!description.trim()||description.length>3000||!Array.isArray(photos))throw fail('CITY_DIRECTORY_INVALID');
+ let gallery;try{gallery=catalogPhotos(photos);if(gallery.some(p=>!p.startsWith('/')))throw Error('Local images required');}catch{throw fail('CITY_DIRECTORY_INVALID');}
+ const db=await pool.connect();try{
+  await db.query('BEGIN');
+  const {rows:[old]}=await db.query('SELECT card,revision FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 FOR UPDATE',[kind,id]);
+  if(!old)throw fail('CITY_DIRECTORY_NOT_FOUND',404);
+  if(old.revision!==revision)throw fail('CITY_DIRECTORY_STALE',409);
+  const card={...old.card,description:description.trim(),photo:gallery[0]??'',photos:gallery};
+  if(apply)await db.query('UPDATE sb78.city_public_catalog SET card=$3::jsonb,revision=revision+1,updated_at=now() WHERE kind=$1 AND id=$2',[kind,id,JSON.stringify(card)]);
+  await db.query('COMMIT');
+  return {kind,id,revision:apply?revision+1:revision,photoCount:gallery.length,applied:apply};
  }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
 }

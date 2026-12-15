@@ -278,8 +278,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
 
             {selected.checkedAt && <p className="text-[10px] text-slate-500">Адрес сверён с официальным сайтом: {selected.checkedAt.split('-').reverse().join('.')}. Перед визитом проверьте режим работы.</p>}
             {(selected.description||selected.note) && (
-              <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-xs text-slate-300 leading-relaxed">
-                {selected.description||selected.note}
+              <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-sm text-slate-300 leading-relaxed"><h4 className="font-black text-white mb-2">О площадке</h4><p className="whitespace-pre-wrap break-words">{selected.description||selected.note}</p>{selected.description&&selected.note&&<p className="mt-2 text-xs text-slate-400 whitespace-pre-wrap">{selected.note}</p>}
               </section>
             )}
 

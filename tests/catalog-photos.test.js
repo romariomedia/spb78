@@ -1,0 +1,5 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {catalogPhotos,catalogPhoto} from '../shared/catalog-photos.js';
+test('catalogue photo order, same-origin rewrite, duplicates and backwards compatible empty gallery',()=>{assert.deepEqual(catalogPhotos(undefined),[]);assert.deepEqual(catalogPhotos(['/catalog-photos/venue/a.webp','https://sportbuddy78.pro/media/massage/royal.jpg','/catalog-photos/venue/a.webp'],'/leisure/elagin.webp'),['/leisure/elagin.webp','/catalog-photos/venue/a.webp','/media/massage/royal.jpg']);assert.equal(catalogPhoto('https://example.test/photo'),'https://example.test/photo');});
+test('rejects credentials, insecure links, path traversal and excessive arrays',()=>{for(const p of ['javascript:alert(1)','http://example.test/x.jpg','https://a:b@example.test/x.jpg','/catalog-photos/../x.webp','/catalog-photos/%2e%2e/x.webp','//example.test/x.jpg','/private/photo.jpg'])assert.throws(()=>catalogPhoto(p));assert.throws(()=>catalogPhotos(Array.from({length:9},(_,i)=>'/leisure/'+i+'.webp')));});

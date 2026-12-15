@@ -36,8 +36,8 @@ try{
  assert.equal((await seedRussianPlaces(pool,entries,{apply:true})).preserved,2);
  assert.equal(await find(),undefined);
  await assert.rejects(admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:1,card}),{code:'ADMIN_PLACE_STALE'});
- await admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,priceText:'1200'}});
- assert.equal((await find()).priceText,'1200');
+ await admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,priceText:'1200',description:'Synthetic detailed venue',photos:['/catalog-photos/venue/one.webp','/catalog-photos/venue/two.webp']}});
+ assert.equal((await find()).priceText,'1200');assert.equal((await find()).description,'Synthetic detailed venue');assert.equal((await find()).photos.length,2);
  await business.mutate('fixture',{subjectType:'venue',subjectId:id,operation:'pause',reason:'Synthetic pause',requestId:randomUUID()});
  assert.equal(await find(),undefined);
  await business.setEnabled('fixture',{enabled:false});assert.equal(await find(),undefined);

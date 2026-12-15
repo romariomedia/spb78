@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {seedRussianCityDirectory,createRussianCityDirectory} from '../../server/russian-city-directory.js';
+import {seedRussianCityDirectory,createRussianCityDirectory,patchRussianLeisureContent} from '../../server/russian-city-directory.js';
 import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),uid=randomUUID(),suffix=randomUUID(),now=Date.parse('2026-12-15T00:00:00Z'),id='fixture-'+suffix,expired='expired-'+suffix,fresh='fresh-'+suffix,hidden='hidden-'+suffix;
@@ -15,6 +15,12 @@ try{
  const service=createRussianCityDirectory({pool,now:()=>now});
  const events=await service.list(uid,{kind:'event',city:'spb'});assert.ok(events.items.some(x=>x.id===fresh));assert.ok(!events.items.some(x=>x.id===hidden||x.id===expired));
  assert.ok((await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
+ const input={kind:'rink',id,revision:1,description:'Synthetic detail',photos:['/catalog-photos/test/one.webp','/catalog-photos/test/two.webp']};
+ assert.equal((await patchRussianLeisureContent(pool,input)).applied,false);
+ assert.equal((await patchRussianLeisureContent(pool,input,{apply:true})).revision,2);
+ const edited=(await service.list(uid,{kind:'rink'})).items.find(x=>x.id===id);assert.deepEqual(edited.photos,input.photos);assert.equal(edited.description,input.description);assert.equal(edited.photo,input.photos[0]);
+ await assert.rejects(patchRussianLeisureContent(pool,input,{apply:true}),{code:'CITY_DIRECTORY_STALE'});
+ await assert.rejects(patchRussianLeisureContent(pool,{...input,revision:2,photos:['https://example.test/x.jpg']},{apply:true}),{code:'CITY_DIRECTORY_INVALID'});
  await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=$1",[id]);
  await seedRussianCityDirectory(pool,entries,{now,apply:true});assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  assert.equal((await service.list(uid,{kind:'event',city:'khb'})).items.length,0);
