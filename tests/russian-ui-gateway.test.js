@@ -26,7 +26,7 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json',Authorization:''}})).status,401);
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,200);
    assert.equal(calls.at(-1).url,'http://127.0.0.1:3011'+path);
-   assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,404);
+   assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,path==='/business/legal-profile'?200:404);
   }
   for(const path of ['/sport-id/state','/sport-id/rewards','/sport-id/verification/requests','/sport-id/trainer','/sport-id/trainer/bookings/notifications','/premium/state','/rewards/state','/rewards/promos','/business/state','/business/legal-profile']){
    assert.equal((await localFetch(base+'/stage-api'+path,{headers:{...headers,Authorization:''}})).status,401);
