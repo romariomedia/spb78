@@ -43,16 +43,27 @@ try{
  const sent=await service.sendMessage(joined,msg);
  assert.equal((await service.sendMessage(joined,msg)).message.id,sent.message.id);
  await deny(service.sendMessage(joined,{...msg,text:'Different'}),'TRAINING_REQUEST_CONFLICT');
- assert.equal((await service.messages(owner,{trainingId})).messages.length,1);
+ const ownGroup=()=>service.inbox(owner).then(r=>r.groups.find(g=>g.id===trainingId));
+ assert.equal((await ownGroup()).unreadCount,1);
+ assert.equal((await service.inbox(joined)).groups.find(g=>g.id===trainingId).unreadCount,0);
+ const initialHistory=await service.messages(owner,{trainingId});assert.equal(initialHistory.messages.length,1);assert.equal(initialHistory.readThroughId,sent.message.id);
+ await deny(service.read(other,{trainingId,messageId:sent.message.id}),'TRAINING_ACCESS_DENIED');
+ await deny(service.read(owner,{trainingId,messageId:'missing'}),'TRAINING_INVALID_REQUEST');
+ assert.equal((await service.read(owner,{trainingId,messageId:sent.message.id})).unreadCount,0);
  // All messages share the injected timestamp: pagination must not drop ties.
  for(let i=0;i<54;i++)await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});
  const first=await service.messages(owner,{trainingId});
  assert.equal(first.messages.length,50);
+ assert.equal((await ownGroup()).unreadCount,54);
+ assert.ok(first.messages.some(m=>m.id===first.readThroughId));
  assert.ok(first.nextCursor);
  const second=await service.messages(owner,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()});
  assert.equal(second.messages.length,5);
  assert.equal(second.nextCursor,null);
  assert.equal(new Set([...first.messages,...second.messages].map(m=>m.id)).size,55);
+ const mark=await service.read(owner,{trainingId,messageId:first.readThroughId});
+ assert.equal((await service.read(owner,{trainingId,messageId:sent.message.id})).unreadCount,mark.unreadCount);
+ assert.equal((await ownGroup()).unreadCount,mark.unreadCount);
  await deny(service.messages(other,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()}),'TRAINING_ACCESS_DENIED');
  await deny(service.messages(owner,{trainingId,beforeId:'orphan'}),'TRAINING_INVALID_REQUEST');
 

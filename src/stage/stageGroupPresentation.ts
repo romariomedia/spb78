@@ -4,7 +4,7 @@ type TrainingGroup=Awaited<ReturnType<RussianModules['trainings']['inbox']>>['gr
 type CityGroup=Awaited<ReturnType<RussianModules['cityMeetings']['archive']>>['meetings'][number]&{unreadCount?:number};
 export type GroupEntry={source:'training'|'city';id:string;thread:ChatThread;archived:boolean};
 export function trainingEntry(g:TrainingGroup,uid:string):GroupEntry{
- return {source:'training',id:g.id,archived:g.archived,thread:{id:'training:'+g.id,kind:'training',trainingId:g.id,trainingTitle:g.title,trainingSport:g.sport,participantIds:[uid],participantCount:g.participantCount,companionId:'',messages:[],lastMessageAt:Date.parse(g.updatedAt),createdAt:g.startsAt,...(g.archived?{archivedAt:g.updatedAt}:{})}};
+ return {source:'training',id:g.id,archived:g.archived,thread:{id:'training:'+g.id,kind:'training',trainingId:g.id,trainingTitle:g.title,trainingSport:g.sport,participantIds:[uid],participantCount:g.participantCount,unreadCount:{[uid]:g.unreadCount},companionId:'',messages:[],lastMessageAt:Date.parse(g.updatedAt),createdAt:g.startsAt,...(g.archived?{archivedAt:g.updatedAt}:{})}};
 }
 export function cityEntry(g:CityGroup,uid:string):GroupEntry{
  const createdAt=new Date(g.startsAt).toISOString();

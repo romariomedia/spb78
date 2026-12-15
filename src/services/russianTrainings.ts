@@ -80,7 +80,7 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    return {trainingId:id,reviewerId:uid,targetUserId:target,stars,kind:r.kind,comment:string(r.comment,500,true),tags:array(r.tags,10,x=>string(x,80,true)),timestamp:count(r.timestamp)};
   },
   async inbox(archived=false,signal?:AbortSignal){
-   const r=await post('/trainings/inbox',{archived:boolean(archived)},signal),groups=array(r.groups,100,v=>{const g=object(v);if(g.archived!==archived)throw invalidSocial();return {id:tid(g.id),title:string(g.title,120),sport:string(g.sport,120,true),archived,participantCount:integer(g.participantCount,1,100),updatedAt:timestamp(g.updatedAt),startsAt:timestamp(g.startsAt)};});
+   const r=await post('/trainings/inbox',{archived:boolean(archived)},signal),groups=array(r.groups,100,v=>{const g=object(v);if(g.archived!==archived)throw invalidSocial();return {id:tid(g.id),title:string(g.title,120),sport:string(g.sport,120,true),archived,participantCount:integer(g.participantCount,1,100),unreadCount:count(g.unreadCount),updatedAt:timestamp(g.updatedAt),startsAt:timestamp(g.startsAt)};});
    if(new Set(groups.map(g=>g.id)).size!==groups.length)throw invalidSocial();
    return {groups,hasMore:boolean(r.hasMore)};
   },
@@ -89,7 +89,12 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    if(r.chatId!=='training_'+id)throw invalidSocial();
    const messages=array(r.messages,50,groupMessage),c=r.nextCursor===null?null:object(r.nextCursor),nextCursor=c?{before:timestamp(c.before),beforeId:identifier(c.beforeId,180)}:null;
    if(new Set(messages.map(m=>m.id)).size!==messages.length||nextCursor&&(nextCursor.beforeId!==messages[0]?.id||Date.parse(nextCursor.before)!==Date.parse(messages[0].createdAt)||nextCursor.beforeId===cursor?.beforeId))throw invalidSocial();
-   return {chatId:r.chatId as string,archived:boolean(r.archived),messages,nextCursor};
+   const readThroughId=r.readThroughId===null?null:identifier(r.readThroughId,180);if(readThroughId&&!messages.some(m=>m.id===readThroughId)||!readThroughId&&messages.length)throw invalidSocial();
+   return {chatId:r.chatId as string,archived:boolean(r.archived),messages,nextCursor,readThroughId};
+  },
+  async read(id:string,messageId:string,signal?:AbortSignal){
+   const r=await post('/trainings/read',{trainingId:tid(id),messageId:identifier(messageId,180)},signal);
+   if(r.trainingId!==id||r.readThrough!==messageId)throw invalidSocial();return count(r.unreadCount);
   },
   async sendMessage(id:string,key:string,text:string,signal?:AbortSignal){
    const content=string(text.trim(),2000),r=groupMessage((await post('/trainings/send-message',{trainingId:tid(id),requestId:requestId(key),text:content},signal)).message);
