@@ -59,3 +59,13 @@ test('catalogue admin preserves revision and publication consent',async()=>{
  assert.equal((await f.client.savePlace({...input,confirmedPublicConsent:true})).published,true);
  assert.equal((await f.client.archivePlace(p)).archived,true);
 });
+
+test('catalogue conflict never retries or rebases the original revision',async()=>{
+ const row={subject_type:'venue',subject_id:'fixture-venue',city:'spb',revision:4,published:false,archived:false,card:{name:'Fixture',isPublished:false}};
+ let calls=0;
+ const f=fixture({'/places/list':()=>json({items:[row],nextCursor:null}),'/places/mutate':i=>{calls++;assert.equal(JSON.parse(i.body).revision,4);return json({error:'ADMIN_PLACE_STALE'},409);}});
+ await f.login();const p=(await f.client.places({subjectType:'venue',city:'spb',status:'all',search:'',after:null})).items[0];
+ const draft={...p,card:{...p.card,name:'Changed'}};
+ await assert.rejects(f.client.savePlace(draft),{status:409});
+ assert.equal(calls,1);assert.equal(draft.revision,4);assert.equal(draft.card.name,'Changed');assert.ok(f.client.getSession());
+});

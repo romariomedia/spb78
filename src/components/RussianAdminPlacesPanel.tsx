@@ -1,7 +1,7 @@
 import {CatalogPhotoEditor} from './CatalogPhotoEditor';
 import {useEffect,useRef,useState} from 'react';
-import type {RussianAdminClient,AdminPlace,AdminPlaceType,AdminPlaceCity,AdminPlaceStatus} from '../services/russianAdmin';
-type Props={source:RussianAdminClient;onExpired:()=>void};
+import {RussianAdminError,type RussianAdminClient,type AdminPlace,type AdminPlaceType,type AdminPlaceCity,type AdminPlaceStatus} from '../services/russianAdmin';
+type Props={source:RussianAdminClient;onExpired:()=>void;onGuardChange?:(blocked:boolean)=>void};
 type Draft={subjectType:AdminPlaceType;subjectId:string;city:AdminPlaceCity;revision:number;archived:boolean;card:Record<string,unknown>};
 const field='w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm';
 const text=(v:unknown)=>typeof v==='string'?v:'';
@@ -36,20 +36,24 @@ function validate(d:Draft){
   if(c.isPublished===true&&(!text(c.bookingUrl)||text(c.description).trim().length<10||!text(c.priceText).trim()||!text(c.address).trim()))throw Error('Для публикации заполните описание, цену, адрес и запись.');
  }
 }
-export function RussianAdminPlacesPanel({source,onExpired}:Props){
+export function RussianAdminPlacesPanel({source,onExpired,onGuardChange}:Props){
  const [type,setType]=useState<AdminPlaceType>('venue'),[city,setCity]=useState<AdminPlaceCity>('spb'),[status,setStatus]=useState<AdminPlaceStatus>('all'),[search,setSearch]=useState(''),[query,setQuery]=useState(''),[after,setAfter]=useState<string|null>(null),[rev,setRev]=useState(0);
  const [page,setPage]=useState<Awaited<ReturnType<RussianAdminClient['places']>>|null>(null),[draft,setDraft]=useState<Draft|null>(null),[consent,setConsent]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [lat,setLat]=useState(''),[lng,setLng]=useState('');
  const [multiline,setMultiline]=useState({sports:'',amenities:'',photos:'',media:''});
+ const [baseline,setBaseline]=useState(''),[conflict,setConflict]=useState(false);
+ const dirty=!!draft&&JSON.stringify([draft,lat,lng,consent])!==baseline;
+ useEffect(()=>{onGuardChange?.(dirty||busy);return()=>onGuardChange?.(false);},[dirty,busy,onGuardChange]);
+ useEffect(()=>{if(!dirty&&!busy)return;const warn=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty,busy]);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[source]);
- function fail(e:unknown){if(!source.getSession())onExpired();else setError(e instanceof Error?e.message:'Ошибка каталога.');}
+ function fail(e:unknown){if(!source.getSession())onExpired();else if(e instanceof RussianAdminError&&e.status===409){setConflict(true);setError('Версия карточки изменилась или предыдущее сохранение уже выполнено. Ваш черновик сохранён в редакторе. Скопируйте нужные правки и загрузите актуальную версию.');}else setError(e instanceof Error?e.message:'Ошибка каталога.');}
  useEffect(()=>{let live=true;const c=new AbortController();setPage(null);source.places({subjectType:type,city,status,search:query,after},c.signal).then(p=>{if(live)setPage(p);}).catch(e=>{if(live)fail(e);});return()=>{live=false;c.abort();};},[source,type,city,status,query,after,rev]);
- function open(d:Draft){if((d.subjectType==='destination'||d.subjectType==='rink')&&!Array.isArray(d.card.photos))d={...d,card:{...d.card,photos:text(d.card.photo)?[text(d.card.photo)]:[]}};setMultiline({sports:lines(d.card.sports),amenities:lines(d.card.amenities),photos:lines(d.card.photos),media:mediaLines(d.card.media)});setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');}
+ function open(d:Draft){if((d.subjectType==='destination'||d.subjectType==='rink')&&!Array.isArray(d.card.photos))d={...d,card:{...d.card,photos:text(d.card.photo)?[text(d.card.photo)]:[]}};setMultiline({sports:lines(d.card.sports),amenities:lines(d.card.amenities),photos:lines(d.card.photos),media:mediaLines(d.card.media)});setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');setBaseline(JSON.stringify([d,typeof p?.lat==='number'?String(p.lat):'',typeof p?.lng==='number'?String(p.lng):'',false]));setConflict(false);}
  function patch(k:string,v:unknown){setDraft(d=>d?{...d,card:{...d.card,[k]:v}}:d);setConsent(false);}
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted)fail(e);}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  function save(){
-  if(!draft)return;const d={...draft,card:{...draft.card}};
+  if(!draft||conflict)return;const d={...draft,card:{...draft.card}};
   if(d.subjectType==='venue'){
    if(!lat.trim()&&!lng.trim())delete d.card.coordinates;
    else if(!lat.trim()||!lng.trim()){setError('Укажите обе координаты или оставьте обе пустыми.');return;}
@@ -60,6 +64,7 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
   });
  }
  function archive(p:AdminPlace){if(!window.confirm('Архивировать карточку? Она исчезнет из каталога, но сохранится в базе.'))return;void act(async s=>{await source.archivePlace(p,s);if(!s.aborted){setDraft(null);setNotice('Карточка архивирована.');setRev(x=>x+1);}});}
+ function closeDraft(){if(busy)return;if(dirty&&!window.confirm('Закрыть редактор без сохранения изменений?'))return;setDraft(null);setBaseline('');setConflict(false);setError('');setRev(x=>x+1);}
  const leisure=draft?.subjectType==='destination'||draft?.subjectType==='rink';
  const media=draft&&Array.isArray(draft.card.media)?draft.card.media.filter(x=>x&&typeof x.url==='string') as {type:string;url:string}[]:[];
  const photos=draft?.subjectType==='massage'?media.filter(x=>x.type==='image').map(x=>x.url):split(lines(draft?.card.photos));
@@ -87,7 +92,7 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  </>}
  <CatalogPhotoEditor source={source} photos={photos} busy={busy} capacity={8-videos.length} onChange={galleryChange} onUpload={uploadPhoto}/>{!leisure&&<label className="flex gap-2"><input type="checkbox" checked={draft.card.isPublished===true} onChange={e=>patch('isPublished',e.target.checked)}/>Опубликовать</label>}
  {draft.subjectType==='massage'&&draft.card.providerType==='private'&&draft.card.isPublished===true&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Подтверждаю наличие согласия специалиста на публикацию данных.</label>}</fieldset>
- <div className="flex gap-2"><button className="sb-elite-action" disabled={busy} onClick={save}>Сохранить</button><button className="sb-profile-outline" disabled={busy} onClick={()=>setDraft(null)}>Закрыть</button></div></div>}
+ {dirty&&<p className="text-xs text-amber-300">Есть несохранённые изменения</p>}{conflict&&<p className="text-xs">Сохранение заблокировано до повторного открытия актуальной карточки. Черновик можно скопировать вручную.</p>}<div className="flex gap-2"><button className="sb-elite-action" disabled={busy||conflict} onClick={save}>Сохранить</button><button className="sb-profile-outline" disabled={busy} onClick={closeDraft}>Закрыть</button></div></div>}
  {page?.items.length===0&&<p>Карточек нет.</p>}
  {page?.items.map(p=><article key={p.subjectId} className="rounded-xl border border-slate-700 p-3 space-y-1"><strong>{text(p.card.name)}</strong><p className="text-sm">{text(p.card.address)}</p><p className="text-sm">{text(p.card.priceText)||'Цена не указана'}</p><p className="text-xs">{p.archived?'Архив':p.published?'Опубликована':'Черновик'} · версия {p.revision}</p><div className="flex gap-2"><button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>open({...p,card:{...p.card,isPublished:p.published}})}>Редактировать</button>{!p.archived&&p.subjectType!=='destination'&&p.subjectType!=='rink'&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>archive(p)}>В архив</button>}</div></article>)}
  <div className="flex gap-2">{after&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>setAfter(null)}>В начало</button>}{page?.nextCursor&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>setAfter(page.nextCursor)}>Следующая страница</button>}</div>
