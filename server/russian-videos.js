@@ -41,22 +41,24 @@ export async function verifyRussianVideoTools(){
  await run('/usr/bin/ffmpeg',['-version'],5000);
  await run('/usr/bin/ffprobe',['-version'],5000);
 }
-export function createRussianVideoService({pool,media,now=Date.now,normalize=normalizeRussianVideo}={}){
+export function createRussianVideoService({pool,media,now=Date.now,normalize=normalizeRussianVideo,allowStories=false}={}){
  if(!pool||!media)throw fail('MEDIA_NOT_CONFIGURED',503);
  let busy=false;
  async function active(uid){const {rows:[r]}=await pool.query("SELECT id,raw_profile FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[uid]);if(!r)throw fail('MEDIA_ACCOUNT_UNAVAILABLE',403);return r;}
  async function access(viewer,id){
   const actor=await active(viewer);
-  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.created_at,u.raw_profile FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='video/mp4' AND a.media_type='video' AND a.bytes BETWEEN 1 AND 8388608 AND a.metadata->>'visibility'='private' AND a.metadata->>'purpose'='feed-video' AND a.cleanup_state='live' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id]);
+  const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.created_at,a.metadata->>'purpose' AS purpose,u.raw_profile FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='video/mp4' AND a.media_type='video' AND a.bytes BETWEEN 1 AND 8388608 AND a.metadata->>'visibility'='private' AND (a.metadata->>'purpose'='feed-video' OR ($2 AND a.metadata->>'purpose'='story-video')) AND a.cleanup_state='live' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,allowStories]);
   if(!r)throw fail('MEDIA_NOT_FOUND',404);
   const owner=r.owner_user_id===viewer,at=now();
   if(!owner&&(r.raw_profile?.blockedUserIds?.includes?.(viewer)||actor.raw_profile?.blockedUserIds?.includes?.(r.owner_user_id)))throw fail('MEDIA_NOT_FOUND',404);
+  if(r.purpose==='story-video'){if((await pool.query('SELECT 1 FROM sb78.stories WHERE media_asset_id=$1 AND author_user_id=$2 AND removed_at IS NULL AND expires_at>$3 AND created_at<=$3',[id,r.owner_user_id,new Date(at)])).rowCount)return r.owner_user_id;throw fail('MEDIA_NOT_FOUND',404);}
   if(owner&&new Date(r.created_at).getTime()>at-7*86400000)return r.owner_user_id;
   if((await pool.query("SELECT 1 FROM sb78.feed_posts WHERE media_asset_id=$1 AND author_user_id=$2 AND (status='active' OR ($6 AND status='hidden')) AND media_type='video' AND publication_consent_version=$3 AND legacy_media_url IS NULL AND created_at>$4 AND created_at<=$5 LIMIT 1",[id,r.owner_user_id,FEED_PUBLICATION_CONSENT_VERSION,feedCutoff(at),new Date(at),owner])).rowCount)return r.owner_user_id;
   throw fail('MEDIA_NOT_FOUND',404);
  }
  return Object.freeze({
-  async upload(uid,bytes,mime){
+  async upload(uid,bytes,mime,purpose='feed-video'){
+   if(purpose!=='feed-video'&&!(allowStories&&purpose==='story-video'))throw fail('MEDIA_INVALID_FILE');
    if(mime!=='video/mp4'||!mp4(bytes))throw fail('MEDIA_INVALID_FILE');
    if(bytes.length>VIDEO_LIMITS.inputBytes)throw fail('MEDIA_TOO_LARGE',413);
    if(busy)throw fail('MEDIA_UPLOAD_BUSY',429);
@@ -65,12 +67,12 @@ export function createRussianVideoService({pool,media,now=Date.now,normalize=nor
     await active(uid);db=await pool.connect();
     const {rows:[lock]}=await db.query("SELECT pg_try_advisory_lock(hashtext('sb78-feed-video-worker')) AS locked");locked=lock.locked;
     if(!locked)throw fail('MEDIA_UPLOAD_BUSY',429);
-    const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'='feed-video'",[uid,new Date(now()-86400000)]);
-    if(q.total>=20||q.recent>=3)throw fail('MEDIA_QUOTA_EXCEEDED',429);
+    const {rows:[q]}=await db.query("SELECT count(*) FILTER(WHERE cleanup_state<>'deleted')::int AS total,count(*) FILTER(WHERE created_at >= $2)::int AS recent FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND metadata->>'purpose'=$3",[uid,new Date(now()-86400000),purpose]);
+    if(q.total>=20||q.recent>=(purpose==='story-video'?5:3))throw fail('MEDIA_QUOTA_EXCEEDED',429);
     const result=await normalize(bytes);
     if(!mp4(result)||result.length>VIDEO_LIMITS.outputBytes)throw fail('MEDIA_INVALID_FILE');
-    const saved=await media.upload(uid,result,'video/mp4',{purpose:'feed-video',db});
-    return {...saved,purpose:'feed-video'};
+    const saved=await media.upload(uid,result,'video/mp4',{purpose,db});
+    return {...saved,purpose};
    }finally{
     try{if(locked)await db.query("SELECT pg_advisory_unlock(hashtext('sb78-feed-video-worker'))");}catch{destroy=true;}
     finally{db?.release(destroy);busy=false;}

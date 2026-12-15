@@ -12,7 +12,7 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|STORY_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+)$/;
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
@@ -222,6 +222,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  if(videos){
   const owner=async req=>(await account(tokenFrom(req))).uid;
   app.post('/videos/upload',async(req,res,next)=>{res.locals.videoUid=await owner(req);next();},express.raw({type:'video/mp4',limit:RUSSIAN_MEDIA_LIMITS.video,inflate:false}),async(req,res)=>res.status(201).json(await videos.upload(res.locals.videoUid,req.body,req.get('content-type'))));
+  app.post('/videos/story-upload',async(req,res,next)=>{res.locals.videoUid=await owner(req);next();},express.raw({type:'video/mp4',limit:RUSSIAN_MEDIA_LIMITS.video,inflate:false}),async(req,res)=>res.status(201).json(await videos.upload(res.locals.videoUid,req.body,req.get('content-type'),'story-video')));
   app.get('/videos/read/:id',async(req,res)=>{const file=await videos.read(await owner(req),req.params.id);res.type(file.mimeType).send(file.bytes);});
  }
  if(images){

@@ -26,7 +26,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
  app.use('/stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';
   if(req.get('x-sb78-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-stage-key'))return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
-  const video=method==='POST'&&path==='/videos/upload',image=method==='POST'&&(uploads.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
+  const video=method==='POST'&&(path==='/videos/upload'||path==='/videos/story-upload'),image=method==='POST'&&(uploads.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
   if(!(method==='GET'&&(jsonGets.has(path)||read.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
   const authorization=req.get('authorization')||'';
   if(!unauth.has(path)&&!/^Bearer [^\s]{1,8192}$/.test(authorization))return res.status(401).json({error:'STAGE_AUTH_REQUIRED'});
