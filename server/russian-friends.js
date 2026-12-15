@@ -3,7 +3,9 @@ import {hasPremiumAccess} from '../shared/access-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 async function notify(db,recipient,actor,kind,request){
- await db.query('INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(recipient_user_id,kind,request_id) DO NOTHING',[randomUUID(),recipient,actor,kind,request]);
+ const id=randomUUID();
+ const inserted=await db.query('INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(recipient_user_id,kind,request_id) DO NOTHING RETURNING id',[id,recipient,actor,kind,request]);
+ if(inserted.rowCount)await db.query('INSERT INTO sb78.push_outbox(id,recipient_user_id,notification_id,kind) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',['push_'+id,recipient,id,kind]);
 }
 async function state(db,uid){
  const {rows:[r]}=await db.query(`SELECT u.status,u.raw_profile,

@@ -52,9 +52,9 @@ export function StageWorkspace({account,modules,nativeLifecycle,nativePush,onLog
   if(!pushAction||runView)return;
   // Do not silently remount an editor or an active conversation.
   if(['messages','people','business','trainerOwn','trainerBookings','economy','sportId','city','notifications'].includes(section)&&!window.confirm('Открыть уведомление? Несохранённые изменения текущего раздела могут быть потеряны.'))return;
-  const next=pushAction.kind==='match'?'notifications':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
+  const next=pushAction.kind==='friend_request'||pushAction.kind==='friend_accepted'?'people':pushAction.kind==='match'?'notifications':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
   if(!navigate(next))return;
-  if(next==='messages')setChatIntent(pushAction);
+  if(next==='messages'||next==='people')setChatIntent(pushAction);
   if(next==='trainerBookings')setBookingBack('profile');
   nativePush.consumeAction(pushAction.eventId);
  }

@@ -65,3 +65,10 @@ test('partial FCM retry targets only unconfirmed devices within the same worker'
 });
 
 test('direct notification carries account-bound opaque chat ID and no message text',async()=>{const chatId='direct_'+'a'.repeat(64),devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.data.recipient,event.recipientUserId);assert.equal(payload.data.chatId,chatId);assert.equal(payload.android.notification.visibility,'private');assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};await createRussianFcmDelivery({devices,messaging})({...event,chatId});});
+
+ test('friend pushes use generic copy and account-bound opaque ids',async()=>{
+ const bodies=[],devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{
+ bodies.push(payload.notification.body);assert.deepEqual(payload.data,{eventId:event.eventId,recipient:event.recipientUserId,kind:payload.data.kind,notificationId:'friend-notice'});assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));return {successCount:1,responses:[{success:true}]};}};
+ const deliver=createRussianFcmDelivery({devices,messaging});for(const kind of ['friend_request','friend_accepted'])await deliver({...event,kind,notificationId:'friend-notice',actorName:'PRIVATE_FIXTURE_SECRET_123'});
+ assert.deepEqual(bodies,['Новая заявка в друзья','Заявка в друзья принята']);await assert.rejects(deliver({...event,kind:'friend_request'}),/Invalid friend push event/);
+ });

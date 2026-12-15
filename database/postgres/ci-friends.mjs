@@ -39,6 +39,11 @@ try{
  assert.equal(inbox[0].readAt,null);
  assert.deepEqual((await service.notifications(c)).notifications,[]);
  await assert.rejects(service.readNotification(c,{notificationId:inbox[0].id}),{code:'SOCIAL_NOTIFICATION_NOT_FOUND'});
+ const friendPushes=[];
+ const friendWorker=createRussianPushOutbox({pool,deliver:async event=>{friendPushes.push(event);return {delivered:1};}});
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.push_outbox WHERE notification_id=$1',[inbox[0].id])).rows[0].n,1);
+ await friendWorker.runOnce();
+ assert.deepEqual(friendPushes.map(e=>[e.kind,e.recipientUserId,e.notificationId]),[['friend_request',b,inbox[0].id]]);
  const first=await service.readNotification(b,{notificationId:inbox[0].id});
  assert.ok(first.readAt);
  assert.deepEqual(await service.readNotification(b,{notificationId:inbox[0].id}),first);
@@ -59,6 +64,10 @@ try{
  assert.deepEqual((await service.list(a)).friendIds,[b]);
  const accepted=[...(await service.notifications(a)).notifications,...(await service.notifications(b)).notifications].filter(n=>n.kind==='friend_accepted');
  assert.equal(accepted.length,1);
+ for(let i=0;i<4;i++)await friendWorker.runOnce();
+ assert.deepEqual(friendPushes.map(e=>e.kind),['friend_request','friend_accepted']);
+ assert.equal(friendPushes[1].notificationId,accepted[0].id);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.push_outbox WHERE kind IN ('friend_request','friend_accepted') AND recipient_user_id=ANY($1::varchar[]) AND status='skipped'",[[a,b,c]])).rows[0].n,3);
  const chats=createRussianDirectChatService({pool});
  const payload={targetUserId:b,requestId:randomUUID(),text:'Synthetic message'};
  const [m1,m2]=await Promise.all([chats.send(a,payload),chats.send(a,payload)]);
