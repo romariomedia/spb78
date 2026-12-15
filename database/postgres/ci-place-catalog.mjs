@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import {createRussianCatalogPhotos} from '../../server/russian-catalog-photos.js';
+import {createRussianCatalogPhotos,createRussianPartnerPhotos} from '../../server/russian-catalog-photos.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -75,7 +75,14 @@ try{
  await assert.rejects(self.save(b,edit),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(self.save(a,{...edit,changes:{isVerified:true}}),{code:'SOCIAL_INVALID_INPUT'});
  await assert.rejects(self.save(a,{...edit,changes:{photos:['https://example.test/other.jpg']}}),{code:'SOCIAL_INVALID_INPUT'});
- const published=await self.save(a,edit);assert.equal(published.published,true);
+ const ownPhotos=createRussianPartnerPhotos({pool,now:()=>clock});
+ await assert.rejects(ownPhotos.upload(b,'venue',ownId,png,'image/png'),{code:'SOCIAL_ACCESS_DENIED'});
+ const ownPhoto=await ownPhotos.upload(a,'venue',ownId,png,'image/png');
+ assert.deepEqual(await ownPhotos.upload(a,'venue',ownId,png,'image/png'),ownPhoto);
+ assert.equal((await ownPhotos.preview(a,'venue',ownId,ownPhoto.id)).length,ownPhoto.bytes);
+ await assert.rejects(ownPhotos.preview(b,'venue',ownId,ownPhoto.id),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(assets.publicRead(ownPhoto.id),{code:'MEDIA_NOT_FOUND'});
+ const published=await self.save(a,{...edit,changes:{...edit.changes,photos:[ownPhoto.path]}});assert.equal(published.published,true);
  assert.equal(published.card.description,'Partner supplied description');
  await assert.rejects(self.save(a,edit),{code:'SOCIAL_PARTNER_STALE'});
  await business.setEnabled('fixture',{enabled:true});

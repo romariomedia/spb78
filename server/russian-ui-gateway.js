@@ -5,6 +5,8 @@ const jsonPosts=new Set(['/business/cards/save','/stories/create','/stories/remo
 const jsonGets=new Set(['/business/cards','/stories/list','/partners/feed','/auth/me','/profile/me','/images/profile','/friends/list','/chats/direct/list','/notifications/list','/matches/state','/sport-id/state','/sport-id/rewards','/sport-id/verification/requests','/run/courses','/sport-id/trainer','/sport-id/trainer/bookings/notifications','/premium/state','/rewards/state','/rewards/promos','/business/state','/business/legal-profile','/trainings/weekly-credits']);
 const unauth=new Set(['/auth/register','/auth/confirm','/auth/login','/auth/refresh']);
 const read=/^\/(?:images|videos)\/read\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const partnerUpload=/^\/business\/photos\/upload\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}$/;
+const partnerPreview=/^\/business\/photos\/preview\/(?:venue|massage)\/[A-Za-z0-9_:-]{1,180}\/[a-f0-9]{64}$/;
 const uploads=/^\/images\/upload\/(?:avatar|portfolio|feed-image|story-image)$/;
 export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
  if(typeof stageKey!=='string'||!/^[a-f0-9]{64}$/i.test(stageKey))throw Error('STAGE_UI_KEY_REQUIRED');
@@ -26,8 +28,8 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
  app.use('/stage-api',async(req,res)=>{
   const path=req.path,method=req.method,mime=req.get('content-type')||'';
   if(req.get('x-sb78-ui')!=='1'||req.originalUrl.includes('?')||req.get('x-sb78-stage-key'))return res.status(403).json({error:'STAGE_UI_LOCAL_ONLY'});
-  const video=method==='POST'&&(path==='/videos/upload'||path==='/videos/story-upload'),image=method==='POST'&&(uploads.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
-  if(!(method==='GET'&&(jsonGets.has(path)||read.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
+  const video=method==='POST'&&(path==='/videos/upload'||path==='/videos/story-upload'),image=method==='POST'&&(uploads.test(path)||partnerUpload.test(path)||path==='/sport-id/verification/evidence'),binary=video||image;
+  if(!(method==='GET'&&(jsonGets.has(path)||read.test(path)||partnerPreview.test(path))||method==='POST'&&(jsonPosts.has(path)||binary)))return res.status(404).json({error:'NOT_FOUND'});
   const authorization=req.get('authorization')||'';
   if(!unauth.has(path)&&!/^Bearer [^\s]{1,8192}$/.test(authorization))return res.status(401).json({error:'STAGE_AUTH_REQUIRED'});
   if(method==='POST'&&(video?mime!=='video/mp4':image?!['image/jpeg','image/png','image/webp'].includes(mime):mime!=='application/json'))return res.status(415).json({error:'MEDIA_UNSUPPORTED_TYPE'});
@@ -42,7 +44,7 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch}={}){
    const response=await fetchImpl(upstream+path,{method,headers,...(method==='POST'?{body:req.body}:{}),redirect:'error',signal:controller.signal});
    const type=response.headers.get('content-type')||'';
    const rtf=path==='/business/contracts/download'&&method==='POST'&&response.ok&&/^application\/rtf(?:;|$)/i.test(type);
-   if(!(rtf||/^(application\/json|image\/jpeg|video\/mp4)(?:;|$)/i.test(type))||!response.body)return res.status(502).json({error:'STAGE_UI_UPSTREAM_INVALID'});
+   if(!(rtf||/^(application\/json|image\/jpeg|image\/webp|video\/mp4)(?:;|$)/i.test(type))||!response.body)return res.status(502).json({error:'STAGE_UI_UPSTREAM_INVALID'});
    const maximum=rtf?1024*1024:type.startsWith('application/json')?8*1024*1024:10*1024*1024;
    let size=0;const chunks=[];
    for await(const part of response.body){size+=part.byteLength;if(size>maximum){abort();throw Error('RESPONSE_TOO_LARGE');}chunks.push(Buffer.from(part));}

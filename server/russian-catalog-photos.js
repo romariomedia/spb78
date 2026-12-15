@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
-import {russianPlaceVisible} from './russian-place-catalog.js';
+import {russianPlaceVisible,PARTNER_SELF_SERVICE_FROM,PARTNER_SELF_SERVICE_UNTIL} from './russian-place-catalog.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const idOk=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 const path=id=>'/catalog-photos/asset-'+id+'.webp';
@@ -50,6 +50,39 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
    }
    if(!await visible())throw fail('MEDIA_NOT_FOUND',404);
    const bytes=await read(id);if(!await visible())throw fail('MEDIA_NOT_FOUND',404);return bytes;
+  }
+ });
+}
+
+/** Owner-scoped uploads into the reviewed catalogue storage, never into ad inventory. */
+export function createRussianPartnerPhotos({pool,now=Date.now}={}){
+ async function scope(db,uid,type,id,lock=false){
+  if(!['venue','massage'].includes(type)||typeof id!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(id))throw fail('SOCIAL_INVALID_INPUT');
+  const at=now();if(at<PARTNER_SELF_SERVICE_FROM||at>=PARTNER_SELF_SERVICE_UNTIL)throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
+  const {rows:[r]}=await db.query("SELECT b.owner_user_id,b.admin_paused,c.archived FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) JOIN sb78.users u ON u.id=b.owner_user_id WHERE b.subject_type=$1 AND b.subject_id=$2 AND b.owner_user_id=$3 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE OF b,c':''),[type,id,uid]);
+  if(!r||r.admin_paused||r.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
+ }
+ return Object.freeze({
+  async upload(uid,type,subjectId,bytes,mime){
+   await scope(pool,uid,type,subjectId);
+   let normalized;try{normalized=await normalizeCatalogImage(bytes,mime);}catch(e){throw fail(e.status===413?'MEDIA_TOO_LARGE':'MEDIA_INVALID_FILE',e.status===413?413:400);}
+   const id=createHash('sha256').update(JSON.stringify([uid,type,subjectId,normalized.id])).digest('hex');
+   const db=await pool.connect();try{
+    await db.query('BEGIN');await scope(db,uid,type,subjectId,true);
+    const {rows:[lock]}=await db.query("SELECT pg_try_advisory_xact_lock(hashtext('catalog-photo-upload')) AS locked");if(!lock.locked)throw fail('MEDIA_UPLOAD_BUSY',429);
+    if(!(await db.query('SELECT 1 FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id=$2 AND partner_subject_type=$3 AND partner_subject_id=$4',[id,uid,type,subjectId])).rowCount){
+     const {rows:[q]}=await db.query('SELECT count(*) FILTER(WHERE partner_owner_user_id=$1 AND partner_subject_type=$2 AND partner_subject_id=$3)::int AS count,COALESCE(sum(octet_length(bytes)),0)::bigint AS total FROM sb78.catalog_photo_assets',[uid,type,subjectId]);
+     if(q.count>=24||Number(q.total)+normalized.bytes.length>quota)throw fail('MEDIA_QUOTA_EXCEEDED',429);
+     await db.query('INSERT INTO sb78.catalog_photo_assets(id,bytes,width,height,partner_owner_user_id,partner_subject_type,partner_subject_id) VALUES($1,$2,$3,$4,$5,$6,$7)',[id,normalized.bytes,normalized.width,normalized.height,uid,type,subjectId]);
+    }
+    await db.query('COMMIT');return {id,path:path(id),width:normalized.width,height:normalized.height,bytes:normalized.bytes.length};
+   }catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}
+  },
+  async preview(uid,type,subjectId,id){
+   await scope(pool,uid,type,subjectId);
+   if(!idOk(id))throw fail('MEDIA_NOT_FOUND',404);
+   const {rows:[r]}=await pool.query('SELECT bytes FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id=$2 AND partner_subject_type=$3 AND partner_subject_id=$4',[id,uid,type,subjectId]);
+   if(!r)throw fail('MEDIA_NOT_FOUND',404);await scope(pool,uid,type,subjectId);return r.bytes;
   }
  });
 }

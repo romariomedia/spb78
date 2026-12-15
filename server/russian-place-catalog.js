@@ -165,10 +165,19 @@ export function createRussianPartnerCardService({pool,now=Date.now}={}){
     const {rows:[old]}=await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
     if(!old||old.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(old.revision!==revision)throw fail('SOCIAL_PARTNER_STALE',409);
-    // Initial media editing only reorders/removes media already attached to this card.
-    // New uploads require a separate owner-scoped catalogue asset pipeline.
-    if(type==='venue'&&'photos' in changes&&(!Array.isArray(changes.photos)||changes.photos.some(x=>!(old.card.photos??[]).includes(x))))throw fail('SOCIAL_INVALID_INPUT');
-    if(type==='massage'&&'media' in changes&&(!Array.isArray(changes.media)||changes.media.some(x=>!x||!(old.card.media??[]).some(y=>y.type===x.type&&y.url===x.url))))throw fail('SOCIAL_INVALID_INPUT');
+    // Existing attachments can be reordered. New images must belong to this exact card and owner.
+    async function ownPhoto(url){
+     const asset=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(typeof url==='string'?url:'')?.[1];
+     return !!asset&&(await db.query('SELECT 1 FROM sb78.catalog_photo_assets WHERE id=$1 AND partner_owner_user_id=$2 AND partner_subject_type=$3 AND partner_subject_id=$4',[asset,uid,type,id])).rowCount===1;
+    }
+    if(type==='venue'&&'photos' in changes){
+     if(!Array.isArray(changes.photos)||changes.photos.length>8)throw fail('SOCIAL_INVALID_INPUT');
+     for(const url of changes.photos)if(!(old.card.photos??[]).includes(url)&&!await ownPhoto(url))throw fail('SOCIAL_INVALID_INPUT');
+    }
+    if(type==='massage'&&'media' in changes){
+     if(!Array.isArray(changes.media)||changes.media.length>8)throw fail('SOCIAL_INVALID_INPUT');
+     for(const m of changes.media)if(!m||(!(old.card.media??[]).some(y=>y.type===m.type&&y.url===m.url)&&!(m.type==='image'&&await ownPhoto(m.url))))throw fail('SOCIAL_INVALID_INPUT');
+    }
     // Private practitioner consent remains an administrator-controlled publication prerequisite.
     if(type==='massage'&&old.card.providerType==='private'&&published&&!old.published)throw fail('SOCIAL_PARTNER_REVIEW_REQUIRED',409);
     let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
