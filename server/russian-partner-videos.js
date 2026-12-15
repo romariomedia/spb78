@@ -1,13 +1,13 @@
 
 import {createHash} from 'node:crypto';
 import {normalizeRussianVideo,VIDEO_LIMITS} from './russian-videos.js';
-import {PARTNER_SELF_SERVICE_FROM,PARTNER_SELF_SERVICE_UNTIL} from './russian-place-catalog.js';
+import {russianPlaceVisible,PARTNER_SELF_SERVICE_FROM,PARTNER_SELF_SERVICE_UNTIL} from './russian-place-catalog.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const valid=b=>Buffer.isBuffer(b)&&b.length>=16&&b.toString('ascii',4,8)==='ftyp';
 export const PARTNER_VIDEO_LIMITS=Object.freeze({perCard:3,totalBytes:128*1024*1024,inputBytes:VIDEO_LIMITS.inputBytes,outputBytes:VIDEO_LIMITS.outputBytes});
-/** Draft-only video storage. No public playback or advertisement publication. */
-export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=normalizeRussianVideo}={}){
+/** Scoped catalogue video storage. Never used for advertising or feed publication. */
+export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=normalizeRussianVideo,allowPublication=false}={}){
  let busy=false;
  async function scope(db,uid,type,id){
   if(typeof uid!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(uid)||!['venue','massage'].includes(type)||typeof id!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(id))throw fail('SOCIAL_INVALID_INPUT');
@@ -18,6 +18,15 @@ export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=no
  async function asset(db,uid,type,subjectId,id){
   const {rows:[r]}=await db.query("SELECT id,bytes FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 1 AND 8388608 AND metadata->>'visibility'='private' AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$3 AND metadata->>'partnerSubjectId'=$4",[id,uid,type,subjectId]);
   if(!r)throw fail('MEDIA_NOT_FOUND',404);return r;
+ }
+ async function publishedOwner(viewer,type,subjectId,id){
+  if(!allowPublication||!uuid(id)||!['venue','massage'].includes(type)||typeof subjectId!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(subjectId))throw fail('MEDIA_NOT_FOUND',404);
+  const {rows:[actor]}=await pool.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[viewer]);
+  if(!actor)throw fail('MEDIA_NOT_FOUND',404);
+  const {rows:[r]}=await pool.query("SELECT b.owner_user_id,u.raw_profile FROM sb78.place_catalog c JOIN sb78.business_listing_accounts b USING(subject_type,subject_id) JOIN sb78.users u ON u.id=b.owner_user_id WHERE c.subject_type=$1 AND c.subject_id=$2 AND c.published AND NOT c.archived AND NOT b.admin_paused AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND c.card->'partnerVideoIds' ? $3",[type,subjectId,id]);
+  if(!r||!await russianPlaceVisible(pool,type,subjectId,now()))throw fail('MEDIA_NOT_FOUND',404);
+  if(r.owner_user_id!==viewer&&(r.raw_profile?.blockedUserIds?.includes?.(viewer)||actor.raw_profile?.blockedUserIds?.includes?.(r.owner_user_id)))throw fail('MEDIA_NOT_FOUND',404);
+  await asset(pool,r.owner_user_id,type,subjectId,id);return r.owner_user_id;
  }
  const result=r=>({id:r.id,mediaType:'video',mimeType:'video/mp4',purpose:'partner-video',bytes:Number(r.bytes)});
  return Object.freeze({
@@ -48,6 +57,11 @@ export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=no
     try{if(locked)await db.query("SELECT pg_advisory_unlock(hashtext('sb78-feed-video-worker'))");}catch{destroy=true;}
     finally{db?.release(destroy);busy=false;}
    }
+  },
+  async readPublished(viewer,type,subjectId,id){
+   const owner=await publishedOwner(viewer,type,subjectId,id),file=await media.read(owner,id);
+   if(await publishedOwner(viewer,type,subjectId,id)!==owner||file.mimeType!=='video/mp4'||!valid(file.bytes)||file.bytes.length>PARTNER_VIDEO_LIMITS.outputBytes)throw fail('MEDIA_NOT_FOUND',404);
+   return file;
   },
   async preview(uid,type,subjectId,id){
    if(!uuid(id))throw fail('MEDIA_INVALID_ID');

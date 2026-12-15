@@ -130,7 +130,8 @@ try{
  if(cityDirectory)await pool.query('SELECT 1 FROM sb78.city_public_catalog LIMIT 1');
  const cityMeetings=process.env.SB_RUSSIAN_CITY_MEETINGS_STAGE_ENABLED==='yes'?createRussianCityMeetings({pool}):undefined;
  if(cityMeetings){if(!cityDirectory)throw Error('MEETINGS_REQUIRE_DIRECTORY');await pool.query('SELECT 1 FROM sb78.city_meetings LIMIT 1');}
- const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceCatalog({pool}):undefined;
+ const partnerVideoPublication=process.env.SB_RUSSIAN_PARTNER_VIDEO_PUBLICATION_STAGE_ENABLED==='yes';
+ const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceCatalog({pool,allowPartnerVideos:partnerVideoPublication}):undefined;
  if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
  let businessCrm;
  if(process.env.SB_RUSSIAN_BUSINESS_CRM_STAGE_ENABLED==='yes'){
@@ -142,7 +143,7 @@ try{
  if(complaints){if(!directChats)throw Error('COMPLAINTS_REQUIRE_DIRECT_CHATS');await pool.query('SELECT 1 FROM sb78.chat_reports LIMIT 1');}
  const analytics=process.env.SB_RUSSIAN_ANALYTICS_STAGE_ENABLED==='yes'?createRussianAnalytics({pool,adminEmail:process.env.SB_ADMIN_STAGE_EMAIL}):undefined;
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
- const partnerCards=places&&process.env.SB_RUSSIAN_PARTNER_CARDS_STAGE_ENABLED==='yes'?createRussianPartnerCardService({pool}):undefined;
+ const partnerCards=places&&process.env.SB_RUSSIAN_PARTNER_CARDS_STAGE_ENABLED==='yes'?createRussianPartnerCardService({pool,allowVideos:partnerVideoPublication}):undefined;
  const catalogPhotos=(places||cityDirectory)&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool}):undefined;
  if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
  const partnerPhotos=partnerCards&&catalogPhotos?createRussianPartnerPhotos({pool}):undefined;
@@ -151,7 +152,8 @@ try{
  if(partnerAds)await pool.query('SELECT 1 FROM sb78.partner_ad_requests LIMIT 1');
  const partnerVideoEnabled=process.env.SB_RUSSIAN_PARTNER_VIDEOS_STAGE_ENABLED==='yes';
  if(partnerVideoEnabled&&(!partnerCards||!media||!videoEnabled))throw Error('PARTNER_VIDEOS_REQUIRE_PRIVATE_MEDIA_AND_VIDEO');
- const partnerVideos=partnerVideoEnabled?createRussianPartnerVideos({pool,media}):undefined;
+ if(partnerVideoPublication&&!partnerVideoEnabled)throw Error('PARTNER_VIDEO_PUBLICATION_REQUIRES_VIDEO_DRAFTS');
+ const partnerVideos=partnerVideoEnabled?createRussianPartnerVideos({pool,media,allowPublication:partnerVideoPublication}):undefined;
  const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);

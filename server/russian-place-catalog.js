@@ -39,7 +39,7 @@ export async function russianPlaceVisible(db,type,id,at){
  const commercial=await config(db,at);
  const r=await db.query('SELECT c.subject_id'+join+'WHERE c.subject_type=$1 AND c.subject_id=$2 AND '+visibility,[type,id,commercial,new Date(at)]);return r.rowCount===1;
 }
-export function createRussianPlaceCatalog({pool,now=Date.now}={}){
+export function createRussianPlaceCatalog({pool,now=Date.now,allowPartnerVideos=false}={}){
  return Object.freeze({async list(uid,input={}){
   if(!idOk(uid))throw fail('SOCIAL_INVALID_INPUT');
   const {rows:[u]}=await pool.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1',[uid]);if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
@@ -48,7 +48,7 @@ export function createRussianPlaceCatalog({pool,now=Date.now}={}){
   const at=now(),commercial=await config(pool,at);
   const {rows}=await pool.query('WITH visible AS (SELECT c.subject_id,c.card,COALESCE(b.promoted_until>$4::timestamptz,false) AS promoted'+join+'WHERE c.subject_type=$1 AND c.city=$2 AND '+visibility+') SELECT * FROM visible WHERE ($5::boolean IS NULL OR promoted<$5::boolean OR (promoted=$5::boolean AND subject_id>$6::varchar)) ORDER BY promoted DESC,subject_id LIMIT $7',[type,city,commercial,new Date(at),cursor?.promoted??null,cursor?.id??null,limit+1]);
   const page=rows.slice(0,limit),last=page.at(-1);
-  return {items:page.map(r=>({...r.card,id:r.subject_id,isPublished:true,isPromoted:r.promoted})),nextCursor:rows.length>limit?{type,city,promoted:last.promoted,id:last.subject_id}:null,authoritative:true};
+  return {items:page.map(r=>{const {partnerVideoIds,...card}=r.card;return {...card,...(allowPartnerVideos&&Array.isArray(partnerVideoIds)?{partnerVideoIds}:{}),id:r.subject_id,isPublished:true,isPromoted:r.promoted};}),nextCursor:rows.length>limit?{type,city,promoted:last.promoted,id:last.subject_id}:null,authoritative:true};
  }});
 }
 async function createRow(db,{type,id,city,card}){
@@ -123,6 +123,7 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
     }else{
      if(!cities.includes(city)||typeof input.card?.isPublished!=='boolean')throw fail('ADMIN_INVALID_INPUT');
      const card=normalizePlaceCard(type,input.card);
+     if(Array.isArray(old?.card?.partnerVideoIds))card.partnerVideoIds=old.card.partnerVideoIds;
      await verifyUploadedPhotos(db,type==='venue'?card.photos:card.media.filter(x=>x.type==='image').map(x=>x.url));
      if(card.isPublished&&type==='massage'&&card.providerType==='private'&&input.confirmedPublicConsent!==true)throw fail('ADMIN_PUBLIC_CONSENT_REQUIRED',409);
      if(!old){if(!await createRow(db,{type,id,city,card}))throw fail('ADMIN_PLACE_STALE',409);}
@@ -141,7 +142,7 @@ export const PARTNER_SELF_SERVICE_FROM=Date.parse('2027-01-01T00:00:00+03:00');
 export const PARTNER_SELF_SERVICE_UNTIL=Date.parse('2027-04-01T00:00:00+03:00');
 const partnerFields={venue:['name','description','phone','hours','priceText','website','amenities','photos'],massage:['name','description','services','priceText','hours','phone','bookingUrl','media']};
 const partnerPilot=at=>at>=PARTNER_SELF_SERVICE_FROM&&at<PARTNER_SELF_SERVICE_UNTIL;
-export function createRussianPartnerCardService({pool,now=Date.now}={}){
+export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=false}={}){
  async function account(db,uid,lock=false){
   if(!idOk(uid))throw fail('SOCIAL_INVALID_INPUT');
   const {rows:[u]}=await db.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1'+(lock?' FOR UPDATE':''),[uid]);
@@ -156,7 +157,7 @@ export function createRussianPartnerCardService({pool,now=Date.now}={}){
   },
   async save(uid,input={}){
    const {subjectType:type,subjectId:id,revision,changes,published}=input??{};
-   if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<1||typeof published!=='boolean'||!changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).some(k=>!partnerFields[type].includes(k)))throw fail('SOCIAL_INVALID_INPUT');
+   if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<1||typeof published!=='boolean'||!changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).some(k=>!partnerFields[type].includes(k)&&!(allowVideos&&k==='partnerVideoIds')))throw fail('SOCIAL_INVALID_INPUT');
    return tx(pool,async db=>{
     const at=now();if(!partnerPilot(at))throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
     await account(db,uid,true);
@@ -178,11 +179,19 @@ export function createRussianPartnerCardService({pool,now=Date.now}={}){
      if(!Array.isArray(changes.media)||changes.media.length>8)throw fail('SOCIAL_INVALID_INPUT');
      for(const m of changes.media)if(!m||(!(old.card.media??[]).some(y=>y.type===m.type&&y.url===m.url)&&!(m.type==='image'&&await ownPhoto(m.url))))throw fail('SOCIAL_INVALID_INPUT');
     }
+    if('partnerVideoIds' in changes){
+     const ids=changes.partnerVideoIds;
+     if(!Array.isArray(ids)||ids.length>3||new Set(ids).size!==ids.length||ids.some(x=>typeof x!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(x)))throw fail('SOCIAL_INVALID_INPUT');
+     if(ids.length){
+      const {rowCount}=await db.query("SELECT id FROM sb78.media_assets WHERE id=ANY($1::uuid[]) AND owner_user_id=$2 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 1 AND 8388608 AND metadata->>'visibility'='private' AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$3 AND metadata->>'partnerSubjectId'=$4",[ids,uid,type,id]);
+      if(rowCount!==ids.length)throw fail('SOCIAL_INVALID_INPUT');
+     }
+    }
     // Private practitioner consent remains an administrator-controlled publication prerequisite.
     if(type==='massage'&&old.card.providerType==='private'&&published&&!old.published)throw fail('SOCIAL_PARTNER_REVIEW_REQUIRED',409);
     let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
     const card={...old.card,isPublished:published};
-    for(const k of Object.keys(changes)){if(Object.hasOwn(normalized,k))card[k]=normalized[k];else delete card[k];}
+    for(const k of Object.keys(changes)){if(k==='partnerVideoIds')card[k]=[...changes[k]];else if(Object.hasOwn(normalized,k))card[k]=normalized[k];else delete card[k];}
     const {rows:[next]}=await db.query('UPDATE sb78.place_catalog SET card=$3::jsonb,published=$4,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2 RETURNING *',[type,id,JSON.stringify(card),published]);
     // Complimentary basic placement through the pilot, without promotion or ad privileges.
     await db.query('UPDATE sb78.business_listing_accounts SET label=$3,complimentary_until=CASE WHEN $4 THEN GREATEST(complimentary_until,$5::timestamptz) ELSE complimentary_until END,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,card.name,published,new Date(PARTNER_SELF_SERVICE_UNTIL)]);
