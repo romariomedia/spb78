@@ -9,10 +9,12 @@ const failure=reason=>({ok:false,reason});
 
 /** A course cannot enter ranking by name, a client GPX or a loosely estimated length. */
 export function compileVerifiedCourse(course){
- if(!course||course.status!=='verified'||!validId(course.id)||!validId(course.revision)||!Number.isFinite(course.meters)||course.meters<100||course.meters>MAX_COURSE_METERS)return null;
+ if(!course||!['verified','mapped'].includes(course.status)||!validId(course.id)||!validId(course.revision)||!Number.isFinite(course.meters)||course.meters<100||course.meters>MAX_COURSE_METERS)return null;
  const m=course.measurement;
- if(m?.method!=='field_survey'||m.pedestrianAccessConfirmed!==true||typeof m.evidence!=='string'||m.evidence.trim().length<12||typeof m.measuredAt!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(m.measuredAt)||!Number.isFinite(Date.parse(m.measuredAt)))return null;
- if(!Array.isArray(course.images)||course.images.length!==3||course.images.some(img=>!img||typeof img.src!=='string'||!img.src.startsWith('/elite/')||typeof img.alt!=='string'||!img.alt.trim()||!['photo','illustration'].includes(img.kind)))return null;
+ if(typeof m?.evidence!=='string'||m.evidence.trim().length<12)return null;
+ if(course.status==='verified'&&(m.method!=='field_survey'||m.pedestrianAccessConfirmed!==true||typeof m.measuredAt!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(m.measuredAt)||!Number.isFinite(Date.parse(m.measuredAt))))return null;
+ if(course.status==='mapped'&&m.method!=='catalog_geometry')return null;
+ if(!Array.isArray(course.images)||course.images.length!==3||course.images.some(img=>!img||typeof img.src!=='string'||!(img.src.startsWith('/elite/')||course.status==='mapped'&&/^\/running\/[a-z0-9-]+\.webp$/.test(img.src))||typeof img.alt!=='string'||!img.alt.trim()||!['photo','illustration'].includes(img.kind)))return null;
  const points=course.geometry;
  if(!Array.isArray(points)||points.length<4||points.length>MAX_GEOMETRY_POINTS||!points.every(validCoord))return null;
  const origin=points[0],cos=Math.cos(origin.lat*Math.PI/180),rad=Math.PI/180*6371000;
@@ -49,9 +51,10 @@ export function validateOfficialRun(course,points,early=false,now=Date.now()){
  const c=compileVerifiedCourse(course);if(!c)return failure('course_unavailable');
  if(early)return failure('early');
  const raw=validateRunTrace(points,now);if(!raw.ok)return failure(raw.reason);
- if(points.some(p=>p.accuracy>MAX_POINT_ACCURACY))return failure('accuracy');
- if(distanceMeters(points[0],c.points[0])>START_FINISH_RADIUS)return failure('start');
- if(distanceMeters(points.at(-1),c.points.at(-1))>START_FINISH_RADIUS)return failure('finish');
+ const approximate=course.status==='mapped',radius=approximate?35:START_FINISH_RADIUS,accuracy=approximate?25:MAX_POINT_ACCURACY,corridor=approximate?40:MAX_CORRIDOR;
+ if(points.some(p=>p.accuracy>accuracy))return failure('accuracy');
+ if(distanceMeters(points[0],c.points[0])>radius)return failure('start');
+ if(distanceMeters(points.at(-1),c.points.at(-1))>radius)return failure('finish');
  let highWater=0,previousProgress=0,observed=0;
  for(let i=0;i<points.length;i++){
   const point=points[i],prev=points[i-1],dt=prev?point.at-prev.at:0,move=prev?distanceMeters(prev,point):0;
@@ -59,16 +62,16 @@ export function validateOfficialRun(course,points,early=false,now=Date.now()){
   // A GPS gap/pause may count in overall time, but must never bridge course distance.
   if(pause&&move>MAX_PAUSE_MOVE)return failure('gap');
   if(prev&&!pause)observed+=move;
-  const advance=i===0?START_FINISH_RADIUS:pause?MAX_PAUSE_MOVE:Math.min(MAX_PROGRESS_LEAP,move+12);
+  const advance=i===0?radius:pause?MAX_PAUSE_MOVE:Math.min(MAX_PROGRESS_LEAP,move+12);
   const min=Math.max(0,highWater-BACKTRACK),max=Math.min(c.length,highWater+advance);
   const match=nearestMatch(c,point,min,max,previousProgress);
-  if(!match||match.distance>Math.min(MAX_CORRIDOR,10+point.accuracy))return failure('off_course');
+  if(!match||match.distance>Math.min(corridor,(approximate?20:10)+point.accuracy))return failure('off_course');
   if(pause&&match.progress>highWater+5)return failure('gap');
   // Prevent a runner from creeping along the plausible corridor without actual motion.
   if(match.progress>observed+Math.max(20,c.length*.02))return failure('shortcut');
   highWater=Math.max(highWater,match.progress);previousProgress=match.progress;
  }
- if(highWater<c.length-START_FINISH_RADIUS||previousProgress<c.length-START_FINISH_RADIUS||observed<c.length*.95)return failure('incomplete');
+ if(highWater<c.length-radius||previousProgress<c.length-radius||observed<c.length*.95)return failure('incomplete');
  return {ok:true,elapsedMs:raw.elapsedMs,meters:c.course.meters,courseId:c.course.id,revision:c.course.revision,validation:'official_course_plausibility'};
 }
 export function checkRequestedCourse(courseId,revision,points,early,now,lookup=findRunCourse){

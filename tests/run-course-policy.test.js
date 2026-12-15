@@ -6,8 +6,17 @@ const p=(x,y)=>({lat:59.94+y/111195,lng:30.3+x/(111195*Math.cos(59.94*Math.PI/18
 const geometry=[];for(let x=0;x<=100;x+=10)geometry.push(p(x,0));for(let y=10;y<=100;y+=10)geometry.push(p(100,y));for(let x=90;x>=0;x-=10)geometry.push(p(x,100));for(let y=90;y>=0;y-=10)geometry.push(p(0,y));
 const course={id:'test-course',revision:'v1',status:'verified',meters:400,geometry,images:[1,2,3].map(i=>({src:`/elite/test-${i}.webp`,alt:'synthetic fixture',kind:'illustration'})),measurement:{method:'field_survey',measuredAt:'2026-12-01',evidence:'synthetic test fixture only',pedestrianAccessConfirmed:true}};
 const trace=geometry.map((point,i)=>({...point,accuracy:3,at:start+i*4000,segment:1}));
-test('three real planned locations have no invented distance, start, finish or geometry; all fail closed',()=>{
- assert.equal(RUN_COURSES.length,3);for(const item of RUN_COURSES){assert.equal(item.status,'survey_required');assert.equal(item.geometry,undefined);assert.equal(item.meters,undefined);assert.equal(compileVerifiedCourse(item),null);assert.equal(checkRequestedCourse(item.id,'v1',trace,false,now).reason,'course_unavailable');}
+test('catalog restores Peterhof and opens three mapped courses without claiming field survey',()=>{
+ assert.equal(RUN_COURSES.length,4);
+ const open=RUN_COURSES.find(r=>r.id==='primorsky-victory');assert.equal(open.status,'survey_required');assert.equal(compileVerifiedCourse(open),null);
+ for(const [id,meters] of [['park-300',2474],['alexandriysky',4929],['neva-embankments',3175]]){
+  const item=RUN_COURSES.find(r=>r.id===id);assert.equal(item.status,'mapped');assert.equal(item.measurement.method,'catalog_geometry');assert.equal(item.meters,meters);assert.ok(compileVerifiedCourse(item),id);
+  const pts=item.geometry.map((point,i)=>({...point,accuracy:3,at:start+i*6000,segment:1}));
+  assert.equal(validateOfficialRun(item,pts,false,now).ok,true,id);
+  assert.equal(validateOfficialRun(item,pts,true,now).ok,false,id);
+  assert.equal(validateOfficialRun(item,pts.slice(0,Math.floor(pts.length/2)),false,now).ok,false,id);
+  assert.equal(checkRequestedCourse(id,'old',pts,false,now).reason,'course_unavailable');
+ }
 });
 test('only evidence-backed, densely sampled pedestrian course geometry of a matching measured length can compile',()=>{
  assert.ok(compileVerifiedCourse(course));for(const bad of [{...course,status:'draft'},{...course,meters:600},{...course,geometry:[p(0,0),p(100,0),p(100,100),p(0,0)]},{...course,measurement:{...course.measurement,pedestrianAccessConfirmed:false}},{...course,measurement:{...course.measurement,evidence:''}}])assert.equal(compileVerifiedCourse(bad),null);

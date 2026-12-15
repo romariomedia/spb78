@@ -7,6 +7,7 @@ export type RunCardFormat='square'|'story'|'landscape';
 export const RUN_CARD_SIZES:Record<RunCardFormat,{width:number;height:number}>={square:{width:1080,height:1080},story:{width:1080,height:1920},landscape:{width:1600,height:900}};
 const cityScene={src:'/elite/city-hero.webp',caption:'САНКТ-ПЕТЕРБУРГ · ИЛЛЮСТРАЦИЯ'};
 const routeScenes:Record<string,{src:string;caption:string}>={
+ 'alexandriysky':{src:'/running/alexandriysky-2.webp',caption:'ПЕТЕРГОФ · АЛЕКСАНДРИЙСКИЙ ПАРК · ИЛЛЮСТРАЦИЯ'},
  'park-300':{src:'/running/park300-2.webp',caption:'ПАРК 300-ЛЕТИЯ · ИЛЛЮСТРАЦИЯ'},
  'neva-embankments':{src:'/running/neva-bridges-2.webp',caption:'НАБЕРЕЖНЫЕ НЕВЫ · ИЛЛЮСТРАЦИЯ'}
 };
