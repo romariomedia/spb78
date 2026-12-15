@@ -38,7 +38,7 @@ export function createRussianAdminUiGateway({stageKey,dist,catalogDist,fetchImpl
   if(method==='POST'&&(video?mime!=='video/mp4':photo?!['image/jpeg','image/png','image/webp'].includes(mime):mime!=='application/json'))return res.status(415).json({error:'ADMIN_INVALID_INPUT'});
   if(active>=4||binary&&uploading)return res.status(429).json({error:'ADMIN_STAGE_RATE_LIMITED'});
   active++;if(binary)uploading=true;
-  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(abort,video?140000:35000);res.once('close',abort);
+  const controller=new AbortController(),abort=()=>controller.abort(),timer=setTimeout(()=>{abort();if(!res.headersSent&&!res.destroyed)res.status(503).json({error:'ADMIN_UI_UNAVAILABLE'});},video?140000:35000);res.once('close',abort);
   try{
    if(method==='POST')await new Promise((ok,bad)=>express.raw({type:()=>true,limit:video?25*1024*1024:photo?10*1024*1024:16*1024,inflate:false})(req,res,e=>e?bad(e):ok()));
    if(controller.signal.aborted)return;

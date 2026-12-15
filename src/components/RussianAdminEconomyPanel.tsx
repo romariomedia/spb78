@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import {RussianAdminPartnersPanel} from './RussianAdminPartnersPanel';
 import {RussianAdminAnalyticsPanel} from './RussianAdminAnalyticsPanel';
 import {RussianAdminPlacesPanel} from './RussianAdminPlacesPanel';
@@ -33,7 +33,8 @@ export function RussianAdminEconomyPanel({source}:Props){
   setSession(null);setChallenge(false);setOtp('');setPassword('');setError('');
   try{await source.logout();}catch{setError('Локальная сессия закрыта. Серверное завершение не подтверждено.');}
  }
- if(session)return <AdminSections key={session.email+session.expiresAt} source={source} onLogout={()=>void logout()} onExpired={()=>{setSession(null);setChallenge(false);setError('Войдите заново.');}}/>;
+ const expired=useCallback(()=>{source.reset();setSession(null);setChallenge(false);setOtp('');setPassword('');setError('Войдите заново.');},[source]);
+ if(session)return <AdminSections key={session.email+session.expiresAt} source={source} onLogout={()=>void logout()} onExpired={expired}/>;
  return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Администратор SportBuddy78</h2><p className="text-xs text-slate-400">Отдельный административный контур. Пользовательская авторизация не используется.</p>
   {challenge?<label className="block text-xs">Код из письма<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={4} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>:<><label className="block text-xs">E-mail<input className={field} type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-xs">Пароль<input className={field} type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)}/></label></>}
   {error&&<p role="alert" className="text-rose-300">{error}</p>}
