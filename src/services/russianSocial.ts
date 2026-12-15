@@ -1,3 +1,4 @@
+import {getDistrict} from '../../shared/districts.js';
 import {uuid} from './russianSportId';
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {FEED_RETENTION_DAYS,FEED_RETENTION_NOTICE,FEED_RETENTION_MS} from '../../shared/feed-retention.js';
@@ -83,6 +84,13 @@ export function createRussianSocialClient(options:RussianClientOptions){
    const r=await send('/profiles/discover',{city},signal);
    const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION)throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
    if(new Set(profiles.map(x=>x.id)).size!==profiles.length)throw invalidSocial();return profiles;
+  },
+  async nearby(signal?:AbortSignal){
+   const r=await send('/profiles/nearby',{},signal),districtId=r.districtId===null?null:string(r.districtId,120),hasMore=boolean(r.hasMore);
+   if(districtId!==null&&!getDistrict(districtId))throw invalidSocial();
+   const profiles=array(r.profiles,100,v=>{const p=object(v),id=target(identifier(p.id));if(!districtId||p.districtId!==districtId||p.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION||typeof p.name!=='string')throw invalidSocial();return {...profileFields(p),id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION};});
+   if(new Set(profiles.map(x=>x.id)).size!==profiles.length||districtId===null&&hasMore)throw invalidSocial();
+   return {districtId,profiles,hasMore};
   },
   async relatedProfiles(ids:string[],signal?:AbortSignal){
    const requested=uniqueIds(ids,100);requested.forEach(target);

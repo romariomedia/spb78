@@ -22,6 +22,7 @@ export interface PlacesSectionViewProps {
   cachedVenues?:()=>SportVenue[];
   authoritative?:boolean;
   mapEnabled?:boolean;
+  requireTileConsent?:boolean;
   city?:CityId;
   selectionMode?: boolean;
   guestMode?: boolean;
@@ -184,7 +185,7 @@ const VenueGallery: React.FC<{ venue: SportVenue }> = ({ venue }) => {
 };
 
 
-export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb',catalogSource,cachedVenues,authoritative=true,mapEnabled=true }) => {
+export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, onClose, onCreateTraining, selectionMode = false, guestMode = false, initialVenueId, eliteMode = false,city='spb',catalogSource,cachedVenues,authoritative=true,mapEnabled=true,requireTileConsent=false }) => {
   const [view, setView] = useState<'list' | 'map'>('list');
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
@@ -500,7 +501,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
             </button>)}
           </div>
           {view === 'map' && <Suspense fallback={<p role="status" className="p-8 text-center text-sm text-slate-400">Загружаем карту…</p>}>
-            <VenuesMap city={city} venues={venues} onSelect={openVenue} />
+            <VenuesMap city={city} requireTileConsent={requireTileConsent} venues={venues} onSelect={openVenue} />
           </Suspense>}
           <div className="space-y-3">
             {catalogLoading && (

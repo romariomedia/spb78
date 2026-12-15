@@ -101,6 +101,20 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
     WHERE u.status='active' AND u.id<>$1 AND u.raw_profile->>'cityId'=$2 AND c.active AND c.version=$3 AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? $1) AND NOT (u.id=ANY($4::varchar[])) ORDER BY u.id LIMIT 100`,[uid,city,PUBLIC_DISSEMINATION_VERSION,Array.isArray(viewer.raw_profile?.blockedUserIds)?viewer.raw_profile.blockedUserIds.filter(v=>typeof v==='string'):[]]);
    return {profiles:rows.map(projectPublic).filter(Boolean)};
   },
+  async nearby(uid){
+   const viewer=await active(pool,uid),city=viewer.raw_profile?.cityId,district=viewer.district_id??viewer.raw_profile?.districtId??'',d=getDistrict(district);
+   if(!d||!Object.hasOwn(CITIES,city)||(d.region==='khb'?'khb':'spb')!==city)return {districtId:null,profiles:[],hasMore:false};
+   const {rows}=await pool.query(`SELECT u.*,c.active AS consent_active,c.version AS consent_version,c.groups AS consent_groups,c.granted_at AS consent_granted
+    FROM sb78.users viewer JOIN sb78.users u ON u.id<>viewer.id JOIN sb78.public_dissemination_consents c ON c.user_id=u.id
+    WHERE viewer.id=$1 AND viewer.status='active' AND viewer.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND viewer.raw_profile->>'cityId'=$2 AND COALESCE(viewer.district_id,viewer.raw_profile->>'districtId')=$3
+    AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND u.raw_profile->>'cityId'=$2 AND COALESCE(u.district_id,u.raw_profile->>'districtId')=$3
+    AND c.active AND c.version=$4 AND c.groups ? 'location' AND c.groups ? 'identity'
+    AND NOT COALESCE(viewer.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? viewer.id,false)
+    ORDER BY u.id LIMIT 101`,[uid,city,district,PUBLIC_DISSEMINATION_VERSION]);
+   return {districtId:district,profiles:rows.slice(0,100).map(projectPublic).filter(Boolean).map(({lat,lng,lastGeoAt,hasUsedGeolocation,...p})=>p),hasMore:rows.length>100};
+  },
   async relatedProfiles(uid,ids){
    if(!Array.isArray(ids)||ids.length>100||new Set(ids).size!==ids.length||ids.some(id=>typeof id!=='string'||! /^[A-Za-z0-9_-]{1,128}$/.test(id)||id===uid))throw err('SOCIAL_INVALID_INPUT');
    await active(pool,uid);

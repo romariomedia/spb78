@@ -124,6 +124,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.post('/profile/update',async(req,res)=>res.json(await social.updateProfile(await subject(req),req.body?.updates)));
   app.post('/profile/consent',async(req,res)=>res.json(await social.consent(await subject(req),req.body)));
   app.post('/profiles/related',async(req,res)=>res.json(await social.relatedProfiles(await subject(req),req.body?.ids)));
+  app.post('/profiles/nearby',async(req,res)=>res.json(await social.nearby(await subject(req))));
   app.post('/profiles/discover',async(req,res)=>res.json(await social.discover(await subject(req),req.body?.city)));
   app.post('/feed/list',async(req,res)=>res.json(await social.listFeed(await subject(req),req.body?.cursor)));
   app.post('/feed/create',async(req,res)=>res.json(await social.createPost(await subject(req),req.body)));
