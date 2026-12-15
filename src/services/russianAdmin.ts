@@ -16,13 +16,13 @@ function reportRow(v:unknown):ReportRow{
  const source=r.source??'direct';if(source!=='direct'&&source!=='city'&&source!=='training')throw invalid();
  return {id:hex64(r.id),source,reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
-export type AdminPlaceType='venue'|'massage';
+export type AdminPlaceType='venue'|'massage'|'destination'|'rink';
 export type AdminPlaceCity='spb'|'khb';
 export type AdminPlaceStatus='all'|'published'|'draft'|'archived';
 export type AdminPlace={subjectType:AdminPlaceType;subjectId:string;city:AdminPlaceCity;revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
 function placeRow(v:unknown):AdminPlace{
  const r=obj(v),type=r.subject_type,city=r.city;
- if(type!=='venue'&&type!=='massage'||city!=='spb'&&city!=='khb')throw invalid();
+ if(type!=='venue'&&type!=='massage'&&type!=='destination'&&type!=='rink'||city!=='spb'&&city!=='khb')throw invalid();
  const card=obj(r.card),published=bool(r.published),archived=bool(r.archived);
  if(published&&archived||typeof card.name!=='string'||!card.name.trim())throw invalid();
  return {subjectType:type,subjectId:id(r.subject_id),city,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),published,archived,card};
@@ -74,7 +74,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
  function clear(){session=null;challenge=null;generation++;pending.clear();}
  function current(){if(session&&Date.parse(session.expiresAt)<=now())clear();return session;}
  function check(epoch:number){if(epoch!==generation)throw Error('Сессия администратора изменилась.');}
- async function call(path:string,body:Record<string,unknown>|null,token:string|null,epoch:number,signal?:AbortSignal,detached=false,jpeg=false){
+ async function call(path:string,body:Record<string,unknown>|null,token:string|null,epoch:number,signal?:AbortSignal,detached=false,image=false as false|true|'webp'){
   const c=new AbortController(),abort=()=>c.abort();
   if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
   const timer=setTimeout(abort,20000);
@@ -83,12 +83,12 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    guard();
    const response=await request(path,{method:body===null?'GET':'POST',headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body===null?{}:{'Content-Type':'application/json'})},...(body===null?{}:{body:JSON.stringify(body)}),signal:c.signal,cache:'no-store',redirect:'error'});
    guard();
-   if(jpeg&&response.ok){
-    if(!/^image\/jpeg(?:;|$)/i.test(response.headers.get('content-type')||''))throw invalid();
+   if(image&&response.ok){
+    if(!(image==='webp'?/^image\/webp(?:;|$)/i:/^image\/jpeg(?:;|$)/i).test(response.headers.get('content-type')||''))throw invalid();
     const blob=await response.blob();guard();
     if(blob.size<4||blob.size>10*1024*1024)throw invalid();
-    const bytes=new Uint8Array(await blob.slice(0,3).arrayBuffer());guard();
-    if(bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw invalid();
+    const bytes=new Uint8Array(await blob.slice(0,image==='webp'?12:3).arrayBuffer());guard();
+    if(image==='webp'?blob.size>524288||String.fromCharCode(...bytes.slice(0,4))!=='RIFF'||String.fromCharCode(...bytes.slice(8,12))!=='WEBP':bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw invalid();
     return {blob} as Record<string,unknown>;
    }
    if(!response.headers.get('content-type')?.toLowerCase().includes('application/json'))throw invalid();
@@ -97,7 +97,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    return value;
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
  }
- async function admin(path:string,body:Record<string,unknown>|null,signal?:AbortSignal,jpeg=false){
+ async function admin(path:string,body:Record<string,unknown>|null,signal?:AbortSignal,jpeg:false|true|'webp'=false){
   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');
   const epoch=generation,r=await call(path,body,s.token,epoch,signal,false,jpeg);check(epoch);
   if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return r;
@@ -163,6 +163,12 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const r=await admin('/reports/review',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER),status,note:str(note.trim(),500)},signal),next=reportRow(r.report);
    if(r.ok!==true||next.id!==row.id||next.status!==status||next.revision!==row.revision+1)throw invalid();return next;
   },
+  async catalogPhotoPreview(assetId:string,signal?:AbortSignal){const r=await admin('/catalog/photos/preview',{id:hex64(assetId)},signal,'webp');if(!(r.blob instanceof Blob))throw invalid();return r.blob;},
+  async uploadCatalogPhoto(file:File,signal?:AbortSignal){
+   const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
+   const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
+   try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/catalog/photos/upload',{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');const assetId=hex64(r.id);if(r.path!=='/catalog-photos/asset-'+assetId+'.webp')throw invalid();return {id:assetId,path:r.path as string,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288)};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
   async places(input:{subjectType:AdminPlaceType;city:AdminPlaceCity;status:AdminPlaceStatus;search:string;after:string|null},signal?:AbortSignal){
    const r=await admin('/places/list',{...input,limit:20},signal);
    if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
@@ -174,10 +180,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   },
   async savePlace(input:{subjectType:AdminPlaceType;subjectId:string;city:AdminPlaceCity;revision:number;card:Record<string,unknown>;confirmedPublicConsent?:boolean},signal?:AbortSignal){
    const card=obj(input.card);
-   if(typeof card.isPublished!=='boolean'||input.subjectType!=='venue'&&input.subjectType!=='massage'||input.city!=='spb'&&input.city!=='khb')throw invalid();
+   if(typeof card.isPublished!=='boolean'||!['venue','massage','destination','rink'].includes(input.subjectType)||input.city!=='spb'&&input.city!=='khb')throw invalid();
    if(input.subjectType==='massage'&&card.providerType==='private'&&card.isPublished&&input.confirmedPublicConsent!==true)throw Error('Подтвердите согласие специалиста на публикацию.');
    const next=placeRow(await admin('/places/mutate',{subjectType:input.subjectType,subjectId:id(input.subjectId),city:input.city,revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER),operation:'save',card,...(input.confirmedPublicConsent===true?{confirmedPublicConsent:true}:{})},signal));
-   if(next.subjectType!==input.subjectType||next.subjectId!==input.subjectId||next.city!==input.city||next.revision!==input.revision+1||next.archived||next.published!==card.isPublished)throw invalid();
+   if(next.subjectType!==input.subjectType||next.subjectId!==input.subjectId||next.city!==input.city||next.revision!==input.revision+1||(!['destination','rink'].includes(input.subjectType)&&next.archived)||next.published!==card.isPublished)throw invalid();
    return next;
   },
   async archivePlace(place:AdminPlace,signal?:AbortSignal){

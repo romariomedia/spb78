@@ -1,3 +1,4 @@
+import {CatalogPhotoEditor} from './CatalogPhotoEditor';
 import {useEffect,useRef,useState} from 'react';
 import type {RussianAdminClient,AdminPlace,AdminPlaceType,AdminPlaceCity,AdminPlaceStatus} from '../services/russianAdmin';
 type Props={source:RussianAdminClient;onExpired:()=>void};
@@ -11,7 +12,7 @@ const venueFields=[['description','Подробное описание'],['note'
 const wellnessFields=[['description','Описание'],['services','Услуги'],['district','Район'],['bookingUrl','Ссылка записи или tel:']] as const;
 const safeUrl=(v:string,local=false,booking=false)=>{
  if(!v)return true;
- if(local&&/^\/(?:venues|venue-covers|media|catalog-photos)\/[A-Za-z0-9_./%-]+$/.test(v)&&!v.includes('..')&&!/%2e|%2f|%5c/i.test(v))return true;
+ if(local&&/^\/(?:venues|venue-covers|media|catalog-photos|leisure)\/[A-Za-z0-9_./%-]+$/.test(v)&&!v.includes('..')&&!/%2e|%2f|%5c/i.test(v))return true;
  if(booking&&/^tel:\+?[\d ()-]{5,25}$/.test(v))return true;
  try{const u=new URL(v);return u.protocol==='https:'&&!u.username&&!u.password;}catch{return false;}
 };
@@ -23,6 +24,7 @@ function parseMedia(v:string){return split(v).map(l=>{const i=l.indexOf(' ');if(
 function validate(d:Draft){
  const c=d.card;
  if(text(c.name).trim().length<2)throw Error('Укажите название.');
+ if(d.subjectType==='destination'||d.subjectType==='rink'){if(text(c.description).trim().length<1||text(c.description).length>3000||!Array.isArray(c.photos)||c.photos.length>8||c.photos.some(x=>typeof x!=='string'||!safeUrl(x,true)||!x.startsWith('/')))throw Error('Заполните описание и локальные фотографии.');return;}
  if(d.subjectType==='venue'){
   if(text(c.address).trim().length<3||!Array.isArray(c.sports)||!c.sports.length||c.sports.length>12||c.sports.some(x=>typeof x!=='string'||!x.trim()||x.length>60))throw Error('Укажите адрес и до 12 видов спорта.');
   if(!Array.isArray(c.photos)||c.photos.length>8||c.photos.some(x=>typeof x!=='string'||!safeUrl(x,true)))throw Error('Укажите до 8 корректных ссылок на фотографии.');
@@ -43,7 +45,7 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[source]);
  function fail(e:unknown){if(!source.getSession())onExpired();else setError(e instanceof Error?e.message:'Ошибка каталога.');}
  useEffect(()=>{let live=true;const c=new AbortController();setPage(null);source.places({subjectType:type,city,status,search:query,after},c.signal).then(p=>{if(live)setPage(p);}).catch(e=>{if(live)fail(e);});return()=>{live=false;c.abort();};},[source,type,city,status,query,after,rev]);
- function open(d:Draft){setMultiline({sports:lines(d.card.sports),amenities:lines(d.card.amenities),photos:lines(d.card.photos),media:mediaLines(d.card.media)});setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');}
+ function open(d:Draft){if((d.subjectType==='destination'||d.subjectType==='rink')&&!Array.isArray(d.card.photos))d={...d,card:{...d.card,photos:text(d.card.photo)?[text(d.card.photo)]:[]}};setMultiline({sports:lines(d.card.sports),amenities:lines(d.card.amenities),photos:lines(d.card.photos),media:mediaLines(d.card.media)});setDraft(d);setConsent(false);setError('');setNotice('');const p=d.card.coordinates as {lat?:number;lng?:number}|undefined;setLat(typeof p?.lat==='number'?String(p.lat):'');setLng(typeof p?.lng==='number'?String(p.lng):'');}
  function patch(k:string,v:unknown){setDraft(d=>d?{...d,card:{...d.card,[k]:v}}:d);setConsent(false);}
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');setNotice('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted)fail(e);}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  function save(){
@@ -53,19 +55,25 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
    else if(!lat.trim()||!lng.trim()){setError('Укажите обе координаты или оставьте обе пустыми.');return;}
    else d.card.coordinates={lat:Number(lat),lng:Number(lng)};
   }
-  void act(async s=>{validate(d);if(d.archived&&!window.confirm('Восстановить карточку из архива?'))return;
+  void act(async s=>{validate(d);if(d.archived&&d.subjectType!=='destination'&&d.subjectType!=='rink'&&!window.confirm('Восстановить карточку из архива?'))return;
    const next=await source.savePlace({...d,confirmedPublicConsent:consent},s);if(!s.aborted){open({...next,card:{...next.card,isPublished:next.published}});setNotice('Карточка сохранена.');setRev(x=>x+1);}
   });
  }
  function archive(p:AdminPlace){if(!window.confirm('Архивировать карточку? Она исчезнет из каталога, но сохранится в базе.'))return;void act(async s=>{await source.archivePlace(p,s);if(!s.aborted){setDraft(null);setNotice('Карточка архивирована.');setRev(x=>x+1);}});}
+ const leisure=draft?.subjectType==='destination'||draft?.subjectType==='rink';
+ const media=draft&&Array.isArray(draft.card.media)?draft.card.media.filter(x=>x&&typeof x.url==='string') as {type:string;url:string}[]:[];
+ const photos=draft?.subjectType==='massage'?media.filter(x=>x.type==='image').map(x=>x.url):split(lines(draft?.card.photos));
+ const videos=media.filter(x=>x.type==='video');
+ function galleryChange(next:string[]){if(draft?.subjectType==='massage'){const m=[...next.map(url=>({type:'image',url})),...videos];patch('media',m);setMultiline(old=>({...old,media:mediaLines(m)}));}else{patch('photos',next);setMultiline(old=>({...old,photos:next.join('\n')}));}}
+ function uploadPhoto(file:File){if(!draft||photos.length>=8-videos.length)return;void act(async s=>{const r=await source.uploadCatalogPhoto(file,s);if(!s.aborted){galleryChange([...new Set([...photos,r.path])]);setNotice('Фото загружено. Сохраните карточку.');}});}
  const edit=(key:string,label:string,max:number)=><label key={key} className="block text-xs">{label}<textarea rows={key==='description'||key==='note'?3:1} className={field} maxLength={max} value={text(draft?.card[key])} onChange={e=>patch(key,e.target.value)}/></label>;
- return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Каталоги города</h2><p className="text-xs text-slate-400">Публикация карточки не отменяет ограничения B2B. Фото добавляются ссылками или локальными путями, первое фото — обложка. До 8 файлов. Загрузка файлов через админку пока не подключена.</p>
+ return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Каталоги города</h2><p className="text-xs text-slate-400">Публикация карточки не отменяет ограничения B2B. До 8 медиафайлов. Загрузка фотографий, выбор обложки и порядок. Для отдыха и катков редактируется содержимое существующих карточек.</p>
  {error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
- <fieldset disabled={busy||!!draft} className="grid gap-2 sm:grid-cols-2"><select className={field} value={type} onChange={e=>{setType(e.target.value as AdminPlaceType);setAfter(null);}}><option value="venue">Спортивные площадки</option><option value="massage">Wellness</option></select><select className={field} value={city} onChange={e=>{setCity(e.target.value as AdminPlaceCity);setAfter(null);}}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select><select className={field} value={status} onChange={e=>{setStatus(e.target.value as AdminPlaceStatus);setAfter(null);}}><option value="all">Все карточки</option><option value="published">Опубликованные</option><option value="draft">Черновики</option><option value="archived">Архив</option></select><div className="flex gap-2"><input className={field} value={search} maxLength={100} placeholder="Название, адрес или ID" onChange={e=>setSearch(e.target.value)}/><button className="sb-profile-outline" onClick={()=>{setAfter(null);setQuery(search.trim());setRev(x=>x+1);}}>Найти</button></div></fieldset>
- <button className="sb-elite-action" disabled={busy||!!draft} onClick={()=>open(initial(type,city))}>Добавить карточку</button>
+ <fieldset disabled={busy||!!draft} className="grid gap-2 sm:grid-cols-2"><select className={field} value={type} onChange={e=>{setType(e.target.value as AdminPlaceType);setAfter(null);}}><option value="venue">Спортивные площадки</option><option value="massage">SPA и массаж</option><option value="destination">Активный отдых</option><option value="rink">Катки</option></select><select className={field} value={city} onChange={e=>{setCity(e.target.value as AdminPlaceCity);setAfter(null);}}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select><select className={field} value={status} onChange={e=>{setStatus(e.target.value as AdminPlaceStatus);setAfter(null);}}><option value="all">Все карточки</option><option value="published">Опубликованные</option><option value="draft">Черновики</option><option value="archived">Архив</option></select><div className="flex gap-2"><input className={field} value={search} maxLength={100} placeholder="Название, адрес или ID" onChange={e=>setSearch(e.target.value)}/><button className="sb-profile-outline" onClick={()=>{setAfter(null);setQuery(search.trim());setRev(x=>x+1);}}>Найти</button></div></fieldset>
+ <button className="sb-elite-action" disabled={busy||!!draft||type==='destination'||type==='rink'} onClick={()=>open(initial(type,city))}>Добавить карточку</button>
  {draft&&<div className="rounded-xl border border-lime-300/30 p-3 space-y-3"><h3 className="font-bold">{draft.revision?'Редактирование':'Новая карточка'}</h3><p className="text-xs break-all">{draft.subjectId} · версия {draft.revision}{draft.archived?' · архив':''}</p>
- <fieldset disabled={busy} className="space-y-2">{common.map(([k,label])=>edit(k,label,k==='name'?(draft.subjectType==='venue'?160:100):k==='address'?300:k==='priceText'?(draft.subjectType==='venue'?180:1500):k==='phone'?(draft.subjectType==='venue'?80:40):draft.subjectType==='venue'?180:300))}
- {draft.subjectType==='venue'?<>
+ <fieldset disabled={busy} className="space-y-2">{!leisure&&common.map(([k,label])=>edit(k,label,k==='name'?(draft.subjectType==='venue'?160:100):k==='address'?300:k==='priceText'?(draft.subjectType==='venue'?180:1500):k==='phone'?(draft.subjectType==='venue'?80:40):draft.subjectType==='venue'?180:300))}
+ {leisure?<>{edit('description','Подробное описание',3000)}</>:draft.subjectType==='venue'?<>
  {venueFields.map(([k,label])=>edit(k,label,k==='description'?3000:k==='note'?1000:k==='website'?1800:k==='networkId'?80:k==='checkedAt'?10:160))}
  <label className="block text-xs">Виды спорта (по одному на строку)<textarea className={field} value={multiline.sports} onChange={e=>{setMultiline(v=>({...v,sports:e.target.value}));patch('sports',split(e.target.value));}}/></label>
  <label className="block text-xs">Удобства<textarea className={field} value={multiline.amenities} onChange={e=>{setMultiline(v=>({...v,amenities:e.target.value}));patch('amenities',split(e.target.value));}}/></label>
@@ -77,11 +85,11 @@ export function RussianAdminPlacesPanel({source,onExpired}:Props){
  {wellnessFields.map(([k,label])=>edit(k,label,k==='description'?5000:k==='services'?2000:k==='district'?100:1800))}
  <label className="block text-xs">Медиа: image HTTPS-ссылка или локальный путь, video HTTPS-ссылка — по одному на строку<textarea rows={4} className={field} value={multiline.media} onChange={e=>{setMultiline(v=>({...v,media:e.target.value}));patch('media',parseMedia(e.target.value));}}/></label>
  </>}
- <label className="flex gap-2"><input type="checkbox" checked={draft.card.isPublished===true} onChange={e=>patch('isPublished',e.target.checked)}/>Опубликовать</label>
+ <CatalogPhotoEditor source={source} photos={photos} busy={busy} capacity={8-videos.length} onChange={galleryChange} onUpload={uploadPhoto}/>{!leisure&&<label className="flex gap-2"><input type="checkbox" checked={draft.card.isPublished===true} onChange={e=>patch('isPublished',e.target.checked)}/>Опубликовать</label>}
  {draft.subjectType==='massage'&&draft.card.providerType==='private'&&draft.card.isPublished===true&&<label className="flex gap-2 text-sm"><input type="checkbox" checked={consent} onChange={e=>setConsent(e.target.checked)}/>Подтверждаю наличие согласия специалиста на публикацию данных.</label>}</fieldset>
  <div className="flex gap-2"><button className="sb-elite-action" disabled={busy} onClick={save}>Сохранить</button><button className="sb-profile-outline" disabled={busy} onClick={()=>setDraft(null)}>Закрыть</button></div></div>}
  {page?.items.length===0&&<p>Карточек нет.</p>}
- {page?.items.map(p=><article key={p.subjectId} className="rounded-xl border border-slate-700 p-3 space-y-1"><strong>{text(p.card.name)}</strong><p className="text-sm">{text(p.card.address)}</p><p className="text-sm">{text(p.card.priceText)||'Цена не указана'}</p><p className="text-xs">{p.archived?'Архив':p.published?'Опубликована':'Черновик'} · версия {p.revision}</p><div className="flex gap-2"><button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>open({...p,card:{...p.card,isPublished:p.published}})}>Редактировать</button>{!p.archived&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>archive(p)}>В архив</button>}</div></article>)}
+ {page?.items.map(p=><article key={p.subjectId} className="rounded-xl border border-slate-700 p-3 space-y-1"><strong>{text(p.card.name)}</strong><p className="text-sm">{text(p.card.address)}</p><p className="text-sm">{text(p.card.priceText)||'Цена не указана'}</p><p className="text-xs">{p.archived?'Архив':p.published?'Опубликована':'Черновик'} · версия {p.revision}</p><div className="flex gap-2"><button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>open({...p,card:{...p.card,isPublished:p.published}})}>Редактировать</button>{!p.archived&&p.subjectType!=='destination'&&p.subjectType!=='rink'&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>archive(p)}>В архив</button>}</div></article>)}
  <div className="flex gap-2">{after&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>setAfter(null)}>В начало</button>}{page?.nextCursor&&<button className="sb-profile-outline" disabled={busy||!!draft} onClick={()=>setAfter(page.nextCursor)}>Следующая страница</button>}</div>
  </section>;
 }

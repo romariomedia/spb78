@@ -78,18 +78,38 @@ export async function seedRussianPlaces(pool,entries,{apply=false}={}){
   return result;
  });
 }
+async function verifyUploadedPhotos(db,photos){
+ const ids=[...new Set(photos.map(p=>/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(p)?.[1]).filter(Boolean))];
+ if(ids.length&&(await db.query('SELECT id FROM sb78.catalog_photo_assets WHERE id=ANY($1::varchar[])',[ids])).rowCount!==ids.length)throw fail('ADMIN_INVALID_INPUT');
+}
 export function createRussianPlaceAdmin({pool,requireAdmin}={}){
  async function auth(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  return Object.freeze({
   async list(token,input={}){
    await auth(token);const {subjectType:type,city='spb',limit=50,after=null,search='',status='all'}=input||{};
-   if(!types.includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||after!==null&&!idOk(after)||typeof search!=='string'||search.length>100||!['all','published','draft','archived'].includes(status))throw fail('ADMIN_INVALID_INPUT');
+   if(![...types,'destination','rink'].includes(type)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||after!==null&&!idOk(after)||typeof search!=='string'||search.length>100||!['all','published','draft','archived'].includes(status))throw fail('ADMIN_INVALID_INPUT');
+   if(type==='destination'||type==='rink'){
+    const {rows}=await pool.query("SELECT kind AS subject_type,id AS subject_id,city,card || jsonb_build_object('name',card->>'title') AS card,published,archived,revision FROM sb78.city_public_catalog WHERE kind=$1 AND city=$2 AND ($3::varchar IS NULL OR id>$3) AND ($5='' OR strpos(lower(COALESCE(card->>'title','')),lower($5))>0 OR strpos(lower(COALESCE(card->>'address','')),lower($5))>0 OR id=$5) AND ($6='all' OR ($6='published' AND published AND NOT archived) OR ($6='draft' AND NOT published AND NOT archived) OR ($6='archived' AND archived)) ORDER BY id LIMIT $4",[type,city,after,limit+1,search.trim(),status]);
+    return {items:rows.slice(0,limit),nextCursor:rows.length>limit?rows[limit-1].subject_id:null};
+   }
    const {rows}=await pool.query("SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND city=$2 AND ($3::varchar IS NULL OR subject_id>$3) AND ($5='' OR strpos(lower(COALESCE(card->>'name','')),lower($5))>0 OR strpos(lower(COALESCE(card->>'address','')),lower($5))>0 OR subject_id=$5) AND ($6='all' OR ($6='published' AND published AND NOT archived) OR ($6='draft' AND NOT published AND NOT archived) OR ($6='archived' AND archived)) ORDER BY subject_id LIMIT $4",[type,city,after,limit+1,search.trim(),status]);
    return {items:rows.slice(0,limit),nextCursor:rows.length>limit?rows[limit-1].subject_id:null};
   },
   async mutate(token,input={}){
    const email=await auth(token),{subjectType:type,subjectId:id,city,revision,operation}=input;
-   if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','archive'].includes(operation))throw fail('ADMIN_INVALID_INPUT');
+   if(![...types,'destination','rink'].includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','archive'].includes(operation))throw fail('ADMIN_INVALID_INPUT');
+   if(type==='destination'||type==='rink')return tx(pool,async db=>{
+    const {rows:[old]}=await db.query('SELECT * FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 FOR UPDATE',[type,id]);
+    if(!old)throw fail('ADMIN_PLACE_NOT_FOUND',404);
+    if(old.revision!==revision)throw fail('ADMIN_PLACE_STALE',409);
+    if(operation!=='save'||city!==old.city)throw fail('ADMIN_INVALID_INPUT');
+    const description=input.card?.description;let photos;
+    try{photos=catalogPhotos(input.card?.photos);if(!Array.isArray(input.card?.photos)||photos.some(p=>!p.startsWith('/'))||typeof description!=='string'||!description.trim()||description.length>3000)throw Error('invalid');}catch{throw fail('ADMIN_INVALID_INPUT');}
+    await verifyUploadedPhotos(db,photos);
+    const card={...old.card,description:description.trim(),photo:photos[0]??'',photos};
+    const {rows:[next]}=await db.query("UPDATE sb78.city_public_catalog SET card=$3::jsonb,revision=revision+1,updated_at=now() WHERE kind=$1 AND id=$2 RETURNING kind AS subject_type,id AS subject_id,city,card || jsonb_build_object('name',card->>'title') AS card,published,archived,revision",[type,id,JSON.stringify(card)]);
+    await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'place.content',type,id,JSON.stringify({revision:old.revision}),JSON.stringify({revision:next.revision,photoCount:photos.length})]);return next;
+   });
    return tx(pool,async db=>{
     // Match business operations lock order: registry before catalogue.
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['place:'+type+':'+id]);
@@ -103,6 +123,7 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
     }else{
      if(!cities.includes(city)||typeof input.card?.isPublished!=='boolean')throw fail('ADMIN_INVALID_INPUT');
      const card=normalizePlaceCard(type,input.card);
+     await verifyUploadedPhotos(db,type==='venue'?card.photos:card.media.filter(x=>x.type==='image').map(x=>x.url));
      if(card.isPublished&&type==='massage'&&card.providerType==='private'&&input.confirmedPublicConsent!==true)throw fail('ADMIN_PUBLIC_CONSENT_REQUIRED',409);
      if(!old){if(!await createRow(db,{type,id,city,card}))throw fail('ADMIN_PLACE_STALE',409);}
      else await db.query('UPDATE sb78.place_catalog SET city=$3,card=$4::jsonb,published=$5,archived=false,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,city,JSON.stringify(card),card.isPublished]);
