@@ -23,7 +23,7 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
     JOIN sb78.training_members tx ON tx.training_id=t.id AND tx.user_id=x.user_id AND tx.status='joined'
     JOIN sb78.training_members ty ON ty.training_id=t.id AND ty.user_id=y.user_id AND ty.status='joined'
     JOIN sb78.users u ON u.id=x.user_id JOIN sb78.users s ON s.id=y.user_id
-    WHERE m.id=$1 AND m.deleted_at IS NULL AND s.id<>u.id AND m.message_seq>x.training_last_read_seq
+    WHERE m.id=$1 AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.id<>u.id AND m.message_seq>x.training_last_read_seq
     AND u.status='active' AND s.status='active'
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? s.id,false) AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? u.id,false)`:job.kind==='city_message'?`SELECT u.raw_profile,m.meeting_id FROM sb78.city_meeting_messages m

@@ -92,6 +92,11 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    const readThroughId=r.readThroughId===null?null:identifier(r.readThroughId,180);if(readThroughId&&!messages.some(m=>m.id===readThroughId)||!readThroughId&&messages.length)throw invalidSocial();
    return {chatId:r.chatId as string,archived:boolean(r.archived),messages,nextCursor,readThroughId};
   },
+  async report(id:string,messageId:string,reason:'unsafe'|'harassment'|'spam'|'fake'|'other',details:string,signal?:AbortSignal){
+   if(!['unsafe','harassment','spam','fake','other'].includes(reason))throw invalidSocial();
+   const r=await post('/trainings/report',{trainingId:tid(id),messageId:identifier(messageId,180),reason,details:string(details.trim(),800,true)},signal);
+   if(r.ok!==true||typeof r.reportId!=='string'||!/^[a-f0-9]{64}$/.test(r.reportId))throw invalidSocial();
+  },
   async read(id:string,messageId:string,signal?:AbortSignal){
    const r=await post('/trainings/read',{trainingId:tid(id),messageId:identifier(messageId,180)},signal);
    if(r.trainingId!==id||r.readThrough!==messageId)throw invalidSocial();return count(r.unreadCount);

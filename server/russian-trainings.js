@@ -104,7 +104,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
   await user(pool,uid);
   const {rows}=await pool.query(`SELECT t.id,t.title,t.sport,t.status,t.starts_at,c.updated_at,
     (SELECT count(*)::int FROM sb78.training_members m WHERE m.training_id=t.id AND m.status='joined') AS participant_count,
-    (SELECT count(*)::int FROM sb78.chat_messages m WHERE m.chat_id=c.id AND m.deleted_at IS NULL AND m.sender_user_id<>$1 AND m.message_seq>cm.training_last_read_seq) AS unread_count
+    (SELECT count(*)::int FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$1 WHERE m.chat_id=c.id AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $1,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$1 AND m.message_seq>cm.training_last_read_seq) AS unread_count
     FROM sb78.training_members mine JOIN sb78.trainings t ON t.id=mine.training_id
     JOIN sb78.chats c ON c.training_id=t.id AND c.id='training_'||t.id AND c.kind='group'
     JOIN sb78.chat_members cm ON cm.chat_id=c.id AND cm.user_id=mine.user_id AND cm.left_at IS NULL
@@ -112,6 +112,25 @@ export function createRussianTrainingService({pool,now=Date.now}){
     WHERE mine.user_id=$1 AND mine.status='joined' AND (($2::boolean AND t.status IN ('completed','cancelled')) OR (NOT $2::boolean AND t.status='active'))
     ORDER BY c.updated_at DESC,t.id LIMIT 101`,[uid,archived]);
   return {groups:rows.slice(0,100).map(r=>({id:r.id,title:r.title,sport:r.sport||'',archived:r.status!=='active',participantCount:r.participant_count,unreadCount:r.unread_count,updatedAt:new Date(r.updated_at).toISOString(),startsAt:new Date(r.starts_at).toISOString()})),hasMore:rows.length>100};
+ },
+ async report(uid,input={}){
+  const {trainingId,messageId,reason}=input||{},details=input?.details??'';
+  if(!idOk(trainingId)||!idOk(messageId)||!['unsafe','harassment','spam','fake','other'].includes(reason)||typeof details!=='string'||details.trim().length>800||Object.keys(input||{}).some(k=>!['trainingId','messageId','reason','details'].includes(k)))throw fail('TRAINING_INVALID_REQUEST');
+  return tx(pool,async db=>{
+   await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['reporter:'+uid]);await user(db,uid);
+   const t=(await db.query('SELECT id FROM sb78.trainings WHERE id=$1 FOR SHARE',[trainingId])).rows[0];if(!t)throw fail('TRAINING_NOT_FOUND',404);
+   const chatId='training_'+trainingId;
+   if(!(await db.query("SELECT 1 FROM sb78.chat_members WHERE chat_id=$1 AND user_id=$2 AND left_at IS NULL",[chatId,uid])).rowCount)throw fail('TRAINING_ACCESS_DENIED',403);
+   const {rows:[m]}=await db.query("SELECT m.id,m.sender_user_id,m.content,m.created_at FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$3 WHERE m.chat_id=$1 AND m.id=$2 AND s.id<>$3 AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false)",[chatId,messageId,uid]);
+   if(!m)throw fail('TRAINING_REPORT_DENIED',403);
+   const at=now(),day=new Date(at).toISOString().slice(0,10),id=createHash('sha256').update(JSON.stringify(['training-report',uid,m.id,day])).digest('hex');
+   if((await db.query('SELECT id FROM sb78.chat_reports WHERE id=$1',[id])).rowCount)return {ok:true,reportId:id};
+   const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.chat_reports WHERE reporter_user_id=$1 AND created_at >= $2',[uid,new Date(day+'T00:00:00.000Z')]);
+   if(q.n>=10)throw fail('TRAINING_REPORT_LIMIT',429);
+   const excerpt=[{senderId:m.sender_user_id,text:m.content.slice(0,1000),createdAt:new Date(m.created_at).toISOString(),deletedAt:null}];
+   await db.query("INSERT INTO sb78.chat_reports(id,reporter_user_id,target_user_id,chat_id,source,training_id,training_message_id,reason,details,excerpt,created_at,updated_at) VALUES($1,$2,$3,$4,'training',$5,$6,$7,$8,$9::jsonb,$10,$10)",[id,uid,m.sender_user_id,chatId,trainingId,messageId,reason,details.trim(),JSON.stringify(excerpt),new Date(at)]);
+   return {ok:true,reportId:id};
+  });
  },
  async read(uid,{trainingId,messageId}={}){
   if(!idOk(trainingId)||!idOk(messageId))throw fail('TRAINING_INVALID_REQUEST');
@@ -121,10 +140,10 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const chatId='training_'+trainingId;
    const member=(await db.query('SELECT training_last_read_seq FROM sb78.chat_members WHERE chat_id=$1 AND user_id=$2 AND left_at IS NULL FOR UPDATE',[chatId,uid])).rows[0];
    if(!member)throw fail('TRAINING_ACCESS_DENIED',403);
-   const message=(await db.query('SELECT message_seq FROM sb78.chat_messages WHERE chat_id=$1 AND id=$2 AND deleted_at IS NULL',[chatId,messageId])).rows[0];
+   const message=(await db.query('SELECT m.message_seq FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$3 WHERE m.chat_id=$1 AND m.id=$2 AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $3,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false)',[chatId,messageId,uid])).rows[0];
    if(!message)throw fail('TRAINING_INVALID_REQUEST');
    const {rows:[r]}=await db.query('UPDATE sb78.chat_members SET training_last_read_seq=GREATEST(training_last_read_seq,$3::bigint) WHERE chat_id=$1 AND user_id=$2 RETURNING training_last_read_seq',[chatId,uid,message.message_seq]);
-   const {rows:[count]}=await db.query('SELECT count(*)::int AS n FROM sb78.chat_messages WHERE chat_id=$1 AND deleted_at IS NULL AND sender_user_id<>$2 AND message_seq>$3::bigint',[chatId,uid,r.training_last_read_seq]);
+   const {rows:[count]}=await db.query('SELECT count(*)::int AS n FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$2 WHERE m.chat_id=$1 AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND m.sender_user_id<>$2 AND m.message_seq>$3::bigint',[chatId,uid,r.training_last_read_seq]);
    return {trainingId,readThrough:messageId,unreadCount:count.n};
   });
  },
@@ -137,7 +156,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const chatId='training_'+trainingId;
    const m=(await db.query('SELECT 1 FROM sb78.chat_members WHERE chat_id=$1 AND user_id=$2 AND left_at IS NULL',[chatId,uid])).rows[0];
    if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
-   const rows=(await db.query("SELECT id,sender_user_id,content,created_at,message_seq FROM sb78.chat_messages WHERE chat_id=$1 AND deleted_at IS NULL AND ($2::timestamptz IS NULL OR created_at<$2 OR (created_at=$2 AND id<$3::varchar)) ORDER BY created_at DESC,id DESC LIMIT 51",[chatId,before??null,beforeId??null])).rows;
+   const rows=(await db.query("SELECT m.id,m.sender_user_id,m.content,m.created_at,m.message_seq FROM sb78.chat_messages m JOIN sb78.users s ON s.id=m.sender_user_id JOIN sb78.users v ON v.id=$4 WHERE m.chat_id=$1 AND m.deleted_at IS NULL AND NOT m.moderation_hidden AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $4,false) AND NOT COALESCE(v.raw_profile->'blockedUserIds' ? s.id,false) AND ($2::timestamptz IS NULL OR m.created_at<$2 OR (m.created_at=$2 AND m.id<$3::varchar)) ORDER BY m.created_at DESC,m.id DESC LIMIT 51",[chatId,before??null,beforeId??null,uid])).rows;
    const page=rows.slice(0,50),last=page[page.length-1];
    const newest=page.reduce((a,b)=>!a||BigInt(b.message_seq)>BigInt(a.message_seq)?b:a,null);
    return {chatId,readThroughId:newest?.id??null,archived:t.status!=='active',nextCursor:rows.length>50?{before:last.created_at,beforeId:last.id}:null,messages:page.reverse().map(x=>({id:x.id,senderId:x.sender_user_id,text:x.content,createdAt:x.created_at}))};
@@ -154,7 +173,8 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
    if(t.status!=='active')throw fail('TRAINING_CLOSED',409);
    const old=(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1',[id])).rows[0];
-   if(old&&(old.content!==content||old.deleted_at))throw fail('TRAINING_REQUEST_CONFLICT',409);
+   if(old&&(old.content!==content||old.deleted_at||old.moderation_hidden))throw fail('TRAINING_REQUEST_CONFLICT',409);
+   if(!old){await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['training-send:'+uid]);const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.chat_messages m JOIN sb78.chats c ON c.id=m.chat_id AND c.kind='group' AND c.training_id IS NOT NULL WHERE m.id LIKE 'msg_%' AND m.sender_user_id=$1 AND m.created_at>$2",[uid,new Date(now()-60000)]);if(q.n>=10)throw fail('TRAINING_CHAT_RATE_LIMIT',429);}
    const row=old||(await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,chatId,uid,content,new Date(now())])).rows[0];
    if(!old){
     await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[chatId]);
