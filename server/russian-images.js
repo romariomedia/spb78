@@ -5,7 +5,7 @@ import {FEED_PUBLICATION_CONSENT_VERSION} from '../shared/feed-publication.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const types={'image/jpeg':'jpeg','image/png':'png','image/webp':'webp'};
-const purposes=['avatar','portfolio','feed-image'];
+const purposes=['avatar','portfolio','feed-image','story-image'];
 export const IMAGE_MAX_BYTES=10*1024*1024;
 async function active(db,uid,lock=false){
  const {rows:[r]}=await db.query("SELECT id,raw_profile FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE':''),[uid]);
@@ -19,6 +19,7 @@ export function createRussianImageService({pool,media,now=Date.now}={}){
   const actor=await active(pool,viewer);
   const {rows:[r]}=await pool.query("SELECT a.owner_user_id,a.metadata->>'purpose' AS purpose,a.created_at,u.raw_profile,c.active AS consent_active,c.version AS consent_version,c.groups FROM sb78.media_assets a JOIN sb78.users u ON u.id=a.owner_user_id AND u.status='active' LEFT JOIN sb78.public_dissemination_consents c ON c.user_id=u.id WHERE a.id=$1 AND a.provider='supabase_storage' AND a.public_url='' AND a.mime_type='image/jpeg' AND a.media_type='image' AND a.metadata->>'visibility'='private' AND a.cleanup_state='live' AND a.metadata->>'purpose'=ANY($2::text[]) AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[id,purposes]);
   if(!r)throw fail('MEDIA_NOT_FOUND',404);
+  if(r.purpose==='story-image'){if((await pool.query("SELECT 1 FROM sb78.stories s WHERE s.media_asset_id=$1 AND s.author_user_id=$2 AND s.removed_at IS NULL AND s.expires_at>$3 AND s.created_at<=$3",[id,r.owner_user_id,new Date(now())])).rowCount&&!(r.raw_profile?.blockedUserIds?.includes?.(viewer)||actor.raw_profile?.blockedUserIds?.includes?.(r.owner_user_id)))return r.owner_user_id;throw fail('MEDIA_NOT_FOUND',404);}
   if(r.owner_user_id===viewer){
    // An unpublished draft is available for seven days. Older feed assets
    // remain readable to their owner only while referenced by a current post.

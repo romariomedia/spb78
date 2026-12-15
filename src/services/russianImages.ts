@@ -1,7 +1,7 @@
 import {createRussianSessionTransport,RussianClientError} from './russianSessionTransport';
 import {object,count,number,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 import {uuid} from './russianSportId';
-export type ImagePurpose='avatar'|'portfolio'|'feed-image';
+export type ImagePurpose='avatar'|'portfolio'|'feed-image'|'story-image';
 export type PhotoProfile={avatarAssetId:string|null;portfolioAssetIds:string[];revision:number};
 const max=10*1024*1024;
 function profile(v:unknown):PhotoProfile{
@@ -24,7 +24,7 @@ export function createRussianImageClient(options:RussianClientOptions){
  }
  return Object.freeze({
   async upload(file:Blob,purpose:ImagePurpose,signal?:AbortSignal){
-   if(!['avatar','portfolio','feed-image'].includes(purpose)||!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>max)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
+   if(!['avatar','portfolio','feed-image','story-image'].includes(purpose)||!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>max)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    return binary('/images/upload/'+purpose,{method:'POST',headers:{'Content-Type':file.type},body:file},async(r,check)=>{
     if(!r.headers.get('content-type')?.includes('application/json'))throw invalidSocial();
     const x=object(await r.json());await check();
