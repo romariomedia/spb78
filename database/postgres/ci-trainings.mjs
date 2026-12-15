@@ -1,7 +1,8 @@
 import {createRussianComplaintsAdmin} from '../../server/russian-complaints.js';
 import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import assert from 'node:assert/strict';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes} from 'node:crypto';
+import {createRussianPushDevices} from '../../server/russian-push-devices.js';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianTrainingService} from '../../server/russian-trainings.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
@@ -15,6 +16,9 @@ const deny=(promise,code)=>assert.rejects(promise,{code});
 try{
  for(const id of [owner,member,outsider])await pool.query("INSERT INTO sb78.users(id,display_name,status,raw_profile) VALUES($1,'Synthetic training test','active',$2::jsonb)",[id,JSON.stringify({medalProgress:{cycleWorkouts:0}})]);
  assert.equal((await service.weeklyCredits(owner)).completed,0);
+ const devices=createRussianPushDevices({pool,key:randomBytes(32).toString('hex')});
+ const near={cityId:'spb',sports:['football'],hasUsedGeolocation:true,notificationSettings:{radiusKm:5}};
+ for(const id of [member,outsider]){await pool.query('UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb,latitude=$3,longitude=$4 WHERE id=$1',[id,JSON.stringify(near),training.lat+(id===outsider?1:0),training.lng]);await devices.register(id,{token:'synthetic-'+randomUUID(),platform:'android'});}
  const body={training,requestId:randomUUID()};
  const {training:t}=await service.create(owner,body);const trainingId=t.id;ids.push(trainingId);
  assert.deepEqual((await service.list(owner,{cityId:'spb'})).trainings.find(x=>x.id===trainingId).participantIds,[owner]);
@@ -23,6 +27,13 @@ try{
  await deny(service.home(outsider,{cityId:'spb'}),'TRAINING_ACCOUNT_UNAVAILABLE');
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'isSuspended' WHERE id=$1",[outsider]);
  assert.equal((await service.create(owner,body)).training.id,trainingId);
+ const discoveryJobs=await pool.query("SELECT recipient_user_id,kind FROM sb78.push_outbox WHERE training_id=$1",[trainingId]);
+ assert.deepEqual(discoveryJobs.rows,[{recipient_user_id:member,kind:'training_new'}]);
+ assert.equal((await service.list(member,{cityId:'spb',trainingId})).trainings[0].id,trainingId);
+ assert.deepEqual((await service.list(outsider,{cityId:'khb',trainingId})).trainings,[]);
+ const discovery=[];const discoveryWorker=createRussianPushOutbox({pool,now:()=>clock,deliver:async e=>{discovery.push(e);return {delivered:1};}});
+ for(let i=0;i<200&&!discovery.some(e=>e.trainingId===trainingId);i++){if(!await discoveryWorker.runOnce())break;}
+ assert.deepEqual(discovery.filter(e=>e.trainingId===trainingId).map(e=>[e.kind,e.recipientUserId,e.trainingId]),[['training_new',member,trainingId]]);
  const upcoming=[];for(const time of ['16:00','14:00','17:00','13:00','18:00']){const r=(await service.create(owner,{training:{...training,time},requestId:randomUUID()})).training;ids.push(r.id);upcoming.push(r);}
  const home=(await service.home(owner,{cityId:'spb'})).trainings;
  assert.equal(home.length,4);assert.deepEqual(home.map(r=>r.time),['13:00','14:00','15:00','16:00']);
@@ -63,7 +74,7 @@ try{
  await pool.query("UPDATE sb78.chat_messages SET created_at=created_at+interval '123 microseconds' WHERE chat_id=$1",['training_'+trainingId]);
  const first=await service.messages(owner,{trainingId});
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
- const push=delivered.find(e=>e.trainingId===trainingId);
+ const push=delivered.find(e=>e.trainingId===trainingId&&e.kind==='training_message');
  assert.equal(push?.kind,'training_message');assert.equal(push?.recipientUserId,owner);assert.equal(push?.message,'Новое сообщение в группе');assert.ok(!('text' in push));
  assert.equal(first.messages.length,50);
  assert.equal((await ownGroup()).unreadCount,54);

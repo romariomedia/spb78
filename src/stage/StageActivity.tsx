@@ -35,8 +35,8 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  async function act(fn:(s:AbortSignal)=>Promise<void>){const c=life.current;if(!c||lock.current)return;generation.current++;background.current?.abort();lock.current=true;setBusy(true);setError('');setNotice('');try{await fn(c.signal);}catch(e){if(!c.signal.aborted)setError(errorText(e));}finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}}
  async function load(s:AbortSignal){
   const me=await modules.social.profile(s);
-  const [active,history,nearest]=await Promise.all([modules.trainings.list(me.cityId,false,s),modules.trainings.list(me.cityId,true,s),initialTrainingId?modules.trainings.home(me.cityId,s):Promise.resolve([])]);
-  if(!s.aborted){const all=merge(merge(active,history),nearest);setRows(all);setLoaded(true);if(initialTrainingId&&!all.some(t=>t.id===initialTrainingId))setError('Тренировка больше недоступна.');}
+  const [active,history,detail]=await Promise.all([modules.trainings.list(me.cityId,false,s),modules.trainings.list(me.cityId,true,s),initialTrainingId?modules.trainings.detail(me.cityId,initialTrainingId,s):Promise.resolve(null)]);
+  if(!s.aborted){const all=merge(merge(active,history).filter(t=>t.id!==initialTrainingId),detail?[detail]:[]);setRows(all);setLoaded(true);if(initialTrainingId&&!all.some(t=>t.id===initialTrainingId))setError('Тренировка больше недоступна.');}
  }
  useEffect(()=>{const c=new AbortController();lock.current=true;setBusy(true);void load(c.signal).catch(e=>{if(!c.signal.aborted)setError(errorText(e));}).finally(()=>{if(!c.signal.aborted){lock.current=false;setBusy(false);}});return()=>{c.abort();lock.current=false;};},[modules]);
  useEffect(()=>{if(initialVenue)onVenueConsumed?.();},[initialVenue,onVenueConsumed]);

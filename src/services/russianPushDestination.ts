@@ -1,6 +1,6 @@
 // Notification payload is untrusted. No external URL, message text, or
 // navigation to another account. Actual access is rechecked by the API.
-export type PushDestination={eventId:string;kind:'direct_message'|'training_message'|'city_message'|'match'|'trainer_booking'|'friend_request'|'friend_accepted';id:string};
+export type PushDestination={eventId:string;kind:'direct_message'|'training_message'|'city_message'|'match'|'trainer_booking'|'friend_request'|'friend_accepted'|'training_new';id:string};
 const id=(v:unknown,max=180):v is string=>typeof v==='string'&&v.length<=max&&/^[A-Za-z0-9_-]+$/.test(v);
 export function russianPushDestination(data:unknown,uid:string):PushDestination|null{
  if(!uid||!data||typeof data!=='object'||Array.isArray(data))return null;
@@ -8,7 +8,7 @@ export function russianPushDestination(data:unknown,uid:string):PushDestination|
  const kind=x.kind;let target:unknown;
  switch(kind){
  case 'direct_message':target=x.chatId;if(typeof target!=='string'||!/^direct_[a-f0-9]{64}$/.test(target))return null;break;
- case 'training_message':target=x.trainingId;break;
+ case 'training_new':case 'training_message':target=x.trainingId;break;
  case 'city_message':target=x.meetingId;break;
  case 'friend_request':case 'friend_accepted':case 'match':target=x.notificationId;break;
  case 'trainer_booking':target=x.bookingEventId;break;

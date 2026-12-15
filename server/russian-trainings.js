@@ -1,4 +1,5 @@
 import {createHash} from 'node:crypto';
+import {enqueueTrainingPush} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
 import {hasPremiumAccess} from '../shared/access-policy.js';
@@ -48,12 +49,21 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
    await db.query("INSERT INTO sb78.training_members(training_id,user_id,role) VALUES($1,$2,'organizer')",[id,uid]);
    await syncChat(db,id);
+   await enqueueTrainingPush(db,id,now());
    return {training:view(row,[uid])};
   });
  },
- async list(uid,{cityId,history=false}={}){
+ async list(uid,{cityId,history=false,trainingId}={}){
   await user(pool,uid);
   if(!Object.hasOwn(CITIES,cityId)||typeof history!=='boolean')throw fail('TRAINING_INVALID_REQUEST');
+  if(trainingId!==undefined){
+   if(history||!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
+   const {rows:[t]}=await pool.query(`SELECT t.* FROM sb78.trainings t JOIN sb78.users u ON u.id=$3 LEFT JOIN sb78.users o ON o.id=t.owner_user_id
+   WHERE t.id=$1 AND t.source_payload->>'cityId'=$2 AND t.status='active' AND t.starts_at>$4
+   AND u.raw_profile->>'cityId'=$2 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+   AND ((t.organizer_type='official' AND t.source_payload->>'officialStatus'='published') OR (t.organizer_type='user' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)))`,[trainingId,cityId,uid,new Date(now())]);
+   return {trainings:t?[view(t,await members(pool,t.id))]:[]};
+  }
   const rows=(await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND (($2::boolean AND status IN ('completed','cancelled') AND EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')) OR (NOT $2::boolean AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND (starts_at>$4 OR EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=trainings.id AND m.user_id=$3 AND m.status='joined')))) ORDER BY starts_at DESC,id LIMIT 100) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at DESC,s.id",[cityId,history,uid,new Date(now())])).rows;
   return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },

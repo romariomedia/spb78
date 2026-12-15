@@ -49,6 +49,11 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    const r=await post('/trainings/list',{cityId,history},signal),rows=array(r.trainings,100,training);
    if(new Set(rows.map(t=>t.id)).size!==rows.length||rows.some(t=>t.cityId!==cityId||(history?t.status==='active'||!t.participantIds.includes(uid):t.status!=='active')))throw invalidSocial();return rows;
   },
+  async detail(cityId:CityId,id:string,signal?:AbortSignal){
+   if(cityId!=='spb'&&cityId!=='khb')throw invalidSocial();
+   const target=tid(id),r=await post('/trainings/list',{cityId,history:false,trainingId:target},signal),rows=array(r.trainings,1,training);
+   if(rows.some(t=>t.id!==target||t.cityId!==cityId||t.status!=='active'))throw invalidSocial();return rows[0]??null;
+  },
   async create(input:TrainingDraft,key:string,signal?:AbortSignal){
    const r=training((await post('/trainings/create',{training:draft(input),requestId:requestId(key)},signal)).training);
    if(r.createdBy!==uid||r.isOfficial||!r.participantIds.includes(uid))throw invalidSocial();return r;
