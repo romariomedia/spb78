@@ -129,7 +129,8 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
     AND (EXISTS (SELECT 1 FROM sb78.friendships f WHERE f.user_id=viewer.id AND f.friend_user_id=u.id)
      OR EXISTS (SELECT 1 FROM sb78.friend_requests f WHERE f.status='pending' AND ((f.from_user_id=viewer.id AND f.to_user_id=u.id) OR (f.to_user_id=viewer.id AND f.from_user_id=u.id)))
      OR EXISTS (SELECT 1 FROM sb78.match_pairs m WHERE m.active AND ((m.first_user_id=viewer.id AND m.second_user_id=u.id) OR (m.second_user_id=viewer.id AND m.first_user_id=u.id)))
-     OR EXISTS (SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND ((b.trainer_user_id=viewer.id AND b.client_user_id=u.id) OR (b.client_user_id=viewer.id AND b.trainer_user_id=u.id))))
+     OR EXISTS (SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND ((b.trainer_user_id=viewer.id AND b.client_user_id=u.id) OR (b.client_user_id=viewer.id AND b.trainer_user_id=u.id))) 
+     OR EXISTS (SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_public_catalog c2 ON c2.kind=m.kind AND c2.id=m.catalog_id JOIN sb78.city_meeting_members a ON a.meeting_id=m.id AND a.user_id=viewer.id AND a.joined JOIN sb78.city_meeting_members b ON b.meeting_id=m.id AND b.user_id=u.id AND b.joined WHERE m.kind='event' AND m.status='open' AND c2.city='spb' AND c2.published AND NOT c2.archived AND c2.starts_at=m.starts_at AND m.starts_at + interval '6 hours' > now()))
     ORDER BY u.id`,[uid,ids,PUBLIC_DISSEMINATION_VERSION]);
    return {profiles:rows.map(projectPublic).filter(Boolean)};
   },
