@@ -79,6 +79,8 @@ try{
  await assert.rejects(ownPhotos.upload(b,'venue',ownId,png,'image/png'),{code:'SOCIAL_ACCESS_DENIED'});
  const ownPhoto=await ownPhotos.upload(a,'venue',ownId,png,'image/png');
  assert.deepEqual(await ownPhotos.upload(a,'venue',ownId,png,'image/png'),ownPhoto);
+ const library=await ownPhotos.list(a,'venue',ownId);assert.equal(library.limit,24);assert.equal(library.items.length,1);assert.equal(library.items[0].id,ownPhoto.id);assert.equal(library.items[0].attached,false);
+ await assert.rejects(ownPhotos.list(b,'venue',ownId),{code:'SOCIAL_ACCESS_DENIED'});
  assert.equal((await ownPhotos.preview(a,'venue',ownId,ownPhoto.id)).length,ownPhoto.bytes);
  await assert.rejects(ownPhotos.preview(b,'venue',ownId,ownPhoto.id),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(assets.publicRead(ownPhoto.id),{code:'MEDIA_NOT_FOUND'});
@@ -87,7 +89,9 @@ try{
  await assert.rejects(self.save(a,edit),{code:'SOCIAL_PARTNER_STALE'});
  const detachedPhoto=await self.save(a,{subjectType:'venue',subjectId:ownId,revision:published.revision,published:true,changes:{photos:[]}});
  const observed=(await pool.query("SELECT detached_at FROM sb78.partner_media_detachments WHERE kind='image' AND asset_id=$1",[ownPhoto.id])).rows[0];assert.ok(observed?.detached_at instanceof Date);
+ const afterDetach=(await ownPhotos.list(a,'venue',ownId)).items[0];assert.equal(afterDetach.attached,false);assert.equal(afterDetach.detachedAt,observed.detached_at.toISOString());
  await self.save(a,{subjectType:'venue',subjectId:ownId,revision:detachedPhoto.revision,published:true,changes:{photos:[ownPhoto.path]}});
+ assert.equal((await ownPhotos.list(a,'venue',ownId)).items[0].attached,true);
  await business.setEnabled('fixture',{enabled:true});
  assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),true);
  assert.equal((await pool.query('SELECT complimentary_until,promoted_until FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2',['venue',ownId])).rows[0].complimentary_until.toISOString(),'2027-03-31T21:00:00.000Z');

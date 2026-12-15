@@ -63,6 +63,18 @@ export function createRussianPartnerPhotos({pool,now=Date.now}={}){
   if(!r||r.admin_paused||r.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
  }
  return Object.freeze({
+  async list(uid,type,subjectId){
+   await scope(pool,uid,type,subjectId);
+   const {rows}=await pool.query(`SELECT a.id,a.width,a.height,octet_length(a.bytes)::int AS bytes,a.created_at,d.detached_at,
+     COALESCE(c.card->'photos' ? ('/catalog-photos/asset-'||a.id||'.webp'),false)
+      OR COALESCE(c.card->'media' @> jsonb_build_array(jsonb_build_object('type','image','url','/catalog-photos/asset-'||a.id||'.webp')),false) AS attached
+    FROM sb78.catalog_photo_assets a JOIN sb78.place_catalog c ON c.subject_type=a.partner_subject_type AND c.subject_id=a.partner_subject_id
+    LEFT JOIN sb78.partner_media_detachments d ON d.kind='image' AND d.asset_id=a.id
+    WHERE a.partner_owner_user_id=$1 AND a.partner_subject_type=$2 AND a.partner_subject_id=$3 ORDER BY a.created_at DESC,a.id DESC LIMIT 25`,[uid,type,subjectId]);
+   await scope(pool,uid,type,subjectId);
+   if(rows.length>24)throw fail('SOCIAL_NOT_CONFIGURED',503);
+   return {limit:24,items:rows.map(r=>({id:r.id,path:path(r.id),width:r.width,height:r.height,bytes:r.bytes,createdAt:new Date(r.created_at).toISOString(),detachedAt:r.detached_at?new Date(r.detached_at).toISOString():null,attached:r.attached===true}))};
+  },
   async upload(uid,type,subjectId,bytes,mime){
    await scope(pool,uid,type,subjectId);
    let normalized;try{normalized=await normalizeCatalogImage(bytes,mime);}catch(e){throw fail(e.status===413?'MEDIA_TOO_LARGE':'MEDIA_INVALID_FILE',e.status===413?413:400);}

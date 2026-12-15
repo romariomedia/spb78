@@ -3,6 +3,7 @@ import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 export type PartnerVideoDraft={id:string;mediaType:'video';mimeType:'video/mp4';purpose:'partner-video';bytes:number};
+export type PartnerLibraryPhoto={id:string;path:string;width:number;height:number;bytes:number;createdAt:string;detachedAt:string|null;attached:boolean};
 export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
 export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
@@ -99,6 +100,19 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
     const blob=new Blob(chunks,{type:'video/mp4'});if(blob.size<16||await blob.slice(4,8).text()!=='ftyp')throw invalid();return blob;
    },signal);
   },
+  async listCardPhotos(row:PartnerCard,signal?:AbortSignal){
+   if(!row.editable)throw invalid();
+   const r=await get('/business/photos/list/'+row.subjectType+'/'+id(row.subjectId),signal);
+   if(r.limit!==24)throw invalid();
+   const items=arr(r.items,24).map(v=>{const x=obj(v),asset=str(x.id,64);
+    if(!/^[a-f0-9]{64}$/.test(asset)||x.path!=='/catalog-photos/asset-'+asset+'.webp')throw invalid();
+    const width=number(x.width,1600),height=number(x.height,1600),bytes=number(x.bytes,524288);
+    if(!width||!height||bytes<12)throw invalid();
+    return {id:asset,path:x.path as string,width,height,bytes,createdAt:date(x.createdAt),detachedAt:nullableDate(x.detachedAt),attached:bool(x.attached)};
+   });
+   if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();
+   return {limit:24,items};
+  },
   async uploadCardPhoto(row:PartnerCard,file:Blob,signal?:AbortSignal){
    if(!row.editable||!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    return partnerPhoto('/business/photos/upload/'+row.subjectType+'/'+id(row.subjectId),{method:'POST',headers:{'Content-Type':file.type},body:file},async r=>{
@@ -129,7 +143,7 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
    const pilotFrom=date(r.pilotFrom),pilotUntil=date(r.pilotUntil),pilotActive=bool(r.pilotActive);
    if(Date.parse(pilotUntil)<=Date.parse(pilotFrom)||new Set(items.map(x=>x.subjectType+':'+x.subjectId)).size!==items.length||!pilotActive&&items.some(x=>x.editable))throw invalid();
-   return {items,pilotFrom,pilotUntil,pilotActive,videoDraftsEnabled:r.videoDraftsEnabled===true,videoPublicationEnabled:r.videoDraftsEnabled===true&&r.videoPublicationEnabled===true};
+   return {items,pilotFrom,pilotUntil,pilotActive,photoLibraryEnabled:r.photoLibraryEnabled===true,videoDraftsEnabled:r.videoDraftsEnabled===true,videoPublicationEnabled:r.videoDraftsEnabled===true&&r.videoPublicationEnabled===true};
   },
   async saveCard(row:PartnerCard,changes:Record<string,unknown>,published:boolean,signal?:AbortSignal){
    if('partnerVideoIds' in changes)partnerCardVideoIds(changes);

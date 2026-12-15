@@ -54,7 +54,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(partnerCards){
   const subject=async req=>(await account(tokenFrom(req))).uid;
-  app.get('/business/cards',async(req,res)=>res.json({...await partnerCards.list(await subject(req)),videoDraftsEnabled:!!partnerVideos}));
+  app.get('/business/cards',async(req,res)=>res.json({...await partnerCards.list(await subject(req)),photoLibraryEnabled:!!partnerPhotos,videoDraftsEnabled:!!partnerVideos}));
   app.post('/business/cards/save',async(req,res)=>res.json(await partnerCards.save(await subject(req),req.body)));
  }
  if(partnerVideos){
@@ -64,6 +64,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.get('/business/videos/preview/:type/:id/:asset',async(req,res)=>{const file=await partnerVideos.preview((await account(tokenFrom(req))).uid,req.params.type,req.params.id,req.params.asset);res.type(file.mimeType).send(file.bytes);});
  }
  if(partnerPhotos){
+  app.get('/business/photos/list/:type/:id',async(req,res)=>res.json(await partnerPhotos.list((await account(tokenFrom(req))).uid,req.params.type,req.params.id)));
   app.post('/business/photos/upload/:type/:id',async(req,res,next)=>{res.locals.partnerUid=(await account(tokenFrom(req))).uid;next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:'10mb',inflate:false}),async(req,res)=>res.status(201).json(await partnerPhotos.upload(res.locals.partnerUid,req.params.type,req.params.id,req.body,req.get('content-type'))));
   app.get('/business/photos/preview/:type/:id/:asset',async(req,res)=>res.type('image/webp').send(await partnerPhotos.preview((await account(tokenFrom(req))).uid,req.params.type,req.params.id,req.params.asset)));
  }

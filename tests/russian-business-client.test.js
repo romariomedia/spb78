@@ -60,3 +60,15 @@ test('partner card video publication is explicitly gated and selection is valida
  await assert.rejects(f.client.saveCard(row,{partnerVideoIds:[video,video]},true));
  const saved=await f.client.saveCard(row,{partnerVideoIds:[video]},true);assert.deepEqual(saved.card.partnerVideoIds,[video]);
 });
+
+test('partner photo library validates scoped entries, limits and duplicate IDs',async()=>{
+ const id='a'.repeat(64),row={subjectType:'venue',subjectId:'venue-1',revision:1,card:{name:'Fixture'},published:false,editable:true};
+ const photo={id,path:'/catalog-photos/asset-'+id+'.webp',width:1600,height:800,bytes:1024,createdAt:at,detachedAt:null,attached:false};
+ const route='/business/photos/list/venue/venue-1';
+ const f=fixture({[route]:()=>json({limit:24,items:[photo]})});
+ assert.deepEqual((await f.client.listCardPhotos(row)).items,[photo]);
+ await assert.rejects(f.client.listCardPhotos({...row,editable:false}));
+ for(const items of [[photo,photo],[{...photo,path:'/wrong.webp'}],[{...photo,bytes:524289}]]){
+  await assert.rejects(fixture({[route]:()=>json({limit:24,items})}).client.listCardPhotos(row));
+ }
+});
