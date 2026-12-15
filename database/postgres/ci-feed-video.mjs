@@ -1,3 +1,4 @@
+import {createRussianCampaignVideos} from '../../server/russian-campaign-videos.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -23,6 +24,15 @@ try{
  const path=join(dir,'fixture.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=blue:s=360x640:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',path],{timeout:20000});
  const data=await readFile(path);
+ const ads=createRussianCampaignVideos({pool,now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
+ await assert.rejects(ads.upload('bad','ci-partner-valid',data,'video/mp4'),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(ads.upload('fixture','ci-partner-expired',data,'video/mp4'),{code:'ADMIN_PARTNER_CAMPAIGN_ENDED'});
+ const ad=await ads.upload('fixture','ci-partner-valid',data,'video/mp4');assert.ok(ad.bytes<=8*1024*1024);
+ assert.deepEqual(await ads.upload('fixture','ci-partner-valid',data,'video/mp4'),ad);
+ assert.deepEqual((await ads.list('fixture','ci-partner-valid')).items,[ad]);
+ assert.equal((await ads.preview('fixture','ci-partner-valid',ad.id)).length,ad.bytes);
+ await assert.rejects(ads.preview('fixture','ci-partner-future',ad.id),{code:'ADMIN_CAMPAIGN_MEDIA_NOT_FOUND'});
+ assert.deepEqual(await ads.summary('fixture'),{count:1,bytes:ad.bytes,quotaBytes:64*1024*1024});
  // The story profile must output true 9:16, including landscape sources.
  const horizontal=join(dir,'horizontal.mp4'),vertical=join(dir,'story-normalized.mp4'),normal=join(dir,'feed-normalized.mp4');
  execFileSync('/usr/bin/ffmpeg',['-v','error','-y','-f','lavfi','-i','color=c=red:s=640x360:r=24:d=1','-c:v','libx264','-threads','1','-pix_fmt','yuv420p',horizontal],{timeout:20000});

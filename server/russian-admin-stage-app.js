@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,campaignImages,campaignVideos,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -35,7 +35,20 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
    let released=false;const release=()=>{if(!released){released=true;uploadingCampaignImage=false;}};res.once('finish',release);res.once('close',release);next();
   },express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.status(201).json(await campaignImages.upload(tokenFrom(req),req.params.id,req.body,req.get('content-type'))));
  }
+ if(campaignVideos){
+  let uploadingCampaignVideo=false;
+  app.post('/partners/campaign-videos/upload/:id',async(req,res,next)=>{
+   await auth.requireAdmin(tokenFrom(req));if(req.get('content-type')!=='video/mp4')throw fail('ADMIN_INVALID_INPUT',400);
+   if(uploadingCampaignVideo)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploadingCampaignVideo=true;
+   const release=()=>{uploadingCampaignVideo=false;res.removeListener('finish',release);res.removeListener('close',release);};res.once('finish',release);res.once('close',release);next();
+  },express.raw({type:()=>true,limit:'25mb',inflate:false}),async(req,res)=>res.status(201).json(await campaignVideos.upload(tokenFrom(req),req.params.id,req.body,req.get('content-type'))));
+ }
  app.use(express.json({limit:'16kb',strict:true}));
+ if(campaignVideos){
+  app.post('/partners/campaign-videos/list',async(req,res)=>res.json(await campaignVideos.list(tokenFrom(req),req.body?.campaignId)));
+  app.post('/partners/campaign-videos/summary',async(req,res)=>res.json(await campaignVideos.summary(tokenFrom(req))));
+  app.post('/partners/campaign-videos/preview',async(req,res)=>res.type('video/mp4').send(await campaignVideos.preview(tokenFrom(req),req.body?.campaignId,req.body?.id)));
+ }
  if(campaignImages){
   app.post('/partners/campaign-images/list',async(req,res)=>res.json(await campaignImages.list(tokenFrom(req),req.body?.campaignId)));
   app.post('/partners/campaign-images/cover',async(req,res)=>res.json(await campaignImages.selectCover(tokenFrom(req),req.body?.campaignId,req.body?.id)));
