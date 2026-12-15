@@ -156,7 +156,17 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const old=(await db.query('SELECT * FROM sb78.chat_messages WHERE id=$1',[id])).rows[0];
    if(old&&(old.content!==content||old.deleted_at))throw fail('TRAINING_REQUEST_CONFLICT',409);
    const row=old||(await db.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,$5) RETURNING *',[id,chatId,uid,content,new Date(now())])).rows[0];
-   if(!old)await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[chatId]);
+   if(!old){
+    await db.query('UPDATE sb78.chats SET updated_at=now() WHERE id=$1',[chatId]);
+    await db.query(`INSERT INTO sb78.push_outbox(id,recipient_user_id,message_id,kind)
+      SELECT 'trainingpush_'||md5($1::varchar||':'||x.user_id),x.user_id,$1::varchar,'training_message'
+      FROM sb78.chat_members x JOIN sb78.training_members tm ON tm.training_id=$2 AND tm.user_id=x.user_id AND tm.status='joined'
+      JOIN sb78.users u ON u.id=x.user_id JOIN sb78.users s ON s.id=$3
+      WHERE x.chat_id=$4 AND x.left_at IS NULL AND u.id<>s.id AND u.status='active' AND s.status='active'
+      AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+      AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? s.id,false) AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? u.id,false)
+      ON CONFLICT DO NOTHING`,[id,trainingId,uid,chatId]);
+   }
    return {message:{id:row.id,senderId:row.sender_user_id,text:row.content,createdAt:row.created_at}};
   });
  },

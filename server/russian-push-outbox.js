@@ -15,7 +15,18 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
    FROM candidate WHERE q.id=candidate.id RETURNING q.*`,[randomUUID()]);
   const job=rows[0];if(!job)return false;
   try{
-   const {rows:eligible}=await pool.query(job.kind==='city_message'?`SELECT u.raw_profile,m.meeting_id FROM sb78.city_meeting_messages m
+   const {rows:eligible}=await pool.query(job.kind==='training_message'?`SELECT u.raw_profile,t.id AS training_id FROM sb78.chat_messages m
+    JOIN sb78.chats c ON c.id=m.chat_id AND c.kind='group'
+    JOIN sb78.trainings t ON t.id=c.training_id AND t.status='active' AND c.id='training_'||t.id
+    JOIN sb78.chat_members x ON x.chat_id=c.id AND x.user_id=$2 AND x.left_at IS NULL
+    JOIN sb78.chat_members y ON y.chat_id=c.id AND y.user_id=m.sender_user_id AND y.left_at IS NULL
+    JOIN sb78.training_members tx ON tx.training_id=t.id AND tx.user_id=x.user_id AND tx.status='joined'
+    JOIN sb78.training_members ty ON ty.training_id=t.id AND ty.user_id=y.user_id AND ty.status='joined'
+    JOIN sb78.users u ON u.id=x.user_id JOIN sb78.users s ON s.id=y.user_id
+    WHERE m.id=$1 AND m.deleted_at IS NULL AND s.id<>u.id AND m.message_seq>x.training_last_read_seq
+    AND u.status='active' AND s.status='active'
+    AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? s.id,false) AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? u.id,false)`:job.kind==='city_message'?`SELECT u.raw_profile,m.meeting_id FROM sb78.city_meeting_messages m
     JOIN sb78.city_meetings g ON g.id=m.meeting_id
     JOIN sb78.city_public_catalog c ON c.kind=g.kind AND c.id=g.catalog_id
     JOIN sb78.city_meeting_members x ON x.meeting_id=g.id AND x.user_id=$2 AND x.joined
@@ -60,7 +71,7 @@ export function createRussianPushOutbox({pool,deliver,now=Date.now}){
    if(job.attempts>=5){await finish(job,'failed');return true;}
    const attempt=await pool.query("UPDATE sb78.push_outbox SET attempts=attempts+1 WHERE id=$1 AND lease_token=$2 AND lease_until>clock_timestamp() RETURNING attempts",[job.id,job.lease_token]);
    if(!attempt.rowCount)return true;
-   const result=await deliver({eventId:job.id,recipientUserId:job.recipient_user_id,title:'SportBuddy78',message:job.kind==='trainer_booking'?'Обновление заявки на тренировку':job.kind==='match'?'Новая взаимная симпатия':job.kind==='city_message'?'Новое сообщение в группе':'Новое сообщение',kind:job.kind,...(job.kind==='trainer_booking'?{bookingEventId:job.booking_event_id,bookingStatus:eligible[0].booking_status}:job.kind==='match'?{notificationId:job.notification_id}:job.kind==='city_message'?{meetingId:eligible[0].meeting_id,messageId:job.city_message_id}:{messageId:job.message_id})});
+   const result=await deliver({eventId:job.id,recipientUserId:job.recipient_user_id,title:'SportBuddy78',message:job.kind==='trainer_booking'?'Обновление заявки на тренировку':job.kind==='match'?'Новая взаимная симпатия':(job.kind==='city_message'||job.kind==='training_message')?'Новое сообщение в группе':'Новое сообщение',kind:job.kind,...(job.kind==='trainer_booking'?{bookingEventId:job.booking_event_id,bookingStatus:eligible[0].booking_status}:job.kind==='match'?{notificationId:job.notification_id}:job.kind==='city_message'?{meetingId:eligible[0].meeting_id,messageId:job.city_message_id}:job.kind==='training_message'?{trainingId:eligible[0].training_id,messageId:job.message_id}:{messageId:job.message_id})});
    await finish(job,result?.delivered===0?'skipped':'sent');
   }catch{
    await finish(job,job.attempts>=4?'failed':'pending',Math.min(3600,30*2**Math.min(job.attempts,7)));

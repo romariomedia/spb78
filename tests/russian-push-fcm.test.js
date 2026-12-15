@@ -56,3 +56,5 @@ test('approved notification artwork and transparent badge are valid local PNGs',
  const b=await sharp(await readFile(new URL('../public/notification-badge-v1.png',import.meta.url))).metadata();
  assert.equal(b.format,'png');assert.equal(b.width,96);assert.equal(b.height,96);assert.equal(b.hasAlpha,true);
 });
+
+test('training message push contains only generic copy and opaque routing ids',async()=>{const devices={tokens:async()=>[{token:'device',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{assert.equal(payload.notification.body,'Новое сообщение в группе');assert.deepEqual(payload.data,{eventId:event.eventId,kind:'training_message',trainingId:'tr_fixture',messageId:event.messageId});assert.ok(!JSON.stringify(payload).includes('private'));return {successCount:1,responses:[{success:true}]};}};const deliver=createRussianFcmDelivery({devices,messaging});assert.deepEqual(await deliver({...event,kind:'training_message',trainingId:'tr_fixture'}),{delivered:1});await assert.rejects(deliver({...event,kind:'training_message'}),/Invalid training push event/);});

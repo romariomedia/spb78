@@ -1,3 +1,4 @@
+import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
@@ -49,10 +50,18 @@ try{
  const initialHistory=await service.messages(owner,{trainingId});assert.equal(initialHistory.messages.length,1);assert.equal(initialHistory.readThroughId,sent.message.id);
  await deny(service.read(other,{trainingId,messageId:sent.message.id}),'TRAINING_ACCESS_DENIED');
  await deny(service.read(owner,{trainingId,messageId:'missing'}),'TRAINING_INVALID_REQUEST');
+ const jobs=await pool.query("SELECT recipient_user_id,kind FROM sb78.push_outbox WHERE message_id=$1",[sent.message.id]);assert.deepEqual(jobs.rows,[{recipient_user_id:owner,kind:'training_message'}]);
  assert.equal((await service.read(owner,{trainingId,messageId:sent.message.id})).unreadCount,0);
+ const delivered=[],worker=createRussianPushOutbox({pool,now:()=>clock,deliver:async e=>{delivered.push(e);return {delivered:1};}});
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal((await pool.query("SELECT status FROM sb78.push_outbox WHERE message_id=$1",[sent.message.id])).rows[0].status,'skipped');
+ assert.equal(delivered.some(e=>e.messageId===sent.message.id),false);
  // All messages share the injected timestamp: pagination must not drop ties.
  for(let i=0;i<54;i++)await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});
  const first=await service.messages(owner,{trainingId});
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ const push=delivered.find(e=>e.trainingId===trainingId);
+ assert.equal(push?.kind,'training_message');assert.equal(push?.recipientUserId,owner);assert.equal(push?.message,'Новое сообщение в группе');assert.ok(!('text' in push));
  assert.equal(first.messages.length,50);
  assert.equal((await ownGroup()).unreadCount,54);
  assert.ok(first.messages.some(m=>m.id===first.readThroughId));

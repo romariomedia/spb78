@@ -6,14 +6,15 @@ export function createRussianFcmDelivery({devices,messaging}){
  return async function deliver(event){
   const entries=(await devices.tokens(event.recipientUserId)).filter(d=>d.platform==='android'||d.platform==='web');
   if(!entries.length)return {delivered:0};
-  const kind=event.kind==='trainer_booking'?'trainer_booking':event.kind==='match'?'match':event.kind==='city_message'?'city_message':'direct_message';
+  const kind=event.kind==='trainer_booking'?'trainer_booking':event.kind==='match'?'match':event.kind==='city_message'?'city_message':event.kind==='training_message'?'training_message':'direct_message';
   const bookingMessages={pending:'Новая заявка на персональную тренировку',accepted:'Заявка на тренировку подтверждена',rejected:'Заявка на тренировку отклонена',cancelled:'Заявка на тренировку отменена'};
   if(kind==='trainer_booking'&&(!Object.hasOwn(bookingMessages,event.bookingStatus)||typeof event.bookingEventId!=='string'||!event.bookingEventId))throw Error('Invalid booking push event');
   if(kind==='city_message'&&(typeof event.meetingId!=='string'||!event.meetingId||typeof event.messageId!=='string'||!event.messageId))throw Error('Invalid city push event');
+  if(kind==='training_message'&&(typeof event.trainingId!=='string'||!event.trainingId||typeof event.messageId!=='string'||!event.messageId))throw Error('Invalid training push event');
   const result=await messaging.sendEachForMulticast({
    tokens:entries.map(d=>d.token),
-   notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':kind==='city_message'?'Новое сообщение в группе':'Новое сообщение'},
-   data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:kind==='city_message'?{meetingId:event.meetingId,messageId:event.messageId}:{messageId:String(event.messageId)})},
+   notification:{title:'SportBuddy78',body:kind==='trainer_booking'?bookingMessages[event.bookingStatus]:kind==='match'?'Новая взаимная симпатия':(kind==='city_message'||kind==='training_message')?'Новое сообщение в группе':'Новое сообщение'},
+   data:{eventId:String(event.eventId),kind,...(kind==='trainer_booking'?{bookingEventId:String(event.bookingEventId),bookingStatus:event.bookingStatus}:kind==='match'?{notificationId:String(event.notificationId)}:kind==='city_message'?{meetingId:event.meetingId,messageId:event.messageId}:kind==='training_message'?{trainingId:event.trainingId,messageId:event.messageId}:{messageId:String(event.messageId)})},
    android:{collapseKey:kind,ttl:86400000,notification:{tag:String(event.eventId),icon:'ic_stat_sportbuddy'}},
    webpush:{notification:{tag:String(event.eventId),icon:'https://sportbuddy78.pro/notification-brand-v1.png',badge:'https://sportbuddy78.pro/notification-badge-v1.png'}}
   });
