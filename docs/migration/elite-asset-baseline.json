@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "referenceStatus": "repository_reference_not_verified_live",
+  "referenceCommit": "69a3f3b852696ed7b4d5d8282bae97fc92640e9a",
+  "migrationCheckpoint": "b28338da2e1d54f0403b6793fd74a84d7264c422",
+  "assets": [
+    {
+      "path": "public/elite/box-reward-examples.webp",
+      "gitBlob": "3a17f1eca5ad5dca83aff9c50bdf2c30bf7ca35e",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-events.webp",
+      "gitBlob": "51eb6e766ea09c8bb099a66c27993a913b0e8a36",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-hero.webp",
+      "gitBlob": "de5c0518268eeebecfc5fd31ed6c661421e7fcf1",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-leisure.webp",
+      "gitBlob": "b55f125c622f8dbb839420be7bfdf8e735792b4c",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-places.webp",
+      "gitBlob": "624e3d53dbdaaa3a6e5e72cd7581c21364c65aab",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-recovery.webp",
+      "gitBlob": "4c365b88eeb9aab7b55fd09d5fb30c2c4cfc0e42",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-rink.webp",
+      "gitBlob": "acc494d5459f5c452733815f2ef961b96a1e2884",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/city-trainers.webp",
+      "gitBlob": "f00e923d9fed1c73be3c8d4fa0a2558f992af4d1",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/entry-auth-team.webp",
+      "gitBlob": "180be060e7605d083116b428f892bf9bc9aa4fe8",
+      "reference": "migration-checkpoint"
+    },
+    {
+      "path": "public/elite/entry-guest-motion.webp",
+      "gitBlob": "7d27aa8e17f4269dacc991d8af23a5aa18c6078a",
+      "reference": "migration-checkpoint"
+    },
+    {
+      "path": "public/elite/home-hero.webp",
+      "gitBlob": "a6b2f15aefa4bb2896a19055c16b6488fa462d6b",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/running-card.webp",
+      "gitBlob": "36035f1aebeaf187bd6716af298d68e4d88bed83",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/s78-original.png",
+      "gitBlob": "bff59f856dcf22ca2b2bfcab9ce2c2d78d189b7f",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/elite/training-card.webp",
+      "gitBlob": "35a57abdf48244e8e56fe8778330354c22dbbaf9",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/Exo2-OFL.txt",
+      "gitBlob": "1d10f3272396892a258a4122db0eb77f7d912dc0",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/Manrope-OFL.txt",
+      "gitBlob": "793d053a8ff58d7185913fc7a33903b58a9826ba",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/exo2-italic-cyrillic.woff2",
+      "gitBlob": "a03ac47df4b3b459c3df950e06b18db10d4454db",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/exo2-italic-latin.woff2",
+      "gitBlob": "6e80ca87c64d6f5aaff98b72e2267c2a5b619e7c",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/manrope-cyrillic.woff2",
+      "gitBlob": "18973fb4535f2fd939b7c356f972346ce68be90a",
+      "reference": "elite-release"
+    },
+    {
+      "path": "public/fonts/manrope-latin.woff2",
+      "gitBlob": "f3122c17df2a36e4971193cc53c1ed8dba44f22f",
+      "reference": "elite-release"
+    }
+  ]
+}
