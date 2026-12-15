@@ -34,7 +34,7 @@ export function createRussianMessagingClient(options:RussianClientOptions){
   async typingStatus(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/typing-status',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return boolean(r.typing);},
   async notifications(signal?:AbortSignal){
    const r=await get('/notifications/list',signal);
-   return array(r.notifications,100,v=>{const n=object(v),kind=n.kind;if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match')throw invalidSocial();return {id:identifier(n.id),actorId:identifier(n.actorId),kind,requestId:n.requestId===null?null:identifier(n.requestId),createdAt:timestamp(n.createdAt),readAt:nullableDate(n.readAt)};});
+   return array(r.notifications,100,v=>{const n=object(v),kind=n.kind;if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match')throw invalidSocial();return {id:identifier(n.id),actorId:identifier(n.actorId),kind:kind as 'friend_request'|'friend_accepted'|'match',requestId:n.requestId===null?null:identifier(n.requestId),createdAt:timestamp(n.createdAt),readAt:nullableDate(n.readAt)};});
   },
   async readNotification(id:string,signal?:AbortSignal){const r=await send('/notifications/read',{notificationId:identifier(id)},signal);if(r.id!==id)throw invalidSocial();return timestamp(r.readAt);}
  });

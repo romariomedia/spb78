@@ -22,12 +22,20 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
   assert.equal((await localFetch(base+'/stage-api/matches/state',{headers})).status,200);
   assert.equal(calls[2].url,'http://127.0.0.1:3011/matches/state');
   assert.equal(calls.length,3);
-  for(const path of ['/chats/direct/typing','/chats/direct/typing-status','/complaints']){
+  for(const path of ['/chats/direct/typing','/chats/direct/typing-status','/complaints','/sport-id/profile','/sport-id/claim','/sport-id/redeem','/sport-id/publication','/sport-id/verification/request']){
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json',Authorization:''}})).status,401);
    assert.equal((await localFetch(base+'/stage-api'+path,{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,200);
    assert.equal(calls.at(-1).url,'http://127.0.0.1:3011'+path);
    assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,404);
   }
+  for(const path of ['/sport-id/state','/sport-id/rewards','/sport-id/verification/requests']){
+   assert.equal((await localFetch(base+'/stage-api'+path,{headers:{...headers,Authorization:''}})).status,401);
+   assert.equal((await localFetch(base+'/stage-api'+path,{headers})).status,200);
+   assert.equal(calls.at(-1).url,'http://127.0.0.1:3011'+path);
+  }
+  assert.equal((await localFetch(base+'/stage-api/sport-id/verification/evidence',{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,415);
+  assert.equal((await localFetch(base+'/stage-api/sport-id/verification/evidence',{method:'POST',headers:{...headers,'Content-Type':'image/jpeg'}})).status,200);
+  assert.equal((await localFetch(base+'/stage-api/sport-id/public/fixture',{headers})).status,404);
   assert.equal((await localFetch(base+'/stage-api/complaints/arbitrary',{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,404);
  }finally{await new Promise(r=>server.close(r));}
 });
