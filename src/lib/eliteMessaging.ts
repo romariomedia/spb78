@@ -4,7 +4,7 @@ import {SPORTBUDDY_PUBLIC_URL,trainingShareCopy} from '../../shared/share-links.
 
 export type ChatListFilter='all'|ChatCategory;
 export const CHAT_CATEGORIES:readonly ChatListFilter[]=['all','matches','friends','trainings','events','trainers'];
-export function chatCategoryFor(user:UserProfile,thread:ChatThread):ChatCategory|null{
+export function chatCategoryFor(user:Pick<UserProfile,'id'|'friendIds'|'matchIds'|'blockedUserIds'>,thread:ChatThread):ChatCategory|null{
   if(!thread.participantIds?.includes(user.id))return null;
   if(thread.kind==='training')return 'trainings';
   if(thread.kind==='event')return 'events';
@@ -14,7 +14,7 @@ export function chatCategoryFor(user:UserProfile,thread:ChatThread):ChatCategory
   if((user.matchIds||[]).includes(thread.companionId))return 'matches';
   return null;
 }
-export function chatThreadInFilter(user:UserProfile,t:ChatThread,filter:ChatListFilter):boolean{
+export function chatThreadInFilter(user:Pick<UserProfile,'id'|'friendIds'|'matchIds'|'blockedUserIds'>,t:ChatThread,filter:ChatListFilter):boolean{
  const category=chatCategoryFor(user,t);if(!category)return false;
  if(filter==='all'||filter===category)return true;
  return ['friends','matches'].includes(filter)&&t.kind!=='training'&&t.kind!=='event'&&

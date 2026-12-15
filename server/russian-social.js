@@ -114,7 +114,8 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
     AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? viewer.id)
     AND (EXISTS (SELECT 1 FROM sb78.friendships f WHERE f.user_id=viewer.id AND f.friend_user_id=u.id)
      OR EXISTS (SELECT 1 FROM sb78.friend_requests f WHERE f.status='pending' AND ((f.from_user_id=viewer.id AND f.to_user_id=u.id) OR (f.to_user_id=viewer.id AND f.from_user_id=u.id)))
-     OR EXISTS (SELECT 1 FROM sb78.match_pairs m WHERE m.active AND ((m.first_user_id=viewer.id AND m.second_user_id=u.id) OR (m.second_user_id=viewer.id AND m.first_user_id=u.id))))
+     OR EXISTS (SELECT 1 FROM sb78.match_pairs m WHERE m.active AND ((m.first_user_id=viewer.id AND m.second_user_id=u.id) OR (m.second_user_id=viewer.id AND m.first_user_id=u.id)))
+     OR EXISTS (SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND ((b.trainer_user_id=viewer.id AND b.client_user_id=u.id) OR (b.client_user_id=viewer.id AND b.trainer_user_id=u.id))))
     ORDER BY u.id`,[uid,ids,PUBLIC_DISSEMINATION_VERSION]);
    return {profiles:rows.map(projectPublic).filter(Boolean)};
   },

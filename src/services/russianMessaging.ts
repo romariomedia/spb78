@@ -14,7 +14,7 @@ export function createRussianMessagingClient(options:RussianClientOptions){
  return Object.freeze({
   async list(signal?:AbortSignal){
    const r=await get('/chats/direct/list',signal);
-   return array(r.chats,10000,v=>{const c=object(v),other=target(identifier(c.targetUserId));return {chatId:chatId(c.chatId),targetUserId:other,updatedAt:timestamp(c.updatedAt),unreadCount:count(c.unreadCount),lastMessage:c.lastMessage===null?null:message(c.lastMessage,uid,other)};});
+   return array(r.chats,10000,v=>{const c=object(v),other=target(identifier(c.targetUserId));return {chatId:chatId(c.chatId),targetUserId:other,updatedAt:timestamp(c.updatedAt),unreadCount:count(c.unreadCount),isFriend:boolean(c.isFriend),isMatch:boolean(c.isMatch),isTrainer:boolean(c.isTrainer),lastMessage:c.lastMessage===null?null:message(c.lastMessage,uid,other)};});
   },
   async history(targetUserId:string,beforeId:string|null=null,signal?:AbortSignal){
    const r=await send('/chats/direct/history',{targetUserId:target(targetUserId),...(beforeId===null?{}:{beforeId:messageId(beforeId)})},signal),messages=array(r.messages,50,v=>message(v,uid,targetUserId)),nextCursor=r.nextCursor===null?null:messageId(r.nextCursor);

@@ -75,6 +75,9 @@ export function createRussianDirectChatService({pool,now=Date.now}){
   async list(uid){
    if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
    const {rows}=await pool.query(`SELECT c.id,c.updated_at,other.user_id AS target,
+    (f.user_id IS NOT NULL AND g.user_id IS NOT NULL) AS is_friend,
+    EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id))) AS is_match,
+    EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=c.id AND ((b.trainer_user_id=u.id AND b.client_user_id=v.id) OR (b.trainer_user_id=v.id AND b.client_user_id=u.id))) AS is_trainer,
     (SELECT count(*)::int FROM sb78.chat_messages m WHERE m.chat_id=c.id AND m.sender_user_id=other.user_id AND m.deleted_at IS NULL AND NOT(m.source_payload ? 'readAt')) AS unread,
     last.id AS message_id,last.sender_user_id,last.content,last.created_at,last.deleted_at,last.source_payload
     FROM sb78.chats c JOIN sb78.chat_members mine ON mine.chat_id=c.id AND mine.user_id=$1 AND mine.left_at IS NULL
@@ -87,7 +90,7 @@ export function createRussianDirectChatService({pool,now=Date.now}){
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND v.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
     AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? v.id,false) AND NOT COALESCE((v.raw_profile->'blockedUserIds') ? u.id,false)
     ORDER BY c.updated_at DESC,c.id DESC LIMIT 100`,[uid]);
-   return {chats:rows.map(r=>({chatId:r.id,targetUserId:r.target,updatedAt:r.updated_at,unreadCount:r.unread,lastMessage:r.message_id?view({...r,id:r.message_id}):null}))};
+   return {chats:rows.map(r=>({chatId:r.id,targetUserId:r.target,updatedAt:r.updated_at,unreadCount:r.unread,isFriend:r.is_friend,isMatch:r.is_match,isTrainer:r.is_trainer,lastMessage:r.message_id?view({...r,id:r.message_id}):null}))};
   },
   async read(uid,{targetUserId,messageId}={}){
    if(typeof messageId!=='string'||!/^dm_[a-f0-9]{64}$/.test(messageId))throw fail('SOCIAL_INVALID_INPUT');
