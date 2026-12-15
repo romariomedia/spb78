@@ -7,13 +7,13 @@ export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
 export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
 export type ReportStatus='new'|'reviewing'|'resolved'|'dismissed';
-export type ReportRow={id:string;source:'direct'|'city';reporterId:string|null;targetUserId:string|null;reason:string;status:ReportStatus;revision:number;createdAt:string;updatedAt:string};
+export type ReportRow={id:string;source:'direct'|'city'|'training';reporterId:string|null;targetUserId:string|null;reason:string;status:ReportStatus;revision:number;createdAt:string;updatedAt:string};
 type ReportCursor={id:string;createdAt:string};
 function reportRow(v:unknown):ReportRow{
  const r=obj(v),status=r.status;
  if(status!=='new'&&status!=='reviewing'&&status!=='resolved'&&status!=='dismissed')throw invalid();
  const reason=str(r.reason,20);if(!['unsafe','harassment','spam','fake','other'].includes(reason))throw invalid();
- const source=r.source??'direct';if(source!=='direct'&&source!=='city')throw invalid();
+ const source=r.source??'direct';if(source!=='direct'&&source!=='city'&&source!=='training')throw invalid();
  return {id:hex64(r.id),source,reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
 export type AdminPlaceType='venue'|'massage';
@@ -148,12 +148,12 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const r=await admin('/reports/detail',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER)},signal),item=reportRow(r);
    if(item.id!==row.id||item.revision!==row.revision||!Array.isArray(r.excerpt)||r.excerpt.length<1||r.excerpt.length>5)throw invalid();
    const excerpt=r.excerpt.map(v=>{const m=obj(v);return {senderId:id(m.senderId,128),text:optionalText(m.text,1000),createdAt:date(m.createdAt),deletedAt:optionalDate(m.deletedAt)};});
-   const m=r.cityModeration==null?null:obj(r.cityModeration);if(m&&(item.source!=='city'||typeof m.hidden!=='boolean'))throw invalid();
+   const m=r.cityModeration==null?null:obj(r.cityModeration);if(m&&((item.source!=='city'&&item.source!=='training')||typeof m.hidden!=='boolean'))throw invalid();
    const cityModeration=m?{hidden:m.hidden as boolean,revision:integer(m.revision,1,Number.MAX_SAFE_INTEGER)}:null;
    return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),excerpt,cityModeration};
   },
   async moderateCityMessage(row:ReportRow,messageRevision:number,hidden:boolean,note:string,signal?:AbortSignal){
-   if(row.source!=='city'||!['reviewing','resolved'].includes(row.status)||typeof hidden!=='boolean'||note.trim().length<5)throw invalid();
+   if((row.source!=='city'&&row.source!=='training')||!['reviewing','resolved'].includes(row.status)||typeof hidden!=='boolean'||note.trim().length<5)throw invalid();
    const r=await admin('/reports/moderate-message',{reportId:hex64(row.id),revision:integer(row.revision,1,Number.MAX_SAFE_INTEGER),messageRevision:integer(messageRevision,1,Number.MAX_SAFE_INTEGER),hidden,note:str(note.trim(),500)},signal);
    if(r.ok!==true||r.hidden!==hidden||r.revision!==messageRevision+1&&r.revision!==messageRevision)throw invalid();
    return {hidden,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER)};

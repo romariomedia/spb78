@@ -1,3 +1,4 @@
+import {createRussianComplaintsAdmin} from '../../server/russian-complaints.js';
 import {createRussianPushOutbox} from '../../server/russian-push-outbox.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -56,8 +57,8 @@ try{
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
  assert.equal((await pool.query("SELECT status FROM sb78.push_outbox WHERE message_id=$1",[sent.message.id])).rows[0].status,'skipped');
  assert.equal(delivered.some(e=>e.messageId===sent.message.id),false);
- // All messages share the injected timestamp: pagination must not drop ties.
- for(let i=0;i<54;i++)await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});
+ // Repeated timestamp batches exercise pagination ties within the spam limit.
+ for(let i=0;i<54;i++){if(i>0&&i%9===0)clock+=61000;await service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Pagination '+i});if(i===8)await deny(service.sendMessage(joined,{trainingId,requestId:randomUUID(),text:'Rate limit'}),'TRAINING_CHAT_RATE_LIMIT');}
  const first=await service.messages(owner,{trainingId});
  for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
  const push=delivered.find(e=>e.trainingId===trainingId);
@@ -75,6 +76,25 @@ try{
  assert.equal((await ownGroup()).unreadCount,mark.unreadCount);
  await deny(service.messages(other,{trainingId,...first.nextCursor,before:new Date(first.nextCursor.before).toISOString()}),'TRAINING_ACCESS_DENIED');
  await deny(service.messages(owner,{trainingId,beforeId:'orphan'}),'TRAINING_INVALID_REQUEST');
+ const reportBody={trainingId,messageId:sent.message.id,reason:'spam',details:'Synthetic report'};
+ await deny(service.report(other,reportBody),'TRAINING_ACCESS_DENIED');
+ await deny(service.report(joined,reportBody),'TRAINING_REPORT_DENIED');
+ await deny(service.report(owner,{...reportBody,excerpt:[] }),'TRAINING_INVALID_REQUEST');
+ const reports=await Promise.all([service.report(owner,reportBody),service.report(owner,reportBody)]);
+ const reportId=reports[0].reportId;assert.equal(reports[1].reportId,reportId);
+ const admin=createRussianComplaintsAdmin({pool,now:()=>clock,requireAdmin:async token=>({authorized:token==='fixture',email:'training-ci@example.invalid'})});
+ await admin.review('fixture',{reportId,revision:1,status:'reviewing',note:'Synthetic review'});
+ await deny(admin.moderateMessage('ordinary',{reportId,revision:2,messageRevision:1,hidden:true,note:'Synthetic hide'}),'ADMIN_ACCESS_DENIED');
+ const hide=await admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:1,hidden:true,note:'Synthetic hide'});assert.equal(hide.revision,2);
+ await deny(service.read(owner,{trainingId,messageId:sent.message.id}),'TRAINING_INVALID_REQUEST');
+ await deny(service.sendMessage(joined,msg),'TRAINING_REQUEST_CONFLICT');
+ const detail=await admin.detail('fixture',{reportId,revision:2});assert.equal(detail.source,'training');assert.equal(detail.excerpt[0].text,msg.text);assert.equal(detail.cityModeration.hidden,true);
+ await deny(admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:1,hidden:false,note:'Synthetic stale'}),'ADMIN_REPORT_STALE');
+ await admin.moderateMessage('fixture',{reportId,revision:2,messageRevision:2,hidden:false,note:'Synthetic restore'});
+ await admin.review('fixture',{reportId,revision:2,status:'resolved',note:'Synthetic resolved'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[owner,JSON.stringify({blockedUserIds:[joined]})]);
+ assert.equal((await service.messages(owner,{trainingId})).messages.length,0);assert.equal((await ownGroup()).unreadCount,0);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[owner]);
 
  clock=Date.parse('2026-12-14T12:01:00Z');
  assert.ok((await service.list(owner,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
