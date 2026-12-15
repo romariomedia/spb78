@@ -28,7 +28,7 @@ BEGIN
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
- IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>73 THEN
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>77 THEN
   RAISE EXCEPTION 'Unexpected restored table count';
  END IF;
  IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN
@@ -37,6 +37,7 @@ BEGIN
  IF has_schema_privilege('anon','sb78','USAGE') OR has_schema_privilege('authenticated','sb78','USAGE') OR has_schema_privilege('service_role','sb78','USAGE') OR NOT has_schema_privilege('sb78_runtime','sb78','USAGE') OR NOT has_table_privilege('sb78_runtime','sb78.users','SELECT') THEN
   RAISE EXCEPTION 'Unexpected restored access';
  END IF;
+ IF has_table_privilege('sb78_runtime','sb78.maintenance_status','DELETE') OR has_table_privilege('anon','sb78.maintenance_status','SELECT') OR NOT has_function_privilege('sb78_runtime','sb78.retire_city_event_media(integer)','EXECUTE') OR has_function_privilege('anon','sb78.retire_city_event_media(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected restored maintenance privileges'; END IF;
  IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
   RAISE EXCEPTION 'Unexpected restored privilege boundaries';
  END IF;

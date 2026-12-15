@@ -391,6 +391,18 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
    if(next.subjectType!==place.subjectType||next.subjectId!==place.subjectId||!next.archived||next.published||next.revision!==place.revision+1)throw invalid();return next;
   },
+  async storageDashboard(signal?:AbortSignal){
+   const r=await admin('/storage/dashboard',null,signal);
+   if(r.mode!=='read_only'||r.vpsDiskBytes!==null||!Array.isArray(r.groups)||r.groups.length!==3||!Array.isArray(r.external)||r.external.length!==3||!Array.isArray(r.jobs)||r.jobs.length!==5)throw invalid();
+   const count=(v:unknown)=>integer(v,0,Number.MAX_SAFE_INTEGER);
+   const oneOf=(v:unknown,keys:string[])=>{const k=str(v,30);if(!keys.includes(k))throw invalid();return k;};
+   const groups=r.groups.map(v=>{const x=obj(v);return {kind:oneOf(x.kind,['catalog','campaign_image','campaign_video']),count:count(x.count),bytes:count(x.bytes)};});
+   const external=r.external.map(v=>{const x=obj(v);return {state:oneOf(x.state,['live','queued','deleted']),count:count(x.count),knownBytes:count(x.knownBytes),unknownSize:count(x.unknownSize),attempted:count(x.attempted),due:count(x.due)};});
+   const jobs=r.jobs.map(v=>{const x=obj(v),status=oneOf(x.status,['unknown','running','completed','warning','failed']),startedAt=optionalDate(x.startedAt),finishedAt=optionalDate(x.finishedAt);if((status==='unknown')!==(startedAt===null)||(status==='unknown'||status==='running')!==(finishedAt===null)||startedAt&&finishedAt&&Date.parse(finishedAt)<Date.parse(startedAt))throw invalid();return {job:oneOf(x.job,['feed','event','campaign_image','campaign_video','media']),status,startedAt,finishedAt};});
+   if(new Set(groups.map(x=>x.kind)).size!==3||new Set(external.map(x=>x.state)).size!==3||new Set(jobs.map(x=>x.job)).size!==5||external.some(x=>x.unknownSize>x.count||x.attempted>x.count||x.due>x.count))throw invalid();
+   const t=obj(r.retired);
+   return {asOf:date(r.asOf),allocatedDatabaseBytes:count(r.allocatedDatabaseBytes),groups,external,jobs,retired:{events:count(t.events),eventPosters:count(t.eventPosters),eventBytes:count(t.eventBytes),staticDetached:count(t.staticDetached),feedPosts:count(t.feedPosts),campaignImageBytes:count(t.campaignImageBytes),campaignVideoBytes:count(t.campaignVideoBytes)}};
+  },
   async analytics(signal?:AbortSignal){
    const r=await admin('/analytics/dashboard',null,signal),m=obj(r.metrics);
    const nullable=(v:unknown)=>v===null?null:num(v);

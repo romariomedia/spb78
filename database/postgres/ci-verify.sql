@@ -12,9 +12,13 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>76 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 76)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>77 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 77)';
   END IF;
+  IF has_table_privilege('sb78_runtime','sb78.maintenance_status','DELETE') OR has_table_privilege('sb78_runtime','sb78.maintenance_status','TRUNCATE') OR NOT has_table_privilege('sb78_runtime','sb78.maintenance_status','SELECT') THEN RAISE EXCEPTION 'Unexpected maintenance status privileges'; END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+   IF has_table_privilege(r,'sb78.maintenance_status','SELECT') OR has_table_privilege(r,'sb78.maintenance_status','UPDATE') THEN RAISE EXCEPTION 'Unexpected public maintenance status privileges'; END IF;
+  END LOOP;
   IF NOT has_function_privilege('sb78_runtime','sb78.retire_city_event_media(integer)','EXECUTE') OR has_table_privilege('sb78_runtime','sb78.catalog_photo_assets','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','INSERT') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','UPDATE') OR has_table_privilege('sb78_runtime','sb78.event_retention_daily','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_static_poster_review','DELETE') OR has_table_privilege('sb78_runtime','sb78.event_poster_candidates','DELETE') THEN
     RAISE EXCEPTION 'Unexpected event media retention privileges';
   END IF;

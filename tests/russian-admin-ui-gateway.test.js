@@ -12,6 +12,8 @@ test('private admin gateway uses exact routes and server-only key',async()=>{
   assert.equal((await http(base+'/auth/session','GET',headers)).status,200);
   assert.equal(calls[0].url,'http://127.0.0.1:3012/auth/session');assert.equal(calls[0].init.headers['X-SB78-Admin-Stage-Key'],key);
   assert.equal(calls[0].init.headers.Origin,undefined);
+  assert.equal((await http(base+'/storage/dashboard','GET',headers)).status,200);assert.equal(calls.at(-1).url,'http://127.0.0.1:3012/storage/dashboard');
+  assert.equal((await http(base+'/storage/dashboard','POST',headers,'{}')).status,404);
   for(const extra of [{Host:'evil.test'},{Origin:'https://evil.test'},{'X-Forwarded-For':'127.0.0.1'},{'X-SB78-Admin-Stage-Key':key},{'X-SB78-UI':'1','X-SB78-Admin-UI':''}])assert.equal((await http(base+'/auth/session','GET',{...headers,...extra})).status,403);
   assert.equal((await http(base+'/auth/session','GET',{...headers,Authorization:'Bearer user-jwt'})).status,401);
   assert.equal((await http(base+'/partners/feed','GET',headers)).status,404);

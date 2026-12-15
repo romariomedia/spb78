@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -84,6 +84,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   res.set('Content-Disposition','attachment; filename="sport-verification.jpg"');
   res.type(item.mimeType).send(item.bytes);
  });
+ if(storageMonitoring)app.get('/storage/dashboard',async(req,res)=>res.json(await storageMonitoring.dashboard(tokenFrom(req))));
  if(analytics)app.get('/analytics/dashboard',async(req,res)=>res.json(await analytics.dashboard(tokenFrom(req))));
  if(complaints){
   app.post('/reports/list',async(req,res)=>res.json(await complaints.list(tokenFrom(req),req.body)));

@@ -1,7 +1,7 @@
 import express from 'express';
 import {resolve} from 'node:path';
 const host='127.0.0.1:3014',origin='http://'+host,upstream='http://127.0.0.1:3012';
-const gets=new Set(['/auth/session','/analytics/dashboard','/business/settings','/rewards/state','/premium/prices']);
+const gets=new Set(['/auth/session','/analytics/dashboard','/storage/dashboard','/business/settings','/rewards/state','/premium/prices']);
 const posts=new Set([
  '/auth/request-otp','/auth/verify-otp','/auth/revoke',
  '/verification/list','/verification/review','/verification/evidence',
