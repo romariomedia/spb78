@@ -13,7 +13,7 @@ const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGI
 export function normalizePlaceCard(type,input={}){
  if(!types.includes(type)||!input||typeof input!=='object'||Array.isArray(input))throw fail('ADMIN_INVALID_INPUT');
  if(type==='massage'){
-  try{return sanitizeMassage(input);}catch{throw fail('ADMIN_INVALID_INPUT');}
+  try{return sanitizeMassage(input,{}, {localImages:true});}catch{throw fail('ADMIN_INVALID_INPUT');}
  }
  const name=text(input.name,160),address=text(input.address,300),sports=list(input.sports,60,12);
  if(name.length<2||address.length<3||!sports.length)throw fail('ADMIN_INVALID_INPUT');

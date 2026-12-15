@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,moderation,complaints,analytics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,business,businessCrm,places,catalogPhotos,moderation,complaints,analytics,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -22,7 +22,12 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   if(++attempts>60)return res.status(429).json({error:'ADMIN_STAGE_RATE_LIMITED'});
   next();
  });
+ if(catalogPhotos){
+  let uploading=false;
+  app.post('/catalog/photos/upload',async(req,res,next)=>{await auth.requireAdmin(tokenFrom(req));if(!['image/jpeg','image/png','image/webp'].includes(req.get('content-type')))throw fail('ADMIN_INVALID_INPUT',400);if(uploading)throw fail('ADMIN_STAGE_RATE_LIMITED',429);uploading=true;let done=false;const release=()=>{if(!done){done=true;uploading=false;}};res.once('finish',release);res.once('close',release);next();},express.raw({type:()=>true,limit:'10mb',inflate:false}),async(req,res)=>res.json(await catalogPhotos.upload(tokenFrom(req),req.body,req.get('content-type'))));
+ }
  app.use(express.json({limit:'16kb',strict:true}));
+ if(catalogPhotos)app.post('/catalog/photos/preview',async(req,res)=>res.type('image/webp').send(await catalogPhotos.preview(tokenFrom(req),req.body?.id)));
  app.get('/health',(req,res)=>res.json({status:'ok',stage:'russian-admin',production:false}));
  app.post('/auth/request-otp',async(req,res)=>{
   const result=await auth.requestOtp(req.body);

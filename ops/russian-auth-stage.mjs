@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianCatalogPhotos} from '../server/russian-catalog-photos.js';
 import {createRussianPlaceCatalog,russianPlaceVisible} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrm} from '../server/russian-business-crm.js';
 import {createRussianBusinessPayments} from '../server/russian-business-payments.js';
@@ -132,7 +133,9 @@ try{
  if(complaints){if(!directChats)throw Error('COMPLAINTS_REQUIRE_DIRECT_CHATS');await pool.query('SELECT 1 FROM sb78.chat_reports LIMIT 1');}
  const analytics=process.env.SB_RUSSIAN_ANALYTICS_STAGE_ENABLED==='yes'?createRussianAnalytics({pool,adminEmail:process.env.SB_ADMIN_STAGE_EMAIL}):undefined;
  if(analytics)await pool.query('SELECT 1 FROM sb78.analytics_daily LIMIT 1');
- const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,cityDirectory,cityMeetings,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const catalogPhotos=(places||cityDirectory)&&process.env.SB_RUSSIAN_CATALOG_PHOTOS_STAGE_ENABLED==='yes'?createRussianCatalogPhotos({pool}):undefined;
+ if(catalogPhotos)await pool.query('SELECT 1 FROM sb78.catalog_photo_assets LIMIT 1');
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,places,catalogPhotos,cityDirectory,cityMeetings,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

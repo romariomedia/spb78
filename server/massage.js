@@ -7,7 +7,7 @@ function url(value,booking=false){
  try{const u=new URL(raw);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}
  fail(booking?'Укажите ссылку https:// на запись или tel:+7…':'Медиа должно использовать https://');
 }
-export function sanitizeMassage(input={},existing={}){
+export function sanitizeMassage(input={},existing={}, {localImages=false}={}){
  if(!input||typeof input!=='object'||Array.isArray(input))fail('Некорректное объявление');
  const value={...existing,...input};
  const providerType=value.providerType??'salon';if(!['salon','private'].includes(providerType))fail('Выберите салон или частного специалиста');
@@ -17,7 +17,7 @@ export function sanitizeMassage(input={},existing={}){
   services:text(value.services,2000),priceText:text(value.priceText,1500),
   address:text(value.address,300),district:text(value.district,100),hours:text(value.hours,300),
   phone:text(value.phone,40),bookingUrl:url(value.bookingUrl,true),
-  media:media.map(item=>{if(!item||!['image','video'].includes(item.type))fail('Неизвестный тип медиа');let src;try{src=item.type==='image'?catalogPhoto(item.url):url(item.url);}catch{fail('Некорректная ссылка фото');}if(!src)fail('Добавьте ссылку медиа');return {type:item.type,url:src};}),
+  media:media.map(item=>{if(!item||!['image','video'].includes(item.type))fail('Неизвестный тип медиа');let src;try{src=localImages&&item.type==='image'?catalogPhoto(item.url):url(item.url);}catch{fail('Некорректная ссылка фото');}if(!src)fail('Добавьте ссылку медиа');return {type:item.type,url:src};}),
   isPublished:value.isPublished===true
  };
  if(result.name.length<2)fail('Укажите название салона или имя специалиста');
