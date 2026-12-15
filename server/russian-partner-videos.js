@@ -32,9 +32,17 @@ export function createRussianPartnerVideos({pool,media,now=Date.now,normalize=no
  return Object.freeze({
   async list(uid,type,subjectId){
    await scope(pool,uid,type,subjectId);
-   const {rows}=await pool.query("SELECT id,bytes FROM sb78.media_assets WHERE owner_user_id=$1 AND provider='supabase_storage' AND cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 1 AND 8388608 AND metadata->>'visibility'='private' AND metadata->>'purpose'='partner-video' AND metadata->>'partnerSubjectType'=$2 AND metadata->>'partnerSubjectId'=$3 ORDER BY created_at DESC,id DESC LIMIT 3",[uid,type,subjectId]);
+   const {rows:[data]}=await pool.query(`WITH scoped AS (
+     SELECT a.id,a.bytes,a.created_at,a.cleanup_state,a.public_url,a.mime_type,a.media_type,a.metadata,d.detached_at
+     FROM sb78.media_assets a LEFT JOIN sb78.partner_media_detachments d ON d.kind='video' AND d.asset_id=a.id::text
+     WHERE a.owner_user_id=$1 AND a.provider='supabase_storage' AND a.cleanup_state<>'deleted' AND a.metadata->>'purpose'='partner-video' AND a.metadata->>'partnerSubjectType'=$2 AND a.metadata->>'partnerSubjectId'=$3
+    ), available AS (
+     SELECT id,bytes,created_at,detached_at FROM scoped WHERE cleanup_state='live' AND public_url='' AND mime_type='video/mp4' AND media_type='video' AND bytes BETWEEN 16 AND 8388608 AND metadata->>'visibility'='private' ORDER BY created_at DESC,id DESC LIMIT 3
+    ) SELECT (SELECT count(*)::int FROM scoped) AS used,COALESCE((SELECT sum(bytes) FROM scoped),0)::bigint AS used_bytes,
+    COALESCE((SELECT jsonb_agg(jsonb_build_object('id',id,'bytes',bytes,'created_at',created_at,'detached_at',detached_at) ORDER BY created_at DESC,id DESC) FROM available),'[]'::jsonb) AS items`,[uid,type,subjectId]);
    await scope(pool,uid,type,subjectId);
-   return {items:rows.map(result)};
+   if(!data||!Number.isSafeInteger(data.used)||data.used<0||!Number.isSafeInteger(Number(data.used_bytes))||Number(data.used_bytes)<0)throw fail('SOCIAL_NOT_CONFIGURED',503);
+   return {limit:PARTNER_VIDEO_LIMITS.perCard,used:data.used,usedBytes:Number(data.used_bytes),items:data.items.map(r=>({...result(r),createdAt:new Date(r.created_at).toISOString(),detachedAt:r.detached_at?new Date(r.detached_at).toISOString():null}))};
   },
   async upload(uid,type,subjectId,bytes,mime){
    if(mime!=='video/mp4'||!valid(bytes))throw fail('MEDIA_INVALID_FILE');

@@ -3,6 +3,7 @@ import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 export type PartnerVideoDraft={id:string;mediaType:'video';mimeType:'video/mp4';purpose:'partner-video';bytes:number};
+export type PartnerLibraryVideo=PartnerVideoDraft&{createdAt:string;detachedAt:string|null};
 export type PartnerLibraryPhoto={id:string;path:string;width:number;height:number;bytes:number;createdAt:string;detachedAt:string|null;attached:boolean};
 export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
@@ -83,8 +84,12 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,
   async listCardVideos(row:PartnerCard,signal?:AbortSignal){
-   const r=await get('/business/videos/list/'+row.subjectType+'/'+id(row.subjectId),signal),items=arr(r.items,3).map(partnerVideoDraft);
-   if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+   if(!row.editable)throw invalid();
+   const r=await get('/business/videos/list/'+row.subjectType+'/'+id(row.subjectId),signal);
+   if(r.limit!==3)throw invalid();
+   const used=number(r.used),usedBytes=number(r.usedBytes),items=arr(r.items,3).map(v=>{const x=obj(v);return {...partnerVideoDraft(x),createdAt:date(x.createdAt),detachedAt:nullableDate(x.detachedAt)};});
+   if(new Set(items.map(x=>x.id)).size!==items.length||used<items.length||usedBytes<items.reduce((n,x)=>n+x.bytes,0))throw invalid();
+   return {limit:3,used,usedBytes,items};
   },
   async uploadCardVideo(row:PartnerCard,file:Blob,signal?:AbortSignal){
    if(!row.editable||file.type!=='video/mp4'||!file.size||file.size>25*1024*1024)throw Error('Выберите MP4 до 25 МБ.');

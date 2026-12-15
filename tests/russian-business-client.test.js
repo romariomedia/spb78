@@ -72,3 +72,12 @@ test('partner photo library validates scoped entries, limits and duplicate IDs',
   await assert.rejects(fixture({[route]:()=>json({limit:24,items})}).client.listCardPhotos(row));
  }
 });
+
+test('partner video library validates registered quota separately from playable entries',async()=>{
+ const id='12345678-1234-1234-1234-123456789012',row={subjectType:'venue',subjectId:'venue-1',revision:1,card:{name:'Fixture'},published:false,editable:true};
+ const video={id,mediaType:'video',mimeType:'video/mp4',purpose:'partner-video',bytes:1024,createdAt:at,detachedAt:null};
+ const route='/business/videos/list/venue/venue-1',body={limit:3,used:3,usedBytes:3072,items:[video]};
+ const f=fixture({[route]:()=>json(body)});assert.deepEqual(await f.client.listCardVideos(row),body);
+ await assert.rejects(f.client.listCardVideos({...row,editable:false}));
+ for(const patch of [{used:0},{usedBytes:1},{limit:4},{items:[video,video]}])await assert.rejects(fixture({[route]:()=>json({...body,...patch})}).client.listCardVideos(row));
+});

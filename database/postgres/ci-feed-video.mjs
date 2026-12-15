@@ -82,7 +82,7 @@ try{
  assert.equal(draftVideo.purpose,'partner-video');assert.ok(draftVideo.bytes<=8*1024*1024);
  assert.deepEqual(await partner.upload(owner,'venue',subjectId,data,'video/mp4'),draftVideo);
  assert.equal((await partner.preview(owner,'venue',subjectId,draftVideo.id)).mimeType,'video/mp4');
- assert.deepEqual((await partner.list(owner,'venue',subjectId)).items,[draftVideo]);
+ const videoLibrary=await partner.list(owner,'venue',subjectId);assert.equal(videoLibrary.limit,3);assert.equal(videoLibrary.used,1);assert.equal(videoLibrary.usedBytes,draftVideo.bytes);assert.equal(videoLibrary.items[0].id,draftVideo.id);assert.equal(videoLibrary.items[0].detachedAt,null);
  await assert.rejects(partner.list(viewer,'venue',subjectId),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(partner.preview(viewer,'venue',subjectId,draftVideo.id),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(videos.read(owner,draftVideo.id),{code:'MEDIA_NOT_FOUND'});
@@ -110,6 +110,7 @@ try{
  const detached=await cards.save(owner,{subjectType:'venue',subjectId,revision:published.revision,changes:{partnerVideoIds:[]},published:true});
  assert.deepEqual(detached.card.partnerVideoIds,[]);
  const detachRow=(await pool.query("SELECT detached_at FROM sb78.partner_media_detachments WHERE kind='video' AND asset_id=$1",[draftVideo.id])).rows[0];assert.ok(detachRow?.detached_at instanceof Date);
+ const detachedLibrary=await partner.list(owner,'venue',subjectId);assert.equal(detachedLibrary.used,1);assert.equal(detachedLibrary.items[0].detachedAt,detachRow.detached_at.toISOString());
  const liveInventory=createRussianPartnerDraftInventory({pool,requireAdmin:async()=>({authorized:true,email:'fixture@example.test'}),now:()=>detachRow.detached_at.getTime()+29*86400000});
  assert.ok((await liveInventory.summary('fixture')).kinds.video.states.grace.bytes>=draftVideo.bytes);
  const detachedInventory=await inventory.summary('fixture');assert.equal(detachedInventory.kinds.video.states.referenced.count,attachedInventory.kinds.video.states.referenced.count-1);assert.equal(detachedInventory.kinds.video.count,attachedInventory.kinds.video.count);assert.equal(detachedInventory.automaticDeletion,false);
