@@ -1,5 +1,6 @@
 import './partnerCabinet.css';
 import {LayoutDashboard,Store,ChartNoAxesCombined,FileText,Megaphone,RefreshCw,ArrowRight} from 'lucide-react';
+import {PartnerAdPanel} from './PartnerAdPanel';
 import {PartnerAnalyticsPanel} from './PartnerAnalyticsPanel';
 import {PartnerCardsPanel} from './PartnerCardsPanel';
 import {useEffect,useRef,useState} from 'react';
@@ -11,8 +12,8 @@ const fields=[['legalName','ФИО / наименование',220],['inn','ИН
 const fieldClass='w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm';
 export function RussianBusinessPanel({source}:{source:Source}){return <BusinessView key={source.scopeKey} source={source}/>;}
 function BusinessView({source}:{source:Source}){
- const [tab,setTab]=useState<'overview'|'cards'|'analytics'|'documents'|'ads'>('overview'),[cardsVisited,setCardsVisited]=useState(false);
- const show=(next:typeof tab)=>{if(next==='cards')setCardsVisited(true);setTab(next);};
+ const [tab,setTab]=useState<'overview'|'cards'|'analytics'|'documents'|'ads'>('overview'),[cardsVisited,setCardsVisited]=useState(false),[adsVisited,setAdsVisited]=useState(false);
+ const show=(next:typeof tab)=>{if(next==='cards')setCardsVisited(true);if(next==='ads')setAdsVisited(true);setTab(next);};
  const [cfg,setCfg]=useState<Awaited<ReturnType<Source['configuration']>>|null>(null);
  const [crm,setCrm]=useState<Awaited<ReturnType<Source['dashboard']>>|null>(null);
  const [contracts,setContracts]=useState<Awaited<ReturnType<Source['contracts']>>|null>(null);
@@ -67,7 +68,8 @@ function BusinessView({source}:{source:Source}){
   {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}{notice&&<p role="status" className="text-sm text-lime-300">{notice}</p>}
   {tab==='overview'&&<div className="sb-business-stack"><div className="sb-business-surface sb-business-intro"><div><p className="sb-business-eyebrow">МОИ РАЗМЕЩЕНИЯ</p><h3>Управляйте своим бизнесом</h3><p className="sb-business-muted">Обновляйте карточки и фотографии, проверяйте оформление перед публикацией.</p></div><button className="sb-business-primary" onClick={()=>show('cards')}>Мои карточки <ArrowRight size={17}/></button></div><div className="sb-business-surface"><div className="sb-business-heading"><h3>Результаты за 30 дней</h3><button className="sb-business-link" onClick={()=>show('analytics')}>Подробнее</button></div>{loading?<p role="status" className="sb-business-muted">Загружаем показатели…</p>:totals?<><div className="sb-business-kpis">{([['Просмотры',totals.views],['Переходы',totals.clicks],['Лиды',totals.leads]] as const).map(([label,n])=><div key={label}><small>{label}</small><strong>{n.toLocaleString('ru-RU')}</strong></div>)}</div><p className="sb-business-muted">{crm?.nextCursor?'Показатели первых 20 размещений.':'Показатели ваших размещений.'} Взаимодействия, не подтверждённые продажи.</p></>:<p className="sb-business-muted">Показатели пока недоступны.</p>}</div><div className="sb-business-surface"><h3>Реклама и продвижение</h3><p className="sb-business-muted">Рекламные интеграции согласовываются отдельно. Самостоятельная публикация рекламы недоступна.</p><button className="sb-business-link" onClick={()=>show('ads')}>Условия размещения <ArrowRight size={15}/></button></div></div>}
   {cardsVisited&&<div hidden={tab!=='cards'} className="sb-business-surface"><PartnerCardsPanel source={source}/></div>}
-  {tab==='ads'&&<div className="sb-business-surface"><h3>Реклама и тарифы</h3><p className="sb-business-muted">Оплата и рекламные заявки пока не подключены. Размещение рекламы только после согласования с администратором.</p>
+  {adsVisited&&<div hidden={tab!=='ads'} className="sb-business-surface"><PartnerAdPanel source={source}/></div>}
+  {tab==='ads'&&<div className="sb-business-surface"><h3>Тарифы базового размещения</h3><p className="sb-business-muted">Тарифы не являются ценами рекламных интеграций. Оплата пока не подключена.</p>
   {cfg&&<div className="space-y-2"><h4 className="font-bold">Тарифы</h4>{cfg.plans.map(p=><div key={p.subjectType} className="rounded-xl border border-slate-700 p-3"><strong>{p.label}</strong><p className="text-sm">{money(p.monthlyRub)} / месяц · {money(p.yearlyRub)} / год</p><p className="text-xs text-slate-400">Продвижение на 7 дней: {money(p.promotionRub)}</p></div>)}</div>}
   </div>}
   {tab==='analytics'&&<div className="sb-business-surface"><PartnerAnalyticsPanel entries={crm?.entries??null} loading={loading} generatedAt={crm?.generatedAt??null} hasMore={!!crm?.nextCursor} hasPrevious={!!crmCursor} onFirst={()=>setCrmCursor(null)} onNext={()=>{if(crm?.nextCursor)setCrmCursor(crm.nextCursor);}}/></div>}

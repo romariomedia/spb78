@@ -76,3 +76,9 @@
 .sb-business-graph{display:grid;gap:12px;padding:14px;border:1px solid var(--business-line);border-radius:16px;background:var(--business-ground)}
 .sb-business-graph-svg{width:100%;height:auto;color:var(--business-accent)}
 .sb-business-day-value{display:grid;justify-items:end;gap:3px;color:var(--business-accent)}
+
+.sb-business-ad-option{display:grid;grid-template-columns:30px minmax(0,1fr);align-items:center;text-align:left;gap:12px;padding:14px;border:1px solid var(--business-line);border-radius:14px;background:var(--business-ground)}
+.sb-business-ad-option[aria-pressed=true]{border-color:var(--business-accent)}
+.sb-business-ad-option[aria-pressed=true]>svg{color:var(--business-accent)}
+.sb-business-ad-option>span{display:grid;gap:5px;min-width:0}
+.sb-business-ad-option small{font-size:12px;line-height:1.45;color:var(--business-muted)}

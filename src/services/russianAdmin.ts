@@ -1,4 +1,6 @@
+import {parseAdRequest,adId,type AdStatus,type AdCursor,type AdRequest} from './partnerAdRequests';
 import type {RussianTransport} from './russianSessionTransport';
+export type AdminAdRequest=AdRequest&{ownerUserId:string;label:string};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
@@ -169,6 +171,17 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const s=current();if(!s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');if(!['image/jpeg','image/png','image/webp'].includes(file.type)||!file.size||file.size>10*1024*1024)throw Error('Выберите JPEG, PNG или WebP до 10 МБ.');
    const epoch=generation,c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});const timer=setTimeout(abort,35000);
    try{if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');const response=await request('/catalog/photos/upload',{method:'POST',headers:{Authorization:'Bearer '+s.token,'Content-Type':file.type},body:file,signal:c.signal,cache:'no-store',redirect:'error'});check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.headers.get('content-type')?.includes('application/json'))throw invalid();const r=obj(await response.json());check(epoch);if(c.signal.aborted)throw new DOMException('Запрос отменён','AbortError');if(!response.ok){if(response.status===401)clear();throw new RussianAdminError(response.status,typeof r.error==='string'?r.error:'UNAVAILABLE');}if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');const assetId=hex64(r.id);if(r.path!=='/catalog-photos/asset-'+assetId+'.webp')throw invalid();return {id:assetId,path:r.path as string,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288)};}finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  },
+  async partnerAdRequests(status:AdStatus|'all',after:AdCursor|null,signal?:AbortSignal){
+   const r=await admin('/partners/ad-requests/list',{status,after},signal);
+   if(!Array.isArray(r.items)||r.items.length>20)throw invalid();
+   const items:AdminAdRequest[]=r.items.map(value=>{const x=obj(value),request=parseAdRequest(x);if(status!=='all'&&request.status!==status)throw invalid();return {...request,ownerUserId:id(x.ownerUserId,128),label:str(x.label,180)};});
+   const cursor=r.nextCursor===null?null:obj(r.nextCursor),nextCursor=cursor?{id:adId(cursor.id),createdAt:date(cursor.createdAt)}:null;
+   if(nextCursor&&JSON.stringify(nextCursor)===JSON.stringify(after)||new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return {items,nextCursor};
+  },
+  async reviewPartnerAd(row:AdminAdRequest,status:Exclude<AdStatus,'new'>,response:string,signal?:AbortSignal){
+   const next=parseAdRequest(await admin('/partners/ad-requests/review',{id:adId(row.id),revision:row.revision,status,response:str(response.trim(),1000)},signal));
+   if(next.id!==row.id||next.revision!==row.revision+1||next.status!==status)throw invalid();return next;
   },
   async partners(after:string|null,signal?:AbortSignal){
    const r=await admin('/partners/list',{after:after===null?null:id(after),limit:20},signal);

@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {ArrowDown,ArrowUp,Eye,Image,Trash2,Upload,ChevronLeft,CheckCircle2,Store,MapPin,Clock,Phone} from 'lucide-react';
+import {ArrowDown,ArrowUp,Image,Trash2,Upload,ChevronLeft,CheckCircle2,Store,MapPin,Clock,Phone} from 'lucide-react';
 import type {PartnerCard,RussianBusinessClient} from '../services/russianBusiness';
 type Media={type:'image'|'video';url:string};
 const fields={venue:[['name','Название',160],['description','Описание',3000],['priceText','Стоимость услуг',180],['phone','Телефон',80],['hours','График работы',180],['website','Сайт',1800]],massage:[['name','Название',100],['description','Описание',5000],['services','Услуги',2000],['priceText','Стоимость услуг',1500],['phone','Телефон',40],['hours','График работы',300],['bookingUrl','Ссылка на запись',1800]]} as const;

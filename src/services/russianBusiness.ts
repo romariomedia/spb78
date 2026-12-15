@@ -1,3 +1,4 @@
+import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean};
@@ -82,6 +83,14 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
     try{while(true){const next=await reader.read();if(next.done)break;size+=next.value.byteLength;if(size>524288)throw invalid();chunks.push(new Uint8Array(next.value));}}finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
     const blob=new Blob(chunks,{type:'image/webp'});if(blob.size<12||await blob.slice(0,4).text()!=='RIFF'||await blob.slice(8,12).text()!=='WEBP')throw invalid();return blob;
    },signal);
+  },
+  async adRequests(signal?:AbortSignal){
+   const r=await get('/business/ad-requests',signal),items=arr(r.items,50).map(parseAdRequest);
+   if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+  },
+  async createAdRequest(row:PartnerCard,format:AdFormat,brief:string,requestId:string,signal?:AbortSignal){
+   const next=parseAdRequest(await post('/business/ad-requests/create',{subjectType:row.subjectType,subjectId:id(row.subjectId),format,brief:str(brief.trim(),1500),requestId:adId(requestId)},signal));
+   if(next.id!==requestId||next.subjectType!==row.subjectType||next.subjectId!==row.subjectId||next.format!==format||next.brief!==brief.trim())throw invalid();return next;
   },
   async cards(signal?:AbortSignal){
    const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
