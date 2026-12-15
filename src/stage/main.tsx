@@ -1,3 +1,4 @@
+import {androidPushAvailable,createRussianNativePush} from '../services/russianNativePush';
 import {androidRunGpsAvailable,nativeRunGps} from '../services/nativeRunGps';
 import {createRussianNativeLifecycle} from '../services/russianNativeLifecycle';
 import {StrictMode} from 'react';
@@ -15,5 +16,6 @@ const request:RussianTransport=(path,init)=>{
  return fetch('/stage-api'+path,{...init,headers,credentials:'omit',cache:'no-store',redirect:'error'});
 };
 const auth=createRussianAuthController({request});
+const push=createRussianNativePush({auth,available:androidPushAvailable()});
 const nativeLifecycle=createRussianNativeLifecycle({auth,bridge:nativeRunGps,available:androidRunGpsAvailable()});
-createRoot(document.getElementById('root')!).render(<StrictMode><main className="sb-elite-shell stage-app"><RussianSessionBoundary auth={auth} request={request} showSessionHeader={false}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} onLogout={()=>auth.logout()} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/>}</RussianSessionBoundary></main></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><main className="sb-elite-shell stage-app"><RussianSessionBoundary auth={auth} request={request} showSessionHeader={false}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} nativePush={push} onLogout={()=>{void push.logout(modules,()=>auth.logout());}} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/>}</RussianSessionBoundary></main></StrictMode>);
