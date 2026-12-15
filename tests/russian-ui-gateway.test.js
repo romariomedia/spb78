@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {request as httpRequest} from 'node:http';
-function localFetch(url,{headers={},method='GET'}={}){return new Promise((resolve,reject)=>{const req=httpRequest(url,{headers,method},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode}));});req.on('error',reject);req.end();});}
+function localFetch(url,{headers={},method='GET',body}={}){return new Promise((resolve,reject)=>{const req=httpRequest(url,{headers,method},res=>{res.resume();res.on('end',()=>resolve({status:res.statusCode}));});req.on('error',reject);req.end(body);});}
 import {createRussianUiGateway} from '../server/russian-ui-gateway.js';
 test('stage gateway only forwards explicit local UI paths and never forwards browser origin or caller key',async()=>{
  const key='a'.repeat(64),calls=[];
@@ -36,6 +36,14 @@ test('stage gateway only forwards explicit local UI paths and never forwards bro
   assert.equal((await localFetch(base+'/stage-api/sport-id/verification/evidence',{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,415);
   assert.equal((await localFetch(base+'/stage-api/sport-id/verification/evidence',{method:'POST',headers:{...headers,'Content-Type':'image/jpeg'}})).status,200);
   assert.equal((await localFetch(base+'/stage-api/sport-id/public/fixture',{headers})).status,404);
+  const runBody=JSON.stringify({action:'save',points:'x'.repeat(32*1024)});
+  const runHeaders={...headers,'Content-Type':'application/json','Content-Length':Buffer.byteLength(runBody)};
+  assert.equal((await localFetch(base+'/stage-api/run/personal',{method:'POST',headers:{...runHeaders,Authorization:''},body:runBody})).status,401);
+  assert.equal((await localFetch(base+'/stage-api/run/personal',{method:'POST',headers:runHeaders,body:runBody})).status,200);
+  assert.equal(calls.at(-1).url,'http://127.0.0.1:3011/run/personal');
+  assert.equal(calls.at(-1).init.body.toString(),runBody);
+  assert.equal((await localFetch(base+'/stage-api/run/courses',{headers})).status,200);
+  assert.equal((await localFetch(base+'/stage-api/run/arbitrary',{headers})).status,404);
   assert.equal((await localFetch(base+'/stage-api/complaints/arbitrary',{method:'POST',headers:{...headers,'Content-Type':'application/json'}})).status,404);
  }finally{await new Promise(r=>server.close(r));}
 });
