@@ -116,4 +116,5 @@ jobs:
           node database/postgres/ci-city-directory.mjs
           node database/postgres/ci-city-meetings.mjs
           node database/postgres/ci-push-retention.mjs
+          node database/postgres/ci-city-load.mjs
           SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node ops/import-russian-places.mjs

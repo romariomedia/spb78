@@ -18,10 +18,22 @@ async function row(db,id,u){
  if(r.owner_user_id&&r.owner_user_id!==u.id){const o=await actor(db,r.owner_user_id);if(blocked(u).includes(o.id)||blocked(o).includes(u.id))throw fail('DENIED',403);}
  return r;
 }
-async function view(db,r,uid,at){
- const {rows:[m]}=await db.query("SELECT count(*) FILTER(WHERE joined)::int AS count,COALESCE(bool_or(joined AND user_id=$2),false) AS joined FROM sb78.city_meeting_members WHERE meeting_id=$1",[r.id,uid]);
- return {id:r.id,kind:r.kind,catalogId:r.catalog_id,title:r.title,startsAt:new Date(r.starts_at).getTime(),capacity:r.capacity,count:m.count,joined:m.joined,owner:r.owner_user_id===uid,archived:archived(r,at),status:r.status,...r.details};
+function formatView(r,uid,at,m){
+ return {...r.details,id:r.id,kind:r.kind,catalogId:r.catalog_id,title:r.title,startsAt:new Date(r.starts_at).getTime(),capacity:r.capacity,count:m.count,joined:m.joined,owner:r.owner_user_id===uid,archived:archived(r,at),status:r.status};
 }
+async function views(db,rows,uid,at,user=null){
+ if(!rows.length)return [];
+ const ids=rows.map(r=>r.id);
+ const {rows:counts}=await db.query("SELECT meeting_id,count(*) FILTER(WHERE joined)::int AS count,COALESCE(bool_or(joined AND user_id=$2),false) AS joined FROM sb78.city_meeting_members WHERE meeting_id=ANY($1::varchar[]) GROUP BY meeting_id",[ids,uid]);
+ const members=new Map(counts.map(r=>[r.meeting_id,r]));
+ let unreadCounts=new Map();
+ if(user){
+  const {rows:unreadRows}=await db.query("SELECT m.meeting_id,count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=ANY($1::varchar[]) AND NOT m.moderation_hidden AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[])) GROUP BY m.meeting_id",[ids,uid,blocked(user)]);
+  unreadCounts=new Map(unreadRows.map(r=>[r.meeting_id,r.n]));
+ }
+ return rows.map(r=>({...formatView(r,uid,at,members.get(r.id)??{count:0,joined:false}),...(user?{unreadCount:unreadCounts.get(r.id)??0}:{})}));
+}
+async function view(db,r,uid,at){return (await views(db,[r],uid,at))[0];}
 async function requireJoined(db,id,uid){if(!(await db.query('SELECT 1 FROM sb78.city_meeting_members WHERE meeting_id=$1 AND user_id=$2 AND joined',[id,uid])).rowCount)throw fail('DENIED',403);}
 async function unread(db,r,u){
  const {rows:[q]}=await db.query("SELECT count(*)::int AS n FROM sb78.city_meeting_messages m JOIN sb78.city_meeting_members x ON x.meeting_id=m.meeting_id AND x.user_id=$2 AND x.joined JOIN sb78.users s ON s.id=m.sender_user_id WHERE m.meeting_id=$1 AND NOT m.moderation_hidden AND m.message_seq>x.last_read_seq AND s.id<>$2 AND s.status='active' AND s.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(s.raw_profile->'blockedUserIds' ? $2,false) AND NOT (s.id=ANY($3::varchar[]))",[r.id,u.id,blocked(u)]);
@@ -39,20 +51,20 @@ export function createRussianCityMeetings({pool,now=Date.now}={}){
  async archive(uid){
   return tx(pool,async db=>{const u=await actor(db,uid),at=now();
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND c.published AND NOT c.archived AND (m.status<>'open' OR m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END <= $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at DESC,m.id DESC LIMIT 101",[uid,new Date(at),blocked(u)]);
-   return {meetings:await Promise.all(rows.slice(0,100).map(r=>view(db,r,uid,at))),hasMore:rows.length>100};
+   return {meetings:await views(db,rows.slice(0,100),uid,at),hasMore:rows.length>100};
   });
  },
  async inbox(uid){
   return tx(pool,async db=>{const u=await actor(db,uid),at=now();
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$1 AND x.joined JOIN sb78.city_public_catalog c ON c.kind=m.kind AND c.id=m.catalog_id LEFT JOIN sb78.users o ON o.id=m.owner_user_id WHERE c.city='spb' AND c.published AND NOT c.archived AND (m.status='open' AND m.starts_at + CASE WHEN m.kind='event' THEN interval '6 hours' ELSE interval '24 hours' END > $2) AND ((m.kind='event' AND c.starts_at=m.starts_at) OR (m.kind<>'event' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $1,false) AND NOT (o.id=ANY($3::varchar[])))) ORDER BY m.starts_at,m.id LIMIT 101",[uid,new Date(at),blocked(u)]);
-   return {meetings:await Promise.all(rows.slice(0,100).map(async r=>({...await view(db,r,uid,at),unreadCount:await unread(db,r,u)}))),hasMore:rows.length>100};
+   return {meetings:await views(db,rows.slice(0,100),uid,at,u),hasMore:rows.length>100};
   });
  },
  async list(uid,{kind,catalogId}={}){
   return tx(pool,async db=>{const u=await actor(db,uid),c=await catalog(db,kind,catalogId),at=now();
    if(kind==='event'){const {rows:[r]}=await db.query('SELECT * FROM sb78.city_meetings WHERE id=$1',['fan_'+hash(c.id)]);if(r&&Date.parse(r.starts_at)!==Date.parse(c.starts_at))throw fail('CONFLICT',409);return {meetings:r?[await view(db,r,uid,at)]:[],canAttend:Date.parse(c.starts_at)>at&&Date.parse(c.starts_at)<=at+30*86400000};}
    const {rows}=await db.query("SELECT m.* FROM sb78.city_meetings m JOIN sb78.users o ON o.id=m.owner_user_id WHERE m.kind=$1 AND m.catalog_id=$2 AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? $3,false) AND NOT (o.id=ANY($4::varchar[])) AND ((m.status='open' AND m.starts_at>$5) OR EXISTS(SELECT 1 FROM sb78.city_meeting_members x WHERE x.meeting_id=m.id AND x.user_id=$3 AND x.joined)) ORDER BY m.starts_at,m.id LIMIT 100",[kind,catalogId,uid,blocked(u),new Date(at)]);
-   return {meetings:await Promise.all(rows.map(r=>view(db,r,uid,at))),canAttend:false};
+   return {meetings:await views(db,rows,uid,at),canAttend:false};
   });
  },
  async create(uid,b={}){

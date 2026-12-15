@@ -10,7 +10,7 @@ try{
  await pool.query('INSERT INTO sb78.chat_members(chat_id,user_id) VALUES($1,$2),($1,$3)',[chat,a,b]);
  async function job(status,expiryAge,nextAge,leased=false){
   const id='push_'+randomUUID(),messageId='dm_'+randomUUID(),lease=leased?randomUUID():null;
-  await pool.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content) VALUES($1,$2,$3,$4)',[messageId,chat,a,'Synthetic message']);
+  await pool.query('INSERT INTO sb78.chat_messages(id,chat_id,sender_user_id,content,created_at) VALUES($1,$2,$3,$4,now())',[messageId,chat,a,'Synthetic message']);
   await pool.query("INSERT INTO sb78.push_outbox(id,recipient_user_id,message_id,kind,status,expires_at,next_attempt_at,lease_token,lease_until,created_at) VALUES($1,$2,$3,'direct_message',$4,now()-$5::int*interval '1 day',now()-$6::int*interval '1 day',$7,CASE WHEN $7::uuid IS NULL THEN NULL ELSE now()+interval '1 hour' END,now()-interval '90 days')",[id,b,messageId,status,expiryAge,nextAge,lease]);
   return {id,messageId};
  }
