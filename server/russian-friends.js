@@ -6,9 +6,13 @@ async function notify(db,recipient,actor,kind,request){
  await db.query('INSERT INTO sb78.notifications(id,recipient_user_id,actor_user_id,kind,request_id) VALUES($1,$2,$3,$4,$5) ON CONFLICT(recipient_user_id,kind,request_id) DO NOTHING',[randomUUID(),recipient,actor,kind,request]);
 }
 async function state(db,uid){
- const friends=(await db.query('SELECT friend_user_id FROM sb78.friendships WHERE user_id=$1 ORDER BY friend_user_id',[uid])).rows;
- const requests=(await db.query("SELECT from_user_id,to_user_id FROM sb78.friend_requests WHERE status='pending' AND (from_user_id=$1 OR to_user_id=$1) ORDER BY created_at,id",[uid])).rows;
- return {friendIds:friends.map(x=>x.friend_user_id),friendRequestsSent:requests.filter(x=>x.from_user_id===uid).map(x=>x.to_user_id),friendRequestsReceived:requests.filter(x=>x.to_user_id===uid).map(x=>x.from_user_id)};
+ const {rows:[r]}=await db.query(`SELECT u.status,u.raw_profile,
+ ARRAY(SELECT p.id FROM sb78.friendships f JOIN sb78.users p ON p.id=f.friend_user_id WHERE f.user_id=u.id AND p.status='active' AND p.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? p.id) AND NOT (COALESCE(p.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id) ORDER BY p.id) AS friends,
+ ARRAY(SELECT p.id FROM sb78.friend_requests f JOIN sb78.users p ON p.id=f.to_user_id WHERE f.from_user_id=u.id AND f.status='pending' AND p.status='active' AND p.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? p.id) AND NOT (COALESCE(p.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id) ORDER BY f.created_at,f.id) AS sent,
+ ARRAY(SELECT p.id FROM sb78.friend_requests f JOIN sb78.users p ON p.id=f.from_user_id WHERE f.to_user_id=u.id AND f.status='pending' AND p.status='active' AND p.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT (COALESCE(u.raw_profile->'blockedUserIds','[]'::jsonb) ? p.id) AND NOT (COALESCE(p.raw_profile->'blockedUserIds','[]'::jsonb) ? u.id) ORDER BY f.created_at,f.id) AS received
+ FROM sb78.users u WHERE u.id=$1`,[uid]);
+ if(r?.status!=='active'||r.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCOUNT_UNAVAILABLE',403);
+ return {friendIds:r.friends,friendRequestsSent:r.sent,friendRequestsReceived:r.received};
 }
 export function createRussianFriendService({pool,now=Date.now}){
  return {
@@ -38,9 +42,9 @@ export function createRussianFriendService({pool,now=Date.now}){
    await db.query('BEGIN');
    const pair=[uid,target].sort();
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[JSON.stringify(['friends',...pair])]);
-   const users=(await db.query('SELECT id,status,premium_until,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id FOR UPDATE',[pair])).rows;
+   const users=(await db.query('SELECT id,status,premium_until,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id COLLATE "C" FOR UPDATE',[pair])).rows;
    const me=users.find(x=>x.id===uid),other=users.find(x=>x.id===target);
-   if(me?.status!=='active')throw fail('SOCIAL_ACCOUNT_UNAVAILABLE',403);
+   if(me?.status!=='active'||me.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCOUNT_UNAVAILABLE',403);
    if(!other)throw fail('SOCIAL_USER_NOT_FOUND',404);
    if(['send','accept'].includes(op)){
     if(other.status!=='active'||me.raw_profile?.isSuspended===true||other.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);

@@ -51,6 +51,12 @@ try{
  assert.deepEqual((await service.list(b)).friendIds,[a]);
  assert.deepEqual((await service.list(a)).friendRequestsSent,[]);
  await act(b,'accept',a);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
+ assert.deepEqual((await service.list(a)).friendIds,[]);assert.deepEqual((await service.list(b)).friendIds,[]);
+ const otherRequest=await act(a,'send',c);assert.deepEqual(otherRequest.friendIds,[]);assert.deepEqual(otherRequest.friendRequestsSent,[c]);
+ await act(a,'cancel',c);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'blockedUserIds' WHERE id=$1",[b]);
+ assert.deepEqual((await service.list(a)).friendIds,[b]);
  const accepted=[...(await service.notifications(a)).notifications,...(await service.notifications(b)).notifications].filter(n=>n.kind==='friend_accepted');
  assert.equal(accepted.length,1);
  const chats=createRussianDirectChatService({pool});

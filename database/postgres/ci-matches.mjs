@@ -32,6 +32,8 @@ try{
  assert.deepEqual(await matches.list(a),{likedUserIds:[b],matchIds:[b]});
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb WHERE id=$1",[b,JSON.stringify({blockedUserIds:[a]})]);
  assert.deepEqual(await matches.list(a),{likedUserIds:[],matchIds:[]});
+ const unrelated=await like(a,c);assert.deepEqual(unrelated.likedUserIds,[c]);assert.deepEqual(unrelated.matchIds,[]);
+ await matches.mutate(a,{targetUserId:c,operation:'remove'});
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[b]);
  for(const [recipient,actor] of [[a,b],[b,a]]){
   const events=(await inbox.notifications(recipient)).notifications;
