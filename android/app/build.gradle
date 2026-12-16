@@ -39,6 +39,17 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        // Isolated migration package: never replaces the published application.
+        if (System.getenv('SB78_MIGRATION_ANDROID_TEST') == 'yes') {
+            migrationTest {
+                initWith debug
+                applicationIdSuffix '.migrationtest'
+                versionNameSuffix '-migration-test'
+                matchingFallbacks = ['debug']
+                debuggable false
+                signingConfig signingConfigs.debug
+            }
+        }
         // Test-only variant: same package/signing certificate for in-place upgrade,
         // but allows Chrome remote WebView debugging. Never distribute to RuStore.
         diagnostic {

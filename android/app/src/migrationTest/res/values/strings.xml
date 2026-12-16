@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SportBuddy78 · Тест</string>
+    <string name="title_activity_main">SportBuddy78 · Тест</string>
+    <string name="package_name">ru.sportbuddy.mobile.migrationtest</string>
+    <string name="custom_url_scheme">ru.sportbuddy.mobile.migrationtest</string>
+</resources>

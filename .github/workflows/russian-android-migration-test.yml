@@ -1,0 +1,75 @@
+name: SportBuddy78 isolated Android migration test (offline)
+
+on:
+  push:
+    branches: [migration/russian-supabase-1]
+    paths:
+      - '.github/workflows/russian-android-migration-test.yml'
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'vite.russian-stage.config.ts'
+      - 'src/stage/main.tsx'
+      - 'ops/verify-migration-apk.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/migration/russian-supabase-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      SB78_MIGRATION_ANDROID_TEST: 'yes'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Build isolated offline web assets
+        run: |
+          npm ci
+          npm run typecheck
+          npx --no-install vite build --config vite.russian-stage.config.ts --mode migration-android-test
+          node ops/russian-visual-assets-check.mjs
+      - name: Sync only isolated assets
+        run: |
+          set -euo pipefail
+          test ! -f android/app/google-services.json
+          npx --no-install cap sync android
+          cmp dist-russian-stage/index.html android/app/src/main/assets/public/index.html
+      - name: Assemble separately signed test package
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleMigrationTest
+      - name: Verify package identity, offline assets and security flags
+        run: |
+          set -euo pipefail
+          APK=android/app/build/outputs/apk/migrationTest/app-migrationTest.apk
+          TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+          test -s "$APK"
+          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/aapt" dump badging "$APK" | grep -m1 "^package: name='ru.sportbuddy.mobile.migrationtest'"
+          "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/sb78-manifest.txt"
+          python3 ops/verify-migration-apk.py "$APK" "$RUNNER_TEMP/sb78-manifest.txt" dist-russian-stage
+          mkdir -p internal-apk
+          cp "$APK" internal-apk/sportbuddy78-migration-offline.apk
+          sha256sum internal-apk/*.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: INTERNAL-sportbuddy78-migration-offline
+          path: internal-apk/*.apk
+          retention-days: 7
+          if-no-files-found: error
