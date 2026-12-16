@@ -1,0 +1,22 @@
+[Unit]
+Description=SportBuddy78 private VPN device test gateway (manual start only)
+After=network.target
+
+[Service]
+Type=simple
+User=sportbuddy-stage
+WorkingDirectory=/opt/sportbuddy78-russian-stage
+EnvironmentFile=/etc/sportbuddy78/device-stage.env
+ExecStart=/usr/bin/node ops/russian-device-ui-stage.mjs
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+# Gateway only uses IPv4 loopback; nginx handles TLS and VPN ingress.
+IPAddressDeny=any
+IPAddressAllow=127.0.0.1/32
+TimeoutStopSec=15s
