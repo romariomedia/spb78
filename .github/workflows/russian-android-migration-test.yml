@@ -1,4 +1,4 @@
-name: SportBuddy78 isolated Android migration test (offline)
+name: SportBuddy78 isolated Android migration test (offline or private VPN)
 
 on:
   push:
@@ -11,6 +11,12 @@ on:
       - 'src/stage/main.tsx'
       - 'ops/verify-migration-apk.py'
   workflow_dispatch:
+    inputs:
+      network:
+        description: 'Offline by default; VPN only after private ingress is verified'
+        type: choice
+        options: [offline, vpn]
+        default: offline
 
 permissions:
   contents: read
@@ -22,6 +28,7 @@ jobs:
     timeout-minutes: 35
     env:
       SB78_MIGRATION_ANDROID_TEST: 'yes'
+      SB78_MIGRATION_ANDROID_NETWORK: ${{ inputs.network || 'offline' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +44,7 @@ jobs:
         run: |
           set -euo pipefail
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
-      - name: Build isolated offline web assets
+      - name: Build isolated test web assets
         run: |
           npm ci
           npm run typecheck
@@ -63,13 +70,13 @@ jobs:
           "$TOOLS/apksigner" verify --verbose "$APK"
           "$TOOLS/aapt" dump badging "$APK" | grep -m1 "^package: name='ru.sportbuddy.mobile.migrationtest'"
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/sb78-manifest.txt"
-          python3 ops/verify-migration-apk.py "$APK" "$RUNNER_TEMP/sb78-manifest.txt" dist-russian-stage
+          python3 ops/verify-migration-apk.py "$APK" "$RUNNER_TEMP/sb78-manifest.txt" dist-russian-stage "$SB78_MIGRATION_ANDROID_NETWORK"
           mkdir -p internal-apk
-          cp "$APK" internal-apk/sportbuddy78-migration-offline.apk
+          cp "$APK" "internal-apk/sportbuddy78-migration-$SB78_MIGRATION_ANDROID_NETWORK.apk"
           sha256sum internal-apk/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: INTERNAL-sportbuddy78-migration-offline
+          name: INTERNAL-sportbuddy78-migration-${{ inputs.network || 'offline' }}
           path: internal-apk/*.apk
           retention-days: 7
           if-no-files-found: error

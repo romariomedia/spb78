@@ -44,6 +44,18 @@ jobs:
       - name: Типы и сборка фронтенда
         run: npm run build
 
+      - name: Проверка подключаемого Android web-бандла без доступа к сети
+        if: github.ref == 'refs/heads/migration/russian-supabase-1'
+        env:
+          SB78_MIGRATION_ANDROID_TEST: 'yes'
+          SB78_MIGRATION_ANDROID_NETWORK: vpn
+        run: |
+          set -euo pipefail
+          npx --no-install vite build --config vite.russian-stage.config.ts --mode migration-android-test
+          grep -F 'name="sb78-build-scope" content="migration-android-vpn"' dist-russian-stage/index.html
+          grep -F 'connect-src https://device-test.sportbuddy78.pro;' dist-russian-stage/index.html
+          node ops/russian-visual-assets-check.mjs
+
       - name: Изолированная сборка Supabase UI
         run: npx --no-install vite build --config vite.russian-stage.config.ts
 

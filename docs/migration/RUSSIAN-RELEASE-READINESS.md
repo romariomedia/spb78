@@ -115,3 +115,6 @@ Revision c16626d: quality gate passed (49648234711); PostgreSQL job 49648234743 
 
 ## Isolated Android migration build
 See RUSSIAN-ANDROID-MIGRATION-TEST.md. The new offline variant packages the isolated stage assets with a separate application ID and no release secrets. This is not a connected APK, no login/device/visual acceptance yet, no RuStore or production deploy. Reverted the experimental training inbox SQL after same-fixture EXPLAIN showed a regression.
+
+## Private connected Android candidate
+All three checks on dda6f9e passed (quality 49720526152, PostgreSQL 49720526181, offline APK 49720526222). Same-fixture restored training inbox SQL 30.39 ms vs experimental 54.43 ms. Separate VPN-only device gateway and optional connected test web build prepared; see RUSSIAN-DEVICE-VPN-TEST.md. No live endpoint, cert, VPN, DNS, production or physical device verification. Offline APK artifact from the previous successful run is available to authorized repository users; connected mode remains opt-in after private ingress review. All new checks pending.

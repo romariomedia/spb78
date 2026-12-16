@@ -1,3 +1,4 @@
+import {deviceApiUrl} from '../../shared/russian-device-test.js';
 import {androidPushAvailable,createRussianNativePush} from '../services/russianNativePush';
 import {androidRunGpsAvailable,nativeRunGps} from '../services/nativeRunGps';
 import {createRussianNativeLifecycle} from '../services/russianNativeLifecycle';
@@ -10,14 +11,16 @@ import {StageWorkspace} from './StageWorkspace';
 import '../index.css';
 import './stageThemes.css';
 import './stage.css';
-const offlineAndroidTest=import.meta.env.MODE==='migration-android-test';
+const androidTest=import.meta.env.MODE==='migration-android-test';
+const connectedAndroidTest=androidTest&&import.meta.env.VITE_SB78_MIGRATION_NETWORK==='vpn';
+const offlineAndroidTest=androidTest&&!connectedAndroidTest;
 const request:RussianTransport=(path,init)=>{
  if(offlineAndroidTest)return Promise.reject(Error('В этой тестовой сборке подключение к API отключено.'));
  if(!/^\/[a-zA-Z0-9/_:-]+$/.test(path)||path.includes('//'))return Promise.reject(Error('Некорректный маршрут.'));
  const headers=new Headers(init.headers);headers.set('X-SB78-UI','1');
- return fetch('/stage-api'+path,{...init,headers,credentials:'omit',cache:'no-store',redirect:'error'});
+ return fetch(deviceApiUrl(path,connectedAndroidTest),{...init,headers,credentials:'omit',cache:'no-store',redirect:'error'});
 };
 const auth=createRussianAuthController({request});
-const push=createRussianNativePush({auth,available:!offlineAndroidTest&&androidPushAvailable()});
+const push=createRussianNativePush({auth,available:!androidTest&&androidPushAvailable()});
 const nativeLifecycle=createRussianNativeLifecycle({auth,bridge:nativeRunGps,available:!offlineAndroidTest&&androidRunGpsAvailable()});
-createRoot(document.getElementById('root')!).render(<StrictMode><main className="sb-elite-shell stage-app">{offlineAndroidTest&&<p role="status" className="text-center text-xs p-2 text-amber-300">Внутренняя тестовая сборка · сеть отключена · не вводите реальные данные</p>}<RussianSessionBoundary auth={auth} request={request} showSessionHeader={false}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} nativePush={push} onLogout={()=>{void push.logout(modules,()=>auth.logout());}} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/>}</RussianSessionBoundary></main></StrictMode>);
+createRoot(document.getElementById('root')!).render(<StrictMode><main className="sb-elite-shell stage-app">{androidTest&&<p role="status" className="text-center text-xs p-2 text-amber-300">{connectedAndroidTest?'Закрытый тест · требуется VPN · только тестовый аккаунт':'Внутренняя тестовая сборка · сеть отключена · не вводите реальные данные'}</p>}<RussianSessionBoundary auth={auth} request={request} showSessionHeader={false}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} nativePush={push} onLogout={()=>{void push.logout(modules,()=>auth.logout());}} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/>}</RussianSessionBoundary></main></StrictMode>);

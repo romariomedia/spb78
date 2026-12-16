@@ -6,7 +6,10 @@ import re
 import sys
 import zipfile
 
-apk, manifest_path, dist_path = sys.argv[1:]
+apk, manifest_path, dist_path, *args = sys.argv[1:]
+mode = args[0] if args else 'offline'
+if len(args)>1 or mode not in ('offline','vpn'):
+    raise SystemExit('Unknown test build mode')
 manifest = pathlib.Path(manifest_path).read_text()
 dist = pathlib.Path(dist_path)
 def require(ok, message):
@@ -33,6 +36,7 @@ with zipfile.ZipFile(apk) as z:
             name = "assets/public/" + rel
             require(name in names and hashlib.sha256(z.read(name)).digest() == hashlib.sha256(path.read_bytes()).digest(), "Packaged asset mismatch: " + rel)
     index = z.read("assets/public/index.html").decode()
-    require('name="sb78-build-scope" content="migration-android-offline"' in index and "connect-src 'none'" in index, "Missing offline marker or CSP")
+    connect = "'none'" if mode == 'offline' else 'https://device-test.sportbuddy78.pro'
+    require(f'name="sb78-build-scope" content="migration-android-{mode}"' in index and f'connect-src {connect};' in index, 'Missing test marker or CSP')
     require(not any(n.startswith("assets/public/") and n.endswith(".js.map") for n in names), "Source maps packaged")
-print("Isolated offline APK: identity, security flags and bundled asset bytes verified")
+print("Isolated test APK: identity, security flags and bundled asset bytes verified")
