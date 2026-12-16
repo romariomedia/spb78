@@ -22,6 +22,19 @@ SQL
 snapshot postgres > "$tmp/source.counts"
 snapshot sb78_restore_ci > "$tmp/restored.counts"
 diff -u "$tmp/source.counts" "$tmp/restored.counts"
+# Row-content digests in addition to counts; no synthetic row contents in logs.
+# Identical canonical ordering and UTC settings for both disposable DBs.
+digests() {
+  local db="$1" table order digest
+  for spec in "city_public_catalog:kind,id" "push_outbox:id" "maintenance_status:job" "chat_members:chat_id,user_id" "chat_messages:id" "feed_posts:id" "feed_comments:id"; do
+    table="${spec%%:*}"; order="${spec#*:}"
+    digest="$(docker exec -u postgres -e TZ=UTC "$PG_CONTAINER" psql -w -X -U postgres -d "$db" -At -v ON_ERROR_STOP=1 -c "COPY (SELECT to_jsonb(t)::text FROM sb78.$table t ORDER BY $order) TO STDOUT" | sha256sum)"
+    printf '%s %s\n' "$table" "$digest"
+  done
+}
+digests postgres > "$tmp/source.digests"
+digests sb78_restore_ci > "$tmp/restored.digests"
+diff -u "$tmp/source.digests" "$tmp/restored.digests"
 docker exec -i -u postgres "$PG_CONTAINER" psql -w -X -U postgres -d sb78_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
 DO $$
 BEGIN
@@ -37,10 +50,11 @@ BEGIN
  IF has_schema_privilege('anon','sb78','USAGE') OR has_schema_privilege('authenticated','sb78','USAGE') OR has_schema_privilege('service_role','sb78','USAGE') OR NOT has_schema_privilege('sb78_runtime','sb78','USAGE') OR NOT has_table_privilege('sb78_runtime','sb78.users','SELECT') THEN
   RAISE EXCEPTION 'Unexpected restored access';
  END IF;
+ IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='sb78' AND table_name='push_outbox' AND column_name='delivered_token_hashes' AND data_type='jsonb' AND is_nullable='NO') OR to_regclass('sb78.push_outbox_expiring_idx') IS NULL OR to_regclass('sb78.chat_messages_visible_seq_idx') IS NULL OR to_regclass('sb78.feed_visible_comments_page_idx') IS NULL OR to_regclass('sb78.trainings_city_home_idx') IS NULL THEN RAISE EXCEPTION 'Missing restored performance or delivery schema'; END IF;
  IF has_table_privilege('sb78_runtime','sb78.maintenance_status','DELETE') OR has_table_privilege('anon','sb78.maintenance_status','SELECT') OR NOT has_function_privilege('sb78_runtime','sb78.retire_city_event_media(integer)','EXECUTE') OR has_function_privilege('anon','sb78.retire_city_event_media(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected restored maintenance privileges'; END IF;
  IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
   RAISE EXCEPTION 'Unexpected restored privilege boundaries';
  END IF;
 END $$;
 SQL
-echo "Private schema backup and isolated restore: table counts, sequences and permission boundaries match"
+echo "Private schema backup and isolated restore: table counts, sequences, selected row digests and permission boundaries match"

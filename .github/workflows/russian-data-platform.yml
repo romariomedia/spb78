@@ -8,7 +8,7 @@ permissions:
 jobs:
   database:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     services:
       postgres:
         image: postgres:17-alpine
@@ -30,7 +30,17 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
       - name: Install video tools for isolated integration tests
-        run: command -v ffmpeg && command -v ffprobe || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+        timeout-minutes: 7
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo timeout 180s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
+            sudo timeout 180s apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | sed -n '1p'
+          ffprobe -version | sed -n '1p'
+      - name: Verify ordered migration inventory
+        run: node ops/russian-release-inventory.mjs
       - name: Apply and repeat private schema on disposable PostgreSQL only
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}

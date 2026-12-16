@@ -54,6 +54,10 @@ jobs:
         if: github.ref == 'refs/heads/migration/russian-supabase-1'
         run: node ops/russian-visual-assets-check.mjs
 
+      - name: Контроль состава миграций и Android-контура
+        if: github.ref == 'refs/heads/migration/russian-supabase-1'
+        run: node ops/russian-release-inventory.mjs
+
       - name: Инвентаризация зависимостей миграции
         if: github.ref == 'refs/heads/migration/russian-supabase-1'
         run: node ops/russian-migration-audit.mjs
