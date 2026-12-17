@@ -30,6 +30,7 @@ export function StagePortfolio({modules,ids,editable=false,busy=false,onAdd,onRe
  const [rail,setRail]=useState<HTMLDivElement|null>(null),[active,setActive]=useState(0),[view,setView]=useState<string|null>(null);
  const previous=useRef(ids),touch=useRef<{x:number;y:number}|null>(null),trigger=useRef<HTMLElement|null>(null);
  const add=editable&&ids.length<5,slides=ids.length+(add?1:0),current=view?ids.indexOf(view):-1;
+ useEffect(()=>{setActive(n=>Math.max(0,Math.min(n,slides-1)));},[slides]);
  const go=(index:number,instant=false)=>{const el=rail?.children.item(index) as HTMLElement|null;if(!rail||!el)return;rail.scrollTo({left:rail.scrollLeft+el.getBoundingClientRect().left-rail.getBoundingClientRect().left,behavior:instant||window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
  useEffect(()=>{const old=previous.current;previous.current=ids;if(!rail)return;const next=ids.findIndex(id=>!old.includes(id));if(next>=0&&editable)go(next);},[ids,rail,editable]);
  useEffect(()=>{if(view&&!ids.includes(view))setView(null);},[ids,view]);

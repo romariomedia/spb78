@@ -157,6 +157,10 @@ try{
    const viewer=page.getByRole('dialog',{name:'Спортивное портфолио'});
    await viewer.waitFor();await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Фото в полном размере"]');return img?.complete&&img.naturalWidth===64;});
    assert.equal(await viewer.getByRole('button',{name:'Следующее фото'}).isEnabled(),false);
+   await viewer.getByRole('button',{name:'Закрыть'}).click({trial:true});
+   const viewerLayout=await viewer.evaluate(el=>{const h=el.querySelector('.sb-stage-modal-header').getBoundingClientRect(),b=el.querySelector('.sb-stage-modal-body').getBoundingClientRect();return {headerBottom:h.bottom,bodyTop:b.top,dialogWidth:el.getBoundingClientRect().width};});
+   assert.ok(viewerLayout.headerBottom<=viewerLayout.bodyTop+1&&viewerLayout.dialogWidth<=width+1,'Viewer header must not overlap photo area');
+   await page.screenshot({path:join(out,width+'-portfolio-viewer.png'),fullPage:true});
    await viewer.getByRole('button',{name:'Закрыть'}).click();await viewer.waitFor({state:'hidden'});
    await portfolioInput.setInputFiles({name:'portfolio-second.png',mimeType:'image/png',buffer:png});
    await page.waitForFunction(()=>document.querySelectorAll('.stage-portfolio-rail [data-photo-id]').length===2);

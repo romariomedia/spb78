@@ -84,7 +84,7 @@ export const Modal: React.FC<ModalProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className={`flex items-center justify-between border-b border-slate-800/80 bg-slate-900/50 ${isAdminLayout ? 'p-4 sm:px-5 lg:px-6 lg:py-4' : 'p-5'}`}>
+            <div className={`${portal?'sb-stage-modal-header ':''}flex items-center justify-between border-b border-slate-800/80 bg-slate-900/50 ${isAdminLayout ? 'p-4 sm:px-5 lg:px-6 lg:py-4' : 'p-5'}`}>
               <div>
                 <h3 className="text-lg font-bold text-slate-100 tracking-tight">{title}</h3>
                 {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
@@ -99,13 +99,13 @@ export const Modal: React.FC<ModalProps> = ({
             </div>
 
             {/* Body */}
-            <div className={`overflow-y-auto no-scrollbar flex-1 space-y-4 text-slate-200 ${isAdminLayout ? 'p-3 sm:p-4 lg:p-5 xl:p-6' : 'p-3 sm:p-5 lg:p-6'}`}>
+            <div className={`${portal?'sb-stage-modal-body ':''}overflow-y-auto no-scrollbar flex-1 space-y-4 text-slate-200 ${isAdminLayout ? 'p-3 sm:p-4 lg:p-5 xl:p-6' : 'p-3 sm:p-5 lg:p-6'}`}>
               {children}
             </div>
 
             {/* Footer */}
             {footer && (
-              <div className="p-4 border-t border-slate-800 bg-slate-950/60 flex justify-end gap-3">
+              <div className={`${portal?'sb-stage-modal-footer ':''}p-4 border-t border-slate-800 bg-slate-950/60 flex justify-end gap-3`}>
                 {footer}
               </div>
             )}
