@@ -3,7 +3,7 @@ import {ChevronLeft,ChevronRight,ImagePlus,Maximize2,Trash2,ImageOff} from 'luci
 import {Modal} from '../components/Modal';
 import type {RussianModules} from '../services/russianModules';
 
-type Props={modules:RussianModules;ids:string[];editable?:boolean;busy?:boolean;onAdd?:()=>void;onRemove?:(id:string)=>void};
+type Props={modules:RussianModules;ids:string[];editable?:boolean;publicView?:boolean;busy?:boolean;onAdd?:()=>void;onRemove?:(id:string)=>void};
 function PrivateImage({modules,id,enabled=true,full=false}:{modules:RussianModules;id:string;enabled?:boolean;full?:boolean}){
  const [state,setState]=useState<{url:string;error:boolean}>({url:'',error:false}),[retry,setRetry]=useState(0);
  useEffect(()=>{
@@ -26,7 +26,7 @@ function PhotoCard({modules,id,index,editable,busy,onOpen,onRemove,rail}:{module
   <span className="stage-portfolio-number" aria-hidden="true">{String(index+1).padStart(2,'0')}</span>
  </div>;
 }
-export function StagePortfolio({modules,ids,editable=false,busy=false,onAdd,onRemove}:Props){
+export function StagePortfolio({modules,ids,editable=false,publicView=false,busy=false,onAdd,onRemove}:Props){
  const [rail,setRail]=useState<HTMLDivElement|null>(null),[active,setActive]=useState(0),[view,setView]=useState<string|null>(null);
  const previous=useRef(ids),touch=useRef<{x:number;y:number}|null>(null),trigger=useRef<HTMLElement|null>(null);
  const add=editable&&ids.length<5,slides=ids.length+(add?1:0),current=view?ids.indexOf(view):-1;
@@ -51,7 +51,7 @@ export function StagePortfolio({modules,ids,editable=false,busy=false,onAdd,onRe
  function step(delta:number){const id=ids[current+delta];if(id){setView(id);go(current+delta);}}
  function sync(){if(!rail)return;const left=rail.getBoundingClientRect().left;let nearest=0,distance=Infinity;Array.from(rail.children).forEach((el,i)=>{const d=Math.abs(el.getBoundingClientRect().left-left);if(d<distance){distance=d;nearest=i;}});setActive(nearest);}
  return <section className="stage-portfolio" aria-label="Спортивное портфолио">
-  <header className="stage-portfolio-head"><div><h3>Спортивное портфолио</h3><p>Твой спорт. Твои моменты.</p></div><span className="stage-portfolio-count">{ids.length}/5</span></header>
+  <header className="stage-portfolio-head"><div><h3>Спортивное портфолио</h3><p>{publicView?'Спортивные моменты':'Твой спорт. Твои моменты.'}</p></div><span className="stage-portfolio-count">{publicView?ids.length+' фото':ids.length+'/5'}</span></header>
   {slides>0?<><div ref={setRail} className="stage-portfolio-rail" onScroll={sync} aria-label="Карусель фотографий" tabIndex={0} onKeyDown={e=>{if(e.target!==e.currentTarget)return;if(e.key==='ArrowRight'||e.key==='ArrowLeft'){e.preventDefault();go(Math.max(0,Math.min(slides-1,active+(e.key==='ArrowRight'?1:-1))));}}}>
    {ids.map((id,index)=><PhotoCard key={id} modules={modules} id={id} index={index} rail={rail} editable={editable} busy={busy} onOpen={()=>{trigger.current=document.activeElement instanceof HTMLElement?document.activeElement:null;setView(id);}} onRemove={()=>onRemove?.(id)}/>)}
    {add&&<button type="button" className="stage-portfolio-card stage-portfolio-add" disabled={busy} onClick={onAdd}><span className="stage-portfolio-add-icon"><ImagePlus size={27}/></span><strong>Добавить фото</strong><small>{ids.length?'Ещё один спортивный момент':'Начни свою историю'}</small><span className="stage-portfolio-add-format">JPEG · PNG · WebP</span></button>}

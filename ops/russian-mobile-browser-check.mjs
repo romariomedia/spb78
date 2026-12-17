@@ -23,6 +23,8 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0;
+  const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
+  let otherProfiles=[],otherReads=0;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
@@ -73,7 +75,9 @@ try{
     }
     case '/friends/list':data={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};break;
     case '/matches/state':data={likedUserIds:[],matchIds:[]};break;
-    case '/profiles/discover':case '/profiles/related':data={profiles:[]};break;
+    case '/profiles/discover':assert.equal(body().city,'khb');data={profiles:otherProfiles};break;
+    case '/profiles/related':data={profiles:otherProfiles.filter(p=>body().ids.includes(p.id))};break;
+    case '/images/read/'+otherPhoto:otherReads++;if(!otherProfiles.some(p=>p.portfolioAssetIds?.includes(otherPhoto))){await route.fulfill({status:404,json:{error:'MEDIA_NOT_FOUND'}});return;}await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/chats/direct/list':data={chats:[]};break;
     case '/notifications/list':data={notifications:[]};break;
     case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
@@ -247,6 +251,35 @@ try{
    await nav.getByRole('button',{name:'Люди',exact:true}).click();
    await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
    await check('people');
+   const publicCandidate={id:otherId,name:'Тестовый Партнёр',sports:['Бег'],bio:'Спортивный профиль для проверки',age:29,publicConsentVersion:version,portfolioAssetIds:[otherPhoto]};
+   otherProfiles=[publicCandidate];
+   const peopleSection=page.locator('section.sb-people');
+   await peopleSection.getByRole('button',{name:'Обновить',exact:true}).first().click();
+   const candidate=page.getByRole('article',{name:'Анкета: Тестовый Партнёр'});
+   await candidate.waitFor();assert.equal(otherReads,0);
+   await candidate.getByRole('button',{name:'Анкета',exact:true}).click();
+   const details=page.getByLabel('Подробная анкета');
+   const publicGallery=details.getByRole('region',{name:'Спортивное портфолио'});
+   await publicGallery.waitFor();
+   await page.waitForFunction(()=>{const img=document.querySelector('[aria-label="Подробная анкета"] .stage-portfolio-card img');return img?.complete&&img.naturalWidth===64;});
+   assert.ok(otherReads>=1);
+   assert.equal(await publicGallery.getByRole('button',{name:'Убрать фото'}).count(),0);
+   assert.equal(await publicGallery.getByRole('button',{name:'Добавить фото'}).count(),0);
+   await publicGallery.getByRole('button',{name:'Открыть фото 1'}).click();
+   const publicViewer=page.getByRole('dialog',{name:'Спортивное портфолио'});
+   await publicViewer.waitFor();
+   await publicViewer.getByRole('button',{name:'Закрыть'}).click();
+   await publicViewer.waitFor({state:'hidden'});
+   await check('people-portfolio');
+   // The next public profile response omits portfolio references after consent revocation.
+   otherProfiles=[{...publicCandidate,portfolioAssetIds:undefined}];
+   await peopleSection.getByRole('button',{name:'Обновить',exact:true}).first().click();
+   await publicGallery.waitFor({state:'detached'});
+   const previousReads=otherReads;
+   await candidate.getByRole('button',{name:'Анкета',exact:true}).click();
+   assert.equal(await publicGallery.count(),0);assert.equal(otherReads,previousReads);
+   await candidate.getByRole('button',{name:'Пропустить',exact:true}).click();
+   await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
    await nav.getByRole('button',{name:'Активность',exact:true}).click();
    await page.getByText('Нет тренировок',{exact:true}).waitFor();
    await check('activity');
@@ -261,7 +294,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, people, chat, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, people, chat, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }
