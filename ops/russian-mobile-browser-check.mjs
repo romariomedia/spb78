@@ -91,12 +91,12 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
       const r=n.getBoundingClientRect(),p=el.getBoundingClientRect();
-      if(!r.width||n.closest('.sb-chat-filters,.sb-people-filters,.sb-activity-chips,[hidden]'))return false;
+      if(!r.width||n.closest('.stage-portfolio-rail,.sb-chat-filters,.sb-people-filters,.sb-activity-chips,[hidden]'))return false;
       return r.right>p.right+2||r.left<p.left-2||n.scrollWidth>n.clientWidth+3&&n instanceof HTMLElement&&getComputedStyle(n).overflowX==='visible';
      }).slice(0,16).map(n=>({tag:n.tagName,cls:typeof n.className==='string'?n.className:'svg',text:n.textContent?.trim().slice(0,70),width:Math.round(n.getBoundingClientRect().width),client:n.clientWidth,scroll:n.scrollWidth,wrap:getComputedStyle(n).flexWrap,display:getComputedStyle(n).display}))
     }));
@@ -145,14 +145,23 @@ try{
    await page.getByRole('alert').filter({hasText:'Выберите фото JPEG, PNG или WebP'}).waitFor();
    assert.equal(portfolioUploads,0);assert.equal(photoWrites,1);
    await portfolioInput.setInputFiles({name:'portfolio.png',mimeType:'image/png',buffer:png});
-   await page.waitForFunction(()=>{const img=document.querySelector('.stage-photo-grid img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
+   await page.waitForFunction(()=>{const img=document.querySelector('.stage-portfolio-rail img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
    assert.equal(portfolioUploads,1);assert.equal(photoWrites,2);assert.deepEqual(photos.portfolioAssetIds,[portfolioAsset]);assert.equal(photos.avatarAssetId,asset);
    await check('profile-portfolio');
+   const rail=page.getByLabel('Карусель фотографий');
+   const card=rail.locator('[data-photo-id]').first();
+   const rect=await card.boundingBox();assert.ok(rect&&rect.width>=190&&Math.abs(rect.width/rect.height-.8)<.03,'Portrait portfolio card geometry');
+   assert.ok(await rail.evaluate(el=>el.scrollWidth>el.clientWidth),'Portfolio must scroll within its rail');
+   await rail.getByRole('button',{name:'Открыть фото 1'}).click();
+   const viewer=page.getByRole('dialog',{name:'Спортивное портфолио'});
+   await viewer.waitFor();await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Фото в полном размере"]');return img?.complete&&img.naturalWidth===64;});
+   assert.equal(await viewer.getByRole('button',{name:'Следующее фото'}).isEnabled(),false);
+   await viewer.getByRole('button',{name:'Закрыть'}).click();await viewer.waitFor({state:'hidden'});
    page.once('dialog',d=>void d.accept());
    await page.getByRole('button',{name:'Убрать фото',exact:true}).click();
    await page.getByText('Фото убрано из профиля.',{exact:true}).waitFor();
    assert.equal(photoWrites,3);assert.deepEqual(photos.portfolioAssetIds,[]);assert.equal(photos.avatarAssetId,asset);
-   assert.equal(await page.locator('.stage-photo-grid img').count(),0);
+   assert.equal(await page.locator('.stage-portfolio-rail img').count(),0);
    await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Изменения сохранены.',{exact:true}).waitFor();assert.equal(profile.bio,'Проверка адаптации профиля');
@@ -166,6 +175,7 @@ try{
    let publish=composer.getByRole('button',{name:'Опубликовать',exact:true});
    assert.equal(await publish.isEnabled(),false);
    await composer.getByRole('checkbox').check();
+   await publish.waitFor();await page.waitForFunction(()=>{const el=document.querySelector('[role=dialog][aria-label="Новая запись"]');if(!el)return false;const r=el.getBoundingClientRect();return r.left>=-1&&r.right<=innerWidth+1&&getComputedStyle(el).opacity==='1';});
    await check('feed-composer');
    await publish.click();
    await composer.waitFor({state:'hidden'});

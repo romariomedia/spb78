@@ -1,5 +1,6 @@
 import { backLayers, useBackLayer } from '../hooks/useMobileNavigation';
 import React, { useEffect } from 'react';
+import {createPortal} from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { triggerHapticImpact } from '../services/native';
@@ -13,6 +14,8 @@ interface ModalProps {
   footer?: React.ReactNode;
   variant?: 'elite';
   maxWidth?: 'sm' | 'md' | 'lg' | 'xl' | 'admin';
+  portal?: boolean;
+  fullScreenOnMobile?: boolean;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -23,7 +26,7 @@ export const Modal: React.FC<ModalProps> = ({
   children,
   footer,
   variant,
-  maxWidth = 'md'
+  maxWidth = 'md', portal = false, fullScreenOnMobile = false
 }) => {
   useBackLayer(isOpen, onClose);
   useEffect(() => {
@@ -57,10 +60,10 @@ export const Modal: React.FC<ModalProps> = ({
     onClose();
   };
 
-  return (
+  const content = (
     <AnimatePresence>
       {isOpen && (
-        <div className={`fixed inset-0 flex items-center justify-center overflow-y-auto ${isAdminLayout ? 'z-[100] p-0 sm:p-2 lg:p-3' : 'z-50 p-2 sm:p-4 lg:p-6'}`}>
+        <div className={`fixed inset-0 flex items-center justify-center overflow-y-auto ${portal?'sb-stage-modal-overlay ':''}${fullScreenOnMobile?'sb-stage-modal-fullscreen ':''}${isAdminLayout ? 'z-[100] p-0 sm:p-2 lg:p-3' : 'z-50 p-2 sm:p-4 lg:p-6'}`}>
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -111,4 +114,5 @@ export const Modal: React.FC<ModalProps> = ({
       )}
     </AnimatePresence>
   );
+  return portal ? createPortal(content, document.body) : content;
 };
