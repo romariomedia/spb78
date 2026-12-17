@@ -138,3 +138,30 @@
 html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));}
 .stage-portfolio-card{scroll-margin-block:12px;}
 .stage-portfolio-remove,.stage-portfolio-open,.stage-portfolio-controls button{scroll-margin-block:12px;}
+
+/* Invitation-first onboarding, using the existing SportBuddy theme. */
+.stage-match-invitation,.stage-match-catalog,.stage-match-options,.stage-match-inbox{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;width:100%;max-width:100%;}
+.stage-match-invitation{padding:12px;border:1px solid var(--line);border-radius:16px;background:var(--surface);}
+.stage-match-invitation h3{font-size:17px;font-weight:850;line-height:1.3;}
+.stage-match-invitation p,.stage-match-invitation small{font-size:12px;line-height:1.5;overflow-wrap:anywhere;white-space:normal;}
+.stage-match-invitation small{display:flex;align-items:flex-start;gap:6px;color:var(--sb-elite-muted);}
+.stage-match-invitation small svg{flex:none;}
+.stage-match-invitation .stage-match-option{display:grid;grid-template-columns:30px minmax(0,1fr) 18px;align-items:center;text-align:left;gap:10px;padding:13px 10px;min-height:64px;border:1px solid color-mix(in srgb,var(--accent) 45%,var(--line));border-radius:14px;background:color-mix(in srgb,var(--accent) 5%,var(--bg));white-space:normal;}
+.stage-match-option>svg:first-child{color:var(--accent);}
+.stage-match-option>span{display:grid;gap:3px;min-width:0;}
+.stage-match-option strong{font-size:14px;line-height:1.3;overflow-wrap:anywhere;}
+.stage-match-invitation .stage-match-decline{background:transparent;color:var(--sb-elite-muted);border-color:var(--line);font-size:13px;}
+.stage-match-invitation>.sb-elite-action,.stage-match-invitation>.sb-profile-outline{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;width:100%;white-space:normal;}
+.stage-match-state,.stage-match-place-current{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:10px;padding:10px;border-radius:12px;border:1px solid var(--line);}
+.stage-match-state.is-accepted,.stage-match-place-current{border-color:color-mix(in srgb,var(--accent) 50%,var(--line));}
+.stage-match-state.is-accepted>svg,.stage-match-place-current>svg{color:var(--accent);}
+.stage-match-state strong,.stage-match-place-current strong{font-size:14px;}
+.stage-match-catalog-results{display:grid;gap:8px;min-width:0;}
+.stage-match-catalog-list{display:grid;gap:8px;max-height:360px;overflow:auto;overscroll-behavior:contain;}
+.stage-match-catalog-item{display:grid;gap:6px;padding:12px;border:1px solid var(--line);border-radius:12px;min-width:0;}
+.stage-match-catalog-item>strong{font-size:14px;overflow-wrap:anywhere;}
+.stage-match-catalog-item>button{width:100%;white-space:normal;}
+.stage-match-catalog input{min-width:0;width:100%;}
+.stage-match-invitation button{scroll-margin-block:12px;}
+.stage-match-inbox>article{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;}
+.sb-people-match-row:has(.stage-match-invitation){display:grid;grid-template-columns:minmax(0,1fr);}

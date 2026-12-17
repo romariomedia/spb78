@@ -56,7 +56,7 @@ export function StageWorkspace({account,modules,nativeLifecycle,nativePush,onLog
   if((section==='messages'||section==='people')&&(directGuard.pending||directGuard.busy))return;
   // Do not silently remount an editor or an active conversation.
   if(['messages','people','business','trainerOwn','trainerBookings','economy','sportId','city','notifications'].includes(section)&&!window.confirm('Открыть уведомление? Несохранённые изменения текущего раздела могут быть потеряны.'))return;
-  const next=pushAction.kind==='event_new'||pushAction.kind==='event_changed'||pushAction.kind==='event_cancelled'?'city':pushAction.kind==='training_new'||pushAction.kind==='training_changed'||pushAction.kind==='training_cancelled'?'activity':pushAction.kind==='friend_request'||pushAction.kind==='friend_accepted'?'people':pushAction.kind==='match'?'notifications':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
+  const next=pushAction.kind==='event_new'||pushAction.kind==='event_changed'||pushAction.kind==='event_cancelled'?'city':pushAction.kind==='training_new'||pushAction.kind==='training_changed'||pushAction.kind==='training_cancelled'?'activity':pushAction.kind==='friend_request'||pushAction.kind==='friend_accepted'||pushAction.kind==='match'?'people':pushAction.kind==='trainer_booking'?'trainerBookings':'messages';
   if(next==='activity'&&section==='activity'&&(activityGuard.busy||activityGuard.dirty&&!window.confirm('Покинуть тренировку без сохранения черновика?')))return;
   if(next===section&&!canLeaveDirect())return;
   if(!navigate(next))return;

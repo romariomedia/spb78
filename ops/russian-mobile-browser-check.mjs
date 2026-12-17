@@ -24,7 +24,8 @@ try{
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0;
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
-  let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true;
+  let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true,invite=null,matchCatalogLoads=[];
+  const inviteVersion='12345678-1234-1234-1234-123456789025';
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
   const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
@@ -84,16 +85,17 @@ try{
      data=graph;break;
     }
     case '/matches/state':data={likedUserIds:likedIds,matchIds};break;
+    case '/matches/invitations':if(req.method()==='POST'){const input=body();assert.equal(input.targetUserId,otherId);assert.equal(input.version,inviteVersion);assert.ok(invite);if(input.operation==='leisure'){assert.equal(invite.status,'choice');invite={...invite,status:'pending',kind:'leisure',inviterId:uid};}else throw Error('Unexpected invitation action');data={invitation:invite};}else data={invitations:invite?[invite]:[]};break;
     case '/matches/mutate':{
      const input=body();assert.equal(input.targetUserId,otherId);assert.equal(input.operation,'like');matchAttempts++;
      if(limitMatch){await route.fulfill({status:409,json:{error:'SOCIAL_MATCH_LIMIT'}});return;}
-     const isNewMatch=!matchIds.includes(otherId);likedIds=[otherId];matchIds=[otherId];data={likedUserIds:likedIds,matchIds,isLiked:true,isMatch:true,isNewMatch};break;
+     const isNewMatch=!matchIds.includes(otherId);likedIds=[otherId];matchIds=[otherId];if(isNewMatch)invite={targetUserId:otherId,version:inviteVersion,status:'choice',kind:null,inviterId:null,place:null};data={likedUserIds:likedIds,matchIds,isLiked:true,isMatch:true,isNewMatch};break;
     }
     case '/profiles/discover':assert.equal(body().city,'khb');data={profiles:otherProfiles};break;
     case '/profiles/related':data={profiles:otherProfiles.filter(p=>body().ids.includes(p.id))};break;
     case '/images/read/'+otherPhoto:otherReads++;if(!otherProfiles.some(p=>p.portfolioAssetIds?.includes(otherPhoto))){await route.fulfill({status:404,json:{error:'MEDIA_NOT_FOUND'}});return;}await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/chats/direct/list':data={chats:directMessages.length?[{chatId:directId,targetUserId:otherId,updatedAt:directMessages[0].createdAt,unreadCount:0,isFriend:false,isMatch:true,isTrainer:false,lastMessage:directMessages[0]}]:[]};break;
-    case '/chats/direct/history':assert.equal(body().targetUserId,otherId);assert.ok(matchIds.includes(otherId));data={chatId:directId,messages:directMessages,nextCursor:null};break;
+    case '/chats/direct/history':assert.equal(body().targetUserId,otherId);assert.ok(matchIds.includes(otherId)&&invite.status==='accepted');data={chatId:directId,messages:directMessages,nextCursor:null};break;
     case '/chats/direct/typing-status':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:false};break;
     case '/chats/direct/typing':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:body().typing};break;
     case '/chats/direct/send':{
@@ -109,6 +111,7 @@ try{
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
     case '/places/list':data={authoritative:true,items:[],nextCursor:null};break;
+    case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
     default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
@@ -316,6 +319,11 @@ try{
    await matchDialog.waitFor();
    await matchDialog.getByText('ВЗАИМНОЕ СОВПАДЕНИЕ',{exact:true}).waitFor();
    assert.equal(matchAttempts,2);assert.deepEqual(matchIds,[otherId]);
+   assert.equal(await matchDialog.getByRole('button',{name:'Начать общение',exact:true}).count(),0);
+   await matchDialog.getByRole('button',{name:'Пригласить на тренировку',exact:false}).waitFor();
+   await matchDialog.getByRole('button',{name:'Пригласить на активный отдых',exact:false}).click();
+   await matchDialog.getByText('Приглашение отправлено',{exact:true}).waitFor();
+   assert.equal(invite.status,'pending');assert.equal(invite.kind,'leisure');assert.equal(matchCatalogLoads.length,0);
    await matchDialog.getByRole('button',{name:'Продолжить поиск',exact:true}).click();
    await matchDialog.waitFor({state:'hidden'});
    const peopleNav=page.getByRole('navigation',{name:'Раздел Люди'});
@@ -332,6 +340,16 @@ try{
    await page.waitForFunction(()=>!document.body.textContent.includes('Отправленные заявки (1)'));
    assert.deepEqual(graph.friendRequestsSent,[]);
    await peopleNav.getByRole('button',{name:/Совпадения/}).click();
+   assert.equal(await matchRow.getByRole('button',{name:'Начать общение',exact:true}).count(),0);
+   invite={...invite,status:'accepted'}; // second participant accepts; two-account SQL test enforces this server-side
+   await peopleSection.getByRole('button',{name:'Обновить',exact:true}).first().click();
+   await matchRow.getByText('Приглашение принято',{exact:true}).waitFor();
+   await matchRow.getByRole('button',{name:'Подобрать место',exact:true}).click();
+   for(const [label,kind] of [['Места активного отдыха','destination'],['Катки','rink'],['Спортивные события','event']]){
+    await matchRow.getByRole('button',{name:label,exact:true}).click();
+    await matchRow.getByText('В этом городе пока нет опубликованных вариантов в этой категории.',{exact:true}).waitFor();
+    assert.equal(matchCatalogLoads.at(-1),kind);
+   }
    await matchRow.getByRole('button',{name:'Начать общение',exact:true}).click();
    await page.getByLabel('История переписки').waitFor();
    await page.getByLabel('Сообщение',{exact:true}).fill('Контрольное личное сообщение');

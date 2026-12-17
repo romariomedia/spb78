@@ -1,5 +1,6 @@
 import { motion, useMotionValue, useTransform, useReducedMotion } from 'framer-motion';
 import { ArrowRight, Check, ChevronRight, Dumbbell, Heart, Info, Lock, Map, MapPin, Radar, RefreshCw, Users, X, Star } from 'lucide-react';
+import type {ReactNode} from 'react';
 import type { UserProfile } from '../lib/types';
 import { AvatarImage } from './AvatarImage';
 import { LivePhoto } from './LivePhoto';
@@ -78,14 +79,14 @@ export function EliteMatches({user,allUsers,loading,onSearch,onOpen,onChat,isPre
   return <EliteMatchesView matches={visibleMatches(user,allUsers)} loading={loading} onSearch={onSearch} onOpen={onOpen} onChat={onChat} isPremium={isPremium} image={m=>avatarUrl(m.avatar,160)}/>;
 }
 export type PeoplePreview={id:string;name:string;sports:string[];avatar?:string;locationName?:string;totalWorkouts?:number;dailyMedalStreak?:number;subscriptionPlan?:string};
-export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSearch,onOpen,onChat,isPremium,image,busy=false}:{matches:T[];loading:boolean;onSearch:()=>void;onOpen:(u:T)=>void;onChat:(u:T)=>void;isPremium:boolean;image:(u:T)=>string|undefined;busy?:boolean}){
+export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSearch,onOpen,onChat,isPremium,image,busy=false,renderAction}:{matches:T[];loading:boolean;onSearch:()=>void;onOpen:(u:T)=>void;onChat:(u:T)=>void;isPremium:boolean;image:(u:T)=>string|undefined;busy?:boolean;renderAction?:(u:T)=>ReactNode}){
   return <section className="sb-people-matches">
     <div className="sb-elite-card sb-people-match-intro"><Heart size={24} aria-hidden/><div><h2 className="sb-elite-heading">Совпадения</h2><p>Взаимные симпатии — повод для совместной тренировки.</p></div></div>
     {!matches.length&&!loading&&<ElitePeopleEmpty title="Пока нет доступных совпадений" description="Продолжи знакомиться со спортсменами своего города." action="Продолжить поиск" onAction={onSearch}/>}
     {loading&&<p role="status" className="sb-people-note">Загружаем анкеты…</p>}
     {matches.map(m=><article key={m.id} className="sb-elite-card sb-people-match-row">
       <button className="sb-people-person" type="button" disabled={busy} onClick={()=>onOpen(m)}><AvatarImage src={image(m)} alt="" className="sb-people-avatar"/><span><strong>{m.name}</strong><small>{m.sports.slice(0,3).join(' · ')||'Спортсмен'}</small></span><ChevronRight size={18} aria-hidden/></button>
-      <button type="button" className="sb-elite-action" disabled={busy} onClick={()=>onChat(m)}>{isPremium?<ArrowRight size={16} aria-hidden/>:<Lock size={16} aria-hidden/>} Начать общение</button>
+      {renderAction?renderAction(m):<button type="button" className="sb-elite-action" disabled={busy} onClick={()=>onChat(m)}>{isPremium?<ArrowRight size={16} aria-hidden/>:<Lock size={16} aria-hidden/>} Начать общение</button>}
     </article>)}
   </section>;
 }
@@ -93,7 +94,7 @@ export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSea
 export function EliteMatchContent({user,match,isPremium}: {user:UserProfile|null;match:UserProfile;isPremium:boolean}) {
   return <EliteMatchView user={user?{...user,avatar:avatarUrl(user.avatar,240)}:null} match={{...match,avatar:avatarUrl(match.avatar,240)}} isPremium={isPremium}/>;
 }
-export function EliteMatchView({user,match,isPremium}:{user:PeoplePreview|null;match:PeoplePreview;isPremium:boolean}){
+export function EliteMatchView({user,match,isPremium,invitationFirst=false}:{user:PeoplePreview|null;match:PeoplePreview;isPremium:boolean;invitationFirst?:boolean}){
   const sports=sharedSports(user?.sports||[],match.sports);
   return <div className="sb-people-match-content">
     <div className="sb-match-portraits">
@@ -104,7 +105,7 @@ export function EliteMatchView({user,match,isPremium}:{user:PeoplePreview|null;m
     <span className="sb-people-match-badge"><Check size={15} aria-hidden/> ВЗАИМНОЕ СОВПАДЕНИЕ</span>
     <h2>{match.name}</h2>
     {sports.length>0&&<><p>Общие дисциплины</p><div className="sb-people-sports">{sports.map(s=><span key={s}>{s}</span>)}</div></>}
-    <div className="sb-elite-card sb-match-safety"><Dumbbell size={22} aria-hidden/><div><strong>Знакомства только на тренировках</strong><p>{MATCH_SAFETY_REMINDER}</p></div></div>
-    {!isPremium&&<p className="sb-people-note"><Lock size={15} aria-hidden/> Переписка доступна с Premium.</p>}
+    <div className="sb-elite-card sb-match-safety"><Dumbbell size={22} aria-hidden/><div><strong>{invitationFirst?'Первая встреча в общественном месте':'Знакомства только на тренировках'}</strong><p>{invitationFirst?'Выбирайте открытые спортивные площадки, катки, места отдыха или события. Договаривайтесь только по взаимному согласию.':MATCH_SAFETY_REMINDER}</p></div></div>
+    {!isPremium&&!invitationFirst&&<p className="sb-people-note"><Lock size={15} aria-hidden/> Переписка доступна с Premium.</p>}
   </div>;
 }
