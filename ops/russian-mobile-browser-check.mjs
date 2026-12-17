@@ -172,9 +172,12 @@ try{
    await viewer.getByRole('button',{name:'Следующее фото'}).click();
    await viewer.getByText('Фото 2 из 2',{exact:true}).waitFor();
    await viewer.getByRole('button',{name:'Закрыть'}).click();await viewer.waitFor({state:'hidden'});
-   await rail.locator('[data-photo-id]').nth(1).getByRole('button',{name:'Убрать фото'}).click({trial:true});
+   const secondRemove=rail.locator('[data-photo-id]').nth(1).getByRole('button',{name:'Убрать фото'});
+   await secondRemove.click({trial:true});
+   const removeHit=await secondRemove.evaluate(el=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));});
+   assert.ok(removeHit,'Selected photo action must not be hidden by fixed navigation');
    page.once('dialog',d=>void d.accept());
-   await rail.locator('[data-photo-id]').nth(1).getByRole('button',{name:'Убрать фото'}).click();
+   await secondRemove.click();
    await page.waitForFunction(()=>document.querySelectorAll('.stage-portfolio-rail [data-photo-id]').length===1);
    assert.equal(photoWrites,4);assert.deepEqual(photos.portfolioAssetIds,[portfolioAsset]);
    page.once('dialog',d=>void d.accept());

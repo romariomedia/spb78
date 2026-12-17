@@ -34,7 +34,20 @@ export function StagePortfolio({modules,ids,editable=false,busy=false,onAdd,onRe
  const go=(index:number,instant=false)=>{const el=rail?.children.item(index) as HTMLElement|null;if(!rail||!el)return;rail.scrollTo({left:rail.scrollLeft+el.getBoundingClientRect().left-rail.getBoundingClientRect().left,behavior:instant||window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});};
  useEffect(()=>{const old=previous.current;previous.current=ids;if(!rail)return;const next=ids.findIndex(id=>!old.includes(id));if(next>=0&&editable)go(next);},[ids,rail,editable]);
  useEffect(()=>{if(view&&!ids.includes(view))setView(null);},[ids,view]);
- function close(){setView(null);requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));}
+ function close(){
+  const selected=current>=0?rail?.children.item(current) as HTMLElement|null:null;
+  setView(null);
+  requestAnimationFrame(()=>{
+   const focus=selected?.querySelector<HTMLButtonElement>('.stage-portfolio-open')??trigger.current;
+   if(!focus?.isConnected)return;
+   if(selected){
+    // Fixed navigation is not part of the browser's visible scroll rectangle.
+    // Restore the selected portrait into the unobstructed area before focusing.
+    selected.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+   }
+   focus.focus({preventScroll:true});
+  });
+ }
  function step(delta:number){const id=ids[current+delta];if(id){setView(id);go(current+delta);}}
  function sync(){if(!rail)return;const left=rail.getBoundingClientRect().left;let nearest=0,distance=Infinity;Array.from(rail.children).forEach((el,i)=>{const d=Math.abs(el.getBoundingClientRect().left-left);if(d<distance){distance=d;nearest=i;}});setActive(nearest);}
  return <section className="stage-portfolio" aria-label="Спортивное портфолио">

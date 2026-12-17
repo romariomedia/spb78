@@ -133,3 +133,8 @@
  .sb-stage-modal-fullscreen .stage-portfolio-viewer{height:100%;min-height:0;grid-template-rows:minmax(0,1fr) auto;}
  .sb-stage-modal-fullscreen .stage-portfolio-viewer-image{height:100%;min-height:0;}
 }
+
+/* Account for fixed mobile navigation when restoring focus or scrolling to a control. */
+html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px));scroll-padding-bottom:calc(100px + env(safe-area-inset-bottom,0px));}
+.stage-portfolio-card{scroll-margin-block:12px;}
+.stage-portfolio-remove,.stage-portfolio-open,.stage-portfolio-controls button{scroll-margin-block:12px;}
