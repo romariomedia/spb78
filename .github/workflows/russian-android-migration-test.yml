@@ -29,7 +29,7 @@ jobs:
     timeout-minutes: 35
     env:
       SB78_MIGRATION_ANDROID_TEST: 'yes'
-      SB78_MIGRATION_ANDROID_NETWORK: ${{ inputs.network || (github.event_name == 'push' && github.event.head_commit.message == 'Build isolated VPN APK with adaptive profile and media feedback' && 'vpn') || 'offline' }}
+      SB78_MIGRATION_ANDROID_NETWORK: ${{ inputs.network || (github.event_name == 'push' && github.event.head_commit.message == 'Build isolated VPN APK with ES2020 compatible media feedback' && 'vpn') || 'offline' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -77,7 +77,7 @@ jobs:
           sha256sum internal-apk/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: INTERNAL-sportbuddy78-migration-${{ inputs.network || (github.event_name == 'push' && github.event.head_commit.message == 'Build isolated VPN APK with adaptive profile and media feedback' && 'vpn') || 'offline' }}
+          name: INTERNAL-sportbuddy78-migration-${{ inputs.network || (github.event_name == 'push' && github.event.head_commit.message == 'Build isolated VPN APK with ES2020 compatible media feedback' && 'vpn') || 'offline' }}
           path: internal-apk/*.apk
           retention-days: 7
           if-no-files-found: error

@@ -12,7 +12,7 @@ export class RussianClientError extends Error{
    MEDIA_NOT_FOUND:'Фотография недоступна. Обновите профиль.',
    DEVICE_TEST_BUSY:'Тестовый сервер занят. Повторите немного позже.'
   };
-  super(Object.hasOwn(media,code)?media[code]:status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');
+  super(Object.prototype.hasOwnProperty.call(media,code)?media[code]:status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');
  }
 }
 export function createRussianSessionTransport({session,request}:{session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
