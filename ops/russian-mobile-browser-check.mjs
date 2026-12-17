@@ -24,7 +24,9 @@ try{
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0;
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
-  let otherProfiles=[],otherReads=0;
+  let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true;
+  let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
+  const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set();
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
@@ -73,12 +75,32 @@ try{
      else throw Error('Unexpected feed operation');
      break;
     }
-    case '/friends/list':data={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};break;
-    case '/matches/state':data={likedUserIds:[],matchIds:[]};break;
+    case '/friends/list':data=graph;break;
+    case '/friends/mutate':{
+     const input=body();assert.equal(input.targetUserId,otherId);
+     if(input.operation==='send')graph={...graph,friendRequestsSent:[otherId]};
+     else if(input.operation==='cancel')graph={...graph,friendRequestsSent:[]};
+     else throw Error('Unexpected friend operation');
+     data=graph;break;
+    }
+    case '/matches/state':data={likedUserIds:likedIds,matchIds};break;
+    case '/matches/mutate':{
+     const input=body();assert.equal(input.targetUserId,otherId);assert.equal(input.operation,'like');matchAttempts++;
+     if(limitMatch){await route.fulfill({status:409,json:{error:'SOCIAL_MATCH_LIMIT'}});return;}
+     const isNewMatch=!matchIds.includes(otherId);likedIds=[otherId];matchIds=[otherId];data={likedUserIds:likedIds,matchIds,isLiked:true,isMatch:true,isNewMatch};break;
+    }
     case '/profiles/discover':assert.equal(body().city,'khb');data={profiles:otherProfiles};break;
     case '/profiles/related':data={profiles:otherProfiles.filter(p=>body().ids.includes(p.id))};break;
     case '/images/read/'+otherPhoto:otherReads++;if(!otherProfiles.some(p=>p.portfolioAssetIds?.includes(otherPhoto))){await route.fulfill({status:404,json:{error:'MEDIA_NOT_FOUND'}});return;}await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
-    case '/chats/direct/list':data={chats:[]};break;
+    case '/chats/direct/list':data={chats:directMessages.length?[{chatId:directId,targetUserId:otherId,updatedAt:directMessages[0].createdAt,unreadCount:0,isFriend:false,isMatch:true,isTrainer:false,lastMessage:directMessages[0]}]:[]};break;
+    case '/chats/direct/history':assert.equal(body().targetUserId,otherId);assert.ok(matchIds.includes(otherId));data={chatId:directId,messages:directMessages,nextCursor:null};break;
+    case '/chats/direct/typing-status':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:false};break;
+    case '/chats/direct/typing':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:body().typing};break;
+    case '/chats/direct/send':{
+     const input=body();assert.equal(input.targetUserId,otherId);assert.ok(matchIds.includes(otherId));assert.ok(input.requestId);assert.equal(input.text,'Контрольное личное сообщение');
+     if(!sendRequests.has(input.requestId)){sendRequests.add(input.requestId);directMessages.unshift({id:'dm_'+'b'.repeat(64),senderId:uid,text:input.text,createdAt:new Date().toISOString(),deletedAt:null,readAt:null,replyToId:null});}
+     data={chatId:directId,message:directMessages[0]};break;
+    }
     case '/notifications/list':data={notifications:[]};break;
     case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
@@ -280,6 +302,43 @@ try{
    assert.equal(await publicGallery.count(),0);assert.equal(otherReads,previousReads);
    await candidate.getByRole('button',{name:'Пропустить',exact:true}).click();
    await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
+   // A rejected quota request must leave the candidate visible and must not manufacture a match.
+   await peopleSection.getByRole('button',{name:'Обновить',exact:true}).first().click();
+   await candidate.waitFor();
+   await candidate.getByRole('button',{name:'Симпатия',exact:true}).click();
+   await page.getByRole('alert').filter({hasText:'5 за 7 дней'}).waitFor();
+   assert.equal(matchAttempts,1);assert.deepEqual(matchIds,[]);assert.ok(await candidate.isVisible());
+   limitMatch=false;
+   await candidate.getByRole('button',{name:'Симпатия',exact:true}).click();
+   const matchDialog=page.getByRole('dialog',{name:'ВЫ НА ОДНОЙ ВОЛНЕ!'});
+   await matchDialog.waitFor();
+   await matchDialog.getByText('ВЗАИМНОЕ СОВПАДЕНИЕ',{exact:true}).waitFor();
+   assert.equal(matchAttempts,2);assert.deepEqual(matchIds,[otherId]);
+   await matchDialog.getByRole('button',{name:'Продолжить поиск',exact:true}).click();
+   await matchDialog.waitFor({state:'hidden'});
+   const peopleNav=page.getByRole('navigation',{name:'Раздел Люди'});
+   await peopleNav.getByRole('button',{name:/Совпадения/}).click();
+   const matchRow=page.locator('.sb-people-match-row').filter({hasText:'Тестовый Партнёр'});
+   await matchRow.waitFor();await matchRow.getByRole('button',{name:/Тестовый Партнёр/}).click();
+   const opened=page.locator('article').filter({has:page.getByRole('button',{name:'Закрыть анкету',exact:true})});
+   await opened.getByRole('button',{name:'Добавить в друзья',exact:true}).click();
+   await page.waitForFunction(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='Добавить в друзья');return b?.disabled;});
+   assert.deepEqual(graph.friendRequestsSent,[otherId]);
+   await peopleNav.getByRole('button',{name:/Друзья/}).click();
+   await page.getByText('Отправленные заявки (1)',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Отменить',exact:true}).click();
+   await page.waitForFunction(()=>!document.body.textContent.includes('Отправленные заявки (1)'));
+   assert.deepEqual(graph.friendRequestsSent,[]);
+   await peopleNav.getByRole('button',{name:/Совпадения/}).click();
+   await matchRow.getByRole('button',{name:'Начать общение',exact:true}).click();
+   await page.getByLabel('История переписки').waitFor();
+   await page.getByLabel('Сообщение',{exact:true}).fill('Контрольное личное сообщение');
+   await page.getByRole('button',{name:'Отправить сообщение',exact:true}).click();
+   await page.getByLabel('История переписки').getByText('Контрольное личное сообщение',{exact:true}).waitFor();
+   assert.equal(sendRequests.size,1);assert.equal(directMessages.length,1);
+   await check('direct-conversation');
+   await page.getByRole('button',{name:'Назад к списку чатов'}).click();
+   await page.locator('.sb-chat-search').waitFor();
    await nav.getByRole('button',{name:'Активность',exact:true}).click();
    await page.getByText('Нет тренировок',{exact:true}).waitFor();
    await check('activity');
@@ -294,7 +353,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, people, chat, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }
