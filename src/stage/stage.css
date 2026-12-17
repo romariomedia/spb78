@@ -71,3 +71,14 @@
 .stage-consent-actions svg{flex:none;}
 .stage-consent .stage-consent-note{color:var(--sb-elite-muted);font-size:12px;}
 @media(max-width:400px){.stage-profile .sb-profile-nav button{flex-direction:column;gap:3px;font-size:10px;padding:5px 2px;}.stage-profile .stage-profile-editor,.stage-profile .stage-profile-photos{padding:12px;}}
+
+/* Explicit mobile editor tracks; do not rely on utility generation in stage. */
+.stage-profile-editor,.stage-profile-editor fieldset,.stage-profile-editor label:not(.check){width:100%;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr);}
+.stage-profile-editor label>*,.stage-profile-editor fieldset>*,.stage-profile-editor legend{min-width:0;max-width:100%;overflow-wrap:anywhere;}
+.stage-profile-editor input[type=date]{display:block;min-inline-size:0;max-inline-size:100%;width:100%;}
+.stage-profile-editor .stage-profile-sports{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%;}
+.stage-profile-editor .stage-profile-sports button{flex:0 1 auto;min-width:0;max-width:100%;white-space:normal;overflow-wrap:anywhere;font-size:13px;}
+.stage-profile-editor .check{white-space:normal;overflow-wrap:anywhere;}
+.stage-profile-editor .check input{flex:0 0 22px;}
+.stage-profile .stage-photo-grid{min-width:0;}
+.stage-profile .stage-photo-grid>*{min-width:0;max-width:100%;}

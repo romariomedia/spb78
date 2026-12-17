@@ -67,7 +67,19 @@ try{
   const nav=page.getByRole('navigation',{name:'Основная навигация'});
   const check=async label=>{
    await page.evaluate(async()=>{await document.fonts.ready;});
-   const geometry=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,overflow:[...document.querySelectorAll('.stage-content,.stage-profile-editor,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav')].filter(el=>el.getBoundingClientRect().right>innerWidth+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>el.className)}));
+   const geometry=await page.evaluate(()=>{
+    const vw=document.documentElement.clientWidth;
+    const selectors='.stage-content,.stage-profile-editor,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav';
+    const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
+     cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
+     children:[...el.querySelectorAll('*')].filter(n=>{
+      const r=n.getBoundingClientRect(),p=el.getBoundingClientRect();
+      if(!r.width||n.closest('.sb-chat-filters,.sb-people-filters,.sb-activity-chips,[hidden]'))return false;
+      return r.right>p.right+2||r.left<p.left-2||n.scrollWidth>n.clientWidth+3&&n instanceof HTMLElement&&getComputedStyle(n).overflowX==='visible';
+     }).slice(0,16).map(n=>({tag:n.tagName,cls:typeof n.className==='string'?n.className:'svg',text:n.textContent?.trim().slice(0,70),width:Math.round(n.getBoundingClientRect().width),client:n.clientWidth,scroll:n.scrollWidth,wrap:getComputedStyle(n).flexWrap,display:getComputedStyle(n).display}))
+    }));
+    return {viewport:vw,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,overflow};
+   });
    await page.screenshot({path:join(out,width+'-'+label+'.png'),fullPage:true});
    assert.ok(geometry.scroll<=geometry.viewport+2&&geometry.body<=geometry.viewport+2&&!geometry.overflow.length,label+' overflow: '+JSON.stringify(geometry));
   };
