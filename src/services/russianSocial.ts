@@ -6,6 +6,16 @@ export {FEED_RETENTION_DAYS,FEED_RETENTION_NOTICE};
 import {FEED_PUBLICATION_CONSENT_VERSION} from '../../shared/feed-publication.js';
 import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION} from '../../shared/public-consent-policy.js';
 import {object,string,identifier,boolean,number,count,timestamp,array,uniqueIds,safePhoto,invalidSocial,type RussianClientOptions} from './russianSocialValues';
+export type MatchInvitation={targetUserId:string;version:string;status:'choice'|'pending'|'accepted'|'declined';kind:'training'|'leisure'|null;inviterId:string|null;place:{kind:'venue'|'destination'|'rink'|'event';id:string;city:'spb'|'khb';title:string;address:string;suggestedBy:string}|null};
+export type MatchInvitationAction={operation:'training'|'leisure'|'accept'|'decline'}|{operation:'place';kind:'venue'|'destination'|'rink'|'event';placeId:string;city:'spb'|'khb'};
+function matchInvitation(v:unknown,uid:string):MatchInvitation{
+ const r=object(v),targetUserId=identifier(r.targetUserId),version=uuid(r.version),status=r.status,kind=r.kind,inviterId=r.inviterId===null?null:identifier(r.inviterId);
+ if(targetUserId===uid||status!=='choice'&&status!=='pending'&&status!=='accepted'&&status!=='declined'||kind!==null&&kind!=='training'&&kind!=='leisure'||inviterId!==null&&inviterId!==uid&&inviterId!==targetUserId)throw invalidSocial();
+ if((kind===null)!==(inviterId===null)||status==='choice'&&kind!==null||(status==='pending'||status==='accepted')&&kind===null)throw invalidSocial();
+ let place:MatchInvitation['place']=null;
+ if(r.place!==null){const p=object(r.place);if(status!=='accepted'||(p.kind!=='venue'&&p.kind!=='destination'&&p.kind!=='rink'&&p.kind!=='event')||p.city!=='spb'&&p.city!=='khb'||kind==='training'&&p.kind!=='venue'||kind==='leisure'&&p.kind==='venue')throw invalidSocial();const id=string(p.id,180),suggestedBy=identifier(p.suggestedBy);if(!/^[A-Za-z0-9_:-]+$/.test(id)||suggestedBy!==uid&&suggestedBy!==targetUserId)throw invalidSocial();place={kind:p.kind,id,city:p.city,title:string(p.title,180),address:string(p.address,300,true),suggestedBy};}
+ return {targetUserId,version,status,kind,inviterId,place};
+}
 export type ProfilePatch={bio?:string;sports?:string[];trainingLevel?:''|'beginner'|'amateur'|'advanced'|'pro';trainingTimes?:('morning'|'day'|'evening'|'weekend')[];activeLooking?:boolean;themeAccent?:string;themeSurface?:string;cityId?:'spb'|'khb';districtId?:string;birthDate?:string;hideBirthDate?:boolean;phone?:string;hidePhone?:boolean};
 const editable=['bio','sports','trainingLevel','trainingTimes','activeLooking','themeAccent','themeSurface','cityId','districtId','birthDate','hideBirthDate','phone','hidePhone'] as const;
 const groups=new Set<string>(PUBLIC_CONSENT_GROUP_IDS);
@@ -135,6 +145,8 @@ export function createRussianSocialClient(options:RussianClientOptions){
   async mutateFriend(operation:'send'|'accept'|'decline'|'cancel'|'remove',targetUserId:string,signal?:AbortSignal){
    if(!['send','accept','decline','cancel','remove'].includes(operation))throw invalidSocial();return friends(await send('/friends/mutate',{operation,targetUserId:target(targetUserId)},signal));
   },
+  async invitations(signal?:AbortSignal){const r=await get('/matches/invitations',signal),items=array(r.invitations,10000,v=>matchInvitation(v,uid));if(new Set(items.map(x=>x.targetUserId)).size!==items.length)throw invalidSocial();return items;},
+  async invitation(id:string,version:string,action:MatchInvitationAction,signal?:AbortSignal){const r=await send('/matches/invitations',{targetUserId:target(id),version:uuid(version),...action},signal),item=matchInvitation(r.invitation,uid);if(item.targetUserId!==id||item.version!==version)throw invalidSocial();return item;},
   async matchState(signal?:AbortSignal){const r=await get('/matches/state',signal);return {likedUserIds:uniqueIds(r.likedUserIds),matchIds:uniqueIds(r.matchIds)};},
   async match(operation:'like'|'remove',targetUserId:string,signal?:AbortSignal){
    if(!['like','remove'].includes(operation))throw invalidSocial();

@@ -13,6 +13,8 @@ export function createRussianDirectChatService({pool,now=Date.now}){
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[JSON.stringify(['friends',...pair])]);
    const {rows:users}=await db.query('SELECT id,status,raw_profile FROM sb78.users WHERE id=ANY($1::varchar[]) ORDER BY id COLLATE "C" FOR UPDATE',[pair]);
    if(users.length!==2||users.some(u=>u.status!=='active'||u.raw_profile?.isSuspended===true||u.raw_profile?.blockedUserIds?.includes?.(u.id===uid?target:uid)))throw fail('SOCIAL_ACCESS_DENIED',403);
+   // A new active match must complete its invitation before any direct chat access.
+   if((await db.query("SELECT 1 FROM sb78.match_pairs WHERE first_user_id=$1 AND second_user_id=$2 AND active AND invitation_status IS NOT NULL AND invitation_status<>'accepted'",pair)).rowCount)throw fail('SOCIAL_INVITATION_REQUIRED',409);
    const {rowCount}=await db.query('SELECT 1 FROM sb78.friendships WHERE (user_id=$1 AND friend_user_id=$2) OR (user_id=$2 AND friend_user_id=$1)',pair);
    if(rowCount!==2&&!(await db.query('SELECT 1 FROM sb78.match_pairs WHERE first_user_id=$1 AND second_user_id=$2 AND active',pair)).rowCount){
     const booking=await db.query("SELECT 1 FROM sb78.trainer_bookings WHERE status='accepted' AND chat_id=$3 AND ((trainer_user_id=$1 AND client_user_id=$2) OR (trainer_user_id=$2 AND client_user_id=$1))",[...pair,id]);
@@ -85,6 +87,7 @@ export function createRussianDirectChatService({pool,now=Date.now}){
     LEFT JOIN sb78.friendships g ON g.user_id=v.id AND g.friend_user_id=$1
     WHERE ((f.user_id IS NOT NULL AND g.user_id IS NOT NULL) OR EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id))) OR EXISTS(SELECT 1 FROM sb78.trainer_bookings b WHERE b.status='accepted' AND b.chat_id=c.id AND ((b.trainer_user_id=u.id AND b.client_user_id=v.id) OR (b.trainer_user_id=v.id AND b.client_user_id=u.id)))) AND c.kind='direct' AND u.status='active' AND v.status='active'
     AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND v.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
+    AND NOT EXISTS(SELECT 1 FROM sb78.match_pairs p WHERE p.active AND p.invitation_status IS NOT NULL AND p.invitation_status<>'accepted' AND ((p.first_user_id=u.id AND p.second_user_id=v.id) OR (p.first_user_id=v.id AND p.second_user_id=u.id)))
     AND NOT COALESCE((u.raw_profile->'blockedUserIds') ? v.id,false) AND NOT COALESCE((v.raw_profile->'blockedUserIds') ? u.id,false)
     ORDER BY c.updated_at DESC,c.id DESC LIMIT 100)
     SELECT c.*,

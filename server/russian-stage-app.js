@@ -203,6 +203,8 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   const subject=async req=>(await account(tokenFrom(req))).uid;
   app.get('/matches/state',async(req,res)=>res.json(await matches.list(await subject(req))));
   app.post('/matches/mutate',async(req,res)=>res.json(await matches.mutate(await subject(req),req.body)));
+  app.get('/matches/invitations',async(req,res)=>res.json(await matches.invitations(await subject(req))));
+  app.post('/matches/invitations',async(req,res)=>res.json(await matches.invitation(await subject(req),req.body)));
  }
  if(pushDevices){
   const subject=async req=>(await account(tokenFrom(req))).uid;

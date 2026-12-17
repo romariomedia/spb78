@@ -53,6 +53,17 @@ try{
  assert.equal(jobs.rowCount,2);
  for(let i=0;i<100&&await worker.runOnce();i++){}
  assert.equal(delivered.filter(e=>e.kind==='match').length,0);
+ const fresh=(await matches.invitations(a)).invitations[0];
+ assert.equal(fresh.status,'choice');assert.equal(fresh.targetUserId,b);
+ await assert.rejects(chats.history(a,{targetUserId:b}),{code:'SOCIAL_INVITATION_REQUIRED'});
+ await assert.rejects(chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Must not send'}),{code:'SOCIAL_INVITATION_REQUIRED'});
+ await assert.rejects(matches.invitation(c,{targetUserId:a,version:fresh.version,operation:'accept'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ const proposed=(await matches.invitation(a,{targetUserId:b,version:fresh.version,operation:'training'})).invitation;
+ assert.equal(proposed.status,'pending');assert.equal(proposed.inviterId,a);
+ await assert.rejects(matches.invitation(a,{targetUserId:b,version:fresh.version,operation:'accept'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await assert.rejects(chats.history(b,{targetUserId:a}),{code:'SOCIAL_INVITATION_REQUIRED'});
+ assert.equal((await matches.invitation(b,{targetUserId:a,version:fresh.version,operation:'accept'})).invitation.status,'accepted');
+ assert.equal((await matches.invitations(a)).invitations[0].status,'accepted');
  await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Synthetic match message'});
  assert.equal((await chats.list(b)).chats.length,1);
  await matches.mutate(a,{targetUserId:b,operation:'remove'});
@@ -64,6 +75,11 @@ try{
  assert.deepEqual((await inbox.notifications(c)).notifications,[]);
  clock+=8*86400000;
  assert.equal((await like(c,a)).isNewMatch,true);
+ const second=(await matches.invitations(c)).invitations[0];
+ await matches.invitation(c,{targetUserId:a,version:second.version,operation:'leisure'});
+ await matches.invitation(a,{targetUserId:c,version:second.version,operation:'decline'});
+ assert.equal((await matches.invitations(c)).invitations[0].status,'declined');
+ await assert.rejects(chats.history(c,{targetUserId:a}),{code:'SOCIAL_INVITATION_REQUIRED'});
  for(let i=0;i<100&&await worker.runOnce();i++){}
  const matchEvents=delivered.filter(e=>e.kind==='match');
  assert.equal(matchEvents.length,2);
