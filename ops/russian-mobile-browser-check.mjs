@@ -7,7 +7,7 @@ import {PUBLIC_DISSEMINATION_VERSION as version} from '../shared/public-consent-
 const {chromium}=await import(pathToFileURL(join(process.env.SB78_PLAYWRIGHT_DIR,'node_modules/playwright/index.mjs')).href);
 const origin='http://127.0.0.1:4173',out='mobile-browser-results';
 await mkdir(out,{recursive:true});
-const uid='12345678-1234-1234-1234-123456789012',asset='12345678-1234-1234-1234-123456789013';
+const uid='12345678-1234-1234-1234-123456789012',asset='12345678-1234-1234-1234-123456789013',portfolioAsset='12345678-1234-1234-1234-123456789014';
 const jpeg=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).jpeg().toBuffer();
 const png=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).png().toBuffer();
 const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z';
@@ -19,7 +19,7 @@ try{
  for(const width of [320,360,412]){
   const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   const page=await context.newPage();page.setDefaultTimeout(12000);
-  const errors=[],unknown=[];let grants=0,uploads=0;
+  const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
@@ -42,8 +42,10 @@ try{
      if(input.operation==='revoke')consent={active:false,version,groups:[],grantedAt:launch,revokedAt:until};
      data={ok:true,version,consent};break;
     }
-    case '/images/profile':if(req.method()==='POST'){assert.equal(body().revision,photos.revision);photos={...body(),revision:photos.revision+1};}data=photos;break;
+    case '/images/profile':if(req.method()==='POST'){assert.equal(body().revision,photos.revision);photoWrites++;photos={...body(),revision:photos.revision+1};}data=photos;break;
     case '/images/upload/avatar':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);uploads++;data={id:asset,purpose:'avatar',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/upload/portfolio':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);portfolioUploads++;data={id:portfolioAsset,purpose:'portfolio',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/sport-id/state':data=sport;break;
     case '/premium/state':data=premium;break;
@@ -62,7 +64,7 @@ try{
     case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
     default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
    }
-   await route.fulfill({status:path==='/images/upload/avatar'?201:200,json:data});
+   await route.fulfill({status:path.startsWith('/images/upload/')?201:200,json:data});
   });
   const nav=page.getByRole('navigation',{name:'Основная навигация'});
   const check=async label=>{
@@ -109,7 +111,23 @@ try{
    await page.getByRole('button',{name:'Отозвать согласие',exact:true}).click();
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await page.locator('.stage-profile input[type=file]').first().setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
-   await page.getByText('Фото сохранено.',{exact:true}).waitFor();assert.equal(uploads,1);
+   await page.getByText('Фото сохранено.',{exact:true}).waitFor();assert.equal(uploads,1);assert.equal(photoWrites,1);assert.equal(photos.avatarAssetId,asset);
+   const avatarPhoto=page.locator('.stage-photo-row img');
+   await page.waitForFunction(()=>{const img=document.querySelector('.stage-photo-row img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
+   assert.ok(await avatarPhoto.isVisible());
+   const portfolioInput=page.locator('.stage-profile input[type=file]').nth(1);
+   await portfolioInput.setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('invalid')});
+   await page.getByRole('alert').filter({hasText:'Выберите фото JPEG, PNG или WebP'}).waitFor();
+   assert.equal(portfolioUploads,0);assert.equal(photoWrites,1);
+   await portfolioInput.setInputFiles({name:'portfolio.png',mimeType:'image/png',buffer:png});
+   await page.waitForFunction(()=>{const img=document.querySelector('.stage-photo-grid img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
+   assert.equal(portfolioUploads,1);assert.equal(photoWrites,2);assert.deepEqual(photos.portfolioAssetIds,[portfolioAsset]);assert.equal(photos.avatarAssetId,asset);
+   await check('profile-portfolio');
+   page.once('dialog',d=>void d.accept());
+   await page.getByRole('button',{name:'Убрать фото',exact:true}).click();
+   await page.getByText('Фото убрано из профиля.',{exact:true}).waitFor();
+   assert.equal(photoWrites,3);assert.deepEqual(photos.portfolioAssetIds,[]);assert.equal(photos.avatarAssetId,asset);
+   assert.equal(await page.locator('.stage-photo-grid img').count(),0);
    await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Изменения сохранены.',{exact:true}).waitFor();assert.equal(profile.bio,'Проверка адаптации профиля');
@@ -133,7 +151,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload, profile save, people, chat, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, people, chat, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }
