@@ -1,0 +1,10 @@
+# SportBuddy78 — product experience acceptance
+2026-12-17. Applies to every feature and release in the migration branch. Targets, not completed acceptance.
+
+- Preserve the approved premium visual identity, existing assets, typography, navigation, city-specific labels and user theme. Compare reference screens on real devices, not just asset hashes.
+- Every visible primary action must work end to end through the authorized Russian API, or be explicitly unavailable with a clear explanation. Never simulate success or populate fictional activity. Empty, loading, offline, retryable and denied states must be distinguishable in Russian.
+- Prioritize fast launch and useful first content; defer hidden sections, bound concurrent requests, paginate history, cache only safe scoped data. Do not retry non-idempotent mutations blindly. Preserve drafts and scroll position where safe. No expensive new always-on service without measured benefit.
+- Login/recovery, profile and permissions, city switching, feed/photo/video, people/matches, chat, training, places/events, Sport ID, RUN/BIKE, premium/BOX and B2B each require a real acceptance scenario, including invalid input, lost network, expired session and slow server. Do not conflate an implemented route with a functional screen.
+- Test on actual Android with low-memory device, Wi-Fi/mobile network, background/foreground transitions, denied permissions, large text and touch targets. Verify account isolation, GPS controls, uploads and media retention. Prevent accidental duplicate actions; no hidden costs or misleading payment status.
+- Before a public release, no known critical/high security failures, no unresolved blockers in the advertised core flows, restore and rollback checked, representative performance measured; owner reviews screenshots and real behavior. Record evidence and remaining limitations.
+- Keep STAGE and production separated. No change to public release or production APK until acceptance. See ARCHITECTURE-SCALING-HANDOVER.md for resource budget and load targets.
