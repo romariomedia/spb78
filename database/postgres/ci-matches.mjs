@@ -6,6 +6,8 @@ import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianMatchService} from '../../server/russian-matches.js';
 import {createRussianDirectChatService} from '../../server/russian-direct-chats.js';
 import {createRussianSocialService} from '../../server/russian-social.js';
+import {createRussianComplaintsAdmin} from '../../server/russian-complaints.js';
+import {assertMeetingAllowed,meetingPenalty,meetingReliability} from '../../server/russian-meeting-reliability.js';
 import {seedRussianPlaces} from '../../server/russian-place-catalog.js';
 import {seedRussianCityDirectory} from '../../server/russian-city-directory.js';
 import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
@@ -114,5 +116,37 @@ try{
   assert.deepEqual((await matches.invitations(a)).invitations[0].place,next);
  }
  await assert.rejects(matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'place',kind:'event',city:'spb',placeId:draftId}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
- console.log('Match integration passed');
+ // Confirmed meeting lifecycle, review and sanctions. Real PostgreSQL, synthetic clock.
+ const admin=createRussianComplaintsAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'moderator@example.test'}:null});
+ await matches.invitation(a,{targetUserId:c,version:leisure.version,operation:'place',kind:'rink',city:'spb',placeId:rinkId});
+ const propose=()=>matches.meeting(a,{operation:'propose',id:randomUUID(),targetUserId:c,version:leisure.version,startsAt:new Date(clock+3600000).toISOString()});
+ const action=(uid,id,operation,text)=>matches.meeting(uid,{id,operation,...(text?{text}:{})});
+ const cancelled=(await propose()).meeting;
+ await assert.rejects(action(a,cancelled.id,'confirm'),{code:'SOCIAL_MEETING_CHANGED'});
+ await assert.rejects(action(b,cancelled.id,'confirm'),{code:'SOCIAL_ACCESS_DENIED'});
+ await action(c,cancelled.id,'confirm');await action(a,cancelled.id,'cancel');
+ assert.equal((await matches.meetings(c)).meetings.find(m=>m.id===cancelled.id).status,'cancelled');
+ assert.equal((await matches.meetings(c)).reliability.count,0);
+ assert.deepEqual([1,2,3,4,5].map(meetingPenalty),[0,0,7,30,30]);
+ let last;
+ for(let level=1;level<=4;level++){
+  const m=(await propose()).meeting;last=m;
+  await action(c,m.id,'confirm');
+  await assert.rejects(action(a,m.id,'report','Too early'),{code:'SOCIAL_MEETING_REPORT_WINDOW'});
+  clock=Date.parse(m.startsAt)+31*60000;await action(a,m.id,'attend');
+  await action(a,m.id,'report','Fixture: participant did not arrive.');
+  await action(a,m.id,'report','Fixture: participant did not arrive.'); // idempotency
+  const report=(await admin.list('fixture',{status:'new',limit:50})).items.find(x=>x.source==='meeting'&&x.reporterId===a&&x.targetUserId===c);
+  assert.ok(report);assert.equal((await matches.meetings(c)).reliability.count,level-1);
+  await admin.review('fixture',{reportId:report.id,revision:1,status:'reviewing',note:'Review fixture'});
+  await assert.rejects(admin.review('fixture',{reportId:report.id,revision:2,status:'resolved',note:'Premature decision'}),{code:'ADMIN_REPORT_RESPONSE_PENDING'});
+  await action(c,m.id,'respond','Fixture response for review.');
+  const detail=await admin.detail('fixture',{reportId:report.id,revision:3});assert.equal(detail.meetingResponse,'Fixture response for review.');
+  await admin.review('fixture',{reportId:report.id,revision:3,status:'resolved',note:'Confirmed by fixture moderator'});
+  const policy=(await matches.meetings(c)).reliability;assert.equal(policy.count,level);assert.equal(!!policy.blockedUntil,level>=3);
+  if(level===3){await assert.rejects(propose(),{code:'SOCIAL_MEETING_RESTRICTED'});await assert.rejects(assertMeetingAllowed(pool,c,clock),{code:'SOCIAL_MEETING_RESTRICTED'});clock+=8*86400000;}
+  if(level===4){await action(c,m.id,'appeal','Fixture appeal with new evidence.');await admin.review('fixture',{reportId:report.id,revision:5,status:'dismissed',note:'New evidence, revoke violation'});assert.equal((await matches.meetings(c)).reliability.count,3);assert.equal((await matches.meetings(c)).reliability.blockedUntil,null);}
+ }
+ assert.ok(last);assert.equal((await meetingReliability(pool,a,clock)).count,0);
+ console.log('Match and confirmed meeting reliability integration passed');
 }finally{await pool.end();}

@@ -198,7 +198,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const excerpt=r.excerpt.map(v=>{const m=obj(v);return {senderId:id(m.senderId,128),text:optionalText(m.text,1000),createdAt:date(m.createdAt),deletedAt:optionalDate(m.deletedAt)};});
    const m=r.cityModeration==null?null:obj(r.cityModeration);if(m&&((item.source!=='city'&&item.source!=='training')||typeof m.hidden!=='boolean'))throw invalid();
    const cityModeration=m?{hidden:m.hidden as boolean,revision:integer(m.revision,1,Number.MAX_SAFE_INTEGER)}:null;
-   return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),meetingResponse:optionalText(r.meetingResponse??'',500),meetingAppeal:optionalText(r.meetingAppeal??'',500),excerpt,cityModeration};
+   return {...item,details:optionalText(r.details,800),reviewNote:optionalText(r.reviewNote,500),meetingResponse:optionalText(r.meetingResponse??'',500),meetingAppeal:optionalText(r.meetingAppeal??'',500),meetingBothAttested:r.meetingBothAttested===true,excerpt,cityModeration};
   },
   async moderateCityMessage(row:ReportRow,messageRevision:number,hidden:boolean,note:string,signal?:AbortSignal){
    if((row.source!=='city'&&row.source!=='training')||!['reviewing','resolved'].includes(row.status)||typeof hidden!=='boolean'||note.trim().length<5)throw invalid();

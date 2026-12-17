@@ -61,8 +61,8 @@ export function createRussianComplaintsAdmin({pool,requireAdmin,now=Date.now}={}
     if(r.revision!==revision)throw fail('ADMIN_REPORT_STALE',409);
     await audit(db,email,'report.read',reportId,null,{revision});
     const message=r.source==='city'?(await db.query('SELECT moderation_hidden,moderation_revision FROM sb78.city_meeting_messages WHERE id=$1 AND meeting_id=$2',[r.city_message_id,r.city_meeting_id])).rows[0]:r.source==='training'?(await db.query('SELECT moderation_hidden,moderation_revision FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2',[r.training_message_id,'training_'+r.training_id])).rows[0]:null;
-    const meeting=r.source==='meeting'?(await db.query('SELECT response,appeal FROM sb78.match_meetings WHERE report_id=$1',[reportId])).rows[0]:null;
-    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note,meetingResponse:meeting?.response??'',meetingAppeal:meeting?.appeal??'',cityModeration:message?{hidden:message.moderation_hidden,revision:message.moderation_revision}:null};
+    const meeting=r.source==='meeting'?(await db.query('SELECT response,appeal,attendance,confirmed_at,starts_at FROM sb78.match_meetings WHERE report_id=$1',[reportId])).rows[0]:null;
+    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note,meetingResponse:meeting?.response??'',meetingAppeal:meeting?.appeal??'',meetingBothAttested:meeting?.attendance?.length===2,cityModeration:message?{hidden:message.moderation_hidden,revision:message.moderation_revision}:null};
    });
   },
   async moderateMessage(token,{reportId,revision,messageRevision,hidden,note}={}){

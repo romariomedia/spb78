@@ -16,6 +16,19 @@ function matchInvitation(v:unknown,uid:string):MatchInvitation{
  if(r.place!==null){const p=object(r.place);if(status!=='accepted'||(p.kind!=='venue'&&p.kind!=='destination'&&p.kind!=='rink'&&p.kind!=='event')||p.city!=='spb'&&p.city!=='khb'||kind==='training'&&p.kind!=='venue'||kind==='leisure'&&p.kind==='venue')throw invalidSocial();const id=string(p.id,180),suggestedBy=identifier(p.suggestedBy);if(!/^[A-Za-z0-9_:-]+$/.test(id)||suggestedBy!==uid&&suggestedBy!==targetUserId)throw invalidSocial();place={kind:p.kind,id,city:p.city,title:string(p.title,180),address:string(p.address,300,true),detail:string(p.detail??'',500,true),suggestedBy};}
  return {targetUserId,version,status,kind,inviterId,place};
 }
+export type MeetingAction={operation:'propose';id:string;version:string;targetUserId:string;startsAt:string}|{operation:'confirm'|'cancel'|'attend';id:string}|{operation:'report'|'respond'|'appeal';id:string;text:string};
+export type ConfirmedMeeting={id:string;version:string;targetUserId:string;proposedBy:string;place:NonNullable<MatchInvitation['place']>;startsAt:string;status:'proposed'|'confirmed'|'cancelled'|'completed'|'reported';confirmedAt:string|null;cancelledAt:string|null;cancelledBy:string|null;attended:boolean;canConfirm:boolean;canCancel:boolean;canAttend:boolean;canReport:boolean;canRespond:boolean;canAppeal:boolean;report:{status:'new'|'reviewing'|'resolved'|'dismissed';accused:boolean;response:string;appeal:string;level:number|null;decision:string}|null};
+function meetingRow(v:unknown,uid:string):ConfirmedMeeting{
+ const r=object(v),id=uuid(r.id),version=uuid(r.version),targetUserId=identifier(r.targetUserId),proposedBy=identifier(r.proposedBy),status=r.status;
+ if(targetUserId===uid||![uid,targetUserId].includes(proposedBy)||status!=='proposed'&&status!=='confirmed'&&status!=='cancelled'&&status!=='completed'&&status!=='reported')throw invalidSocial();
+ const p=object(r.place),kind=p.kind,city=p.city,suggestedBy=identifier(p.suggestedBy),placeId=string(p.id,180);
+ if(kind!=='venue'&&kind!=='destination'&&kind!=='rink'&&kind!=='event'||city!=='spb'&&city!=='khb'||![uid,targetUserId].includes(suggestedBy)||!/^[A-Za-z0-9_:-]+$/.test(placeId))throw invalidSocial();
+ const cancelledBy=r.cancelledBy===null?null:identifier(r.cancelledBy);if(cancelledBy!==null&&![uid,targetUserId].includes(cancelledBy))throw invalidSocial();
+ let report:ConfirmedMeeting['report']=null;
+ if(r.report!==null){const x=object(r.report);if(x.status!=='new'&&x.status!=='reviewing'&&x.status!=='resolved'&&x.status!=='dismissed')throw invalidSocial();report={status:x.status,accused:boolean(x.accused),response:string(x.response,500,true),appeal:string(x.appeal,500,true),level:x.level===null?null:count(x.level),decision:string(x.decision??'',500,true)};}
+ return {id,version,targetUserId,proposedBy,place:{id:placeId,kind,city,suggestedBy,title:string(p.title,180),address:string(p.address,300,true),detail:string(p.detail??'',500,true)},startsAt:timestamp(r.startsAt),status,confirmedAt:r.confirmedAt===null?null:timestamp(r.confirmedAt),cancelledAt:r.cancelledAt===null?null:timestamp(r.cancelledAt),cancelledBy,attended:boolean(r.attended),canConfirm:boolean(r.canConfirm),canCancel:boolean(r.canCancel),canAttend:boolean(r.canAttend),canReport:boolean(r.canReport),canRespond:boolean(r.canRespond),canAppeal:boolean(r.canAppeal),report};
+}
+export type MeetingReliability={count:number;blockedUntil:string|null};
 export type ProfilePatch={bio?:string;sports?:string[];trainingLevel?:''|'beginner'|'amateur'|'advanced'|'pro';trainingTimes?:('morning'|'day'|'evening'|'weekend')[];activeLooking?:boolean;themeAccent?:string;themeSurface?:string;cityId?:'spb'|'khb';districtId?:string;birthDate?:string;hideBirthDate?:boolean;phone?:string;hidePhone?:boolean};
 const editable=['bio','sports','trainingLevel','trainingTimes','activeLooking','themeAccent','themeSurface','cityId','districtId','birthDate','hideBirthDate','phone','hidePhone'] as const;
 const groups=new Set<string>(PUBLIC_CONSENT_GROUP_IDS);
@@ -145,6 +158,8 @@ export function createRussianSocialClient(options:RussianClientOptions){
   async mutateFriend(operation:'send'|'accept'|'decline'|'cancel'|'remove',targetUserId:string,signal?:AbortSignal){
    if(!['send','accept','decline','cancel','remove'].includes(operation))throw invalidSocial();return friends(await send('/friends/mutate',{operation,targetUserId:target(targetUserId)},signal));
   },
+  async meetings(signal?:AbortSignal){const r=await get('/matches/meetings',signal),items=array(r.meetings,100,v=>meetingRow(v,uid)),p=object(r.reliability);return {meetings:items,reliability:{count:count(p.count),blockedUntil:p.blockedUntil===null?null:timestamp(p.blockedUntil)} as MeetingReliability};},
+  async meeting(action:MeetingAction,signal?:AbortSignal){const r=await send('/matches/meetings',action,signal),item=meetingRow(r.meeting,uid);if(item.id!==action.id)throw invalidSocial();return item;},
   async invitations(signal?:AbortSignal){const r=await get('/matches/invitations',signal),items=array(r.invitations,10000,v=>matchInvitation(v,uid));if(new Set(items.map(x=>x.targetUserId)).size!==items.length)throw invalidSocial();return items;},
   async invitation(id:string,version:string,action:MatchInvitationAction,signal?:AbortSignal){const r=await send('/matches/invitations',{targetUserId:target(id),version:uuid(version),...action},signal),item=matchInvitation(r.invitation,uid);if(item.targetUserId!==id||item.version!==version)throw invalidSocial();return item;},
   async matchState(signal?:AbortSignal){const r=await get('/matches/state',signal);return {likedUserIds:uniqueIds(r.likedUserIds),matchIds:uniqueIds(r.matchIds)};},
