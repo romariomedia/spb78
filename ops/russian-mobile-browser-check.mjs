@@ -26,7 +26,7 @@ try{
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
   let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true;
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
-  const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set();
+  const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
@@ -98,7 +98,9 @@ try{
     case '/chats/direct/typing':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:body().typing};break;
     case '/chats/direct/send':{
      const input=body();assert.equal(input.targetUserId,otherId);assert.ok(matchIds.includes(otherId));assert.ok(input.requestId);assert.equal(input.text,'Контрольное личное сообщение');
+     sendAttempts.push(input.requestId);
      if(!sendRequests.has(input.requestId)){sendRequests.add(input.requestId);directMessages.unshift({id:'dm_'+'b'.repeat(64),senderId:uid,text:input.text,createdAt:new Date().toISOString(),deletedAt:null,readAt:null,replyToId:null});}
+     if(loseSendResponse){loseSendResponse=false;await route.abort('failed');return;}
      data={chatId:directId,message:directMessages[0]};break;
     }
     case '/notifications/list':data={notifications:[]};break;
@@ -334,8 +336,15 @@ try{
    await page.getByLabel('История переписки').waitFor();
    await page.getByLabel('Сообщение',{exact:true}).fill('Контрольное личное сообщение');
    await page.getByRole('button',{name:'Отправить сообщение',exact:true}).click();
+   const retry=page.getByRole('button',{name:'Повторить отправку',exact:true});
+   await retry.waitFor();assert.equal(sendRequests.size,1);assert.equal(directMessages.length,1);
+   assert.equal(await page.getByLabel('Сообщение',{exact:true}).isEnabled(),false);
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
+   await retry.waitFor();assert.equal(await page.getByLabel('Сообщение',{exact:true}).inputValue(),'Контрольное личное сообщение');
+   await retry.click();
    await page.getByLabel('История переписки').getByText('Контрольное личное сообщение',{exact:true}).waitFor();
    assert.equal(sendRequests.size,1);assert.equal(directMessages.length,1);
+   assert.equal(sendAttempts.length,2);assert.equal(sendAttempts[0],sendAttempts[1]);
    await check('direct-conversation');
    await page.getByRole('button',{name:'Назад к списку чатов'}).click();
    await page.locator('.sb-chat-search').waitFor();
@@ -353,7 +362,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }
