@@ -1,0 +1,58 @@
+name: SportBuddy78 mobile browser acceptance
+
+on:
+  push:
+    branches: [migration/russian-supabase-1]
+    paths:
+      - 'src/stage/**'
+      - 'src/services/**'
+      - 'src/components/**'
+      - 'src/index.css'
+      - 'shared/**'
+      - 'package*.json'
+      - 'vite.russian-stage.config.ts'
+      - 'ops/russian-mobile-browser-check.mjs'
+      - '.github/workflows/russian-mobile-browser-acceptance.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sb78-mobile-browser-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  browser:
+    if: github.ref == 'refs/heads/migration/russian-supabase-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: node node_modules/vite/bin/vite.js build --config vite.russian-stage.config.ts
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sb78-browser" --no-save --ignore-scripts --no-audit playwright@1.56.1
+          "$RUNNER_TEMP/sb78-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Check real built UI against synthetic API fixtures
+        env:
+          SB78_PLAYWRIGHT_DIR: ${{ runner.temp }}/sb78-browser
+        run: |
+          node node_modules/vite/bin/vite.js preview --config vite.russian-stage.config.ts --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/sb78-preview.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
+          node ops/russian-mobile-browser-check.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-browser-acceptance-screens
+          path: mobile-browser-results/
+          retention-days: 7
+          if-no-files-found: warn

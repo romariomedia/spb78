@@ -1,0 +1,129 @@
+import assert from 'node:assert/strict';
+import {mkdir} from 'node:fs/promises';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import sharp from 'sharp';
+import {PUBLIC_DISSEMINATION_VERSION as version} from '../shared/public-consent-policy.js';
+const {chromium}=await import(pathToFileURL(join(process.env.SB78_PLAYWRIGHT_DIR,'node_modules/playwright/index.mjs')).href);
+const origin='http://127.0.0.1:4173',out='mobile-browser-results';
+await mkdir(out,{recursive:true});
+const uid='12345678-1234-1234-1234-123456789012',asset='12345678-1234-1234-1234-123456789013';
+const jpeg=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).jpeg().toBuffer();
+const png=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).png().toBuffer();
+const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z';
+const premium={active:true,betaFree:false,subscriptionPlan:'premium',premiumUntil:until,effectiveUntil:until,betaEndsAt:launch,checkoutAvailable:false,pricingRevision:1,plans:[{plan:'monthly',days:30,rubles:790,amount:'790.00',currency:'RUB'},{plan:'yearly',days:365,rubles:5900,amount:'5900.00',currency:'RUB'}]};
+const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience:0,declaredAchievements:[],rankVerification:'declared',levelLabel:'Начинающий',publicEnabled:false,publicSlug:''},progress:{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false},medals:0,totalWorkouts:0,premiumUntil:null};
+const browser=await chromium.launch({headless:true});
+let failures=0;
+try{
+ for(const width of [320,360,412]){
+  const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const page=await context.newPage();page.setDefaultTimeout(12000);
+  const errors=[],unknown=[];let grants=0,uploads=0;
+  let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
+  let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
+  let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',async route=>{
+   const req=route.request(),u=new URL(req.url());
+   if(u.origin!==origin){await route.abort();return;}
+   if(!u.pathname.startsWith('/stage-api/')){await route.continue();return;}
+   const path=u.pathname.slice('/stage-api'.length);
+   const body=()=>req.postDataJSON();
+   let data;
+   switch(path){
+    case '/auth/login':data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;
+    case '/auth/me':data={uid,name:profile.name,city:profile.cityId==='khb'?'Хабаровск':'Санкт-Петербург'};break;
+    case '/profile/me':data={profile};break;
+    case '/profile/update':profile={...profile,...body().updates};data={profile};break;
+    case '/profile/consent':{
+     const input=body();
+     if(input.operation==='grant'){assert.equal(input.confirmed,true);assert.equal(input.version,version);grants++;consent={active:true,version,groups:input.groups,grantedAt:launch,revokedAt:''};}
+     if(input.operation==='revoke')consent={active:false,version,groups:[],grantedAt:launch,revokedAt:until};
+     data={ok:true,version,consent};break;
+    }
+    case '/images/profile':if(req.method()==='POST'){assert.equal(body().revision,photos.revision);photos={...body(),revision:photos.revision+1};}data=photos;break;
+    case '/images/upload/avatar':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);uploads++;data={id:asset,purpose:'avatar',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
+    case '/sport-id/state':data=sport;break;
+    case '/premium/state':data=premium;break;
+    case '/feed/list':data={posts:[],nextCursor:null,retentionDays:30};break;
+    case '/friends/list':data={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};break;
+    case '/matches/state':data={likedUserIds:[],matchIds:[]};break;
+    case '/profiles/discover':case '/profiles/related':data={profiles:[]};break;
+    case '/chats/direct/list':data={chats:[]};break;
+    case '/notifications/list':data={notifications:[]};break;
+    case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
+    case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
+    case '/trainings/inbox':data={groups:[],hasMore:false};break;
+    case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
+    case '/places/list':data={authoritative:true,items:[],nextCursor:null};break;
+    case '/partners/feed':data={visible:false,partners:[]};break;
+    case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
+    default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
+   }
+   await route.fulfill({status:path==='/images/upload/avatar'?201:200,json:data});
+  });
+  const nav=page.getByRole('navigation',{name:'Основная навигация'});
+  const check=async label=>{
+   await page.evaluate(async()=>{await document.fonts.ready;});
+   const geometry=await page.evaluate(()=>({viewport:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,overflow:[...document.querySelectorAll('.stage-content,.stage-profile-editor,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav')].filter(el=>el.getBoundingClientRect().right>innerWidth+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>el.className)}));
+   await page.screenshot({path:join(out,width+'-'+label+'.png'),fullPage:true});
+   assert.ok(geometry.scroll<=geometry.viewport+2&&geometry.body<=geometry.viewport+2&&!geometry.overflow.length,label+' overflow: '+JSON.stringify(geometry));
+  };
+  try{
+   await page.goto(origin);
+   await page.locator('input[type=email]').fill('fixture@example.test');
+   await page.locator('input[type=password]').fill('Fixture123456');
+   await check('login');
+   await page.getByRole('button',{name:'Войти',exact:true}).click();
+   await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+   await check('feed');
+   await nav.getByRole('button',{name:'Профиль',exact:true}).click();
+   await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
+   await check('profile');
+   await page.getByRole('button',{name:'Настройки',exact:true}).click();
+   await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
+   await check('profile-edit');
+   const choices=page.locator('.stage-consent-option input');
+   assert.equal(await choices.count(),7);assert.equal(await page.locator('.stage-consent-option input:checked').count(),0);
+   const grant=page.getByRole('button',{name:'Включить публичный профиль'});
+   assert.equal(await grant.isEnabled(),false);
+   await choices.first().check();assert.equal(await grant.isEnabled(),false);
+   await page.locator('.stage-consent-confirm input').check();await grant.click();
+   await page.getByText('Публичный профиль включён',{exact:true}).waitFor();
+   assert.equal(grants,1);
+   await check('consent');
+   await page.getByRole('button',{name:'Отозвать согласие',exact:true}).click();
+   await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
+   await page.locator('.stage-profile input[type=file]').first().setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
+   await page.getByText('Фото сохранено.',{exact:true}).waitFor();assert.equal(uploads,1);
+   await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
+   await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+   await page.getByText('Изменения сохранены.',{exact:true}).waitFor();assert.equal(profile.bio,'Проверка адаптации профиля');
+   await page.getByRole('button',{name:'Сообщения',exact:true}).first().click();
+   await page.locator('.sb-chat-search').waitFor();
+   await check('messages');
+   await nav.getByRole('button',{name:'Люди',exact:true}).click();
+   await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
+   await check('people');
+   await nav.getByRole('button',{name:'Активность',exact:true}).click();
+   await page.getByText('Нет тренировок',{exact:true}).waitFor();
+   await check('activity');
+   await page.getByRole('button',{name:'Создать тренировку',exact:true}).click();
+   await page.getByLabel('Название',{exact:true}).waitFor();
+   await check('training-editor');
+   page.once('dialog',d=>void d.accept());
+   await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
+   await check('city');
+   await page.getByRole('button',{name:'Уведомления',exact:true}).first().click();
+   await page.getByText('Пока тихо',{exact:true}).waitFor();
+   await check('notifications');
+   assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload, profile save, people, chat, activity, city, notifications');
+  }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
+  finally{await context.close();}
+ }
+}finally{await browser.close();}
+assert.equal(failures,0,'Mobile browser acceptance failed');
