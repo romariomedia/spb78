@@ -30,7 +30,9 @@
 .stage-app,.stage-app>section{width:100%;min-width:0;max-width:100%;}
 .stage-content{width:100%;grid-template-columns:minmax(0,1fr);}
 .stage-content>*,.stage-content .panel>*,.stage-content .sb-elite-card>*,.stage-content fieldset>*,.stage-content .sb-chat>*{min-width:0;max-width:100%;}
-.stage-content .panel,.stage-content .sb-elite-card,.stage-content fieldset,.stage-content form{min-width:0;grid-template-columns:minmax(0,1fr);}
+.stage-content .panel,.stage-content fieldset,.stage-content form{min-width:0;grid-template-columns:minmax(0,1fr);}
+.stage-content .sb-elite-card{min-width:0;}
+
 .stage-content .sb-chat,.stage-content .sb-chat-search,.stage-content .sb-chat-filters,.stage-content .sb-profile-header,.stage-content .sb-profile-nav{width:100%;min-width:0;max-width:100%;}
 .stage-content .sb-chat-search{display:flex;flex-wrap:nowrap;align-items:center;}
 .stage-content .sb-chat-search input{width:0;min-width:0;flex:1 1 0;}

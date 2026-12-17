@@ -1,7 +1,19 @@
 export type RussianClientSession={uid:string;sessionId:string;accessToken:string};
 export type RussianTransport=(path:string,init:RequestInit)=>Promise<Response>;
 export class RussianClientError extends Error{
- constructor(readonly status:number,readonly code:string){super(status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');}
+ constructor(readonly status:number,readonly code:string){
+  const media:Record<string,string>={
+   MEDIA_TOO_LARGE:'Файл слишком большой. Выберите фото до 10 МБ или видео до 25 МБ.',
+   MEDIA_UNSUPPORTED_TYPE:'Этот формат не поддерживается. Для фото выберите JPEG, PNG или WebP, для видео — MP4.',
+   MEDIA_INVALID_FILE:'Не удалось обработать файл. Выберите другое фото или видео.',
+   MEDIA_UPLOAD_BUSY:'Другая загрузка ещё выполняется. Дождитесь её завершения.',
+   MEDIA_QUOTA_EXCEEDED:'Достигнут лимит загрузки медиа. Попробуйте позже.',
+   MEDIA_PROFILE_STALE:'Фотографии профиля изменились. Обновите профиль перед новой загрузкой.',
+   MEDIA_NOT_FOUND:'Фотография недоступна. Обновите профиль.',
+   DEVICE_TEST_BUSY:'Тестовый сервер занят. Повторите немного позже.'
+  };
+  super(Object.hasOwn(media,code)?media[code]:status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');
+ }
 }
 export function createRussianSessionTransport({session,request}:{session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  async function requireSession(uid:string,sessionId:string){
