@@ -3,6 +3,7 @@ import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
 import {hasPremiumAccess} from '../shared/access-policy.js';
+import {assertMeetingAllowed} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
@@ -44,6 +45,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
    const old=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1',[id])).rows[0];
    if(old){if(old.source_payload.requestFingerprint!==fingerprint)throw fail('TRAINING_REQUEST_CONFLICT',409);return {training:view(old,await members(db,id))};}
+   await assertMeetingAllowed(db,uid,now());
    if(!hasPremiumAccess({premiumUntil:u.premium_until},now()))throw fail('TRAINING_PREMIUM_REQUIRED',403);
    const start=trainingStart(d);if(start<=now())throw fail('TRAINING_INVALID_DATE');
    const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
@@ -316,6 +318,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(r.status!=='active')throw fail('TRAINING_CLOSED',409);
    if(!joined&&r.owner_user_id===uid)throw fail('TRAINING_OWNER_CANNOT_LEAVE',409);
    if(joined){
+    await assertMeetingAllowed(db,uid,now());
     if(!r.starts_at||Date.parse(r.starts_at)<=now())throw fail('TRAINING_CLOSED',409);
     if(r.organizer_type==='official'){if(r.source_payload.officialStatus!=='published')throw fail('TRAINING_CLOSED',409);}
     else {const owner=await user(db,r.owner_user_id);if((u.raw_profile?.blockedUserIds||[]).includes(owner.id)||(owner.raw_profile?.blockedUserIds||[]).includes(uid))throw fail('TRAINING_ACCESS_DENIED',403);}

@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {complaintDailyId} from './report-policy.js';
+import {reviewMeetingViolation} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const hex=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
@@ -60,7 +61,8 @@ export function createRussianComplaintsAdmin({pool,requireAdmin,now=Date.now}={}
     if(r.revision!==revision)throw fail('ADMIN_REPORT_STALE',409);
     await audit(db,email,'report.read',reportId,null,{revision});
     const message=r.source==='city'?(await db.query('SELECT moderation_hidden,moderation_revision FROM sb78.city_meeting_messages WHERE id=$1 AND meeting_id=$2',[r.city_message_id,r.city_meeting_id])).rows[0]:r.source==='training'?(await db.query('SELECT moderation_hidden,moderation_revision FROM sb78.chat_messages WHERE id=$1 AND chat_id=$2',[r.training_message_id,'training_'+r.training_id])).rows[0]:null;
-    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note,cityModeration:message?{hidden:message.moderation_hidden,revision:message.moderation_revision}:null};
+    const meeting=r.source==='meeting'?(await db.query('SELECT response,appeal FROM sb78.match_meetings WHERE report_id=$1',[reportId])).rows[0]:null;
+    return {...summary(r),details:r.details,excerpt:r.excerpt,reviewNote:r.review_note,meetingResponse:meeting?.response??'',meetingAppeal:meeting?.appeal??'',cityModeration:message?{hidden:message.moderation_hidden,revision:message.moderation_revision}:null};
    });
   },
   async moderateMessage(token,{reportId,revision,messageRevision,hidden,note}={}){
@@ -90,6 +92,7 @@ export function createRussianComplaintsAdmin({pool,requireAdmin,now=Date.now}={}
     const {rows:[r]}=await db.query('SELECT '+columns+' FROM sb78.chat_reports WHERE id=$1 FOR UPDATE',[reportId]);
     if(!r)throw fail('ADMIN_REPORT_NOT_FOUND',404);
     if(r.revision!==revision||!((r.status==='new'&&status==='reviewing')||(r.status==='reviewing'&&['resolved','dismissed'].includes(status))))throw fail('ADMIN_REPORT_STALE',409);
+    await reviewMeetingViolation(db,r,status,now());
     const {rows:[next]}=await db.query('UPDATE sb78.chat_reports SET status=$2,revision=revision+1,review_note=$3,updated_at=$4 WHERE id=$1 RETURNING '+columns,[reportId,status,reason,new Date(now())]);
     await audit(db,email,'report.review',reportId,{status:r.status,revision},{status,revision:next.revision});
     return {ok:true,report:summary(next)};

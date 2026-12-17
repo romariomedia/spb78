@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {hasPremiumAccess} from '../shared/access-policy.js';
 import {assertMatchEligible} from './match-service.js';
 import {russianPlaceVisible} from './russian-place-catalog.js';
+import {createMeetingReliability,assertMeetingAllowed} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 const profile=r=>({...r.raw_profile,name:r.display_name,gender:r.gender,avatar:r.avatar_url,premiumUntil:r.premium_until?.toISOString?.()||r.premium_until,publicDissemination:{active:r.consent_active,version:r.consent_version,groups:r.consent_groups}});
@@ -30,7 +31,7 @@ async function catalogChoice(db,uid,city,kind,id,at){
 }
 export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,matchWindowDays=7}){
  if(!Number.isInteger(freeMatchLimit)||freeMatchLimit<0||freeMatchLimit>100||!Number.isInteger(matchWindowDays)||matchWindowDays<1||matchWindowDays>365)throw Error('Invalid match policy');
- return {async list(uid){
+ return {...createMeetingReliability({pool,now}),async list(uid){
   if(!valid(uid))throw fail('SOCIAL_INVALID_INPUT');
   const {likedUserIds,matchIds}=await state(pool,uid);return {likedUserIds,matchIds};
  },async invitations(uid){
@@ -55,11 +56,11 @@ export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,ma
    let next=status,inviteKind=row.invitation_kind,by=row.invitation_by,place=row.invitation_place;
    if(operation==='training'||operation==='leisure'){
     if(status==='pending'&&by===uid&&inviteKind===operation){/* idempotent retry */}
-    else if(status==='choice'){next='pending';inviteKind=operation;by=uid;}
+    else if(status==='choice'){await assertMeetingAllowed(db,uid,now());await assertMeetingAllowed(db,target,now());next='pending';inviteKind=operation;by=uid;}
     else throw fail('SOCIAL_INVITATION_CHANGED',409);
    }else if(operation==='accept'){
     if(by===uid||!by||!['pending','accepted'].includes(status))throw fail('SOCIAL_INVITATION_CHANGED',409);
-    next='accepted';
+    if(status==='pending'){await assertMeetingAllowed(db,uid,now());await assertMeetingAllowed(db,target,now());}next='accepted';
    }else if(operation==='decline'){
     if(!['choice','pending','declined'].includes(status))throw fail('SOCIAL_INVITATION_CHANGED',409);
     next='declined';place=null;
@@ -90,6 +91,7 @@ export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,ma
     if(other.status!=='active')throw fail('SOCIAL_ACCESS_DENIED',403);
     try{assertMatchEligible(profile(me),profile(other),uid,target);}catch(e){throw fail(e.status===403?'SOCIAL_ACCESS_DENIED':'SOCIAL_MATCH_PROFILE_REQUIRED',e.status===403?403:409);}
     const before=await state(db,uid,target);
+    if(!before.isMatch){await assertMeetingAllowed(db,uid,now());await assertMeetingAllowed(db,target,now());}
     await db.query('INSERT INTO sb78.match_likes(user_id,target_user_id) VALUES($1,$2) ON CONFLICT DO NOTHING',[uid,target]);
     const mutual=(await db.query('SELECT 1 FROM sb78.match_likes WHERE user_id=$1 AND target_user_id=$2',[target,uid])).rowCount>0;
     if(mutual&&!before.isMatch){
