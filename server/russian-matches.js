@@ -24,8 +24,9 @@ async function catalogChoice(db,uid,city,kind,id,at){
   row=(await db.query("SELECT card FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 AND city=$3 AND published AND NOT archived AND ($1<>'event' OR (starts_at>$4 AND starts_at<=$5))",[kind,id,city,new Date(at),new Date(at+30*86400000)])).rows[0];
  }
  const title=row?.card?.name??row?.card?.title;
- if(typeof title!=='string'||!title.trim())throw fail('SOCIAL_INVITATION_PLACE_UNAVAILABLE',409);
- return {kind,id,city,title:title.slice(0,180),address:String(row.card.address??'').slice(0,300),suggestedBy:uid};
+ if(typeof title!=='string'||!title.trim()||kind==='venue'&&row.card.status==='restricted')throw fail('SOCIAL_INVITATION_PLACE_UNAVAILABLE',409);
+ const detail=kind==='event'?[row.card.dateKey,row.card.time,row.card.sport]:kind==='venue'?row.card.sports??[]:[row.card.format,row.card.priceText];
+ return {kind,id,city,title:title.slice(0,180),address:String(row.card.address??'').slice(0,300),detail:detail.filter(v=>typeof v==='string'&&v.trim()).join(' · ').slice(0,500),suggestedBy:uid};
 }
 export function createRussianMatchService({pool,now=Date.now,freeMatchLimit=5,matchWindowDays=7}){
  if(!Number.isInteger(freeMatchLimit)||freeMatchLimit<0||freeMatchLimit>100||!Number.isInteger(matchWindowDays)||matchWindowDays<1||matchWindowDays>365)throw Error('Invalid match policy');

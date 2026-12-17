@@ -3,7 +3,6 @@ import type {PushDestination} from '../services/russianPushDestination';
 import {districtLabel} from '../../shared/districts.js';
 import {deniedChat,rejectedSend} from './stageSendFailure';
 import {useStageVisibleRefresh} from './useStageVisibleRefresh';
-import {RussianClientError} from '../services/russianSessionTransport';
 import {EliteChatList,EliteChatConversation} from '../components/EliteChatViews';
 import {chatThreadInFilter,type ChatListFilter} from '../lib/eliteMessaging';
 import {directThread,conversationThread} from './stageChatPresentation';
@@ -168,7 +167,7 @@ export function StageCommunity({account,modules,initialMessages=false,isPremium=
     if(!current())return;setChats(list);setInvitations(invites);setMatches(relations.matchIds);setLiked(relations.likedUserIds);setNotificationUnread(notes.filter(n=>!n.readAt).length);
    }
    if(current())setRefreshError(false);
-  }catch(e){if(current()){if(e instanceof RussianClientError&&[401,403,404].includes(e.status)&&target){setMessages([]);setChatId('');setCursor(null);setHistoryDenied(true);setReportOpen(false);setReplyId(null);setDraft('');}setRefreshError(true);}}
+  }catch(e){if(current()){if(deniedChat(e)&&target){setMessages([]);setChatId('');setCursor(null);setHistoryDenied(true);setReportOpen(false);setReplyId(null);setDraft('');}setRefreshError(true);}}
   finally{outer.removeEventListener('abort',abort);if(background.current===c)background.current=null;}
  });
  const chatOwner={id:account.uid,friendIds:[...new Set([...(friends?.friendIds??[]),...chats.filter(c=>c.isFriend).map(c=>c.targetUserId)])],matchIds:[...new Set([...matches,...chats.filter(c=>c.isMatch).map(c=>c.targetUserId)])]};

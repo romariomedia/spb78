@@ -346,7 +346,7 @@ try{
    await matchRow.getByText('Приглашение принято',{exact:true}).waitFor();
    await matchRow.getByRole('button',{name:'Подобрать место',exact:true}).click();
    for(const [label,kind] of [['Места активного отдыха','destination'],['Катки','rink'],['Спортивные события','event']]){
-    await matchRow.getByRole('button',{name:label,exact:true}).click();
+    await Promise.all([page.waitForResponse(r=>r.url().endsWith('/stage-api/city/catalog')&&r.request().postDataJSON().kind===kind),matchRow.getByRole('button',{name:label,exact:true}).click()]);
     await matchRow.getByText('В этом городе пока нет опубликованных вариантов в этой категории.',{exact:true}).waitFor();
     assert.equal(matchCatalogLoads.at(-1),kind);
    }

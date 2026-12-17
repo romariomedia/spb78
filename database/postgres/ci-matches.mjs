@@ -6,6 +6,9 @@ import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianMatchService} from '../../server/russian-matches.js';
 import {createRussianDirectChatService} from '../../server/russian-direct-chats.js';
 import {createRussianSocialService} from '../../server/russian-social.js';
+import {seedRussianPlaces} from '../../server/russian-place-catalog.js';
+import {seedRussianCityDirectory} from '../../server/russian-city-directory.js';
+import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
 import {PUBLIC_DISSEMINATION_VERSION} from '../../server/public-consent.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool();
@@ -17,7 +20,7 @@ const chats=createRussianDirectChatService({pool});
 const like=(uid,targetUserId)=>matches.mutate(uid,{targetUserId});
 try{
  for(const [id,gender] of [[a,'male'],[b,'female'],[c,'female']]){
-  await pool.query("INSERT INTO sb78.users(id,display_name,gender,avatar_url,raw_profile,status) VALUES($1,'Synthetic athlete',$2,'https://example.invalid/photo.jpg',$3::jsonb,'active')",[id,gender,JSON.stringify({activeLooking:true,genderSet:true})]);
+  await pool.query("INSERT INTO sb78.users(id,display_name,gender,avatar_url,raw_profile,status) VALUES($1,'Synthetic athlete',$2,'https://example.invalid/photo.jpg',$3::jsonb,'active')",[id,gender,JSON.stringify({activeLooking:true,genderSet:true,cityId:'spb'})]);
  }
  await assert.rejects(like(a,b),{code:'SOCIAL_MATCH_PROFILE_REQUIRED'});
  for(const id of [a,b,c])await social.consent(id,{operation:'grant',confirmed:true,version:PUBLIC_DISSEMINATION_VERSION,groups:['identity','profile']});
@@ -64,6 +67,15 @@ try{
  await assert.rejects(chats.history(b,{targetUserId:a}),{code:'SOCIAL_INVITATION_REQUIRED'});
  assert.equal((await matches.invitation(b,{targetUserId:a,version:fresh.version,operation:'accept'})).invitation.status,'accepted');
  assert.equal((await matches.invitations(a)).invitations[0].status,'accepted');
+ const venueId='invite-venue-'+randomUUID(),venueCard={name:'Synthetic invitation venue',address:'Synthetic address',sports:['Футбол'],priceText:'1000',photos:['https://example.test/venue.jpg'],isPublished:true};
+ await seedRussianPlaces(pool,[{type:'venue',id:venueId,city:'spb',card:venueCard}],{apply:true});
+ const choice={operation:'place',kind:'venue',placeId:venueId,city:'spb',version:fresh.version};
+ await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,kind:'rink'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,city:'khb'}),{code:'SOCIAL_INVALID_INPUT'});
+ await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,placeId:'missing'}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
+ const shared=(await matches.invitation(a,{...choice,targetUserId:b})).invitation.place;
+ assert.equal(shared.id,venueId);assert.equal(shared.suggestedBy,a);assert.equal(shared.title,venueCard.name);
+ assert.deepEqual((await matches.invitations(b)).invitations[0].place,shared);
  await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Synthetic match message'});
  assert.equal((await chats.list(b)).chats.length,1);
  await matches.mutate(a,{targetUserId:b,operation:'remove'});
@@ -85,5 +97,22 @@ try{
  assert.equal(matchEvents.length,2);
  assert.deepEqual(matchEvents.map(e=>e.recipientUserId).sort(),[a,c].sort());
  assert.ok(matchEvents.every(e=>e.notificationId&&!e.messageId));
+ // A fresh version must not accept stale responses from the previous declined match.
+ await matches.mutate(a,{targetUserId:c,operation:'remove'});clock+=8*86400000;
+ await like(a,c);await like(c,a);
+ const leisure=(await matches.invitations(a)).invitations[0];
+ assert.notEqual(leisure.version,second.version);
+ await assert.rejects(matches.invitation(a,{targetUserId:c,version:second.version,operation:'accept'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await matches.invitation(a,{targetUserId:c,version:leisure.version,operation:'leisure'});
+ await matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'accept'});
+ const suffix=randomUUID(),date=new Date(clock+86400000).toISOString().slice(0,10),eventId='invite-event-'+suffix,rinkId='invite-rink-'+suffix,destinationId='invite-destination-'+suffix,draftId='invite-draft-'+suffix;
+ const event={id:eventId,title:'Synthetic invitation event',description:'Fixture only',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Fixture',address:'Fixture address',officialSourceUrl:'https://example.test/fixture',ticketUrl:'https://example.test/tickets',ticketVerified:true,dateKey:date,time:'19:00',startsAt:Date.parse(date+'T19:00:00+03:00'),status:'published'};
+ await seedRussianCityDirectory(pool,[{kind:'destination',city:'spb',card:{...LEISURE_CATALOG.find(x=>x.category==='destination'),id:destinationId}},{kind:'rink',city:'spb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id:rinkId}},{kind:'event',city:'spb',card:event},{kind:'event',city:'spb',card:{...event,id:draftId,status:'draft'}}],{apply:true,now:clock});
+ for(const [kind,id] of [['destination',destinationId],['rink',rinkId],['event',eventId]]){
+  const next=(await matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'place',kind,city:'spb',placeId:id})).invitation.place;
+  assert.equal(next.id,id);assert.equal(next.suggestedBy,c);
+  assert.deepEqual((await matches.invitations(a)).invitations[0].place,next);
+ }
+ await assert.rejects(matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'place',kind:'event',city:'spb',placeId:draftId}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
  console.log('Match integration passed');
 }finally{await pool.end();}
