@@ -25,6 +25,7 @@ try{
   let posts=[],comments=[],created=0;
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
   let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true,invite=null,matchCatalogLoads=[];
+  let meetingPolicy={count:1,blockedUntil:null};
   const inviteVersion='12345678-1234-1234-1234-123456789025';
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
   const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
@@ -85,6 +86,7 @@ try{
      data=graph;break;
     }
     case '/matches/state':data={likedUserIds:likedIds,matchIds};break;
+    case '/matches/meetings':data={meetings:[],reliability:meetingPolicy};break;
     case '/matches/invitations':if(req.method()==='POST'){const input=body();assert.equal(input.targetUserId,otherId);assert.equal(input.version,inviteVersion);assert.ok(invite);if(input.operation==='leisure'){assert.equal(invite.status,'choice');invite={...invite,status:'pending',kind:'leisure',inviterId:uid};}else throw Error('Unexpected invitation action');data={invitation:invite};}else data={invitations:invite?[invite]:[]};break;
     case '/matches/mutate':{
      const input=body();assert.equal(input.targetUserId,otherId);assert.equal(input.operation,'like');matchAttempts++;
@@ -278,6 +280,15 @@ try{
    await nav.getByRole('button',{name:'Люди',exact:true}).click();
    await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
    await check('people');
+   const myMeetings=page.getByRole('region',{name:'Мои встречи',exact:true});
+   await myMeetings.getByText('Первое предупреждение',{exact:true}).waitFor();
+   await myMeetings.getByRole('button',{name:'Мои встречи',exact:true}).click();
+   await myMeetings.getByText(/Ваши подтверждённые нарушения за 90 дней: 1/).waitFor();
+   await check('meeting-reliability');
+   meetingPolicy={count:0,blockedUntil:null};
+   await myMeetings.getByRole('button',{name:'Обновить встречи',exact:true}).click();
+   await myMeetings.getByText(/Ваши подтверждённые нарушения за 90 дней: 0/).waitFor();
+   await myMeetings.getByRole('button',{name:'Мои встречи',exact:true}).click();
    const publicCandidate={id:otherId,name:'Тестовый Партнёр',sports:['Бег'],bio:'Спортивный профиль для проверки',age:29,publicConsentVersion:version,portfolioAssetIds:[otherPhoto]};
    otherProfiles=[publicCandidate];
    const peopleSection=page.locator('section.sb-people');
