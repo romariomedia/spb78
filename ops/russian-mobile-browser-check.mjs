@@ -3,6 +3,7 @@ import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
+import {FEED_PUBLICATION_CONSENT_VERSION as feedVersion} from '../shared/feed-publication.js';
 import {PUBLIC_DISSEMINATION_VERSION as version} from '../shared/public-consent-policy.js';
 const {chromium}=await import(pathToFileURL(join(process.env.SB78_PLAYWRIGHT_DIR,'node_modules/playwright/index.mjs')).href);
 const origin='http://127.0.0.1:4173',out='mobile-browser-results';
@@ -19,7 +20,9 @@ try{
  for(const width of [320,360,412]){
   const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   const page=await context.newPage();page.setDefaultTimeout(12000);
-  const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0;
+  const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
+  const feedAsset='12345678-1234-1234-1234-123456789015';
+  let posts=[],comments=[],created=0;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
@@ -49,7 +52,24 @@ try{
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/sport-id/state':data=sport;break;
     case '/premium/state':data=premium;break;
-    case '/feed/list':data={posts:[],nextCursor:null,retentionDays:30};break;
+    case '/images/upload/feed-image':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);feedUploads++;data={id:feedAsset,purpose:'feed-image',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/read/'+feedAsset:feedReads++;await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
+    case '/feed/list':data={posts,nextCursor:null,retentionDays:30};break;
+    case '/feed/create':{
+     const input=body();assert.equal(profile.isVerified,true);assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);assert.equal(input.summary,true);
+     const post={id:'post_12345678-1234-1234-1234-'+String(++created).padStart(12,'0'),authorId:uid,authorName:profile.name,authorAvatar:'',authorPlan:'premium',sportTag:input.sportTag,content:input.content,createdAt:new Date().toISOString(),format:'summary',commentsCount:0,likesCount:0,likedByViewer:false,...(input.mediaAssetId?{mediaAssetId:input.mediaAssetId,mediaType:'image'}:{})};
+     if(input.mediaAssetId)assert.equal(input.mediaAssetId,feedAsset);
+     posts.unshift(post);data={ok:true,post};break;
+    }
+    case '/feed/comments':{const input=body();data={postId:input.postId,comments:comments.filter(c=>c.postId===input.postId),nextCursor:null};break;}
+    case '/feed/mutate':{
+     const input=body(),post=posts.find(p=>p.id===input.postId);assert.ok(post);
+     if(input.operation==='like'){post.likedByViewer=!post.likedByViewer;post.likesCount=post.likedByViewer?1:0;data={post,liked:post.likedByViewer};}
+     else if(input.operation==='comment'){assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);const comment={id:'comment-fixture',postId:post.id,authorId:uid,authorName:profile.name,authorAvatar:'',content:input.content,createdAt:new Date().toISOString()};comments.unshift(comment);post.commentsCount++;data={post,comment};}
+     else if(input.operation==='remove'){posts=posts.filter(p=>p.id!==post.id);comments=comments.filter(c=>c.postId!==post.id);data={ok:true};}
+     else throw Error('Unexpected feed operation');
+     break;
+    }
     case '/friends/list':data={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};break;
     case '/matches/state':data={likedUserIds:[],matchIds:[]};break;
     case '/profiles/discover':case '/profiles/related':data={profiles:[]};break;
@@ -93,6 +113,11 @@ try{
    await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await check('feed');
+   await page.locator('.sb-feed-composer-main').click();
+   const gate=page.getByRole('dialog',{name:'Публикации SportBuddy78'});
+   await gate.waitFor();assert.equal(created,0);
+   await gate.getByRole('button',{name:'Закрыть',exact:true}).click();
+   await gate.waitFor({state:'hidden'});
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
    await check('profile');
@@ -131,6 +156,58 @@ try{
    await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Изменения сохранены.',{exact:true}).waitFor();assert.equal(profile.bio,'Проверка адаптации профиля');
+   // Simulate server-side verification, not an actual client-side permission change.
+   profile={...profile,isVerified:true};
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
+   await page.getByText('Поделись своим спортивным моментом',{exact:true}).waitFor();
+   await page.locator('.sb-feed-composer-main').click();
+   let composer=page.getByRole('dialog',{name:'Новая запись'});
+   await composer.getByLabel('Текст записи').fill('Контрольная спортивная запись');
+   let publish=composer.getByRole('button',{name:'Опубликовать',exact:true});
+   assert.equal(await publish.isEnabled(),false);
+   await composer.getByRole('checkbox').check();
+   await check('feed-composer');
+   await publish.click();
+   await composer.waitFor({state:'hidden'});
+   const textPost=page.locator('article.sb-feed-post').filter({hasText:'Контрольная спортивная запись'});
+   await textPost.waitFor();assert.equal(created,1);
+   await textPost.getByRole('button',{name:'Отметить «Нравится»',exact:true}).click();
+   await textPost.getByRole('button',{name:'Убрать отметку «Нравится»',exact:true}).waitFor();
+   assert.equal(posts[0].likesCount,1);
+   await textPost.getByRole('button',{name:'Убрать отметку «Нравится»',exact:true}).click();
+   await textPost.getByRole('button',{name:'Отметить «Нравится»',exact:true}).waitFor();
+   assert.equal(posts[0].likesCount,0);
+   await textPost.getByRole('button',{name:'Комментарии',exact:true}).click();
+   await textPost.getByLabel('Текст комментария').fill('Контрольный комментарий');
+   page.once('dialog',d=>void d.accept());
+   await textPost.getByRole('button',{name:'Отправить комментарий'}).click();
+   await textPost.getByText('Контрольный комментарий',{exact:true}).waitFor();
+   assert.equal(comments.length,1);
+   await check('feed-comments');
+   await page.locator('.sb-feed-composer-main').click();
+   composer=page.getByRole('dialog',{name:'Новая запись'});
+   await composer.getByLabel('Текст записи').fill('Контрольная фотография');
+   await composer.getByLabel('Добавить фото или видео').setInputFiles({name:'feed.png',mimeType:'image/png',buffer:png});
+   await composer.getByAltText('Фото для публикации').waitFor();
+   await composer.getByRole('checkbox').check();
+   await check('feed-photo-preview');
+   await composer.getByRole('button',{name:'Опубликовать',exact:true}).click();
+   await composer.waitFor({state:'hidden'});
+   const photoPost=page.locator('article.sb-feed-post').filter({hasText:'Контрольная фотография'});
+   await photoPost.waitFor();assert.equal(feedUploads,1);assert.equal(feedReads,0);
+   await photoPost.getByRole('button',{name:'Показать фото',exact:true}).click();
+   await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Фото публикации"]');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
+   assert.equal(feedReads,1);
+   await check('feed-photo');
+   page.once('dialog',d=>void d.accept());
+   await photoPost.getByRole('button',{name:'Удалить публикацию',exact:true}).click();
+   await photoPost.waitFor({state:'detached'});
+   page.once('dialog',d=>void d.accept());
+   await textPost.getByRole('button',{name:'Удалить публикацию',exact:true}).click();
+   await textPost.waitFor({state:'detached'});
+   assert.equal(posts.length,0);assert.equal(comments.length,0);
+   await page.locator('.sb-feed-stream-heading').getByRole('button',{name:'Обновить'}).click();
+   await page.getByLabel('Публикаций пока нет').waitFor();
    await page.getByRole('button',{name:'Сообщения',exact:true}).first().click();
    await page.locator('.sb-chat-search').waitFor();
    await check('messages');
@@ -151,7 +228,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, people, chat, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, people, chat, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }
