@@ -1,0 +1,68 @@
+name: SportBuddy78 reviewed dependency update candidate
+
+on:
+  push:
+    branches: [migration/russian-supabase-1]
+    paths:
+      - '.github/workflows/russian-dependency-candidate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/migration/russian-supabase-1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Resolve targeted patched versions without lifecycle scripts
+        run: |
+          set -euo pipefail
+          npm install --package-lock-only --ignore-scripts --no-audit --save-dev --save-exact vite@7.3.8
+          set +e
+          npm audit fix --package-lock-only --ignore-scripts --audit-level=moderate
+          status=$?
+          set -e
+          echo "Non-forced audit fix exit: $status"
+      - name: Report reviewable manifest and lock changes
+        run: |
+          set -euo pipefail
+          git diff --stat -- package.json package-lock.json
+          node --input-type=module <<'JS'
+          import {execFileSync} from 'node:child_process';
+          import {readFileSync} from 'node:fs';
+          import {isDeepStrictEqual} from 'node:util';
+          const read=p=>JSON.parse(readFileSync(p,'utf8'));
+          const original=p=>JSON.parse(execFileSync('git',['show','HEAD:'+p],{encoding:'utf8'}));
+          const old=original('package-lock.json'),next=read('package-lock.json');
+          if(old.lockfileVersion!==next.lockfileVersion||!old.packages||!next.packages)throw Error('LOCK_FORMAT_CHANGED');
+          const changes={};
+          for(const k of new Set([...Object.keys(old.packages),...Object.keys(next.packages)])){
+           if(!isDeepStrictEqual(old.packages[k],next.packages[k]))changes[k]=next.packages[k]??null;
+          }
+          console.log('SB78_CANDIDATE_MANIFEST='+JSON.stringify(read('package.json')));
+          console.log('SB78_CANDIDATE_LOCK_ENTRIES='+JSON.stringify(changes));
+          const {packages,...metadata}=next;
+          console.log('SB78_CANDIDATE_LOCK_METADATA='+JSON.stringify(metadata));
+          JS
+      - name: Validate lock and audit candidate
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit
+          npm audit --audit-level=moderate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-candidate-review-only
+          path: |
+            package.json
+            package-lock.json
+          retention-days: 7
+          if-no-files-found: error
