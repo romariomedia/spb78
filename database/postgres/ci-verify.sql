@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>77 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 77)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>79 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 79)';
   END IF;
   IF to_regclass('sb78.push_outbox_expiring_idx') IS NULL OR to_regclass('sb78.push_devices_active_recent_idx') IS NULL THEN RAISE EXCEPTION 'Missing push delivery indexes'; END IF;
   IF to_regclass('sb78.chat_members_active_user_idx') IS NULL OR to_regclass('sb78.chat_messages_order_idx') IS NULL OR to_regclass('sb78.chat_messages_unread_sender_idx') IS NULL OR to_regclass('sb78.chat_messages_visible_seq_idx') IS NULL THEN RAISE EXCEPTION 'Missing chat read indexes'; END IF;
@@ -79,6 +79,10 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('authenticated','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('service_role','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
     RAISE EXCEPTION 'Unexpected push retention privileges';
   END IF;
+  IF has_table_privilege('sb78_runtime','sb78.meeting_violations','DELETE') OR has_column_privilege('sb78_runtime','sb78.meeting_violations','level','UPDATE') OR has_column_privilege('sb78_runtime','sb78.match_meetings','starts_at','UPDATE') OR NOT has_column_privilege('sb78_runtime','sb78.meeting_violations','revoked_at','UPDATE') THEN RAISE EXCEPTION 'Unexpected meeting reliability privileges'; END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+   IF has_table_privilege(r,'sb78.match_meetings','SELECT') OR has_table_privilege(r,'sb78.meeting_violations','SELECT') OR has_table_privilege(r,'sb78.meeting_violations','INSERT') THEN RAISE EXCEPTION 'Unexpected public meeting reliability privileges'; END IF;
+  END LOOP;
   IF has_table_privilege('sb78_runtime','sb78.chat_reports','DELETE') OR has_column_privilege('sb78_runtime','sb78.chat_reports','excerpt','UPDATE') THEN
     RAISE EXCEPTION 'Complaint evidence must be immutable for runtime';
   END IF;

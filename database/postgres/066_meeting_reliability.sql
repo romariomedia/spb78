@@ -44,5 +44,7 @@ CREATE TABLE IF NOT EXISTS sb78.meeting_violations(
 );
 CREATE INDEX IF NOT EXISTS meeting_violations_user_idx ON sb78.meeting_violations(user_id,confirmed_at DESC) WHERE revoked_at IS NULL;
 REVOKE ALL ON sb78.match_meetings,sb78.meeting_violations FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
-GRANT SELECT,INSERT,UPDATE ON sb78.match_meetings,sb78.meeting_violations TO sb78_runtime;
+GRANT SELECT,INSERT ON sb78.match_meetings,sb78.meeting_violations TO sb78_runtime;
+GRANT UPDATE(status,confirmed_at,cancelled_by,cancelled_at,attendance,report_id,response,appeal,updated_at) ON sb78.match_meetings TO sb78_runtime;
+GRANT UPDATE(revoked_at) ON sb78.meeting_violations TO sb78_runtime;
 COMMIT;
