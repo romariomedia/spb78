@@ -8,7 +8,7 @@ import {PUBLIC_DISSEMINATION_VERSION as version} from '../shared/public-consent-
 const {chromium}=await import(pathToFileURL(join(process.env.SB78_PLAYWRIGHT_DIR,'node_modules/playwright/index.mjs')).href);
 const origin='http://127.0.0.1:4173',out='mobile-browser-results';
 await mkdir(out,{recursive:true});
-const uid='12345678-1234-1234-1234-123456789012',asset='12345678-1234-1234-1234-123456789013',portfolioAsset='12345678-1234-1234-1234-123456789014';
+const uid='12345678-1234-1234-1234-123456789012',asset='12345678-1234-1234-1234-123456789013',portfolioAsset='12345678-1234-1234-1234-123456789014',portfolioAsset2='12345678-1234-1234-1234-123456789016';
 const jpeg=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).jpeg().toBuffer();
 const png=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).png().toBuffer();
 const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z';
@@ -47,7 +47,8 @@ try{
     }
     case '/images/profile':if(req.method()==='POST'){assert.equal(body().revision,photos.revision);photoWrites++;photos={...body(),revision:photos.revision+1};}data=photos;break;
     case '/images/upload/avatar':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);uploads++;data={id:asset,purpose:'avatar',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
-    case '/images/upload/portfolio':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);portfolioUploads++;data={id:portfolioAsset,purpose:'portfolio',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/upload/portfolio':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);portfolioUploads++;data={id:portfolioUploads===1?portfolioAsset:portfolioAsset2,purpose:'portfolio',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
+    case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/sport-id/state':data=sport;break;
@@ -157,10 +158,25 @@ try{
    await viewer.waitFor();await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Фото в полном размере"]');return img?.complete&&img.naturalWidth===64;});
    assert.equal(await viewer.getByRole('button',{name:'Следующее фото'}).isEnabled(),false);
    await viewer.getByRole('button',{name:'Закрыть'}).click();await viewer.waitFor({state:'hidden'});
+   await portfolioInput.setInputFiles({name:'portfolio-second.png',mimeType:'image/png',buffer:png});
+   await page.waitForFunction(()=>document.querySelectorAll('.stage-portfolio-rail [data-photo-id]').length===2);
+   assert.equal(photoWrites,3);assert.deepEqual(photos.portfolioAssetIds,[portfolioAsset,portfolioAsset2]);
+   await page.waitForFunction(()=>{const el=document.querySelector('.stage-portfolio-rail');return el&&el.scrollLeft>100;});
+   await rail.getByRole('button',{name:'Открыть фото 2'}).click();
+   await viewer.getByRole('button',{name:'Предыдущее фото'}).click();
+   await viewer.getByText('Фото 1 из 2',{exact:true}).waitFor();
+   await viewer.getByRole('button',{name:'Следующее фото'}).click();
+   await viewer.getByText('Фото 2 из 2',{exact:true}).waitFor();
+   await viewer.getByRole('button',{name:'Закрыть'}).click();await viewer.waitFor({state:'hidden'});
+   await rail.locator('[data-photo-id]').nth(1).getByRole('button',{name:'Убрать фото'}).click({trial:true});
    page.once('dialog',d=>void d.accept());
-   await page.getByRole('button',{name:'Убрать фото',exact:true}).click();
+   await rail.locator('[data-photo-id]').nth(1).getByRole('button',{name:'Убрать фото'}).click();
+   await page.waitForFunction(()=>document.querySelectorAll('.stage-portfolio-rail [data-photo-id]').length===1);
+   assert.equal(photoWrites,4);assert.deepEqual(photos.portfolioAssetIds,[portfolioAsset]);
+   page.once('dialog',d=>void d.accept());
+   await rail.getByRole('button',{name:'Убрать фото',exact:true}).click();
    await page.getByText('Фото убрано из профиля.',{exact:true}).waitFor();
-   assert.equal(photoWrites,3);assert.deepEqual(photos.portfolioAssetIds,[]);assert.equal(photos.avatarAssetId,asset);
+   assert.equal(photoWrites,5);assert.deepEqual(photos.portfolioAssetIds,[]);assert.equal(photos.avatarAssetId,asset);
    assert.equal(await page.locator('.stage-portfolio-rail img').count(),0);
    await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
