@@ -149,3 +149,15 @@ test('RUN HTTP stage authenticates before GPS parsing and keeps other JSON limit
  assert.equal((await request('/auth/login','access',large)).status,413);
  assert.equal(calls.length,5);
 });
+
+test('stage budget permits normal navigation but bounds credential attempts and resets after a minute',async t=>{
+ let clock=1000;
+ const app=createRussianStageApp({pool:{query:async()=>({rows:[]})},auth:{},registration:{},stageKey:key,allowedEmail:email,now:()=>clock});
+ const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
+ const request=async(path,body)=>{const r=await fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{'x-sb78-stage-key':key,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})});const data=await r.json();return {status:r.status,retry:r.headers.get('retry-after'),data};};
+ for(let i=0;i<12;i++)assert.equal((await request('/auth/register',{email:'wrong@example.test'})).status,403);
+ assert.equal((await request('/auth/register',{email:'wrong@example.test'})).status,429);
+ for(let i=0;i<107;i++)assert.equal((await request('/health')).status,200);
+ const denied=await request('/health');assert.equal(denied.status,429);assert.equal(denied.retry,'60');
+ clock+=60000;assert.equal((await request('/health')).status,200);assert.equal((await request('/auth/register',{email:'wrong@example.test'})).status,403);
+});

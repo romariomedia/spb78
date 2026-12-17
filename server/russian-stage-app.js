@@ -21,14 +21,16 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
  const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
- let windowStart=now(),attempts=0;
+ // Stage-only global budget; protect credentials separately. Never reuse this single-operator limiter in production.
+ let windowStart=now(),attempts=0,credentialAttempts=0;
+ const credentialPaths=new Set(['/auth/login','/auth/register','/auth/confirm']);
  app.use((req,res,next)=>{
   res.set({'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
   const supplied=Buffer.from(req.get('x-sb78-stage-key')||'','utf8');
   if(supplied.length!==key.length||!timingSafeEqual(supplied,key))return res.status(404).json({error:'NOT_FOUND'});
   if(req.get('origin')||req.get('x-forwarded-for')||req.get('x-forwarded-host'))return res.status(403).json({error:'STAGE_LOCAL_ONLY'});
-  if(now()-windowStart>=60000){windowStart=now();attempts=0;}
-  if(++attempts>40)return res.status(429).json({error:'STAGE_RATE_LIMITED'});
+  if(now()-windowStart>=60000){windowStart=now();attempts=0;credentialAttempts=0;}
+  if(++attempts>120||(req.method==='POST'&&credentialPaths.has(req.path)&&++credentialAttempts>12)){res.set('Retry-After',String(Math.max(1,Math.ceil((60000-(now()-windowStart))/1000))));return res.status(429).json({error:'STAGE_RATE_LIMITED'});}
   next();
  });
  const allowEmail=email=>{if(normalizeEmail(email)!==mailbox)throw stageError('STAGE_EMAIL_NOT_ALLOWED',403);};
