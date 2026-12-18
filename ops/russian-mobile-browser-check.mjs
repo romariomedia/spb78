@@ -241,7 +241,7 @@ try{
    await ceremony.getByRole('button',{name:'Готово',exact:true}).click();
    await ceremony.waitFor({state:'hidden'});
    await page.waitForFunction(n=>window.__sb78AudioContexts.slice(n).every(ctx=>ctx.state==='closed'),audioBefore);
-   await emptyBox.getByRole('button',{name:'Получено',exact:true}).waitFor();
+   await emptyBox.getByRole('button',{name:'Открыт',exact:true}).waitFor();
    await page.getByText(newGift.title,{exact:true}).waitFor();
    await page.emulateMedia({reducedMotion:'no-preference'});
    await page.getByRole('button',{name:'К профилю',exact:true}).click();

@@ -12,9 +12,13 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>79 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 79)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>80 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 80)';
   END IF;
+  IF NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','TRUNCATE') THEN RAISE EXCEPTION 'Unexpected BOX fulfillment privileges'; END IF;
+  FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_table_privilege(r,'sb78.box_fulfillment_events','SELECT') OR has_table_privilege(r,'sb78.box_fulfillment_events','INSERT') THEN RAISE EXCEPTION 'Unexpected public BOX fulfillment privileges'; END IF;
+  END LOOP;
   IF to_regclass('sb78.push_outbox_expiring_idx') IS NULL OR to_regclass('sb78.push_devices_active_recent_idx') IS NULL THEN RAISE EXCEPTION 'Missing push delivery indexes'; END IF;
   IF to_regclass('sb78.chat_members_active_user_idx') IS NULL OR to_regclass('sb78.chat_messages_order_idx') IS NULL OR to_regclass('sb78.chat_messages_unread_sender_idx') IS NULL OR to_regclass('sb78.chat_messages_visible_seq_idx') IS NULL THEN RAISE EXCEPTION 'Missing chat read indexes'; END IF;
   IF to_regclass('sb78.feed_visible_comments_page_idx') IS NULL OR to_regclass('sb78.feed_visible_posts_cursor_idx') IS NULL THEN RAISE EXCEPTION 'Missing feed read indexes'; END IF;
