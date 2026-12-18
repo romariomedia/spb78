@@ -8,6 +8,18 @@ BEGIN
       RAISE EXCEPTION 'Unexpected access to private SportBuddy data for %',r;
     END IF;
   END LOOP;
+  -- Incremental and replayed migrations must converge to least privilege.
+  FOREACH r IN ARRAY ARRAY['sb78_runtime','sb78_api'] LOOP
+    IF has_table_privilege(r,'sb78.notifications','DELETE')
+      OR NOT has_table_privilege(r,'sb78.notifications','SELECT')
+      OR NOT has_table_privilege(r,'sb78.notifications','INSERT')
+      OR NOT has_table_privilege(r,'sb78.notifications','UPDATE')
+      OR NOT has_sequence_privilege(r,'sb78.city_meeting_messages_message_seq_seq','USAGE')
+      OR has_sequence_privilege(r,'sb78.city_meeting_messages_message_seq_seq','SELECT,UPDATE')
+      OR NOT has_sequence_privilege(r,'sb78.chat_messages_message_seq_seq','USAGE')
+      OR has_sequence_privilege(r,'sb78.chat_messages_message_seq_seq','SELECT,UPDATE')
+    THEN RAISE EXCEPTION 'Unexpected notification or chat sequence privilege for %',r; END IF;
+  END LOOP;
   IF (SELECT count(*) FROM public.unrelated_project_sentinel)<>1
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';

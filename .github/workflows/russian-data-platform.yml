@@ -48,6 +48,11 @@ jobs:
           set -euo pipefail
           test -n "$PG_CONTAINER"
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-fixture.sql
+          # Compare effective schema metadata after both passes, before setting a runtime password.
+          node --input-type=module <<'NODE' > "$RUNNER_TEMP/sb78-catalog.sql"
+          import {CATALOG_SQL} from './ops/russian-schema-preflight.mjs';
+          console.log("BEGIN READ ONLY; SET LOCAL search_path = pg_catalog; SELECT row_to_json(catalog)::text FROM ("+CATALOG_SQL+") AS catalog; ROLLBACK;");
+          NODE
           for pass in 1 2; do
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/001_sportbuddy_core.sql
             docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/002_prepare_runtime_login.sql
@@ -127,7 +132,16 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/076_box_cost_events.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/077_box_usage_events.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/078_box_stock_reviews.sql
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/079_runtime_least_privilege.sql
+            docker exec -i "$PG_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres < "$RUNNER_TEMP/sb78-catalog.sql" > "$RUNNER_TEMP/sb78-catalog-$pass.jsonl"
+            node --input-type=module - "$RUNNER_TEMP/sb78-catalog-$pass.jsonl" <<'NODE' > "$RUNNER_TEMP/sb78-pass-$pass.json"
+          import {readFileSync} from 'node:fs';
+          import {fingerprint} from './ops/russian-schema-preflight.mjs';
+          console.log(JSON.stringify(fingerprint(readFileSync(process.argv[2],'utf8').trim().split('\n').map(line=>JSON.parse(line)))));
+          NODE
           done
+          diff -u "$RUNNER_TEMP/sb78-pass-1.json" "$RUNNER_TEMP/sb78-pass-2.json"
+          echo "Fresh and replayed migration catalog fingerprints match."
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-partners-fixture.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.

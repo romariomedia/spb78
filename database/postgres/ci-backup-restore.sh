@@ -36,8 +36,21 @@ digests postgres > "$tmp/source.digests"
 digests sb78_restore_ci > "$tmp/restored.digests"
 diff -u "$tmp/source.digests" "$tmp/restored.digests"
 docker exec -i -u postgres "$PG_CONTAINER" psql -w -X -U postgres -d sb78_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
-DO $$
+DO $
+DECLARE r text;
 BEGIN
+  -- Incremental and replayed migrations must converge to least privilege.
+  FOREACH r IN ARRAY ARRAY['sb78_runtime','sb78_api'] LOOP
+    IF has_table_privilege(r,'sb78.notifications','DELETE')
+      OR NOT has_table_privilege(r,'sb78.notifications','SELECT')
+      OR NOT has_table_privilege(r,'sb78.notifications','INSERT')
+      OR NOT has_table_privilege(r,'sb78.notifications','UPDATE')
+      OR NOT has_sequence_privilege(r,'sb78.city_meeting_messages_message_seq_seq','USAGE')
+      OR has_sequence_privilege(r,'sb78.city_meeting_messages_message_seq_seq','SELECT,UPDATE')
+      OR NOT has_sequence_privilege(r,'sb78.chat_messages_message_seq_seq','USAGE')
+      OR has_sequence_privilege(r,'sb78.chat_messages_message_seq_seq','SELECT,UPDATE')
+    THEN RAISE EXCEPTION 'Unexpected notification or chat sequence privilege for %',r; END IF;
+  END LOOP;
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
