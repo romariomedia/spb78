@@ -13,7 +13,8 @@ export function parseBoxAnalytics(value:unknown,days:BoxAnalyticsDays,partner=fa
  const items=r.groups.map(record);
  const groups=categories.map(category=>{
   const matches=items.filter(x=>x.category===category);if(matches.length!==1)throw invalid();
-  const g=matches[0],rs=record(g.reasons),receiptSeconds=g.receiptSeconds;
+  const g=matches[0];if(!g)throw invalid();
+  const rs=record(g.reasons),receiptSeconds=g.receiptSeconds;
   if(typeof receiptSeconds!=='number'||!Number.isFinite(receiptSeconds)||receiptSeconds<0)throw invalid();
   const group={category,available:count(g.available),issued:count(g.issued),received:count(g.received),needsHelp:count(g.needsHelp),awaiting:count(g.awaiting),expiredPending:count(g.expiredPending),unlinkedIssued:count(g.unlinkedIssued),receiptSeconds,reasons:{partner_refused:count(rs.partner_refused),cannot_contact:count(rs.cannot_contact),terms_mismatch:count(rs.terms_mismatch),other:count(rs.other)}};
   if(group.issued!==group.received+group.needsHelp+group.awaiting||group.expiredPending>group.issued-group.received||group.unlinkedIssued>group.issued||partner&&group.unlinkedIssued!==0||Object.values(group.reasons).reduce((a,b)=>a+b,0)!==group.needsHelp||(!group.received&&receiptSeconds!==0))throw invalid();
