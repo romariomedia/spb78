@@ -1,3 +1,4 @@
+import {StageGuide} from './StageGuide';
 import {useEffect,useRef,useState} from 'react';
 import {Eye,EyeOff,ShieldCheck} from 'lucide-react';
 import type {RussianModules} from '../services/russianModules';
@@ -11,7 +12,7 @@ export function StageProfileConsent({modules}:{modules:RussianModules}){
  useEffect(()=>{const c=new AbortController();life.current=c;lock.current=false;void act(s=>modules.social.consent(s));return()=>{c.abort();life.current=null;lock.current=false;};},[modules]);
  const changed=!!state&&(selected.length!==state.groups.length||selected.some(id=>!state.groups.includes(id)));
  return <section className="stage-consent" aria-label="Видимость профиля">
-  <div className="stage-consent-head"><span className="stage-consent-icon">{state?.active?<Eye size={22}/>:<EyeOff size={22}/>}</span><div><h3>Кто видит мой профиль</h3><p className="stage-consent-note">Вы сами решаете, чем делиться с другими спортсменами SportBuddy78. Это помогает находить единомышленников и партнёров для тренировок.</p></div></div>
+  <StageGuide id="privacy"/><div className="stage-consent-head"><span className="stage-consent-icon">{state?.active?<Eye size={22}/>:<EyeOff size={22}/>}</span><div><h3>Кто видит мой профиль</h3><p className="stage-consent-note">Вы сами решаете, чем делиться с другими спортсменами SportBuddy78. Это помогает находить единомышленников и партнёров для тренировок.</p></div></div>
   <div className="stage-consent-state" role="status" data-active={state?.active===true}><ShieldCheck size={17}/>{state?state.active?'Публичный профиль включён':'Публичный профиль выключен':'Проверяем настройки…'}</div>
   <p className="stage-consent-note">Выбранные данные доступны авторизованным участникам сервиса. Остальные категории остаются закрытыми. Согласие не разрешает внешнюю публикацию или индексацию в поисковиках.</p>
   <fieldset className="stage-consent-options" disabled={busy||!state}>

@@ -1,3 +1,4 @@
+import {StageGuide} from './StageGuide';
 import type {RussianNativeLifecycle} from '../services/russianNativeLifecycle';
 import {useEffect,useMemo,useState,useSyncExternalStore} from 'react';
 import {RunPanelCore,type RunPanelTransport} from '../components/RunPanelCore';
@@ -22,5 +23,5 @@ export function StageRun({account,modules,nativeLifecycle,view,onClose}:{account
  }),[modules,owner,account.uid]);
  if(!nativeUnavailable&&!nativeReady)return <section className="panel"><button onClick={onClose}>Назад</button>{nativeState.status==='error'?<><p role="alert">Не удалось подтвердить остановку предыдущей GPS-сессии. Запуск новой записи заблокирован.</p><button onClick={()=>nativeLifecycle.retry()}>Повторить проверку</button></>:<p role="status">Проверяем GPS-сессию Android…</p>}</section>;
  if(!city)return <section className="panel"><button onClick={onClose}>Назад</button>{error?<><p role="alert">{error}</p><button onClick={()=>setRevision(x=>x+1)}>Повторить</button></>:<p role="status">Загрузка RUN…</p>}</section>;
- return <><p className="notice">{nativeReady?'Закрытый тест RUN: фоновая запись Android доступна с разрешениями GPS и уведомлений. Требуется проверка на устройстве.':'Закрытый тест RUN: запись GPS при открытом экране.'} Без внешней картографии.</p><RunPanelCore key={modules.scopeKey+':'+view} userId={owner} city={city} initialView={view==='routes'?'routes':'start'} initialActivity={view==='bike'?'bike':'run'} transport={transport} allowNative={nativeReady} nativeDriver={nativeDriver} allowExternalMap={false} onClose={onClose} onSaved={()=>{}}/></>;
+ return <><p className="notice">{nativeReady?'Закрытый тест RUN: фоновая запись Android доступна с разрешениями GPS и уведомлений. Требуется проверка на устройстве.':'Закрытый тест RUN: запись GPS при открытом экране.'} Без внешней картографии.</p><RunPanelCore renderIntro={currentView=><StageGuide id={currentView==='start'?'run':'routes'}/>} key={modules.scopeKey+':'+view} userId={owner} city={city} initialView={view==='routes'?'routes':'start'} initialActivity={view==='bike'?'bike':'run'} transport={transport} allowNative={nativeReady} nativeDriver={nativeDriver} allowExternalMap={false} onClose={onClose} onSaved={()=>{}}/></>;
 }

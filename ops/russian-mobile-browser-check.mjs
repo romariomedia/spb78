@@ -125,7 +125,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -147,6 +147,20 @@ try{
    await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await check('feed');
+   const homeGuide=page.locator('[data-guide="home"]');
+   const homeDismiss=homeGuide.getByRole('button',{name:'Понятно: Спорт. Люди. Город.',exact:true});
+   const homeHelp=homeGuide.getByRole('button',{name:'Как это работает: Спорт. Люди. Город.',exact:true});
+   await homeDismiss.waitFor();
+   assert.equal(await homeDismiss.getAttribute('aria-expanded'),'true');
+   await homeDismiss.click();
+   assert.equal(await homeHelp.getAttribute('aria-expanded'),'false');
+   assert.equal(await homeGuide.locator('.stage-guide-copy').isVisible(),false);
+   await page.waitForFunction(uid=>JSON.parse(localStorage.getItem('sb78_stage_guides_v1:'+uid)||'[]').includes('home'),uid);
+   await homeHelp.click();
+   assert.equal(await homeGuide.locator('.stage-guide-copy').isVisible(),true);
+   await homeDismiss.click();
+   assert.equal(await homeHelp.getAttribute('aria-expanded'),'false');
+   await check('guide-collapsed');
    await page.locator('.sb-feed-composer-main').click();
    const gate=page.getByRole('dialog',{name:'Публикации SportBuddy78'});
    await gate.waitFor();assert.equal(created,0);
@@ -158,6 +172,8 @@ try{
    await page.getByRole('button',{name:'Настройки',exact:true}).click();
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await check('profile-edit');
+   await page.locator('[data-guide="profileEdit"].is-expanded').waitFor();
+   await page.locator('[data-guide="privacy"].is-expanded').waitFor();
    const choices=page.locator('.stage-consent-option input');
    assert.equal(await choices.count(),7);assert.equal(await page.locator('.stage-consent-option input:checked').count(),0);
    const grant=page.getByRole('button',{name:'Включить публичный профиль'});
@@ -225,8 +241,12 @@ try{
    profile={...profile,isVerified:true};
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await page.getByText('Поделись своим спортивным моментом',{exact:true}).waitFor();
+   await homeHelp.waitFor();
+   assert.equal(await homeGuide.locator('.stage-guide-copy').isVisible(),false);
    await page.locator('.sb-feed-composer-main').click();
    let composer=page.getByRole('dialog',{name:'Новая запись'});
+   await composer.locator('[data-guide="feed"].is-expanded').waitFor();
+   await composer.locator('[data-guide="feed"]').getByRole('button',{name:/Понятно/}).click();
    await composer.getByLabel('Текст записи').fill('Контрольная спортивная запись');
    let publish=composer.getByRole('button',{name:'Опубликовать',exact:true});
    assert.equal(await publish.isEnabled(),false);
@@ -279,6 +299,7 @@ try{
    await check('messages');
    await nav.getByRole('button',{name:'Люди',exact:true}).click();
    await page.getByText('Нет доступных анкет',{exact:true}).waitFor();
+   await page.locator('[data-guide="people"].is-expanded').waitFor();
    await check('people');
    const myMeetings=page.getByRole('region',{name:'Мои встречи',exact:true});
    await myMeetings.getByText('Первое предупреждение',{exact:true}).waitFor();
@@ -331,6 +352,7 @@ try{
    await matchDialog.getByText('ВЗАИМНОЕ СОВПАДЕНИЕ',{exact:true}).waitFor();
    assert.equal(matchAttempts,2);assert.deepEqual(matchIds,[otherId]);
    assert.equal(await matchDialog.getByRole('button',{name:'Начать общение',exact:true}).count(),0);
+   await matchDialog.locator('[data-guide="invitation"].is-expanded').waitFor();
    await matchDialog.getByRole('button',{name:'Пригласить на тренировку',exact:false}).waitFor();
    await matchDialog.getByRole('button',{name:'Пригласить на активный отдых',exact:false}).click();
    await matchDialog.getByText('Приглашение отправлено',{exact:true}).waitFor();
@@ -382,16 +404,18 @@ try{
    await check('activity');
    await page.getByRole('button',{name:'Создать тренировку',exact:true}).click();
    await page.getByLabel('Название',{exact:true}).waitFor();
+   await page.locator('[data-guide="createTraining"].is-expanded').waitFor();
    await check('training-editor');
    page.once('dialog',d=>void d.accept());
    await nav.getByRole('button',{name:'Город',exact:true}).click();
    await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
+   await page.locator('[data-guide="city"].is-expanded').waitFor();
    await check('city');
    await page.getByRole('button',{name:'Уведомления',exact:true}).first().click();
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }

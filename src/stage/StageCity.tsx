@@ -1,3 +1,4 @@
+import {StageGuide} from './StageGuide';
 import {StageTrainerCatalog} from './StageTrainerCatalog';
 import {useEffect,useMemo,useState} from 'react';
 import {StageCityArchive} from './StageCityArchive';
@@ -32,6 +33,7 @@ export function StageCity({modules,uid,onBookings,onCreateTraining,initialCatego
  if(error)return <section className="panel"><p role="alert">{error}</p><button onClick={()=>setRevision(x=>x+1)}>Повторить</button></section>;
  if(!city)return <p role="status">Загрузка города…</p>;
  return <section><p className="notice">Закрытая проверка каталогов PostgreSQL. Подложка карты загружается только с вашего разрешения. Тренеры доступны в отдельном общем каталоге. Отдых, катки, афиша и встречи доступны в тестовом контуре.</p>
+ {!selected&&!archive&&<StageGuide id="city"/>}
  {city==='spb'&&!selected&&!archive&&<button onClick={()=>setArchive(true)}>Архив моих встреч и чатов</button>}
  {archive&&city==='spb'?<StageCityArchive key={modules.scopeKey} modules={modules} onClose={()=>setArchive(false)}/>:selected&&(selected.category==='leisure'||selected.category==='rinks'||selected.category==='events')?<StageCityDirectory key={modules.scopeKey+':'+city+':'+selected.category+':'+(selected.id??'')} modules={modules} city={selected.category==='events'?'spb':city} kind={selected.category==='leisure'?'destination':selected.category==='rinks'?'rink':'event'} initialId={selected.id} onClose={()=>setSelected(null)}/>:selected?.category==='trainers'?<StageTrainerCatalog key={modules.scopeKey} modules={modules} uid={uid} onBack={()=>setSelected(null)} onBookings={onBookings}/>:selected?.category==='recovery'?<><button onClick={()=>setSelected(null)}>Назад в город</button><MassageSectionView key={modules.scopeKey+':'+city} city={city} initialItemId={selected.id} catalogSource={modules.places}/></>:<CityHubView key={modules.scopeKey+':'+city} city={city} leisureEnabled={true} authoritative mapEnabled requireTileConsent enabledCategories={city==='spb'?spbCategories:khbCategories} onOpen={(category,id)=>setSelected({category,id})} loadIndex={source.loadIndex} loadVenues={source.loadVenues} cachedVenues={emptyVenues}/>}
  {selected?.category==='places'&&<PlacesSectionView key={modules.scopeKey+':'+city} isOpen city={city} eliteMode mapEnabled requireTileConsent initialVenueId={selected.id} catalogSource={modules.places} onClose={()=>setSelected(null)} onCreateTraining={onCreateTraining}/>}</section>;

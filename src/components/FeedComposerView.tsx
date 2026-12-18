@@ -1,11 +1,11 @@
 import './EliteFeed.css';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {ImagePlus,X,ChevronDown,SlidersHorizontal} from 'lucide-react';
 import {Modal} from './Modal';
 import {PhotoEditor} from './PhotoEditor';
 
 export type FeedComposition={text:string;sport:string;mediaUrl?:string;mediaType:'image'|'video'};
-export function FeedComposerView({name,avatar,sports,onClose,onPublish,upload,stage=false,initialMedia=false}:{name:string;avatar?:string;sports:string[];onClose:()=>void;onPublish:(post:FeedComposition,signal:AbortSignal)=>Promise<void>;upload:(file:File,mediaType:'image'|'video',signal:AbortSignal,onProgress:(p:number)=>void)=>Promise<string>;stage?:boolean;initialMedia?:boolean}) {
+export function FeedComposerView({name,avatar,sports,onClose,onPublish,upload,stage=false,initialMedia=false,intro}:{name:string;avatar?:string;sports:string[];onClose:()=>void;onPublish:(post:FeedComposition,signal:AbortSignal)=>Promise<void>;upload:(file:File,mediaType:'image'|'video',signal:AbortSignal,onProgress:(p:number)=>void)=>Promise<string>;stage?:boolean;initialMedia?:boolean;intro?:ReactNode}) {
  const [text,setText]=useState(''),[sport,setSport]=useState('Общее'),[file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(''),[editing,setEditing]=useState<File|null>(null);
  const [consent,setConsent]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState<number|null>(null),[publishing,setPublishing]=useState(false);
  const input=useRef<HTMLInputElement>(null),lock=useRef(false),abort=useRef<AbortController|null>(null),alive=useRef(true);
@@ -41,7 +41,7 @@ export function FeedComposerView({name,avatar,sports,onClose,onPublish,upload,st
   finally{lock.current=false;if(alive.current){setProgress(null);setPublishing(false);}}
  };
  return <><Modal variant="elite" isOpen portal={stage} onClose={()=>{if(!lock.current&&!editing)onClose();}} title="Новая запись" subtitle="Ваш момент. Ваш спорт.">
-  <div className="sb-feed-composer-modal space-y-4">
+  <div className="sb-feed-composer-modal space-y-4">{intro}
    <div className="flex items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-lime-300/15 text-lime-300">{avatar?<img src={avatar} alt="" className="h-full w-full object-cover"/>:name.slice(0,1)}</div><div><p className="text-sm font-bold text-white">{name}</p><p className="text-[11px] text-slate-400">Сообществу SportBuddy78</p></div></div>
    <textarea aria-label="Текст записи" placeholder="Что нового?" rows={3} maxLength={2000} value={text} disabled={busy} onChange={e=>setText(e.target.value)} className="min-h-24 w-full resize-y border-0 bg-transparent py-2 text-base text-white placeholder:text-slate-500 focus:outline-none"/>
    {file&&preview&&<div className="relative overflow-hidden rounded-2xl border border-white/10 bg-slate-950">

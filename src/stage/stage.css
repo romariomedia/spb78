@@ -177,3 +177,17 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-meeting-card input,.stage-meeting-report textarea{width:100%;min-width:0;max-width:100%;}
 .stage-meeting-card button,.stage-meeting-report button{min-height:44px;white-space:normal;}
 .stage-meeting-status{display:flex;align-items:center;gap:6px;color:var(--accent);font-size:13px;}
+
+/* Contextual guidance: same premium palette, no overlays or layout-blocking tours. */
+.stage-guide{min-width:0;max-width:100%;margin-block:8px;display:grid;gap:8px;font-family:var(--sb-font-body,inherit);overflow-wrap:anywhere}
+.stage-guide.is-expanded{padding:14px;border:1px solid color-mix(in srgb,var(--sb-accent,#34d399) 30%,var(--sb-border,#1e293b));border-radius:16px;background:linear-gradient(145deg,rgba(var(--sb-accent-glow,16,185,129),.09),transparent 75%),var(--sb-surface,#0f172a);box-shadow:0 6px 20px #0002}
+.stage-guide-copy{min-width:0;display:grid;grid-template-columns:20px minmax(0,1fr);align-items:start;gap:10px}
+.stage-guide-copy[hidden]{display:none}
+.stage-guide-copy>svg{color:var(--sb-accent,#34d399);margin-top:2px;flex-shrink:0}
+.stage-guide-copy h3{margin:0 0 6px;font-size:15px;line-height:1.35;font-weight:800;letter-spacing:-.02em;color:#f1f5f9}
+.stage-guide-copy p{margin:0;color:#cbd5e1;font-size:13px;line-height:1.55}
+.stage-guide .stage-guide-toggle{justify-self:start;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;max-width:100%;padding:8px 11px;border:0;border-radius:11px;background:transparent;color:var(--sb-accent-soft,#6ee7b7);font-size:13px;line-height:1.35;font-weight:700;text-align:left;white-space:normal;box-shadow:none}
+.stage-guide .stage-guide-toggle>svg{flex-shrink:0}
+.stage-guide.is-expanded .stage-guide-toggle{background:rgba(var(--sb-accent-glow,16,185,129),.11);border:1px solid rgba(var(--sb-accent-glow,16,185,129),.23);margin-left:30px}
+.stage-guide .stage-guide-toggle:focus-visible{outline:2px solid var(--sb-accent,#34d399);outline-offset:2px}
+@media(max-width:360px){.stage-guide.is-expanded{padding:11px}.stage-guide-copy{gap:8px}.stage-guide.is-expanded .stage-guide-toggle{margin-left:28px}}

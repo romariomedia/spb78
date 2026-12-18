@@ -2,7 +2,7 @@ import type {NativeRunDriver} from '../services/russianNativeLifecycle';
 import {bikePeakKmh} from '../../shared/bike-peak.js';
 import {BikeSpeedometer} from './BikeSpeedometer';
 import {emptyBikeSpeed,suspendBikeSpeed,updateBikeSpeed,type BikeSpeed} from '../lib/bikeSpeed';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { App as CapacitorApp } from '@capacitor/app';
 import { Geolocation } from '@capacitor/geolocation';
@@ -65,7 +65,7 @@ function RunScore({meters,duration,activity,energyWeightKg,maxSpeedKmh,finished=
   </div>;
 }
 export type RunPanelTransport=Pick<ReturnType<typeof createRunSyncClient>,'syncPersonalRuns'|'loadRunPage'|'loadRunTrack'|'loadCourseRanking'>;
-export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true,nativeDriver=nativeRunGps}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean;nativeDriver?:NativeRunDriver}){
+export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true,nativeDriver=nativeRunGps,renderIntro}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean;nativeDriver?:NativeRunDriver;renderIntro?:(view:'start'|'routes'|'official')=>ReactNode}){
   const {syncPersonalRuns,loadRunPage,loadRunTrack,loadCourseRanking}=transport;
   const [initialDraft]=useState(()=>readPendingRun(userId));
   const [history,setHistory]=useState(()=>readPersonalRuns(userId));
@@ -429,6 +429,7 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     {mode==='ready'&&<>
       <div className="sb-elite-segments sb-gps-activity-switch" aria-label="Вид GPS-активности"><button type="button" aria-pressed={!bike} disabled={nativeRecovering} onClick={()=>changeActivity('run')}><Footprints size={17}/> Бег</button><button type="button" aria-pressed={bike} disabled={nativeRecovering} onClick={()=>changeActivity('bike')}><Bike size={19}/> Велопрогулка</button></div>
       <div className={`sb-elite-segments ${bike?'':'sb-run-segments'}`}><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>{bike?'Поездка':'Пробежка'}</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button>{!bike&&city==='spb'&&<button type="button" aria-pressed={view==='official'} onClick={()=>setView('official')}>Трассы SB78</button>}</div>
+      {renderIntro?.(view)}
       {view==='start'?<div className="sb-elite-card sb-run-intro">{bike?<Bike size={36}/>:<Footprints size={36}/>}<h3 className="sb-elite-heading">{official?official.name:route?'Повторить маршрут':bike?'Свободная велопрогулка':'Свободная пробежка'}</h3><p>{bike?'Время, дистанция и средняя скорость по GPS.':'Время, дистанция, средняя скорость и темп по GPS.'} {backgroundCapable?'На Android GPS может продолжаться при блокировке экрана через системное уведомление. Разрешите уведомления, чтобы использовать фон.':'Запись работает на открытом экране.'} Черновик остаётся на устройстве. Историю можно хранить только здесь или синхронизировать с аккаунтом.</p>{(route||official)&&<><Trace points={[]} target={official?coursePoints(official):route?.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void chooseRoute()}>{bike?'Свободная велопрогулка':'Свободная пробежка'}</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play size={18}/> Начать запись GPS</button></div>:view==='routes'?<>
         <p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. {bike?'Веломаршруты хранятся отдельно и не участвуют в беговом рейтинге.':'Личные маршруты не участвуют в рейтинге трасс SB78.'}</p>
         {visibleHistory.map(r=><div key={r.id} className="sb-run-history-row"><button className="sb-elite-card sb-run-history" type="button" disabled={syncBusy||(!r.serverSaved&&r.points.length<2)||r.meters<=0} onClick={()=>void chooseRoute(r)}><Route size={24}/><span><strong>{km(r.meters)} км</strong><small>{new Date(r.endedAt).toLocaleDateString('ru-RU')} · {formatRunTime(r.durationMs)}{formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))?` · ${formatAverageSpeed(r.durationMs,r.meters,gpsActivityOf(r))} км/ч`:''}{!bike&&formatRunPace(r.durationMs,r.meters)?` · ${formatRunPace(r.durationMs,r.meters)} /км`:''}</small><small>{r.serverSaved?'В аккаунте':r.syncState==='pending'?'Ожидает отправки':'На устройстве'}{bike&&formatBikePeak(r.maxSpeedKmh)?` · Макс. GPS ${formatBikePeak(r.maxSpeedKmh)} км/ч`:''}{formatActiveKcal(r)?` · ${formatActiveKcal(r)} ккал`:''}</small></span><ChevronRight/></button><button type="button" className="sb-elite-card sb-run-delete" aria-label="Удалить сохранённый маршрут" onClick={()=>void removeRun(r)}><Trash2 size={18}/></button></div>)}
