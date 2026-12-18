@@ -26,7 +26,7 @@ try{
  for(const forged of [{premiumUntil:'2099-01-01'},{subscriptionPlan:'premium'},{totalWorkouts:999},{medalProgress:{tier:'gold',cycleDays:7,cycleWorkouts:99}},{totalDailyMedals:999},{lastTrainingCredit:{dayKey:'2027-01-03'}},{isDemo:false}]){
   await assert.rejects(service.updateProfile(c,forged),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
  }
- assert.equal((await service.profile(c)).profile.premiumUntil,null);
+ assert.equal((await pool.query('SELECT premium_until FROM sb78.users WHERE id=$1',[c])).rows[0].premium_until,null);
  await assert.rejects(service.updateProfile(a,{gender:'female'}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
  await assert.rejects(service.updateProfile(a,{districtId:'khb-centralny',cityId:'spb'}),{code:'SOCIAL_DISTRICT_CITY_MISMATCH'});
  const p=(await service.updateProfile(a,{bio:'Synthetic training',sports:['Бег'],cityId:'khb',districtId:'khb-centralny',themeAccent:'lime'})).profile;
