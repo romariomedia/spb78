@@ -140,3 +140,9 @@ test('partner quality control validates scope, confirmation, revision and aggreg
  assert.equal((await f.client.reviewTrainingIntegrity({id:signalId,outcome:'cleared',confirmed:true})).changed,true);
  const g=fixture({'/rewards/integrity/list':()=>json({items:[{...row,evidenceCount:1}],nextCursor:null})});await g.login();await assert.rejects(g.client.listTrainingIntegrity('pending',null));
  });
+
+ test('mock location is a separate review-only integrity signal',async()=>{
+ const row={id:'11111111-2222-4333-8444-555555555555',userId:'fixture-owner',trainingId:'tr_fixture',kind:'mock_location',evidenceCount:1,occurredAt:'2026-12-31T12:00:00.000Z',reviewedAt:null,outcome:null};
+ const f=fixture({'/rewards/integrity/list':()=>json({items:[row],nextCursor:null})});await f.login();
+ assert.deepEqual((await f.client.listTrainingIntegrity('pending',null)).items,[row]);
+ });

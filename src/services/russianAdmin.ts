@@ -30,16 +30,16 @@ export type ClaimType='all'|'rank'|'achievement'|'trainer';
 export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type FulfillmentRow={id:string;userId:string;tier:number;title:string;provider:string|null;validUntil:string|null;claimedAt:string;fulfillment:BoxFulfillment};
 export type StockStatus='available'|'claimed'|'withdrawn'|'unreviewed'|'expired'|'partner_hold';
-export type TrainingIntegrityKind='location_conflict'|'repeated_solo'|'repeated_pair';
+export type TrainingIntegrityKind='location_conflict'|'mock_location'|'repeated_solo'|'repeated_pair';
 export type TrainingIntegrityOutcome='cleared'|'follow_up';
 export type TrainingIntegrityFilter='pending'|'reviewed'|'all';
 export type TrainingIntegrityRow={id:string;userId:string;trainingId:string;kind:TrainingIntegrityKind;evidenceCount:number;occurredAt:string;reviewedAt:string|null;outcome:TrainingIntegrityOutcome|null};
 function parseTrainingIntegrity(value:unknown):TrainingIntegrityRow{
  const r=obj(value),kind=r.kind,outcome=r.outcome;
- if(kind!=='location_conflict'&&kind!=='repeated_solo'&&kind!=='repeated_pair'||outcome!==null&&outcome!=='cleared'&&outcome!=='follow_up')throw invalid();
+ if(kind!=='location_conflict'&&kind!=='mock_location'&&kind!=='repeated_solo'&&kind!=='repeated_pair'||outcome!==null&&outcome!=='cleared'&&outcome!=='follow_up')throw invalid();
  const occurredAt=date(r.occurredAt),reviewedAt=r.reviewedAt===null?null:date(r.reviewedAt);
  if((reviewedAt===null)!==(outcome===null)||reviewedAt!==null&&Date.parse(reviewedAt)<Date.parse(occurredAt))throw invalid();
- return {id:uuid(r.id),userId:id(r.userId,128),trainingId:id(r.trainingId,180),kind,evidenceCount:integer(r.evidenceCount,kind==='location_conflict'?1:5,100),occurredAt,reviewedAt,outcome};
+ return {id:uuid(r.id),userId:id(r.userId,128),trainingId:id(r.trainingId,180),kind,evidenceCount:integer(r.evidenceCount,kind==='location_conflict'||kind==='mock_location'?1:5,100),occurredAt,reviewedAt,outcome};
 }
 export type PartnerQualityFilter='all'|'attention'|'paused';
 export type PartnerControl={partnerOwnerId:string;paused:boolean;revision:number;reason:string|null;changedAt:string|null};

@@ -3,6 +3,7 @@ import {object,string,identifier,boolean,number,count,timestamp,array,uniqueIds,
 import {trainingStart,type CityId} from '../../shared/cities.js';
 export type TrainingDraft={title:string;sport:string;description:string;participantsMax:number;lat:number;lng:number;dateKey:string;time:string;districtId?:string;address?:string;participantGender?:'any'|'male'|'female';level?:'amateur'|'semi-pro'|'pro';venueId?:string;venueName?:string;venueRentalConfirmed?:boolean};
 export type GroupCursor={before:string;beforeId:string};
+export type TrainingLocationEvidence={source:'android_native';mocked:boolean;accuracyMeters:number;ageMs:number};
 const draftKeys=['title','sport','description','participantsMax','lat','lng','dateKey','time','districtId','address','participantGender','level','venueId','venueName','venueRentalConfirmed'];
 const integer=(v:unknown,min:number,max:number)=>{const n=number(v,min,max);if(!Number.isSafeInteger(n))throw invalidSocial();return n;};
 const requestId=(v:unknown)=>{const s=identifier(v,100);if(s.length<8)throw invalidSocial();return s;};
@@ -65,8 +66,10 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    const r=await post('/trainings/membership',{trainingId:tid(id),joined:boolean(joined)},signal),participantIds=uniqueIds(r.participantIds,100);
    if(r.joined!==joined||participantIds.includes(uid)!==joined)throw invalidSocial();return {joined,participantIds};
   },
-  async checkin(id:string,lat:number,lng:number,signal?:AbortSignal){
-   const r=await post('/trainings/checkin',{trainingId:tid(id),lat:number(lat,-90,90),lng:number(lng,-180,180)},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
+  async checkin(id:string,lat:number,lng:number,signal?:AbortSignal,evidence?:TrainingLocationEvidence){
+   if(evidence!==undefined&&evidence.source!=='android_native')throw invalidSocial();
+   const locationEvidence=evidence===undefined?undefined:{source:evidence.source,mocked:boolean(evidence.mocked),accuracyMeters:number(evidence.accuracyMeters,0.01,100),ageMs:integer(evidence.ageMs,0,10000)};
+   const r=await post('/trainings/checkin',{trainingId:tid(id),lat:number(lat,-90,90),lng:number(lng,-180,180),...(locationEvidence?{locationEvidence}:{})},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
    if(c.trainingId!==id||c.userId!==uid||c.verified!==true||r.distanceMeters!==distanceMeters)throw invalidSocial();
    return {trainingId:id,userId:uid,timestamp:integer(c.timestamp,0,Number.MAX_SAFE_INTEGER),verified:true as const,distanceMeters};
   },

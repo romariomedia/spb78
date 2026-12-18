@@ -64,7 +64,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleMigrationTest
+          ./gradlew --no-daemon testMigrationTestUnitTest assembleMigrationTest
       - name: Verify package identity, offline assets and security flags
         run: |
           set -euo pipefail

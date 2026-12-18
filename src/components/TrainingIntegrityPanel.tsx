@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {ShieldAlert} from 'lucide-react';
 import type {RussianAdminClient,TrainingIntegrityFilter,TrainingIntegrityKind,TrainingIntegrityOutcome,TrainingIntegrityRow} from '../services/russianAdmin';
-const labels:Record<TrainingIntegrityKind,string>={location_conflict:'Несовместимые геоотметки',repeated_solo:'Серия тренировок с одной отметкой',repeated_pair:'Серия с одной парой участников'};
+const labels:Record<TrainingIntegrityKind,string>={location_conflict:'Несовместимые геоотметки',mock_location:'Сообщение Android о тестовом местоположении',repeated_solo:'Серия тренировок с одной отметкой',repeated_pair:'Серия с одной парой участников'};
 const date=(v:string)=>new Date(v).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})+' МСК';
 export function TrainingIntegrityPanel({source,revision,onExpired}:{source:RussianAdminClient;revision:number;onExpired:()=>void}){
  const [filter,setFilter]=useState<TrainingIntegrityFilter>('pending'),[cursor,setCursor]=useState<string|null>(null),[rev,setRev]=useState(0);
@@ -30,7 +30,7 @@ export function TrainingIntegrityPanel({source,revision,onExpired}:{source:Russi
   {error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
   {!data&&!error?<p role="status">Загрузка сигналов…</p>:data?.items.length===0?<p className="text-sm text-slate-300">Нет сигналов с таким статусом.</p>:data?.items.map(item=><article key={item.id} className="rounded-xl border border-slate-700 p-3 space-y-2 break-all">
    <h4 className="font-bold">{labels[item.kind]}</h4><p className="text-sm">{date(item.occurredAt)}</p>
-   <p className="text-sm">{item.kind==='location_conflict'?'Несовместимых предыдущих отметок: ':'Совпадающих зачтённых тренировок за 14 дней: '}{item.evidenceCount}</p>
+   <p className="text-sm">{item.kind==='mock_location'?'Клиент сообщил о системном признаке тестовой координаты. Отметка отклонена; это не является аппаратным доказательством.':<>{item.kind==='location_conflict'?'Несовместимых предыдущих отметок: ':'Совпадающих зачтённых тренировок за 14 дней: '}{item.evidenceCount}</>}</p>
    <p className="text-xs text-slate-300">Аккаунт: {item.userId}</p><p className="text-xs text-slate-300">Тренировка: {item.trainingId}</p>
    {item.outcome?<p className="text-sm">{item.outcome==='cleared'?'Проверено · действий не требуется':'Требуется дополнительная проверка'}</p>:<div className="flex flex-wrap gap-2"><button type="button" className="sb-profile-outline" disabled={busy} onClick={()=>void review(item,'cleared')}>Закрыть сигнал</button><button type="button" className="sb-profile-outline" disabled={busy} onClick={()=>void review(item,'follow_up')}>Доп. проверка</button></div>}
   </article>)}

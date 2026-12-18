@@ -36,3 +36,12 @@ test('training read verifies exact chat and message, validates server unread cou
 test('training detail uses exact id and rejects mismatched results',async()=>{const f=fixture({'/trainings/list':i=>{assert.deepEqual(JSON.parse(i.body),{cityId:'spb',history:false,trainingId:'tr_fixture'});return json({trainings:[training]});}});assert.equal((await f.client.detail('spb','tr_fixture')).id,'tr_fixture');assert.equal(await fixture({'/trainings/list':()=>json({trainings:[]})}).client.detail('spb','tr_fixture'),null);await assert.rejects(fixture({'/trainings/list':()=>json({trainings:[{...training,id:'other'}]})}).client.detail('spb','tr_fixture'));});
 
 test('cancelled training detail is accepted only for a participant',async()=>{const result={...training,status:'cancelled'};assert.equal((await fixture({'/trainings/list':()=>json({trainings:[result]})}).client.detail('spb','tr_fixture')).status,'cancelled');await assert.rejects(fixture({'/trainings/list':()=>json({trainings:[{...result,participantIds:['b']}]})}).client.detail('spb','tr_fixture'));});
+
+ test('native check-in evidence is strictly bounded and optional for browser compatibility',async()=>{
+ const evidence={source:'android_native',mocked:true,accuracyMeters:12,ageMs:400};
+ const f=fixture({'/trainings/checkin':i=>{const b=JSON.parse(i.body);if(b.locationEvidence)assert.deepEqual(b.locationEvidence,evidence);return json({checkIn:{trainingId:training.id,userId:'a',timestamp:100,verified:true,distanceMeters:7},distanceMeters:7});}});
+ assert.equal((await f.client.checkin(training.id,draft.lat,draft.lng,undefined,evidence)).distanceMeters,7);
+ assert.equal((await f.client.checkin(training.id,draft.lat,draft.lng)).distanceMeters,7);
+ for(const bad of [{...evidence,mocked:'false'},{...evidence,ageMs:10001},{...evidence,accuracyMeters:101},{...evidence,source:'fake'}])await assert.rejects(f.client.checkin(training.id,draft.lat,draft.lng,undefined,bad));
+ assert.equal(f.calls.length,2);
+ });

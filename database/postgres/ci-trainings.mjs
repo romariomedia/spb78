@@ -119,7 +119,20 @@ try{
  await deny(service.complete(owner,{trainingId}),'TRAINING_CHECKIN_REQUIRED');
  await deny(service.checkin(other,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ACCESS_DENIED');
  await deny(service.checkin(owner,{trainingId,lat:training.lat+0.01,lng:training.lng}),'TRAINING_TOO_FAR');
- for(const uid of [owner,joined])assert.equal((await service.checkin(uid,{trainingId,lat:training.lat,lng:training.lng})).distanceMeters,0);
+ const nativeEvidence={source:'android_native',mocked:true,accuracyMeters:12,ageMs:200};
+ const marked={trainingId,lat:training.lat,lng:training.lng,locationEvidence:nativeEvidence};
+ await deny(service.checkin(other,marked),'TRAINING_ACCESS_DENIED');
+ for(const evidence of [{...nativeEvidence,mocked:'false'},{...nativeEvidence,ageMs:10001},{...nativeEvidence,accuracyMeters:101},{...nativeEvidence,unknown:true}]){
+  await deny(service.checkin(owner,{...marked,locationEvidence:evidence}),'TRAINING_LOCATION_EVIDENCE_INVALID');
+ }
+ await deny(service.checkin(owner,marked),'TRAINING_LOCATION_MOCKED');
+ await deny(service.checkin(owner,marked),'TRAINING_LOCATION_MOCKED');
+ const {rows:mockSignals}=await pool.query("SELECT training_id,evidence_count FROM sb78.training_integrity_signals WHERE user_id=$1 AND kind='mock_location'",[owner]);
+ assert.deepEqual(mockSignals,[{training_id:trainingId,evidence_count:1}]);
+ assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[trainingId,owner])).rows[0].checked_in_at,null);
+ assert.equal((await service.checkin(owner,{...marked,locationEvidence:{...nativeEvidence,mocked:false}})).distanceMeters,0);
+ // Browser/old native clients remain usable without untrusted evidence.
+ assert.equal((await service.checkin(joined,{trainingId,lat:training.lat,lng:training.lng})).distanceMeters,0);
  await deny(service.checkin(owner,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ALREADY_CHECKED_IN');
  await deny(service.credit(joined,{trainingId,source:'participant-completion'}),'TRAINING_CLOSED');
  await deny(service.complete(joined,{trainingId}),'TRAINING_ACCESS_DENIED');

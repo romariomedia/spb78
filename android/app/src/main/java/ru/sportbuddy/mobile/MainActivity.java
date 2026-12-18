@@ -13,6 +13,7 @@ public class MainActivity extends BridgeActivity {
             WebView.setWebContentsDebuggingEnabled(true);
         }
         registerPlugin(RunGpsPlugin.class);
+        registerPlugin(TrainingLocationPlugin.class);
         registerPlugin(RunningRecorderPlugin.class);
         super.onCreate(savedInstanceState);
     }

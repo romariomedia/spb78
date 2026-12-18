@@ -9,6 +9,15 @@ const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
 const MINUTE=60000,EARLY_CHECKIN=60*MINUTE,LATE_CHECKIN=90*MINUTE,MIN_ATTENDANCE=15*MINUTE;
+// Optional for older APK/browser compatibility. A client report is not
+// hardware attestation; a missing or negative flag never proves authentic GPS.
+function parseLocationEvidence(value){
+ if(value===undefined)return null;
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['source','mocked','accuracyMeters','ageMs'].includes(k))
+  ||value.source!=='android_native'||typeof value.mocked!=='boolean'||!Number.isFinite(value.accuracyMeters)||value.accuracyMeters<0.01||value.accuracyMeters>100
+  ||!Number.isSafeInteger(value.ageMs)||value.ageMs<0||value.ageMs>10000)throw fail('TRAINING_LOCATION_EVIDENCE_INVALID',400);
+ return {mocked:value.mocked};
+}
 const timeValue=v=>v instanceof Date?v.getTime():typeof v==='string'?Date.parse(v):NaN;
 const checkinInWindow=(start,at)=>Number.isFinite(start)&&Number.isFinite(at)&&at>=start-EARLY_CHECKIN&&at<=start+LATE_CHECKIN;
 const validAttendance=(start,checkin,end)=>checkinInWindow(start,checkin)&&Number.isFinite(end)&&end>=Math.max(start,checkin)+MIN_ATTENDANCE;
@@ -90,8 +99,9 @@ export function createRussianTrainingService({pool,now=Date.now}){
   const {rows}=await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND starts_at>=$2 ORDER BY starts_at,id LIMIT 4) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at,s.id",[cityId,new Date(now())]);
   return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },
- async checkin(uid,{trainingId,lat,lng}={}){
+ async checkin(uid,{trainingId,lat,lng,locationEvidence}={}){
   if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
+  const evidence=parseLocationEvidence(locationEvidence);
   const result=await tx(pool,async db=>{
    const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
    if(!r)throw fail('TRAINING_NOT_FOUND',404);
@@ -104,6 +114,10 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
    if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
    if(!checkinInWindow(start,at))throw fail('TRAINING_CHECKIN_WINDOW',409);
+   if(evidence?.mocked===true){
+    await recordTrainingSignal(db,{uid,trainingId,kind:'mock_location',at,count:1});
+    return {rejected:'TRAINING_LOCATION_MOCKED'};
+   }
    if(r.latitude==null||r.longitude==null)throw fail('TRAINING_INVALID_COORDINATES',409);
    const venueLat=Number(r.latitude),venueLng=Number(r.longitude);
    const distanceMeters=Math.round(distanceBetween(venueLat,venueLng,lat,lng));
@@ -115,12 +129,12 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(conflicts){
     // Commit just the deduplicated diagnostic signal, then reject attendance.
     await recordTrainingSignal(db,{uid,trainingId,kind:'location_conflict',at,count:Math.min(conflicts,100)});
-    return null;
+    return {rejected:'TRAINING_LOCATION_CONFLICT'};
    }
    await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(at)]);
    return {checkIn:{trainingId,userId:uid,timestamp:at,verified:true,distanceMeters},distanceMeters};
   });
-  if(!result)throw fail('TRAINING_LOCATION_CONFLICT',409);
+  if(result.rejected)throw fail(result.rejected,409);
   return result;
  },
  async complete(uid,{trainingId}={}){
