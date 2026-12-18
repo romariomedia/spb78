@@ -20,6 +20,9 @@ try{
  for(const width of [320,360,412]){
   const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
   const page=await context.newPage();page.setDefaultTimeout(12000);
+  await page.addInitScript(()=>{const Native=window.AudioContext;window.__sb78AudioContexts=[];
+   if(Native)window.AudioContext=class extends Native{constructor(...args){super(...args);window.__sb78AudioContexts.push(this);}};
+  });
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
@@ -185,16 +188,42 @@ try{
    boxReady=true;
    if(width===412)await page.emulateMedia({reducedMotion:'reduce'});
    await page.getByRole('button',{name:'Обновить',exact:true}).click();
+   const audioBefore=await page.evaluate(()=>window.__sb78AudioContexts.length);
    await emptyBox.getByRole('button',{name:'Открыть',exact:true}).click();
    const ceremony=page.getByRole('dialog',{name:'SPORTBUDDY78 BOX'});
    await ceremony.waitFor();
-   if(width!==412){await ceremony.getByRole('button',{name:'Пропустить анимацию'}).waitFor();await page.screenshot({path:join(out,width+'-box-opening.png')});if(width===360)await ceremony.getByRole('button',{name:'Пропустить анимацию'}).click();}else{assert.equal(await ceremony.getByRole('button',{name:'Пропустить анимацию'}).count(),0);}
+   assert.equal(await page.evaluate(()=>window.__sb78AudioContexts.length),audioBefore,'No unrequested sound');
+   if(width!==412){
+    const soundOn=ceremony.getByRole('button',{name:'Включить звук',exact:true});
+    await soundOn.click();
+    await ceremony.getByRole('button',{name:'Выключить звук',exact:true}).waitFor();
+    await page.waitForFunction(n=>window.__sb78AudioContexts.length===n+1&&window.__sb78AudioContexts[n]?.state==='running',audioBefore);
+    if(width===360){
+     await ceremony.getByRole('button',{name:'Выключить звук',exact:true}).click();
+     await page.waitForFunction(n=>window.__sb78AudioContexts[n]?.state==='closed',audioBefore);
+     await ceremony.getByRole('button',{name:'Включить звук',exact:true}).click();
+     await page.waitForFunction(n=>window.__sb78AudioContexts.length===n+2&&window.__sb78AudioContexts[n+1]?.state==='running',audioBefore);
+     await ceremony.getByRole('button',{name:'Пропустить анимацию'}).click();
+     await page.waitForFunction(n=>window.__sb78AudioContexts[n+1]?.state==='closed',audioBefore);
+    }else{
+     await ceremony.locator('[data-phase="podium"]').waitFor();
+     await page.waitForTimeout(650);
+     await page.screenshot({path:join(out,width+'-box-podium.png')});
+     await ceremony.locator('[data-phase="opening"]').waitFor();
+     await page.waitForTimeout(1200);
+     await page.screenshot({path:join(out,width+'-box-opening.png')});
+    }
+   }else{
+    assert.equal(await ceremony.getByRole('button',{name:'Пропустить анимацию'}).count(),0);
+    assert.equal(await ceremony.getByRole('button',{name:'Включить звук',exact:true}).count(),0);
+   }
    await ceremony.getByText(newGift.title,{exact:true}).waitFor();
    assert.equal(boxRequests,1);
    await check('box-ceremony');
    await page.screenshot({path:join(out,width+'-box-result-viewport.png')});
    await ceremony.getByRole('button',{name:'Готово',exact:true}).click();
    await ceremony.waitFor({state:'hidden'});
+   await page.waitForFunction(n=>window.__sb78AudioContexts.slice(n).every(ctx=>ctx.state==='closed'),audioBefore);
    await emptyBox.getByRole('button',{name:'Получено',exact:true}).waitFor();
    await page.getByText(newGift.title,{exact:true}).waitFor();
    await page.emulateMedia({reducedMotion:'no-preference'});
