@@ -4,6 +4,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const asCount=v=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<0)throw fail('ADMIN_FINANCE_INVALID_TOTAL',503);return n;};
 const costView=r=>({revision:r?.revision??0,funding:r?.funding??'unknown',costKopecks:r?.cost_kopecks??null,reason:r?.reason??null,recordedAt:r?.recorded_at?.toISOString()??null});
 const latestCost="LEFT JOIN LATERAL (SELECT revision,funding,cost_kopecks,reason,recorded_at FROM sb78.box_cost_events WHERE stock_id=s.id ORDER BY revision DESC LIMIT 1) k ON true";
+const latestCostAt=latestCost.replace("WHERE stock_id=s.id","WHERE stock_id=s.id AND recorded_at<=$1");
 // Only provider-verified, explicitly test-mode ledger entries contribute.
 // Cumulative refund amounts are counted once per payment, not summed across events.
 const paymentFacts=`SELECT p.*,l.captured,l.refunded,l.latest_at,l.reason
@@ -53,7 +54,7 @@ export function createRussianFinanceAdmin({pool,requireAdmin,now=Date.now}={}){
      count(*) FILTER(WHERE s.category<>'premium' AND s.consumed_at BETWEEN $2 AND $1 AND c.stock_id IS NULL) AS "anonymizedIssued"
      FROM sb78.box_stock s LEFT JOIN sb78.box_claims c ON c.stock_id=s.id
      LEFT JOIN LATERAL (SELECT action FROM sb78.box_fulfillment_events WHERE stock_id=c.stock_id AND created_at<=$1 ORDER BY revision DESC LIMIT 1) e ON true
-     ${latestCost} WHERE s.created_at<=$1`,[at,since]);
+     ${latestCostAt} WHERE s.created_at<=$1`,[at,since]);
     const {rows:[g]}=await db.query(`SELECT
      COALESCE((SELECT sum(premium_days) FROM sb78.medal_rewards WHERE created_at BETWEEN $2 AND $1),0) AS "medalDaysIssued",
      COALESCE((SELECT sum(premium_days) FROM sb78.medal_rewards WHERE redeemed_at BETWEEN $2 AND $1),0) AS "medalDaysRedeemed",

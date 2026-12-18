@@ -160,6 +160,7 @@ jobs:
           node database/postgres/ci-rewards.mjs
           node database/postgres/ci-premium-payments.mjs
           node database/postgres/ci-finance-admin.mjs
+          node database/postgres/ci-box-partner-cycle.mjs
           node database/postgres/ci-business-accounts.mjs
           node database/postgres/ci-business-legal.mjs
           node database/postgres/ci-business-payments.mjs

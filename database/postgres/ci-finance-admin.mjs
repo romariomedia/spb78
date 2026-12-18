@@ -4,7 +4,8 @@ import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianFinanceAdmin} from '../../server/russian-finance-admin.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),uid=randomUUID(),now=Date.parse('2030-07-20T12:00:00Z'),at=new Date(now),recent=new Date(now-86400000);
-const service=createRussianFinanceAdmin({pool,now:()=>now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'finance@example.test'}:{authorized:false}});
+let clock=now;
+const service=createRussianFinanceAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'finance@example.test'}:{authorized:false}});
 const ids=Array.from({length:5},()=>randomUUID());
 const intent=()=>randomBytes(32).toString('hex');
 const payment=async({id=intent(),state='fulfilled',amount=790,initialRefund=0,reason,priorDate=recent}={})=>{
@@ -62,5 +63,11 @@ try{
  let costs=[],costCursor=null;do{const page=await service.listCosts('fixture',{cursor:costCursor,filter:'unknown'});costs.push(...page.items);costCursor=page.nextCursor;}while(costCursor);
  assert.ok(costs.some(x=>x.id===ids[2]&&x.costKopecks===null));assert.ok(!costs.some(x=>x.id===ids[1]||x.id===ids[4]));
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.admin_audit WHERE action='box.cost.record' AND entity_id=$1",[ids[0]])).rows[0].n,2);
+ // A later correction must not appear in an earlier as-of snapshot.
+ clock=now+86400000;
+ await service.recordCost('fixture',{...input,revision:2,costKopecks:222200,reason:'Synthetic later correction'});
+ assert.equal((await service.dashboard('fixture',{days:30})).box.knownCostKopecks,222200);
+ clock=now;
+ assert.equal((await service.dashboard('fixture',{days:30})).box.knownCostKopecks,123400);
  console.log('Finance admin integration passed: test-only captured amounts, cumulative refunds, cost provenance, correction history, unknown versus zero, authorization and immutable grant separation');
 }finally{await pool.end();}
