@@ -255,6 +255,9 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(!u||u.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
    const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},at);
    if(p.lastTrainingCredit?.dayKey===dayKey)throw fail('TRAINING_ALREADY_CREDITED',409);
+   // One training can span Moscow midnight while still on the same local
+   // calendar day (e.g. Khabarovsk). The user row lock serializes all grants.
+   if((await db.query('SELECT 1 FROM sb78.training_credits WHERE user_id=$1 AND training_id=$2 LIMIT 1',[uid,trainingId])).rowCount)throw fail('TRAINING_ALREADY_CREDITED',409);
    const prior=p.totalWorkouts??0;if(!Number.isSafeInteger(prior)||prior<0||prior>=Number.MAX_SAFE_INTEGER)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',409);
    const inserted=await db.query('INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,credit_day) DO NOTHING',[uid,dayKey,new Date(at),trainingId,source]);
    if(inserted.rowCount!==1)throw fail('TRAINING_ALREADY_CREDITED',409);

@@ -4,6 +4,7 @@ import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianRewards,createRussianRewardsAdmin} from '../../server/russian-rewards.js';
 import {BETA_END} from '../../shared/access-policy.js';
+import {createRussianTrainingService} from '../../server/russian-trainings.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID();
 let clock=BETA_END-1;
@@ -13,7 +14,27 @@ const admin=createRussianRewardsAdmin({pool,now:()=>clock,requireAdmin:async tok
 const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',description:'Synthetic inventory only',location:'Online',premiumDays:5,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
 const promo={requestId:randomUUID(),userId:a,days:7,title:'Synthetic partner promo'};
 try{
- for(const [id,n] of [[a,28],[b,7],[c,0]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(BETA_END+30*86400000),JSON.stringify({totalWorkouts:n})]);
+ for(const [id,n] of [[a,0],[b,0],[c,99]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(BETA_END+30*86400000),JSON.stringify({totalWorkouts:n})]);
+ // Drive the real training lifecycle, not synthetic profile counters.
+ // The 28 pre-launch training days survive the exact Moscow launch boundary.
+ let trainClock;
+ const trainingService=createRussianTrainingService({pool,now:()=>trainClock});
+ for(let i=0;i<28;i++){
+  trainClock=BETA_END-(28-i)*86400000+12*3600000;
+  const training={title:'Synthetic BOX journey',sport:'football',participantsMax:2,lat:59.9386,lng:30.3141,dateKey:new Date(trainClock+3*3600000).toISOString().slice(0,10),time:'13:00'};
+  const {training:{id:trainingId}}=await trainingService.create(a,{training,requestId:randomUUID()});
+  if(i<7)await trainingService.membership(b,{trainingId,joined:true});
+  trainClock+=61*60000;
+  await trainingService.checkin(a,{trainingId,lat:training.lat,lng:training.lng});
+  if(i<7)await trainingService.checkin(b,{trainingId,lat:training.lat,lng:training.lng});
+  await trainingService.complete(a,{trainingId});
+  await trainingService.credit(a,{trainingId,source:'organizer-completion'});
+  if(i<7)await trainingService.credit(b,{trainingId,source:'participant-completion'});
+ }
+ assert.equal((await rewards.state(a)).totalWorkouts,28);
+ assert.equal((await rewards.state(b)).totalWorkouts,7);
+ assert.equal((await rewards.state(c)).totalWorkouts,0);
+ assert.equal((await rewards.state(a)).boxEnabled,false);
  await assert.rejects(admin.state('user'),{code:'ADMIN_ACCESS_DENIED'});
  assert.equal((await admin.state('fixture')).stock.length,3);
  await assert.rejects(admin.addStock('user',stock),{code:'ADMIN_ACCESS_DENIED'});
@@ -66,6 +87,14 @@ try{
  await assert.rejects(rewards.open(a,{tierIndex:0}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
  await assert.rejects(rewards.redeem(a,{code:p.code}),{code:'SOCIAL_REWARD_NOT_AVAILABLE'});
  clock=BETA_END;
+ // Premium expires at its exact timestamp, rather than at the next midnight.
+ await pool.query('UPDATE sb78.users SET premium_until=$2 WHERE id=$1',[b,new Date(clock)]);
+ assert.equal((await rewards.state(b)).premium,false);
+ await assert.rejects(rewards.open(b,{tierIndex:0}),{code:'SOCIAL_PREMIUM_REQUIRED'});
+ await pool.query('UPDATE sb78.users SET premium_until=$2 WHERE id=$1',[b,new Date(BETA_END+30*86400000)]);
+ // A stale/imported profile count cannot cancel genuine verified credit.
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"totalWorkouts\":0}'::jsonb WHERE id=$1",[a]);
+ assert.equal((await rewards.state(a)).totalWorkouts,28);
  await assert.rejects(rewards.redeem(b,{code:p.code}),{code:'SOCIAL_REWARD_NOT_FOUND'});
  const redeem=await Promise.allSettled([rewards.redeem(a,{code:p.code}),rewards.redeem(a,{code:p.code})]);
  assert.equal(redeem.filter(x=>x.status==='fulfilled').length,1);

@@ -20,6 +20,12 @@ async function user(db,uid,lock=false){
  if(u?.status!=='active'||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
  return u;
 }
+// The immutable credit ledger, not the migration/profile aggregate, is the
+// authority for BOX. Count a training once even for historical duplicates.
+async function confirmedWorkouts(db,uid,at){
+ const {rows:[r]}=await db.query('SELECT count(DISTINCT training_id)::int AS total FROM sb78.training_credits WHERE user_id=$1 AND credited_at<=$2',[uid,new Date(at)]);
+ return r.total;
+}
 async function config(db,lock=false){
  const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR SHARE':''));
  if(!r)throw fail('SOCIAL_NOT_CONFIGURED',503);return r.box_enabled;
@@ -125,7 +131,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replace('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
-   return {...await inventory(pool,uid),totalWorkouts:Number(u.raw_profile?.totalWorkouts||0),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   return {...await inventory(pool,uid),totalWorkouts:await confirmedWorkouts(pool,uid,at),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
@@ -141,7 +147,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     if(!hasPremiumAccess({premiumUntil:u.premium_until},at))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     const old=await inventory(db,uid);
     if(old.claimedBoxTiers.includes(tier))throw fail('SOCIAL_BOX_ALREADY_CLAIMED',409);
-    const workouts=Number(u.raw_profile?.totalWorkouts||0);
+    const workouts=await confirmedWorkouts(db,uid,at);
     if(!Number.isSafeInteger(workouts)||workouts<tier)throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
     // Row locks serialize claims; SKIP LOCKED avoids double allocating a physical reward.
     const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND '+available+' ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier,new Date(now())]);

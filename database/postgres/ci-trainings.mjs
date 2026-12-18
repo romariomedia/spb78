@@ -166,6 +166,17 @@ try{
  assert.equal((await service.weeklyCredits(owner)).completed,0);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"totalWorkouts\":5}'::jsonb WHERE id=$1",[other]);
  const incomplete=await service.weeklyCredits(other);assert.equal(incomplete.completed,null);assert.equal(incomplete.knownCompleted,0);assert.equal(incomplete.complete,false);
+ // The same early-morning Khabarovsk session must not grant a credit again
+ // after Moscow midnight, even though its local date has not changed.
+ clock=Date.parse('2026-12-16T15:00:00Z');
+ const crossDay=(await service.create(owner,{training:{...eastern,dateKey:'2026-12-17',time:'05:00'},requestId:randomUUID()})).training;ids.push(crossDay.id);
+ clock=Date.parse('2026-12-16T19:01:00Z');
+ await service.checkin(owner,{trainingId:crossDay.id,lat:eastern.lat,lng:eastern.lng});
+ await service.complete(owner,{trainingId:crossDay.id});
+ await service.credit(owner,{trainingId:crossDay.id,source:'organizer-completion'});
+ clock=Date.parse('2026-12-16T21:01:00Z');
+ await deny(service.credit(owner,{trainingId:crossDay.id,source:'organizer-completion'}),'TRAINING_ALREADY_CREDITED');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.training_credits WHERE user_id=$1 AND training_id=$2',[owner,crossDay.id])).rows[0].n,1);
  clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
  await service.membership(member,{trainingId:cancelled.id,joined:true});
