@@ -71,7 +71,10 @@ try{
  assert.equal((await rewards.state(winner)).claimedBoxTiers[0],7);
  await assert.rejects(rewards.open(winner,{tierIndex:0}),{code:'SOCIAL_BOX_ALREADY_CLAIMED'});
  await assert.rejects(rewards.redeem(loser,{code:won.promo.code}),{code:'SOCIAL_REWARD_NOT_FOUND'});
+ assert.equal(won.reward.fulfillment.status,'awaiting');
+ await assert.rejects(rewards.fulfillment(winner,{id:won.reward.id,revision:0,action:'received'}),{code:'SOCIAL_REWARD_NOT_FOUND'});
  assert.equal((await rewards.redeem(winner,{code:won.promo.code})).days,5);
+ assert.equal((await rewards.state(winner)).rewardItems.find(x=>x.id===won.reward.id).fulfillment.actor,'system');
  // Simulate account deletion without erasing the consumed stock marker.
  // The runtime cannot delete users/claims directly; remove the owning profile
  // through the existing privacy lifecycle only when supported. Assert the marker
@@ -95,6 +98,33 @@ try{
  await assert.rejects(admin.withdrawStock('fixture',{id:ticket.id,reason:'Already claimed'}),{code:'ADMIN_REWARD_CONFLICT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,id:randomUUID(),replaceId:ticket.id}),{code:'ADMIN_REWARD_CONFLICT'});
  assert.ok((await admin.listStock('fixture',{tier:28,status:'claimed'})).items.some(x=>x.id===ticket.id));
+ // A reserved award is not the same as a physically received gift.
+ assert.equal(gift.reward.fulfillment.status,'awaiting');
+ const claimedId=gift.reward.id,report={id:claimedId,revision:0,action:'reported',reason:'terms_mismatch'};
+ await assert.rejects(rewards.fulfillment(c,report),{code:'SOCIAL_REWARD_NOT_FOUND'});
+ await assert.rejects(rewards.fulfillment(a,{...report,reason:'arbitrary text'}),{code:'SOCIAL_INVALID_INPUT'});
+ const attempts=await Promise.all([rewards.fulfillment(a,report),rewards.fulfillment(a,report)]);
+ assert.equal(attempts.filter(x=>x.changed).length,1);assert.equal(attempts[0].fulfillment.status,'needs_help');
+ await assert.rejects(admin.listFulfillment('user',{}),{code:'ADMIN_ACCESS_DENIED'});
+ const queue=await admin.listFulfillment('fixture',{status:'needs_help',searchCode:gift.reward.code});
+ assert.equal(queue.items.length,1);assert.equal(queue.items[0].userId,a);assert.equal(queue.items[0].fulfillment.reason,'terms_mismatch');
+ assert.ok(!JSON.stringify(queue).includes(gift.reward.code));
+ await assert.rejects(admin.updateFulfillment('user',{id:claimedId,revision:1,action:'resolved',message:'Fixture investigation'}),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(admin.updateFulfillment('fixture',{id:claimedId,revision:1,action:'received',message:'Fixture receipt'}),{code:'ADMIN_INVALID_INPUT'});
+ const resolution={id:claimedId,revision:1,action:'resolved',message:'Fixture conditions restored'};
+ assert.equal((await admin.updateFulfillment('fixture',resolution)).fulfillment.status,'awaiting');
+ assert.equal((await admin.updateFulfillment('fixture',resolution)).changed,false);
+ assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===claimedId).fulfillment.message,resolution.message);
+ await assert.rejects(rewards.fulfillment(a,{id:claimedId,revision:1,action:'received'}),{code:'SOCIAL_BOX_FULFILLMENT_CONFLICT'});
+ assert.equal((await rewards.fulfillment(a,{id:claimedId,revision:2,action:'received'})).fulfillment.actor,'owner');
+ assert.equal((await rewards.fulfillment(a,{id:claimedId,revision:3,action:'reported',reason:'partner_refused'})).fulfillment.status,'needs_help');
+ const verified=await admin.updateFulfillment('fixture',{id:claimedId,revision:4,action:'received',message:'Fixture receipt verified',confirmed:true});
+ assert.equal(verified.fulfillment.actor,'admin');
+ assert.equal((await admin.listFulfillment('fixture',{status:'received',searchCode:gift.reward.code})).items.length,1);
+ const preserved=(await rewards.state(a)).rewardItems.find(x=>x.id===claimedId);
+ assert.equal(preserved.code,gift.reward.code);assert.equal(preserved.title,gift.reward.title);assert.equal(preserved.validUntil,ticket.validUntil);
+ assert.equal(preserved.fulfillment.revision,5);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.box_fulfillment_events WHERE stock_id=$1',[claimedId])).rows[0].n,5);
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
  console.log('Rewards launch, quality verification, expiry, inventory, ownership and concurrent redemption integration passed');

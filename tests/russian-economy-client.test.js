@@ -41,3 +41,11 @@ test('malformed or inconsistent server state fails closed',async()=>{
  assert.deepEqual((await fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[]})}).client.snapshot()).box.availableBoxTiers,[]);
  await assert.rejects(fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[7,7]})}).client.snapshot());
 });
+
+test('BOX fulfillment accepts server-confirmed owner status only',async()=>{
+ const id='12345678-1234-1234-1234-123456789071',before={id,revision:0,action:'reported',reason:'terms_mismatch'};
+ const status={status:'needs_help',revision:1,actor:'owner',reason:'terms_mismatch',message:null,updatedAt:launch};
+ const f=fixture({'/rewards/fulfillment':init=>{assert.deepEqual(JSON.parse(init.body),before);return json({id,fulfillment:status,changed:true});}});
+ assert.deepEqual((await f.client.updateFulfillment(before)).fulfillment,status);
+ await assert.rejects(fixture({'/rewards/fulfillment':()=>json({id,fulfillment:{...status,actor:'admin'},changed:true})}).client.updateFulfillment(before));
+});

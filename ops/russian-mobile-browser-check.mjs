@@ -26,8 +26,8 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
-  const oldGift={id:'fixture-gift',category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
-  const newGift={...oldGift,id:'fixture-gift-7',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
+  const oldGift={id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
+  const newGift={...oldGift,id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
   let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true,invite=null,matchCatalogLoads=[];
   let meetingPolicy={count:1,blockedUntil:null};
@@ -65,6 +65,12 @@ try{
     case '/sport-id/state':data=sport;break;
     case '/premium/state':data=premium;break;
     case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
+    case '/rewards/fulfillment':{
+     const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
+     assert.ok(['received','reported'].includes(input.action));if(input.action==='reported')assert.equal(input.reason,'terms_mismatch');
+     oldGift.fulfillment={status:input.action==='reported'?'needs_help':'received',revision:input.revision+1,actor:'owner',reason:input.reason??null,message:null,updatedAt:launch};
+     data={id:oldGift.id,fulfillment:oldGift.fulfillment,changed:true};break;
+    }
     case '/rewards/box':assert.equal(boxReady,true);assert.equal(boxClaimed,false);boxRequests++;boxClaimed=true;data={claimedBoxTiers:[7,14],rewardItems:[newGift,oldGift],reward:newGift,promo:null,alreadyClaimed:false};break;
     case '/rewards/promos':data={promos:[]};break;
     case '/images/upload/feed-image':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);feedUploads++;data={id:feedAsset,purpose:'feed-image',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
@@ -185,6 +191,17 @@ try{
    await page.getByText('Контрольный подарок',{exact:true}).click();
    await page.getByText('Получите у тестового организатора',{exact:false}).waitFor();
    await check('box-quality');
+   const oldReward=page.locator('details').filter({hasText:'Контрольный подарок'});
+   await oldReward.getByRole('button',{name:'Сообщить о проблеме'}).click();
+   await oldReward.getByRole('combobox').selectOption('terms_mismatch');
+   await oldReward.getByRole('button',{name:'Отправить обращение'}).click();
+   await oldReward.getByText('Обращение в поддержку',{exact:true}).first().waitFor();
+   await oldReward.getByText('Условия отличаются от обещанных.',{exact:false}).waitFor();
+   await check('box-support');
+   page.once('dialog',d=>d.accept());
+   await oldReward.getByRole('button',{name:'Подтвердить получение'}).click();
+   await oldReward.getByText('Подтверждено вами',{exact:false}).waitFor();
+   await check('box-received');
    boxReady=true;
    if(width===412)await page.emulateMedia({reducedMotion:'reduce'});
    await page.getByRole('button',{name:'Обновить',exact:true}).click();

@@ -1,0 +1,21 @@
+import {useState} from 'react';
+import {CheckCircle2,Clock3,LifeBuoy} from 'lucide-react';
+import type {RewardItem,BoxFulfillmentReason} from '../lib/types';
+import {fulfillmentLabels,fulfillmentReasons} from '../lib/boxFulfillment';
+export function BoxFulfillmentCard({item,busy,onUpdate}:{item:RewardItem;busy:boolean;onUpdate:(action:'received'|'reported',reason?:BoxFulfillmentReason)=>void}){
+ const [report,setReport]=useState(false),[reason,setReason]=useState<BoxFulfillmentReason>('partner_refused');
+ const f=item.fulfillment;if(!f)return null;
+ const premium=item.category==='premium',Icon=f.status==='received'?CheckCircle2:f.status==='needs_help'?LifeBuoy:Clock3;
+ const status=premium?(f.status==='received'?'Подарочные дни активированы':'Ожидает активации'):fulfillmentLabels[f.status];
+ return <div className="sb-elite-card p-3 space-y-3">
+  <div className="flex items-center gap-2"><Icon size={18}/><strong>{status}</strong></div>
+  {f.status==='received'&&<small>Подтверждено {f.actor==='owner'?'вами':f.actor==='admin'?'администратором':'сервисом'} · {new Date(f.updatedAt).toLocaleDateString('ru-RU',{timeZone:'Europe/Moscow'})}</small>}
+  {f.reason&&<p className="text-sm">{fulfillmentReasons[f.reason]}. Обращение сохранено и доступно администратору.</p>}
+  {f.message&&<p className="text-sm break-words"><strong>Ответ поддержки:</strong> {f.message}</p>}
+  {premium?<p className="text-xs">Подарочные дни активируются в разделе «Промокоды и подарочные дни».</p>:<div className="space-y-2">
+   {f.status!=='received'&&<button type="button" className="sb-profile-outline w-full" disabled={busy} onClick={()=>{if(window.confirm('Подтвердите только фактически полученный подарок или использованную скидку.')){setReport(false);onUpdate('received');}}}>Подтвердить получение</button>}
+   {f.status!=='needs_help'&&<button type="button" className="sb-profile-outline w-full" disabled={busy} onClick={()=>setReport(v=>!v)}>{report?'Отменить обращение':'Сообщить о проблеме'}</button>}
+   {report&&f.status!=='needs_help'&&<div className="space-y-2"><label className="text-sm">Что произошло?<select className="w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm" disabled={busy} value={reason} onChange={e=>setReason(e.target.value as BoxFulfillmentReason)}>{Object.entries(fulfillmentReasons).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="text-xs">Обращение не отменяет награду и не выдаёт новый BOX. Мы проверим ситуацию.</p><button className="sb-elite-action w-full" type="button" disabled={busy} onClick={()=>{setReport(false);onUpdate('reported',reason);}}>Отправить обращение</button></div>}
+  </div>}
+ </div>;
+}

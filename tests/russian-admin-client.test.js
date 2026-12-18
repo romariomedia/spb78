@@ -103,3 +103,14 @@ test('report and group-message conflicts do not replay decision',async()=>{
  await assert.rejects(f.client.reviewReport(row,'resolved','Synthetic reason'),{status:409});
  await assert.rejects(f.client.moderateCityMessage(row,5,true,'Synthetic reason'),{status:409});assert.equal(calls.length,2);assert.equal(calls[0].revision,2);assert.equal(calls[1].messageRevision,5);assert.equal(row.status,'reviewing');
 });
+
+test('admin BOX fulfillment search and audited response are revision-bound',async()=>{
+ const id='12345678-1234-1234-1234-123456789071',searchCode='CLAIM-'+'A'.repeat(24),input={status:'needs_help',cursor:null,searchCode};
+ const old={status:'needs_help',revision:1,actor:'owner',reason:'partner_refused',message:null,updatedAt:at};
+ const row={id,userId:'owner',tier:7,title:'Synthetic award',provider:'Fixture partner',validUntil:at,claimedAt:at,fulfillment:old};
+ const answer={id,revision:1,action:'resolved',message:'Fixture conditions corrected',confirmed:false};
+ const result={id,changed:true,fulfillment:{status:'awaiting',revision:2,actor:'admin',reason:null,message:answer.message,updatedAt:at}};
+ const f=fixture({'/rewards/fulfillment/list':i=>{assert.deepEqual(JSON.parse(i.body),input);return json({items:[row],nextCursor:null});},'/rewards/fulfillment/update':i=>{assert.deepEqual(JSON.parse(i.body),answer);return json(result);}});
+ await f.login();assert.deepEqual((await f.client.listFulfillment(input)).items,[row]);assert.deepEqual(await f.client.updateFulfillment(answer),result);
+ await assert.rejects(f.client.updateFulfillment({...answer,action:'received',confirmed:false}));
+});

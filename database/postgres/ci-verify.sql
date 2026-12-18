@@ -52,7 +52,7 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.billing_ledger','UPDATE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','DELETE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','TRUNCATE') THEN
     RAISE EXCEPTION 'Billing ledger must be append-only for runtime';
   END IF;
-  IF has_table_privilege('sb78_runtime','sb78.box_claims','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_stock','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','quality_verified_at','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','redeem_until','UPDATE') THEN
+  IF has_table_privilege('sb78_runtime','sb78.box_claims','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_stock','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','quality_verified_at','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','redeem_until','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected reward inventory privileges';
   END IF;
   IF has_table_privilege('sb78_runtime','sb78.premium_payment_intents','DELETE') OR has_column_privilege('sb78_runtime','sb78.premium_payment_intents','amount_rub','UPDATE') THEN

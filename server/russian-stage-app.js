@@ -103,6 +103,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.get('/rewards/state',async(req,res)=>res.json(await rewards.state(await subject(req))));
   app.get('/rewards/promos',async(req,res)=>res.json(await rewards.promos(await subject(req))));
   app.post('/rewards/redeem',async(req,res)=>res.json(await rewards.redeem(await subject(req),req.body)));
+  app.post('/rewards/fulfillment',async(req,res)=>res.json(await rewards.fulfillment(await subject(req),req.body)));
   app.post('/rewards/box',async(req,res)=>res.json(await rewards.open(await subject(req),req.body)));
  }
  if(premium)app.get('/premium/state',async(req,res)=>res.json(await premium.state((await account(tokenFrom(req))).uid)));

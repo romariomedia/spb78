@@ -20,10 +20,35 @@ async function config(db,lock=false){
  const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR SHARE':''));
  if(!r)throw fail('SOCIAL_NOT_CONFIGURED',503);return r.box_enabled;
 }
+const reasons=['partner_refused','cannot_contact','terms_mismatch','other'],fulfillmentStatuses=['awaiting','needs_help','received'];
+const eventStatus=action=>action==='reported'?'needs_help':action==='received'?'received':'awaiting';
+const fulfillmentView=(r)=>{
+ if(r.category==='premium')return {status:r.promo_redeemed_at?'received':'awaiting',revision:0,actor:r.promo_redeemed_at?'system':null,reason:null,message:null,updatedAt:new Date(r.promo_redeemed_at??r.claimed_at).toISOString()};
+ return {status:eventStatus(r.ful_action),revision:r.ful_revision??0,actor:r.ful_actor??null,reason:r.ful_reason??null,message:r.ful_message??null,updatedAt:new Date(r.ful_created_at??r.claimed_at).toISOString()};
+};
+const latestJoin="LEFT JOIN LATERAL (SELECT action,actor,reason,message,revision,created_at FROM sb78.box_fulfillment_events WHERE stock_id=c.stock_id ORDER BY revision DESC LIMIT 1) e ON true";
+const eventColumns="e.action AS ful_action,e.actor AS ful_actor,e.reason AS ful_reason,e.message AS ful_message,e.revision AS ful_revision,e.created_at AS ful_created_at";
+const eventView=(row,event)=>fulfillmentView({...row,ful_action:event?.action,ful_actor:event?.actor,ful_reason:event?.reason,ful_message:event?.message,ful_revision:event?.revision,ful_created_at:event?.created_at});
+const revisionOk=v=>Number.isSafeInteger(v)&&v>=0&&v<2147483647;
+async function applyFulfillment(db,{id,uid=null,revision,action,actor,reason=null,message=null,at}){
+ // Serialize every owner/admin action without granting UPDATE on immutable claims.
+ await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['box-fulfillment:'+id]);
+ const {rows:[row]}=await db.query('SELECT c.user_id,c.claimed_at,s.category FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id WHERE c.stock_id=$1 AND ($2::varchar IS NULL OR c.user_id=$2)',[id,uid]);
+ const notFound=actor==='admin'?'ADMIN_INVALID_INPUT':'SOCIAL_REWARD_NOT_FOUND',conflict=actor==='admin'?'ADMIN_REWARD_CONFLICT':'SOCIAL_BOX_FULFILLMENT_CONFLICT';
+ if(!row||row.category==='premium')throw fail(notFound,404);
+ const {rows:[last]}=await db.query('SELECT * FROM sb78.box_fulfillment_events WHERE stock_id=$1 ORDER BY revision DESC LIMIT 1',[id]);
+ const current=last?.revision??0,status=eventStatus(last?.action);
+ // A retry after a lost response must not append another event.
+ if(last&&current===revision+1&&last.action===action&&last.actor===actor&&last.reason===reason&&last.message===message)return {id,fulfillment:eventView(row,last),changed:false};
+ if(current!==revision)throw fail(conflict,409);
+ if(action==='reported'&&status==='needs_help'||action==='received'&&status==='received'||action==='resolved'&&status!=='needs_help')throw fail(conflict,409);
+ const {rows:[next]}=await db.query('INSERT INTO sb78.box_fulfillment_events(stock_id,revision,action,actor,reason,message,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[id,current+1,action,actor,reason,message,at]);
+ return {id,fulfillment:eventView(row,next),changed:true};
+}
 const promoView=r=>({code:r.code,days:r.days,source:r.source,title:r.title,createdAt:r.created_at,usedAt:r.redeemed_at});
-const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),...(r.quality_verified_at?{provider:r.provider,redemptionInstructions:r.redemption_instructions,validUntil:r.redeem_until?new Date(r.redeem_until).toISOString():undefined}:{}),...(r.promo_code?{promoCode:r.promo_code}:{})});
+const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),fulfillment:fulfillmentView(r),...(r.quality_verified_at?{provider:r.provider,redemptionInstructions:r.redemption_instructions,validUntil:r.redeem_until?new Date(r.redeem_until).toISOString():undefined}:{}),...(r.promo_code?{promoCode:r.promo_code}:{})});
 async function inventory(db,uid){
- const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code,s.quality_verified_at,s.provider,s.redemption_instructions,s.redeem_until FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
+ const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code,s.quality_verified_at,s.provider,s.redemption_instructions,s.redeem_until,p.redeemed_at AS promo_redeemed_at,'+eventColumns+' FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id LEFT JOIN sb78.premium_promos p ON p.code=c.promo_code '+latestJoin+' WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
  return {claimedBoxTiers:rows.map(r=>r.tier),rewardItems:rows.map(rewardView)};
 }
 export function createRussianRewards({pool,sportId,now=Date.now}={}){
@@ -60,6 +85,10 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replace('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
    return {...await inventory(pool,uid),totalWorkouts:Number(u.raw_profile?.totalWorkouts||0),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
+  async fulfillment(uid,{id,revision,action,reason=null}={}){
+   if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
+   return tx(pool,async db=>{await user(db,uid,true);return applyFulfillment(db,{id,uid,revision,action,actor:'owner',reason,at:new Date(now())});});
+  },
   async open(uid,{tierIndex}={}){
    if(!Number.isInteger(tierIndex)||!tiers[tierIndex])throw fail('SOCIAL_INVALID_INPUT');
    const tier=tiers[tierIndex],at=now();
@@ -84,8 +113,9 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     const consumed=await db.query('UPDATE sb78.box_stock SET consumed_at=$2 WHERE id=$1 AND consumed_at IS NULL',[s.id,new Date(at)]);
     if(consumed.rowCount!==1)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     await db.query('INSERT INTO sb78.box_claims(user_id,tier,stock_id,promo_code,claimed_at) VALUES($1,$2,$3,$4,$5)',[uid,tier,s.id,promo?.code??null,new Date(at)]);
-    const reward=rewardView({...s,stock_id:s.id,claimed_at:new Date(at),promo_code:promo?.code});
-    return {...await inventory(db,uid),reward,promo,alreadyClaimed:false};
+    const inv=await inventory(db,uid),reward=inv.rewardItems.find(r=>r.id===s.id);
+    if(!reward)throw fail('SOCIAL_NOT_CONFIGURED',503);
+    return {...inv,reward,promo,alreadyClaimed:false};
    });
   }
  });
@@ -101,6 +131,26 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
    return {enabled:await config(pool),launchAt:new Date(BETA_END).toISOString(),stock:tiers.map(tier=>{const r=rows.find(x=>x.tier===tier);return {tier,total:r?.total??0,available:r?.available??0};})};
   },
   async setEnabled(token,{enabled}={}){const email=await authorize(token);if(typeof enabled!=='boolean')throw fail('ADMIN_INVALID_INPUT');return tx(pool,async db=>{await db.query("UPDATE sb78.reward_settings SET box_enabled=$1 WHERE id='main'",[enabled]);await audit(db,email,'box.settings','main',{enabled});return {enabled};});},
+  async listFulfillment(token,{status='needs_help',cursor=null,searchCode=null}={}){
+   await authorize(token);
+   if(!['all',...fulfillmentStatuses].includes(status)||cursor!==null&&!uuid(cursor)||searchCode!==null&&!/^CLAIM-[A-F0-9]{24}$/.test(searchCode))throw fail('ADMIN_INVALID_INPUT');
+   const {rows}=await pool.query(`WITH awards AS (
+    SELECT c.stock_id,c.user_id,c.tier,c.claimed_at,s.category,s.title,s.provider,s.redeem_until,${eventColumns},
+    CASE WHEN e.action='reported' THEN 'needs_help' WHEN e.action='received' THEN 'received' ELSE 'awaiting' END AS status
+    FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id ${latestJoin}
+    WHERE s.category<>'premium' AND ($1::uuid IS NULL OR c.stock_id>$1) AND ($2::varchar IS NULL OR s.claim_code=$2)
+   ) SELECT * FROM awards WHERE ($3='all' OR status=$3) ORDER BY stock_id LIMIT 26`,[cursor,searchCode,status]);
+   return {items:rows.slice(0,25).map(r=>({id:r.stock_id,userId:r.user_id,tier:r.tier,title:r.title,provider:r.provider,validUntil:r.redeem_until?.toISOString()??null,claimedAt:r.claimed_at.toISOString(),fulfillment:fulfillmentView(r)})),nextCursor:rows.length>25?rows[24].stock_id:null};
+  },
+  async updateFulfillment(token,{id,revision,action,message,confirmed=false}={}){
+   const email=await authorize(token);message=clean(message,500);
+   if(!uuid(id)||!revisionOk(revision)||!['received','resolved'].includes(action)||message.length<5||(action==='received'&&confirmed!==true))throw fail('ADMIN_INVALID_INPUT');
+   return tx(pool,async db=>{
+    const result=await applyFulfillment(db,{id,revision,action,actor:'admin',message,at:new Date(now())});
+    if(result.changed)await audit(db,email,'box.fulfillment.'+action,id,{revision:result.fulfillment.revision});
+    return result;
+   });
+  },
   async listStock(token,{tier=null,status='all',cursor=null}={}){
    await authorize(token);
    if(tier!==null&&!tiers.includes(tier)||!['all','available','claimed','withdrawn','unreviewed','expired'].includes(status)||cursor!==null&&!uuid(cursor))throw fail('ADMIN_INVALID_INPUT');

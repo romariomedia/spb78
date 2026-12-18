@@ -1,4 +1,5 @@
-import type {UserProfile,PromoCode,RewardItem} from '../lib/types';
+import type {UserProfile,PromoCode,RewardItem,BoxFulfillmentReason} from '../lib/types';
+import {parseBoxFulfillment,isFulfillmentReason} from '../lib/boxFulfillment';
 import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
@@ -21,7 +22,7 @@ function parsePromo(v:unknown,uid:string):PromoCode{
 function reward(v:unknown):RewardItem{
  const r=obj(v),category=r.category;
  if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='premium'&&category!=='certificate')throw invalid();
- return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
+ return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(r.fulfillment!==undefined?{fulfillment:parseBoxFulfillment(r.fulfillment)}:{}),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
 }
 function inventory(v:Record<string,unknown>){
  if(!Array.isArray(v.claimedBoxTiers)||!Array.isArray(v.rewardItems)||v.claimedBoxTiers.length>3||v.rewardItems.length!==v.claimedBoxTiers.length)throw invalid();
@@ -36,6 +37,7 @@ const errors:Record<string,string>={
  SOCIAL_BOX_NOT_AVAILABLE:'BOX временно недоступен.',
  SOCIAL_BOX_ALREADY_CLAIMED:'BOX уже получен. Обновите инвентарь.',
  SOCIAL_BOX_OUT_OF_STOCK:'Награды закончились. Право на BOX сохраняется.',
+ SOCIAL_BOX_FULFILLMENT_CONFLICT:'Статус награды изменился. Обновите список наград.',
  SOCIAL_BOX_PROGRESS_REQUIRED:'Недостаточно подтверждённых тренировок.',
  SOCIAL_PREMIUM_REQUIRED:'Требуется активный Premium.'
 };
@@ -74,6 +76,16 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');
    if(p.active!==b.premium||p.beta&&b.boxEnabled||p.betaEndsAt!==b.launchAt)throw Error('Статус изменился. Обновите профиль.');
    return {premium:p,box:b};
+  },
+  async updateFulfillment(input:{id:string;revision:number;action:'reported'|'received';reason?:BoxFulfillmentReason},signal?:AbortSignal){
+   try{
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(input.id)||!['received','reported'].includes(input.action)||input.action==='reported'&&!isFulfillmentReason(input.reason)||input.action==='received'&&input.reason!==undefined)throw invalid();
+    const r=await post('/rewards/fulfillment',{id:input.id,revision:integer(input.revision,0,2147483646),action:input.action,...(input.reason?{reason:input.reason}:{})},signal);
+    if(r.id!==input.id)throw invalid();
+    const fulfillment=parseBoxFulfillment(r.fulfillment);
+    if(fulfillment.revision!==input.revision+1||fulfillment.actor!=='owner'||fulfillment.status!==(input.action==='reported'?'needs_help':'received')||fulfillment.reason!==(input.reason??null))throw invalid();
+    return {id:input.id,fulfillment,changed:bool(r.changed)};
+   }catch(e){throw Error(message(e));}
   },
   async redeemOwn(rawCode:string,signal?:AbortSignal){
    try{
