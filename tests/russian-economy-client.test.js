@@ -26,7 +26,7 @@ test('beta prevents promo mutation and server progress prevents local forged BOX
 test('BOX out of stock never updates inventory and confirmed certificate is supported',async()=>{
  const f=fixture({'/rewards/box':()=>json({error:'SOCIAL_BOX_OUT_OF_STOCK'},409)});
  const result=await f.client.openReward(user,0);assert.equal(result.updatedUser,user);assert.match(result.error,/Право на BOX сохраняется/);
- const item={id:'certificate',category:'certificate',title:'Prize',description:'Details',location:'SPB',code:'CLAIM-TEST',dateEarned:launch,provider:'Fixture partner',redemptionInstructions:'Contact fixture office',validUntil:until};
+ const item={id:'certificate',category:'certificate',title:'Prize',description:'Details',location:'SPB',code:'CLAIM-TEST',dateEarned:launch,provider:'Fixture partner',redemptionInstructions:'Contact fixture office',validUntil:until,benefit:{summary:'One guaranteed reserved certificate',discountKind:null,discountValue:null}};
  const g=fixture({'/rewards/box':()=>json({claimedBoxTiers:[7],rewardItems:[item],reward:item,promo:null,alreadyClaimed:false})});
  const won=await g.client.openReward(user,0);assert.equal(won.wonItem.category,'certificate');assert.equal(won.wonItem.provider,'Fixture partner');assert.equal(won.wonItem.redemptionInstructions,'Contact fixture office');assert.equal(won.wonItem.validUntil,until);assert.deepEqual(won.updatedUser.claimedBoxTiers,[7]);
 });
@@ -57,4 +57,12 @@ test('BOX usage is separate from receipt and only accepts a matching owner feedb
  assert.deepEqual(await f.client.updateUsage(input),{id,usage:answer.usage,changed:true});
  await assert.rejects(fixture({'/rewards/usage':()=>json({...answer,fulfillmentRevision:2})}).client.updateUsage(input));
  await assert.rejects(fixture({'/rewards/usage':()=>json({...answer,usage:{...answer.usage,confirmed:false}})}).client.updateUsage(input));
+});
+
+test('BOX recipient accepts only valid structured gift benefit',async()=>{
+ const item={id:'coupon',category:'coupon',title:'Prize',description:'Details',location:'SPB',code:'CLAIM-TEST',dateEarned:launch,benefit:{summary:'Confirmed 50 percent discount',discountKind:'percent',discountValue:50}};
+ const snapshot={...box,claimedBoxTiers:[7],rewardItems:[item]};
+ const f=fixture({'/rewards/state':()=>json(snapshot)});
+ assert.equal((await f.client.box()).rewardItems[0].benefit.discountValue,50);
+ await assert.rejects(fixture({'/rewards/state':()=>json({...snapshot,rewardItems:[{...item,benefit:{...item.benefit,discountValue:101}}]})}).client.box());
 });

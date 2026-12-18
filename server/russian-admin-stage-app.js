@@ -133,6 +133,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/rewards/fulfillment/list',async(req,res)=>res.json(await rewards.listFulfillment(tokenFrom(req),req.body)));
   app.post('/rewards/fulfillment/update',async(req,res)=>res.json(await rewards.updateFulfillment(tokenFrom(req),req.body)));
   app.post('/rewards/stock/list',async(req,res)=>res.json(await rewards.listStock(tokenFrom(req),req.body)));
+  app.post('/rewards/stock/review',async(req,res)=>res.json(await rewards.reviewStock(tokenFrom(req),req.body)));
   app.post('/rewards/stock/withdraw',async(req,res)=>res.json(await rewards.withdrawStock(tokenFrom(req),req.body)));
   app.post('/rewards/stock',async(req,res)=>res.json(await rewards.addStock(tokenFrom(req),req.body)));
   app.post('/rewards/promo',async(req,res)=>res.json(await rewards.issuePromo(tokenFrom(req),req.body)));

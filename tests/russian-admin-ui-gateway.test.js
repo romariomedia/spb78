@@ -25,7 +25,7 @@ test('private admin gateway uses exact routes and server-only key',async()=>{
   for(const path of ['/events/list','/events/mutate']){assert.equal((await http(base+path,'GET',headers)).status,404);assert.equal((await http(base+path,'POST',headers,'{}')).status,200);assert.equal(calls.at(-1).url,'http://127.0.0.1:3012'+path);}
   assert.equal((await http(base+'/partners/campaign-media/retirement-history','GET',headers)).status,404);
   assert.equal((await http(base+'/partners/campaign-media/retirement-history','POST',headers,'{}')).status,200);
-  for(const path of ['/finance/dashboard','/finance/reviews','/finance/costs','/finance/costs/record']){
+  for(const path of ['/rewards/stock/review','/finance/dashboard','/finance/reviews','/finance/costs','/finance/costs/record']){
    assert.equal((await http(base+path,'GET',headers)).status,404);
    assert.equal((await http(base+path,'POST',{...headers,Authorization:''},'{}')).status,401);
    assert.equal((await http(base+path,'POST',headers,'{}')).status,200);assert.equal(calls.at(-1).url,'http://127.0.0.1:3012'+path);

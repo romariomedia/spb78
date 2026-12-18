@@ -68,7 +68,10 @@ try{
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedAvailable:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedExistingCustomers:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedTerms:false}),{code:'ADMIN_INVALID_INPUT'});
- let ticket={id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ const ticketReview={benefitSummary:'One reserved event ticket, no extra charge',evidenceReference:'Fixture agreement 01',discountKind:null,discountValue:null};
+ let ticket={review:ticketReview,id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ await assert.rejects(admin.addStock('fixture',{...ticket,review:undefined}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,review:{...ticketReview,evidenceReference:''}}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:''}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(BETA_END).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,redemptionInstructions:''}),{code:'ADMIN_INVALID_INPUT'});
@@ -195,6 +198,8 @@ try{
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
  const gift=await rewards.open(a,{tierIndex:2});
  assert.equal(gift.reward.provider,ticket.provider);
+ assert.equal(gift.reward.benefit.summary,ticketReview.benefitSummary);
+ assert.ok(!JSON.stringify(gift.reward).includes(ticketReview.evidenceReference));
  assert.equal(gift.reward.redemptionInstructions,ticket.redemptionInstructions);
  assert.equal(gift.reward.validUntil,ticket.validUntil);
  assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===ticket.id).provider,ticket.provider);
@@ -331,5 +336,46 @@ try{
  assert.equal(largeCohort.audience,null);
  assert.ok(largeCohort.groups.every(g=>g.usageConfirmed===null));
  assert.equal((await admin.analytics('fixture',{days:30,partnerOwnerId:c})).audience.recipients,10);
- console.log('Rewards launch, quality verification, expiry, inventory, ownership, partner pause, usage feedback and cohort privacy integration passed');
+ // New external gifts go through structured proof, automatic review expiry and owner-safe renewal.
+ const reviewUser=randomUUID(),reviewId=randomUUID(),legacyId=randomUUID(),createdAt=new Date(clock);
+ const discount={benefitSummary:'50 percent off a reserved sports lesson; existing customers eligible',evidenceReference:'Synthetic CRM agreement 47',discountKind:'percent',discountValue:50};
+ const coupon={...ticket,id:reviewId,replaceId:null,tier:7,category:'coupon',title:'Synthetic 50 percent offer',review:discount,validUntil:new Date(clock+40*86400000).toISOString()};
+ await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic review user','active',$2,'{}')",[reviewUser,new Date(clock+50*86400000)]);
+ for(let i=1;i<=7;i++){const creditedAt=new Date(clock-i*86400000);await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[reviewUser,creditedAt,randomUUID()]);}
+ await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:101}}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:null}}),{code:'ADMIN_INVALID_INPUT'});
+ assert.equal((await admin.addStock('fixture',coupon)).created,true);
+ assert.equal((await admin.addStock('fixture',coupon)).created,false);
+ await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:49}}),{code:'ADMIN_REWARD_CONFLICT'});
+ await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at,quality_verified_at,provider,redemption_instructions,redeem_until) VALUES($1,14,'ticket','Synthetic legacy verified','Old agreed gift','Venue',$2,$3,$3,'Fixture','Contact office',$4)",[legacyId,'CLAIM-'+legacyId,new Date(clock),new Date(clock+40*86400000)]);
+ assert.ok((await admin.listStock('fixture',{status:'recheck_due',tier:14})).items.some(x=>x.id===legacyId&&x.review===null));
+ const renew=(id,revision,review)=>({id,revision,review,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true});
+ assert.equal((await admin.reviewStock('fixture',renew(legacyId,0,ticketReview))).review.revision,1);
+ await admin.withdrawStock('fixture',{id:legacyId,reason:'Synthetic legacy review complete'});
+ const current=(await admin.listStock('fixture',{tier:7,status:'available'})).items.find(x=>x.id===reviewId);
+ assert.equal(current.review.reviewUntil,new Date(createdAt.getTime()+14*86400000).toISOString());
+ await admin.setEnabled('fixture',{enabled:true});
+ assert.ok((await rewards.state(reviewUser)).availableBoxTiers.includes(7));
+ clock+=14*86400000;
+ assert.ok(!(await rewards.state(reviewUser)).availableBoxTiers.includes(7));
+ assert.ok((await admin.listStock('fixture',{tier:7,status:'recheck_due'})).items.some(x=>x.id===reviewId));
+ assert.ok((await controls('attention')).recheckDue>=1);
+ await assert.rejects(rewards.open(reviewUser,{tierIndex:0}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ const nextInput=renew(reviewId,1,{...discount,evidenceReference:'Synthetic CRM recheck 48'});
+ await assert.rejects(admin.reviewStock('user',nextInput),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(admin.reviewStock('fixture',{...nextInput,confirmedTerms:false}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.reviewStock('fixture',{...nextInput,review:{...nextInput.review,discountValue:45}}),{code:'ADMIN_REWARD_CONFLICT'});
+ const retries=await Promise.all([admin.reviewStock('fixture',nextInput),admin.reviewStock('fixture',nextInput)]);
+ assert.equal(retries.filter(x=>x.changed).length,1);assert.equal(retries[0].review.revision,2);
+ assert.ok((await rewards.state(reviewUser)).availableBoxTiers.includes(7));
+ const awarded=await rewards.open(reviewUser,{tierIndex:0});
+ assert.deepEqual(awarded.reward.benefit,{summary:discount.benefitSummary,discountKind:'percent',discountValue:50});
+ assert.ok(!JSON.stringify(awarded).includes(nextInput.review.evidenceReference));
+ await assert.rejects(admin.reviewStock('fixture',renew(reviewId,2,nextInput.review)),{code:'ADMIN_REWARD_CONFLICT'});
+ assert.equal((await admin.reviewStock('fixture',nextInput)).changed,false);
+ await assert.rejects(pool.query('UPDATE sb78.box_stock_reviews SET discount_value=1 WHERE stock_id=$1',[reviewId]),{code:'42501'});
+ await assert.rejects(pool.query('DELETE FROM sb78.box_stock_reviews WHERE stock_id=$1',[reviewId]),{code:'42501'});
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.box_stock_reviews WHERE stock_id=$1',[reviewId])).rows[0].n,2);
+ await admin.setEnabled('fixture',{enabled:false});
+ console.log('Rewards launch, expiry, private review history, stale stock exclusion, renewal, ownership, cohort privacy and confirmed benefit integration passed');
 }finally{await pool.end();}

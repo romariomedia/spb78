@@ -16,6 +16,7 @@ export interface RewardItem {
   validUntil?: string;
   fulfillment?: BoxFulfillment;
   usage?: BoxUsage;
+  benefit?: import('./boxReview').BoxBenefit;
 }
 
 export interface BoxTierConfig {

@@ -1,3 +1,4 @@
+import {benefitLabel} from '../lib/boxReview';
 import {useEffect,useRef,useState} from 'react';
 import {useReducedMotion} from 'framer-motion';
 import {Award,ChevronRight,ShieldCheck,Trophy,Volume2,VolumeX} from 'lucide-react';
@@ -67,7 +68,7 @@ export function BoxVictory({item,workouts,promo}:{item:RewardItem;workouts:numbe
   {!revealed&&<div className="sb-victory-controls"><p role="status">Награда подтверждена сервером. Идёт церемония открытия.</p><div className="sb-cinema-controls"><button className="sb-profile-outline" type="button" aria-pressed={sound==='on'||sound==='starting'} disabled={sound==='unavailable'} onClick={()=>void toggleSound()}>{sound==='on'||sound==='starting'?<Volume2 size={17}/>:<VolumeX size={17}/>}<span>{sound==='on'||sound==='starting'?'Выключить звук':sound==='unavailable'?'Звук недоступен':'Включить звук'}</span></button><button className="sb-profile-outline" type="button" onClick={skip}>Пропустить анимацию <ChevronRight size={17}/></button></div></div>}
   {revealed&&(sound==='on'||sound==='starting')&&<button className="sb-profile-outline sb-cinema-mute-result" type="button" aria-label="Выключить звук" title="Выключить звук" onClick={stopSound}><Volume2 size={19}/></button>}
   {revealed&&<section className="sb-victory-result" aria-live="polite">
-   <span className="sb-victory-category">{category(item)}</span><h2>{item.title}</h2><p>{item.description}</p>
+   <span className="sb-victory-category">{category(item)}</span><h2>{item.title}</h2><p>{item.description}</p>{item.benefit&&<div className="sb-elite-card p-3 space-y-1"><strong>Ваша выгода{benefitLabel(item.benefit)?' · '+benefitLabel(item.benefit):''}</strong><p className="text-sm">{item.benefit.summary}</p></div>}
    <div className="sb-victory-terms">{item.provider&&<p><strong>Предоставляет:</strong> {item.provider}</p>}<p><strong>Место получения:</strong> {item.location}</p>{item.redemptionInstructions&&<p><strong>Как получить:</strong> {item.redemptionInstructions}</p>}{item.validUntil&&<p><strong>Получить до:</strong> {new Date(item.validUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}</div>
    {item.code&&<div className="sb-victory-code"><small>Внутренний код получения BOX</small><strong>{item.code}</strong></div>}
    {promo&&<div className="sb-victory-code"><small>Промокод на {promo.days} дней Premium</small><strong>{promo.code}</strong></div>}

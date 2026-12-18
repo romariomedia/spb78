@@ -123,7 +123,7 @@ test('BOX analytics admin scope and period',async()=>{
 });
 
 test('partner quality control validates scope, confirmation, revision and aggregated counts',async()=>{
- const row={partnerOwnerId:'owner',provider:'Synthetic partner',paused:false,revision:0,reason:null,changedAt:null,issued30:1,received30:0,openReports:1,refused:0,mismatch:1,expiredPending:0,available:2,held:0};
+ const row={partnerOwnerId:'owner',provider:'Synthetic partner',paused:false,revision:0,reason:null,changedAt:null,issued30:1,received30:0,openReports:1,refused:0,mismatch:1,expiredPending:0,available:2,held:0,recheckDue:1};
  const input={partnerOwnerId:'owner',paused:true,revision:0,reason:'Synthetic review',confirmed:true};
  const f=fixture({'/rewards/partner-quality/list':i=>{assert.deepEqual(JSON.parse(i.body),{filter:'attention',cursor:null});return json({items:[row],nextCursor:null});},'/rewards/partner-quality/update':i=>{assert.deepEqual(JSON.parse(i.body),input);return json({partnerOwnerId:'owner',paused:true,revision:1,reason:input.reason,changedAt:at,changed:true});}});
  await f.login();assert.equal((await f.client.listPartnerQuality('attention',null)).items[0].mismatch,1);
@@ -157,4 +157,13 @@ test('finance separates test money from real revenue, refuses invalid or unconfi
  await assert.rejects(f.client.recordFinanceCost({...input,confirmed:false}));await assert.rejects(f.client.recordFinanceCost({...input,costKopecks:500}));
  assert.equal((await f.client.recordFinanceCost(input)).costKopecks,0);
  dashboard.realRevenueKopecks=79000;await assert.rejects(f.client.financeDashboard(30));
+});
+
+test('BOX review requires the same confirmed commercial terms and revision-bound response',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',review={benefitSummary:'50 percent off for existing clients',evidenceReference:'Fixture approval 123',discountKind:'percent',discountValue:50},input={id,category:'coupon',revision:1,review,confirmed:true};
+ const answer={id,review:{...review,revision:2,reviewedAt:at,reviewUntil:new Date(Date.parse(at)+14*86400000).toISOString()},changed:true};
+ const f=fixture({'/rewards/stock/review':i=>{assert.deepEqual(JSON.parse(i.body),{id,revision:1,review,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true});return json(answer);}});
+ await f.login();assert.equal((await f.client.reviewStock(input)).review.revision,2);
+ await assert.rejects(f.client.reviewStock({...input,review:{...review,discountValue:101}}));
+ const bad=fixture({'/rewards/stock/review':()=>json({...answer,review:{...answer.review,discountValue:49}})});await bad.login();await assert.rejects(bad.client.reviewStock(input));
 });

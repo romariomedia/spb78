@@ -1,3 +1,4 @@
+import {parseBoxBenefit} from '../lib/boxReview';
 import type {UserProfile,PromoCode,RewardItem,BoxFulfillmentReason} from '../lib/types';
 import {parseBoxFulfillment,isFulfillmentReason,parseBoxUsage} from '../lib/boxFulfillment';
 import type {RedeemResult} from './promo';
@@ -24,7 +25,7 @@ function reward(v:unknown):RewardItem{
  if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='premium'&&category!=='certificate')throw invalid();
  const fulfillment=r.fulfillment!==undefined?parseBoxFulfillment(r.fulfillment):undefined,usage=r.usage!==undefined?parseBoxUsage(r.usage):undefined;
  if(usage&&(category==='premium'||!fulfillment||fulfillment.status!=='received'&&usage.revision!==0))throw invalid();
- return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(fulfillment?{fulfillment}:{}),...(usage?{usage}:{}),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
+ return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(fulfillment?{fulfillment}:{}),...(usage?{usage}:{}),...(r.benefit!==undefined?{benefit:parseBoxBenefit(r.benefit,category)}:{}),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
 }
 function inventory(v:Record<string,unknown>){
  if(!Array.isArray(v.claimedBoxTiers)||!Array.isArray(v.rewardItems)||v.claimedBoxTiers.length>3||v.rewardItems.length!==v.claimedBoxTiers.length)throw invalid();
