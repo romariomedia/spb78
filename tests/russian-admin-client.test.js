@@ -146,3 +146,15 @@ test('partner quality control validates scope, confirmation, revision and aggreg
  const f=fixture({'/rewards/integrity/list':()=>json({items:[row],nextCursor:null})});await f.login();
  assert.deepEqual((await f.client.listTrainingIntegrity('pending',null)).items,[row]);
  });
+
+test('finance separates test money from real revenue, refuses invalid or unconfirmed cost records',async()=>{
+ const id='12345678-1234-1234-1234-123456789012';
+ const dashboard={days:30,asOf:at,since:new Date(Date.parse(at)-30*86400000).toISOString(),realRevenueKopecks:null,payments:{intents:1,pending:0,cancelled:0,fulfilled:1,manualReview:0,reviewCases:1,capturedCount:1,refundUnknown:0,testCapturedKopecks:79000,observedRefundKopecks:200},box:{externalIssued:2,premiumIssued:0,boxPremiumDays:0,knownCostCount:1,unknownCostCount:1,knownCostKopecks:0,openReports:1,outstanding:2,partnerOutstanding:1,anonymizedIssued:0},gifts:{medalDaysIssued:0,medalDaysRedeemed:0,partnerDaysIssued:0,partnerDaysRedeemed:0,boxDaysRedeemed:0}};
+ const f=fixture({'/finance/dashboard':()=>json(dashboard),'/finance/costs/record':i=>{const b=JSON.parse(i.body);assert.equal(b.confirmed,true);return json({id:b.id,revision:b.revision+1,funding:b.funding,costKopecks:b.costKopecks,reason:b.reason,recordedAt:at,changed:true});}});
+ await assert.rejects(f.client.financeDashboard(30),{status:401});await f.login();
+ const r=await f.client.financeDashboard(30);assert.equal(r.realRevenueKopecks,null);assert.equal(r.box.unknownCostCount,1);assert.equal(r.box.knownCostKopecks,0);
+ const input={id,revision:0,funding:'partner',costKopecks:0,reason:'Confirmed fixture funding',confirmed:true};
+ await assert.rejects(f.client.recordFinanceCost({...input,confirmed:false}));await assert.rejects(f.client.recordFinanceCost({...input,costKopecks:500}));
+ assert.equal((await f.client.recordFinanceCost(input)).costKopecks,0);
+ dashboard.realRevenueKopecks=79000;await assert.rejects(f.client.financeDashboard(30));
+});

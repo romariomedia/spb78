@@ -61,6 +61,9 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.run_trace_chunks','UPDATE') OR has_table_privilege('sb78_runtime','sb78.deleted_runs','DELETE') OR has_table_privilege('sb78_runtime','sb78.personal_runs','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected RUN storage privileges';
   END IF;
+  IF NOT has_table_privilege('sb78_runtime','sb78.box_cost_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_cost_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','TRUNCATE') THEN
+    RAISE EXCEPTION 'BOX cost history privileges invalid';
+  END IF;
   IF has_table_privilege('sb78_runtime','sb78.billing_ledger','UPDATE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','DELETE') OR has_table_privilege('sb78_runtime','sb78.billing_ledger','TRUNCATE') THEN
     RAISE EXCEPTION 'Billing ledger must be append-only for runtime';
   END IF;

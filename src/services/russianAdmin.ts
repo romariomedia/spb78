@@ -99,6 +99,19 @@ function verification(v:unknown):VerificationRow{
  const evidenceIds=r.evidenceIds.map(uuid);if(new Set(evidenceIds).size!==evidenceIds.length)throw invalid();
  return {id:hex64(r.id),userId:id(r.userId,128),userName:str(r.userName,180),claimType:r.claimType as VerificationRow['claimType'],title:optionalText(r.title,300),sport:optionalText(r.sport,120),note:optionalText(r.note,800),officialUrl:optionalText(r.officialUrl,1800),evidenceIds,status:r.status as VerificationRow['status'],requestVersion:uuid(r.requestVersion),createdAt:date(r.createdAt),trainerLevel:optionalText(r.trainerLevel??'',20),reviewNote:optionalText(r.reviewNote,800)};
 }
+export type FinanceFunding='platform'|'partner'|'unknown';
+function financeCostValue(funding:unknown,cost:unknown):{funding:FinanceFunding;costKopecks:number|null}{
+ if(funding!=='platform'&&funding!=='partner'&&funding!=='unknown')throw invalid();
+ const costKopecks=cost===null?null:integer(cost,0,100000000);
+ if(funding==='unknown'?costKopecks!==null:costKopecks===null||funding==='partner'&&costKopecks!==0)throw invalid();
+ return {funding,costKopecks};
+}
+function parseFinanceCost(v:unknown){
+ const r=obj(v),revision=integer(r.revision,0,2147483647),reason=r.reason===null?null:str(r.reason,300),recordedAt=optionalDate(r.recordedAt);
+ const value=financeCostValue(r.funding,r.costKopecks);
+ if(revision===0?(reason!==null||recordedAt!==null||value.funding!=='unknown'):!reason||reason.trim().length<5||!recordedAt)throw invalid();
+ return {revision,...value,reason,recordedAt};
+}
 export class RussianAdminError extends Error{
  constructor(readonly status:number,readonly code:string){super(code==='ADMIN_REPORT_RESPONSE_PENDING'?'Дождитесь объяснения второй стороны или истечения 24 часов с момента жалобы.':status===401?'Сессия администратора завершена.':status===409?'Данные изменились или операция недоступна.':status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить операцию администратора.');}
 }
@@ -471,6 +484,47 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async setPostHidden(input:{postId:string;revision:number;hidden:boolean;reason:string},signal?:AbortSignal){
    const r=await admin('/moderation/post-visibility',{postId:id(input.postId),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),hidden:bool(input.hidden),reason:str(input.reason.trim(),300)},signal);
    if(r.ok!==true||r.id!==input.postId||r.status!==(input.hidden?'hidden':'active'))throw invalid();return {changed:bool(r.changed)};
+  },
+  async financeDashboard(days:7|30|90,signal?:AbortSignal){
+   if(![7,30,90].includes(days))throw invalid();
+   const r=await admin('/finance/dashboard',{days},signal);
+   const fields=<K extends string>(v:unknown,keys:readonly K[]):Record<K,number>=>{const x=obj(v);return Object.fromEntries(keys.map(k=>[k,integer(x[k],0,Number.MAX_SAFE_INTEGER)])) as Record<K,number>;};
+   if(r.days!==days||r.realRevenueKopecks!==null)throw invalid();
+   const payments=fields(r.payments,['intents','pending','cancelled','fulfilled','manualReview','reviewCases','capturedCount','refundUnknown','testCapturedKopecks','observedRefundKopecks'] as const);
+   const box=fields(r.box,['externalIssued','premiumIssued','boxPremiumDays','knownCostCount','unknownCostCount','knownCostKopecks','openReports','outstanding','partnerOutstanding','anonymizedIssued'] as const);
+   const gifts=fields(r.gifts,['medalDaysIssued','medalDaysRedeemed','partnerDaysIssued','partnerDaysRedeemed','boxDaysRedeemed'] as const);
+   if(payments.pending+payments.cancelled+payments.fulfilled+payments.manualReview!==payments.intents||payments.refundUnknown>payments.capturedCount||payments.observedRefundKopecks>payments.testCapturedKopecks||box.knownCostCount+box.unknownCostCount!==box.externalIssued||box.openReports>box.outstanding||box.partnerOutstanding>box.outstanding||box.anonymizedIssued>box.externalIssued)throw invalid();
+   const asOf=date(r.asOf),since=date(r.since);if(Date.parse(asOf)-Date.parse(since)!==days*86400000)throw invalid();
+   return {days,asOf,since,payments,box,gifts,realRevenueKopecks:null};
+  },
+  async financeReviews(cursor:string|null,signal?:AbortSignal){
+   const r=await admin('/finance/reviews',{cursor:cursor===null?null:hex64(cursor)},signal);
+   if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
+   const items=r.items.map(v=>{const x=obj(v),state=x.state,plan=x.plan,reason=x.reason;
+    if(state!=='fulfilled'&&state!=='manual_review'||plan!=='monthly'&&plan!=='yearly'||reason!=='refund_before_fulfillment'&&reason!=='refund_after_fulfillment'&&reason!=='account_unavailable'&&reason!=='unknown')throw invalid();
+    const amountKopecks=integer(x.amountKopecks,100,10000000),refundedKopecks=x.refundedKopecks===null?null:integer(x.refundedKopecks,0,amountKopecks);
+    if(state==='fulfilled'&&(reason!=='refund_after_fulfillment'||!refundedKopecks))throw invalid();
+    return {intentId:hex64(x.intentId),userId:x.userId===null?null:id(x.userId,128),plan,state,reason,amountKopecks,refundedKopecks,observedAt:optionalDate(x.observedAt)};
+   });
+   if(new Set(items.map(x=>x.intentId)).size!==items.length)throw invalid();
+   return {items,nextCursor:r.nextCursor===null?null:hex64(r.nextCursor)};
+  },
+  async financeCosts(input:{cursor:string|null;filter:'all'|'unknown'|'issued'},signal?:AbortSignal){
+   if(!['all','unknown','issued'].includes(input.filter))throw invalid();
+   const r=await admin('/finance/costs',{cursor:input.cursor===null?null:uuid(input.cursor),filter:input.filter},signal);
+   if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
+   const items=r.items.map(v=>{const x=obj(v),category=x.category;if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='certificate')throw invalid();return {id:uuid(x.id),title:str(x.title,160),category,provider:x.provider===null?null:str(x.provider,160),issuedAt:optionalDate(x.issuedAt),...parseFinanceCost(x)};});
+   if(new Set(items.map(x=>x.id)).size!==items.length)throw invalid();
+   return {items,nextCursor:r.nextCursor===null?null:uuid(r.nextCursor)};
+  },
+  async recordFinanceCost(input:{id:string;revision:number;funding:FinanceFunding;costKopecks:number|null;reason:string;confirmed:boolean},signal?:AbortSignal){
+   const reason=str(input.reason.trim(),300);
+   if(input.confirmed!==true||reason.length<5)throw invalid();
+   const safe=financeCostValue(input.funding,input.costKopecks);
+   const r=await admin('/finance/costs/record',{id:uuid(input.id),revision:integer(input.revision,0,2147483646),...safe,reason,confirmed:true},signal);
+   const value=parseFinanceCost(r);
+   if(r.id!==input.id||value.revision!==input.revision+1||value.funding!==safe.funding||value.costKopecks!==safe.costKopecks||value.reason!==reason)throw invalid();
+   return {id:input.id,...value,changed:bool(r.changed)};
   },
   async rewardsState(signal?:AbortSignal){
    const r=await admin('/rewards/state',null,signal);
