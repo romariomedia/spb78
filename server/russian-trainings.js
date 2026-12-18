@@ -7,6 +7,14 @@ import {assertMeetingAllowed} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
+const MINUTE=60000,EARLY_CHECKIN=60*MINUTE,LATE_CHECKIN=90*MINUTE,MIN_ATTENDANCE=15*MINUTE;
+const timeValue=v=>v instanceof Date?v.getTime():typeof v==='string'?Date.parse(v):NaN;
+const checkinInWindow=(start,at)=>Number.isFinite(start)&&Number.isFinite(at)&&at>=start-EARLY_CHECKIN&&at<=start+LATE_CHECKIN;
+const validAttendance=(start,checkin,end)=>checkinInWindow(start,checkin)&&Number.isFinite(end)&&end>=Math.max(start,checkin)+MIN_ATTENDANCE;
+function distanceBetween(lat,lng,otherLat,otherLng){
+ const rad=x=>x*Math.PI/180,a=Math.sin(rad(otherLat-lat)/2)**2+Math.cos(rad(lat))*Math.cos(rad(otherLat))*Math.sin(rad(otherLng-lng)/2)**2;
+ return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
+}
 export function normalizeTraining(input){
  const d=input||{},title=str(d.title,121),max=d.participantsMax;
  if(title.length<2||title.length>120||!Number.isInteger(max)||max<2||max>100)throw fail('TRAINING_INVALID_INPUT');
@@ -24,7 +32,7 @@ export function normalizeTraining(input){
  return result;
 }
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
-async function user(db,uid){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);if(rows.length!==1||rows[0].raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
+async function user(db,uid,lock=false){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'"+(lock?' FOR UPDATE':''),[uid]);if(rows.length!==1||rows[0].raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
 async function members(db,id){return (await db.query("SELECT user_id FROM sb78.training_members WHERE training_id=$1 AND status='joined' ORDER BY joined_at,user_id",[id])).rows.map(r=>r.user_id);}
 async function syncChat(db,id,archive=false){
  const chatId='training_'+id;
@@ -84,20 +92,27 @@ export function createRussianTrainingService({pool,now=Date.now}){
  async checkin(uid,{trainingId,lat,lng}={}){
   if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
   return tx(pool,async db=>{
-   await user(db,uid);
    const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
    if(!r)throw fail('TRAINING_NOT_FOUND',404);
-   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
+   // Serialize all check-ins by one account, including simultaneous requests
+   // for different trainings; only venue coordinates already in the catalog are used.
+   await user(db,uid,true);
+   const at=now(),start=timeValue(r.starts_at);
+   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
    const m=(await db.query("SELECT * FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
    if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
+   if(!checkinInWindow(start,at))throw fail('TRAINING_CHECKIN_WINDOW',409);
    if(r.latitude==null||r.longitude==null)throw fail('TRAINING_INVALID_COORDINATES',409);
-   const rad=x=>x*Math.PI/180,a=Math.sin(rad(Number(r.latitude)-lat)/2)**2+Math.cos(rad(lat))*Math.cos(rad(Number(r.latitude)))*Math.sin(rad(Number(r.longitude)-lng)/2)**2;
-   const distanceMeters=Math.round(6371000*2*Math.asin(Math.sqrt(Math.min(1,a))));
+   const venueLat=Number(r.latitude),venueLng=Number(r.longitude);
+   const distanceMeters=Math.round(distanceBetween(venueLat,venueLng,lat,lng));
    if(!Number.isFinite(distanceMeters)||distanceMeters>300)throw fail('TRAINING_TOO_FAR',409);
-   const timestamp=now();
-   await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(timestamp)]);
-   return {checkIn:{trainingId,userId:uid,timestamp,verified:true,distanceMeters},distanceMeters};
+   // A conservative impossibility check, not a judgment about the athlete.
+   // Do not ingest a personal location history or infer an exact travel route.
+   const recent=(await db.query("SELECT t.latitude,t.longitude FROM sb78.training_members m JOIN sb78.trainings t ON t.id=m.training_id WHERE m.user_id=$1 AND m.training_id<>$2 AND m.checked_in_at BETWEEN $3 AND $4 AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL",[uid,trainingId,new Date(at-60*MINUTE),new Date(at)])).rows;
+   if(recent.some(x=>distanceBetween(venueLat,venueLng,Number(x.latitude),Number(x.longitude))>100000))throw fail('TRAINING_LOCATION_CONFLICT',409);
+   await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(at)]);
+   return {checkIn:{trainingId,userId:uid,timestamp:at,verified:true,distanceMeters},distanceMeters};
   });
  },
  async complete(uid,{trainingId}={}){
@@ -109,11 +124,14 @@ export function createRussianTrainingService({pool,now=Date.now}){
    if(r.owner_user_id!==uid||r.organizer_type==='official')throw fail('TRAINING_ACCESS_DENIED',403);
    const ids=await members(db,trainingId);
    if(r.status==='completed')return {training:view(r,ids)};
-   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,now()))throw fail('TRAINING_CLOSED',409);
-   if(!r.starts_at||Date.parse(r.starts_at)>now())throw fail('TRAINING_NOT_STARTED',409);
+   const at=now(),start=timeValue(r.starts_at);
+   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
+   if(!Number.isFinite(start)||start>at)throw fail('TRAINING_NOT_STARTED',409);
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at)throw fail('TRAINING_CHECKIN_REQUIRED',409);
-   const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(now()).toISOString()})])).rows[0];
+   if(!checkinInWindow(start,timeValue(m.checked_in_at)))throw fail('TRAINING_CHECKIN_WINDOW',409);
+   if(!validAttendance(start,timeValue(m.checked_in_at),at))throw fail('TRAINING_TOO_SHORT',409);
+   const updated=(await db.query("UPDATE sb78.trainings SET status='completed',updated_at=now(),source_payload=source_payload || $2::jsonb WHERE id=$1 RETURNING *",[trainingId,JSON.stringify({completedAt:new Date(at).toISOString()})])).rows[0];
    await syncChat(db,trainingId,true);
    return {training:view(updated,ids)};
   });
@@ -258,6 +276,11 @@ export function createRussianTrainingService({pool,now=Date.now}){
    // One training can span Moscow midnight while still on the same local
    // calendar day (e.g. Khabarovsk). The user row lock serializes all grants.
    if((await db.query('SELECT 1 FROM sb78.training_credits WHERE user_id=$1 AND training_id=$2 LIMIT 1',[uid,trainingId])).rowCount)throw fail('TRAINING_ALREADY_CREDITED',409);
+   // Validate against the server-recorded end, never the later claim time:
+   // waiting after a prematurely finished session cannot manufacture credit.
+   const start=timeValue(r.starts_at),end=timeValue(r.source_payload.completedAt),checked=timeValue(m.checked_in_at);
+   if(!checkinInWindow(start,checked))throw fail('TRAINING_CHECKIN_WINDOW',409);
+   if(end>at||!validAttendance(start,checked,end))throw fail('TRAINING_TOO_SHORT',409);
    const prior=p.totalWorkouts??0;if(!Number.isSafeInteger(prior)||prior<0||prior>=Number.MAX_SAFE_INTEGER)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',409);
    const inserted=await db.query('INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,$2,$3,$4,$5) ON CONFLICT(user_id,credit_day) DO NOTHING',[uid,dayKey,new Date(at),trainingId,source]);
    if(inserted.rowCount!==1)throw fail('TRAINING_ALREADY_CREDITED',409);

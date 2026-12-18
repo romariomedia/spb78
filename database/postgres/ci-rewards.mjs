@@ -27,6 +27,8 @@ try{
   trainClock+=61*60000;
   await trainingService.checkin(a,{trainingId,lat:training.lat,lng:training.lng});
   if(i<7)await trainingService.checkin(b,{trainingId,lat:training.lat,lng:training.lng});
+  await assert.rejects(trainingService.complete(a,{trainingId}),{code:'TRAINING_TOO_SHORT'});
+  trainClock+=15*60000;
   await trainingService.complete(a,{trainingId});
   await trainingService.credit(a,{trainingId,source:'organizer-completion'});
   if(i<7)await trainingService.credit(b,{trainingId,source:'participant-completion'});

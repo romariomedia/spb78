@@ -110,6 +110,8 @@ try{
  assert.equal((await service.messages(owner,{trainingId})).messages.length,0);assert.equal((await ownGroup()).unreadCount,0);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile - 'blockedUserIds' WHERE id=$1",[owner]);
 
+ clock=Date.parse('2026-12-14T10:59:00Z');
+ await deny(service.checkin(owner,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_CHECKIN_WINDOW');
  clock=Date.parse('2026-12-14T12:01:00Z');
  assert.ok((await service.list(owner,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
  assert.ok((await service.list(joined,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
@@ -121,6 +123,8 @@ try{
  await deny(service.checkin(owner,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ALREADY_CHECKED_IN');
  await deny(service.credit(joined,{trainingId,source:'participant-completion'}),'TRAINING_CLOSED');
  await deny(service.complete(joined,{trainingId}),'TRAINING_ACCESS_DENIED');
+ await deny(service.complete(owner,{trainingId}),'TRAINING_TOO_SHORT');
+ clock=Date.parse('2026-12-14T12:16:00Z');
  assert.equal((await service.complete(owner,{trainingId})).training.isCompleted,true);
  assert.equal((await service.messages(joined,{trainingId})).archived,true);
  assert.ok(!(await service.inbox(joined)).groups.some(g=>g.id===trainingId));
@@ -150,15 +154,22 @@ try{
  const starts=(await pool.query('SELECT id,starts_at FROM sb78.trainings WHERE id=ANY($1::varchar[])',[[east.id,west.id]])).rows;
  assert.equal(new Date(starts.find(x=>x.id===east.id).starts_at).toISOString(),'2026-12-14T23:00:00.000Z');
  assert.equal(new Date(starts.find(x=>x.id===west.id).starts_at).toISOString(),'2026-12-14T17:00:00.000Z');
- await service.checkin(owner,{trainingId:east.id,lat:eastern.lat,lng:eastern.lng});
+ await deny(service.checkin(owner,{trainingId:east.id,lat:eastern.lat,lng:eastern.lng}),'TRAINING_CHECKIN_WINDOW');
  await deny(service.complete(owner,{trainingId:east.id}),'TRAINING_NOT_STARTED');
- await deny(service.update(owner,{trainingId:east.id,training:{...eastern,time:'10:00'}}),'TRAINING_CHECKIN_LOCKED');
- await service.update(owner,{trainingId:east.id,training:{...eastern,title:'Updated title only'}});
- await service.checkin(owner,{trainingId:west.id,lat:training.lat,lng:training.lng});
+ // Two simultaneous, geographically incompatible attendance claims.
+ const conflict=(await service.create(owner,{training:{...eastern,time:'02:30'},requestId:randomUUID()})).training;ids.push(conflict.id);
+ clock=Date.parse('2026-12-14T16:30:00Z');
+ const checkins=await Promise.allSettled([service.checkin(owner,{trainingId:west.id,lat:training.lat,lng:training.lng}),service.checkin(owner,{trainingId:conflict.id,lat:eastern.lat,lng:eastern.lng})]);
+ assert.equal(checkins.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(checkins.find(x=>x.status==='rejected').reason.code,'TRAINING_LOCATION_CONFLICT');
  clock=Date.parse('2026-12-14T21:00:00Z');
  await deny(service.complete(owner,{trainingId:west.id}),'TRAINING_CLOSED');
  await deny(service.complete(owner,{trainingId:east.id}),'TRAINING_NOT_STARTED');
- clock=Date.parse('2026-12-14T23:01:00Z');
+ clock=Date.parse('2026-12-14T22:30:00Z');
+ await service.checkin(owner,{trainingId:east.id,lat:eastern.lat,lng:eastern.lng});
+ await deny(service.update(owner,{trainingId:east.id,training:{...eastern,time:'10:00'}}),'TRAINING_CHECKIN_LOCKED');
+ await service.update(owner,{trainingId:east.id,training:{...eastern,title:'Updated title only'}});
+ clock=Date.parse('2026-12-14T23:15:00Z');
  await service.complete(owner,{trainingId:east.id});
  await service.credit(owner,{trainingId:east.id,source:'organizer-completion'});
  assert.equal((await service.weeklyCredits(owner)).completed,2);
@@ -172,11 +183,28 @@ try{
  const crossDay=(await service.create(owner,{training:{...eastern,dateKey:'2026-12-17',time:'05:00'},requestId:randomUUID()})).training;ids.push(crossDay.id);
  clock=Date.parse('2026-12-16T19:01:00Z');
  await service.checkin(owner,{trainingId:crossDay.id,lat:eastern.lat,lng:eastern.lng});
+ clock=Date.parse('2026-12-16T19:16:00Z');
  await service.complete(owner,{trainingId:crossDay.id});
  await service.credit(owner,{trainingId:crossDay.id,source:'organizer-completion'});
  clock=Date.parse('2026-12-16T21:01:00Z');
  await deny(service.credit(owner,{trainingId:crossDay.id,source:'organizer-completion'}),'TRAINING_ALREADY_CREDITED');
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.training_credits WHERE user_id=$1 AND training_id=$2',[owner,crossDay.id])).rows[0].n,1);
+ // A participant checking in a minute before completion cannot earn
+ // a credit by waiting until later in the day. A late check-in also fails.
+ clock=Date.parse('2026-12-18T10:00:00Z');
+ const lateDraft={...training,dateKey:'2026-12-18'};
+ const shortSession=(await service.create(owner,{training:lateDraft,requestId:randomUUID()})).training;ids.push(shortSession.id);
+ const lateSession=(await service.create(owner,{training:lateDraft,requestId:randomUUID()})).training;ids.push(lateSession.id);
+ await service.membership(other,{trainingId:shortSession.id,joined:true});
+ clock=Date.parse('2026-12-18T12:00:00Z');
+ await service.checkin(owner,{trainingId:shortSession.id,lat:training.lat,lng:training.lng});
+ clock=Date.parse('2026-12-18T12:14:00Z');
+ await service.checkin(other,{trainingId:shortSession.id,lat:training.lat,lng:training.lng});
+ clock=Date.parse('2026-12-18T12:15:00Z');
+ await service.complete(owner,{trainingId:shortSession.id});
+ clock=Date.parse('2026-12-18T13:31:00Z');
+ await deny(service.credit(other,{trainingId:shortSession.id,source:'participant-completion'}),'TRAINING_TOO_SHORT');
+ await deny(service.checkin(owner,{trainingId:lateSession.id,lat:training.lat,lng:training.lng}),'TRAINING_CHECKIN_WINDOW');
  clock=Date.parse('2026-12-14T08:00:00Z');
  const cancelled=(await service.create(owner,{training,requestId:randomUUID()})).training;ids.push(cancelled.id);
  await service.membership(member,{trainingId:cancelled.id,joined:true});
@@ -188,6 +216,7 @@ try{
  const changesSent=[],changeWorker=createRussianPushOutbox({pool,now:()=>clock,deliver:async e=>{changesSent.push(e);return {delivered:1};}});
  for(let i=0;i<200;i++){if(!await changeWorker.runOnce())break;}
  assert.equal(changesSent.filter(e=>e.trainingId===cancelled.id&&e.kind==='training_changed').length,1);
+ clock=Date.parse('2026-12-14T13:15:00Z');
  await service.checkin(member,{trainingId:cancelled.id,lat:training.lat,lng:training.lng});
  await service.membership(member,{trainingId:cancelled.id,joined:false});
  await service.membership(member,{trainingId:cancelled.id,joined:true});
