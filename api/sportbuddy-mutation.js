@@ -1,4 +1,5 @@
 import {CITIES,trainingStart,trainingDay,cityFromRecord,cityFromPoint} from '../shared/cities.js';
+import {MEDAL_POLICY,goldWindowStart,shiftMedalDay} from '../shared/medal-policy.js';
 import {matchMutation} from '../server/match-service.js';
 import runningRoutes from '../shared/running-routes.json' with {type:'json'};
 import { withoutLegacyLoginAvatar } from '../server/avatar-policy.js';
@@ -748,9 +749,41 @@ async function workoutCredit(db, uid, body) {
     const total = Number(user.totalWorkouts || 0) + 1;
     const credit = { id: creditRef.id, userId: uid, dayKey: dayKey(), timestamp: Date.now(), source, trainingId, trainingTitle: String(training.title || ''), sport: String(training.sport || '') };
     const mp = user.medalProgress ? { ...user.medalProgress, cycleWorkouts: Number(user.medalProgress.cycleWorkouts || 0) + 1, lastWorkoutDayKey: dayKey(), hasWorkoutEver: true } : null;
-    tx.create(creditRef, credit); tx.update(userRef, { totalWorkouts: total, ...(mp ? { medalProgress: mp } : {}) });
+    if(mp?.tier==='gold'){
+      await legacyGoldProgress(db,tx,uid,mp,credit.dayKey,credit);
+      if(user.isDemo!==true&&mp.lastClaimDayKey===credit.dayKey&&mp.cycleDays>=MEDAL_POLICY.gold.loginDays&&mp.cycleWorkouts>=MEDAL_POLICY.gold.workouts)issueLegacyMedalReward(db,tx,uid,mp,credit.dayKey);
+    }
+    tx.create(creditRef, credit); tx.update(userRef, { totalWorkouts: total, ...(mp ? { medalProgress: mp, dailyMedalStreak:mp.cycleDays } : {}) });
     return { total, credit };
   });
+}
+
+// The retired Firebase path has no historical immutable daily log. Start recording
+// Gold login dates on first use of the new policy; do not infer them from old counts.
+async function legacyGoldProgress(db,tx,uid,p,today,pendingCredit=null,claimToday=false){
+  const validDay=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'));
+  if(!validDay(p.goldCycleStartDay)){p.goldCycleStartDay=today;p.goldLoginDays=[];}
+  const window=goldWindowStart(today),start=p.goldCycleStartDay>window?p.goldCycleStartDay:window;
+  p.goldLoginDays=[...new Set([...(Array.isArray(p.goldLoginDays)?p.goldLoginDays:[]),...(claimToday?[today]:[])])].filter(d=>validDay(d)&&d>=start&&d<=today).sort();
+  const dayKeys=[];for(let day=start;day<=today;day=shiftMedalDay(day,1))dayKeys.push(day);
+  // One trusted server credit per Moscow day; count distinct training IDs.
+  const snapshots=await Promise.all(dayKeys.filter(d=>d!==pendingCredit?.dayKey).map(d=>tx.get(db.collection('workoutCredits').doc(uid+'_'+d))));
+  const credits=[...snapshots.filter(x=>x.exists).map(x=>x.data()),...(pendingCredit?[pendingCredit]:[])];
+  p.cycleDays=p.goldLoginDays.length;
+  p.cycleWorkouts=new Set(credits.filter(c=>c.userId===uid&&typeof c.trainingId==='string'&&c.trainingId&&dayKeys.includes(c.dayKey)).map(c=>c.trainingId)).size;
+}
+function issueLegacyMedalReward(db,tx,uid,next,today){
+  const tier=next.tier,cfg=MEDAL_POLICY[tier]||MEDAL_POLICY.bronze;
+  next.cyclesCompleted={...next.cyclesCompleted,[tier]:Number(next.cyclesCompleted?.[tier]||0)+1};
+  if(tier==='bronze'&&next.hasWorkoutEver)next.tier='silver';
+  else if(tier==='silver')next.tier='gold';
+  const code='SB-'+randomUUID().replace(/-/g,'').slice(0,16).toUpperCase();
+  const title=tier==='gold'?'25 дней входа из 30 + 14 тренировок':cfg.loginDays+' дней подряд';
+  const promo={code,days:cfg.rewardDays,source:'streak',title:`Цикл «${tier}» — ${title}`,createdAt:new Date().toISOString(),ownerId:uid};
+  tx.create(db.collection('promoCodes').doc(code),promo);
+  next.cycleDays=0;next.cycleWorkouts=0;
+  if(next.tier==='gold'){next.goldCycleStartDay=shiftMedalDay(today,1);next.goldLoginDays=[];}
+  return promo;
 }
 
 async function dailyMedal(db, uid) {
@@ -761,19 +794,13 @@ async function dailyMedal(db, uid) {
     const p = user.medalProgress || { tier: 'bronze', cycleDays: 0, cycleWorkouts: 0, totals: { bronze: 0, silver: 0, gold: 0 }, cyclesCompleted: { bronze: 0, silver: 0, gold: 0 }, lastClaimDayKey: null, lastClaimTimestamp: null, hasWorkoutEver: Number(user.totalWorkouts || 0) > 0 };
     if (p.lastClaimDayKey === today) return { progress:p, medals:Object.values(p.totals).reduce((a,b)=>a+Number(b || 0),0), streak:p.cycleDays, rewardGiven:false, promoted:false, newTier:p.tier, promo:null };
     const yesterday = new Date(Date.parse(today + 'T00:00:00Z') - 86400000).toISOString().slice(0,10);
-    const base = !p.lastClaimDayKey || p.lastClaimDayKey === yesterday ? { ...p } : { ...p, cycleDays: 0, cycleWorkouts: p.lastWorkoutDayKey === today ? 1 : 0 };
+    const base = p.tier==='gold' || !p.lastClaimDayKey || p.lastClaimDayKey === yesterday ? { ...p } : { ...p, cycleDays: 0, cycleWorkouts: p.lastWorkoutDayKey === today ? 1 : 0 };
     const tierEarned = base.tier;
-    const cfgs = { bronze: { days: 7, workouts: 0, rewardDays: 5 }, silver: { days: 7, workouts: 3, rewardDays: 7 }, gold: { days: 7, workouts: 5, rewardDays: 30 } };
-    const cfg = cfgs[base.tier] || cfgs.bronze;
+    const cfg = MEDAL_POLICY[base.tier] || MEDAL_POLICY.bronze;
     const next = { ...base, cycleDays: Number(base.cycleDays || 0) + 1, lastClaimDayKey: today, lastClaimTimestamp: Date.now(), totals: { ...base.totals, [base.tier]: Number(base.totals?.[base.tier] || 0) + 1 }, hasWorkoutEver: base.hasWorkoutEver || Number(user.totalWorkouts || 0) > 0 };
-    let promoted = false, newTier = next.tier, promo = null;
-    if (next.cycleDays >= cfg.days && next.cycleWorkouts >= cfg.workouts) {
-      next.cyclesCompleted = { ...next.cyclesCompleted, [next.tier]: Number(next.cyclesCompleted?.[next.tier] || 0) + 1 };
-      if (next.tier === 'bronze' && next.hasWorkoutEver) { newTier = 'silver'; promoted = true; } else if (next.tier === 'silver') { newTier = 'gold'; promoted = true; }
-      const code = `SB-${randomUUID().replace(/-/g,'').slice(0,16).toUpperCase()}`;
-      promo = { code, days: cfg.rewardDays, source: 'streak', title: `Цикл «${next.tier}» — ${cfg.days} дней подряд`, createdAt: new Date().toISOString(), ownerId: uid };
-      tx.create(db.collection('promoCodes').doc(code), promo); next.tier = newTier; next.cycleDays = 0; next.cycleWorkouts = 0;
-    }
+    if(next.tier==='gold')await legacyGoldProgress(db,tx,uid,next,today,null,true);
+    const promo=user.isDemo!==true&&next.cycleDays>=cfg.loginDays&&next.cycleWorkouts>=cfg.workouts?issueLegacyMedalReward(db,tx,uid,next,today):null;
+    const newTier=next.tier,promoted=tierEarned!==newTier;
     const totalMedals = Object.values(next.totals).reduce((a,b) => a + Number(b || 0), 0);
     tx.update(ref, { medalProgress: next, totalDailyMedals: totalMedals, dailyMedalStreak: next.cycleDays, medalTier: next.tier, lastClaimedDate: today, lastLoginTimestamp: Date.now() });
     return { medals: totalMedals, streak: next.cycleDays, rewardGiven: true, progress: next, tierEarned, promoted, newTier, promo };

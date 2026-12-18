@@ -1,11 +1,13 @@
+import {MEDAL_POLICY} from '../../shared/medal-policy.js';
 export type MedalTier = 'bronze' | 'silver' | 'gold';
 
 export interface MedalTierConfig {
   id: MedalTier;
   name: string;
   emoji: string;
-  /** Consecutive login days required to complete a cycle */
+  /** Distinct login days required; consecutive for Bronze/Silver. */
   daysRequired: number;
+  windowDays: number | null;
   /** Credited workouts required inside the same cycle */
   workoutsRequired: number;
   /** Premium days granted by the reward promo code */
@@ -23,9 +25,10 @@ export const MEDAL_TIERS: Record<MedalTier, MedalTierConfig> = {
     id: 'bronze',
     name: 'Бронза',
     emoji: '🥉',
-    daysRequired: 7,
-    workoutsRequired: 0,
-    rewardDays: 5,
+    daysRequired: MEDAL_POLICY.bronze.loginDays,
+    windowDays: MEDAL_POLICY.bronze.windowDays,
+    workoutsRequired: MEDAL_POLICY.bronze.workouts,
+    rewardDays: MEDAL_POLICY.bronze.rewardDays,
     accent: '#d97706',
     gradient: 'from-amber-700 to-orange-600',
     border: 'border-amber-600/60',
@@ -37,9 +40,10 @@ export const MEDAL_TIERS: Record<MedalTier, MedalTierConfig> = {
     id: 'silver',
     name: 'Серебро',
     emoji: '🥈',
-    daysRequired: 7,
-    workoutsRequired: 3,
-    rewardDays: 7,
+    daysRequired: MEDAL_POLICY.silver.loginDays,
+    windowDays: MEDAL_POLICY.silver.windowDays,
+    workoutsRequired: MEDAL_POLICY.silver.workouts,
+    rewardDays: MEDAL_POLICY.silver.rewardDays,
     accent: '#94a3b8',
     gradient: 'from-slate-400 to-slate-500',
     border: 'border-slate-400/60',
@@ -51,15 +55,16 @@ export const MEDAL_TIERS: Record<MedalTier, MedalTierConfig> = {
     id: 'gold',
     name: 'Золото',
     emoji: '🥇',
-    daysRequired: 7,
-    workoutsRequired: 5,
-    rewardDays: 30,
+    daysRequired: MEDAL_POLICY.gold.loginDays,
+    windowDays: MEDAL_POLICY.gold.windowDays,
+    workoutsRequired: MEDAL_POLICY.gold.workouts,
+    rewardDays: MEDAL_POLICY.gold.rewardDays,
     accent: '#fbbf24',
     gradient: 'from-amber-400 to-yellow-500',
     border: 'border-amber-400/70',
     text: 'text-amber-400',
-    description: '7 дней подряд + 5 тренировок',
-    nextHint: 'Высший уровень — держите серию!'
+    description: '25 дней входа из последних 30 + 14 подтверждённых тренировок',
+    nextHint: 'Сохраняйте ритм: допустимо пропустить до 5 дней.'
   }
 };
 
@@ -78,7 +83,7 @@ export function previousTier(tier: MedalTier): MedalTier | null {
 /** Persistent medal progress stored per account */
 export interface MedalProgress {
   tier: MedalTier;
-  /** Consecutive login days inside the current cycle (0..7) */
+  /** Consecutive login days or distinct days in the Gold rolling window. */
   cycleDays: number;
   /** Credited workouts inside the current cycle */
   cycleWorkouts: number;

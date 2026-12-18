@@ -16,7 +16,7 @@ test('existing medal formula powers six visual bands and all thirty levels witho
  assert.equal(profileActivityProgress(progress(Infinity)).total,0);
 });
 test('Premium reward days stay attached to real medal-cycle criteria and not visual ranks',()=>{
- assert.deepEqual(cycleRewards.map(c=>[c.tier,c.daysRequired,c.workoutsRequired,c.rewardDays]),[['bronze',7,0,5],['silver',7,3,7],['gold',7,5,30]]);
+ assert.deepEqual(cycleRewards.map(c=>[c.tier,c.daysRequired,c.workoutsRequired,c.rewardDays]),[['bronze',7,0,5],['silver',7,3,7],['gold',25,14,30]]);
 });
 test('BOX status never claims availability during beta, disabled feature, free access or already claimed state',()=>{
  assert.equal(boxTierState(7,12,[],true,true,true,false).canOpen,false);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianSportIdService} from '../../server/russian-sport-id.js';
+import {confirmedMedalProgress,grantMedalReward} from '../../server/russian-medal-progress.js';
 import {createRussianSportVerificationAdmin} from '../../server/russian-sport-verification-admin.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool();
@@ -172,7 +173,7 @@ try{
  assert.equal(reset.medals,8);
  // Synthetic immutable training-credit rows; actual check-in and credit are tested separately.
  clock=Date.parse('2027-02-01T12:00:00Z');
- for(const [tier,workouts,days,next] of [['bronze',1,5,'silver'],['silver',3,7,'gold'],['gold',5,30,'gold']]){
+ for(const [tier,workouts,days,next] of [['bronze',1,5,'silver'],['silver',3,7,'gold']]){
   for(let i=0;i<7;i++){
    if(i<workouts){
     await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),randomUUID()]);
@@ -184,16 +185,57 @@ try{
   assert.equal(result.promo.days,days);
   assert.equal(result.newTier,next);
  }
- // Gold must not award again based on stale raw workout counters; duplicate
- // historical training IDs spanning days count as one, not five.
- const priorCount=(await service.rewards(a)).rewards.length;
- const duplicateTraining=randomUUID();
- for(let i=0;i<7;i++){
-  if(i<5)await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),duplicateTraining]);
-  result=await service.claim(a);clock+=86400000;
+ // Gold accepts exactly 25 distinct login days in 30 calendar days, with five gaps.
+ const credit=async(trainingId=randomUUID())=>pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),trainingId]);
+ const gaps=new Set([1,4,8,12,16]);
+ const beforeGold=(await service.rewards(a)).rewards.length;
+ for(let i=0;i<30;i++){
+  if(i<14)await credit();
+  if(!gaps.has(i)){
+   result=await service.claim(a);
+   if(i<29)assert.equal(result.promo,null);
+  }
+  if(i===28){assert.equal(result.progress.cycleDays,24);assert.equal(result.progress.cycleWorkouts,14);}
+  if(i<29)clock+=86400000;
  }
- assert.equal(result.progress.cycleDays,7);assert.equal(result.progress.cycleWorkouts,1);assert.equal(result.promo,null);
- assert.equal((await service.rewards(a)).rewards.length,priorCount);
+ assert.equal(result.tierEarned,'gold');assert.equal(result.promo.days,30);assert.equal(result.progress.cycleDays,0);assert.equal(result.progress.cycleWorkouts,0);
+ assert.equal((await service.rewards(a)).rewards.length,beforeGold+1);
+ assert.equal((await service.claim(a)).promo,null);
+ clock+=86400000;
+ // Duplicate credits and stale counters cannot count as fourteen distinct workouts.
+ // 25 login days and thirteen workouts must not grant a reward.
+ const duplicateTraining=randomUUID();
+ for(let i=0;i<29;i++){
+  if(i<13)await credit(i===12?duplicateTraining:randomUUID());
+  if(i===13)await credit(duplicateTraining);
+  if(!gaps.has(i)||i===16){
+   result=await service.claim(a);assert.equal(result.promo,null);
+  }
+  if(i<28)clock+=86400000;
+ }
+ assert.equal(result.progress.cycleDays,25);assert.equal(result.progress.cycleWorkouts,13);
+ // The final confirmed training can complete today's cycle after the login.
+ // Exercise the same transactional award helper used by training credit.
+ clock+=60*1000;
+ const db=await pool.connect();
+ try{
+  await db.query('BEGIN');
+  await db.query('SELECT id FROM sb78.users WHERE id=$1 FOR UPDATE',[a]);
+  await db.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),randomUUID()]);
+  const eligible=await confirmedMedalProgress(db,a,clock);assert.equal(eligible.cycleDays,25);assert.equal(eligible.cycleWorkouts,14);
+  assert.equal((await grantMedalReward(db,a,clock,eligible)).days,30);
+  assert.equal(await grantMedalReward(db,a,clock,eligible),null);
+  const after=await confirmedMedalProgress(db,a,clock);assert.equal(after.cycleDays,0);assert.equal(after.cycleWorkouts,0);
+  await db.query('COMMIT');
+ }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ assert.equal((await service.rewards(a)).rewards.length,beforeGold+2);
+ // The rolling window expires both a login and training on day 31.
+ clock+=86400000;
+ await credit();await service.claim(a);
+ clock+=29*86400000;
+ assert.equal((await service.state(a)).progress.cycleDays,1);assert.equal((await service.state(a)).progress.cycleWorkouts,1);
+ clock+=86400000;
+ assert.equal((await service.state(a)).progress.cycleDays,0);assert.equal((await service.state(a)).progress.cycleWorkouts,0);
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isDemo\":true}'::jsonb WHERE id=$1",[b]);
  await assert.rejects(service.claim(b),{code:'SOCIAL_ACCESS_DENIED'});
  console.log('Sport ID integration passed: immutable streak and training credits, no aggregate or duplicate grant');

@@ -343,18 +343,31 @@ test('bronze cycle awards once and reports the earned tier before promotion',asy
   await f.request('a',{action:'dailyMedal'});
   assert.equal([...f.records.keys()].filter(k=>k.startsWith('promoCodes/')).length,1);
 });
-test('silver requires workouts and gold grants the configured reward',async()=>{
-  for(const tier of ['silver','gold']){
-    const required=tier==='silver'?3:5;
-    const f=fixture({'users/a':{...premium(),medalProgress:medalProgress({tier,cycleDays:6,cycleWorkouts:required-1,lastClaimDayKey:daysAgo(1)})}});
-    const r=await f.request('a',{action:'dailyMedal'});assert.equal(r.body.promo,null);assert.equal(r.body.progress.cycleDays,7);
-    f.records.set('users/a',{...premium(),medalProgress:medalProgress({tier,cycleDays:7,cycleWorkouts:required,lastClaimDayKey:daysAgo(1)})});
-    const completed=await f.request('a',{action:'dailyMedal'});assert.equal(completed.body.promo.days,tier==='silver'?7:30);assert.equal(completed.body.progress.tier,'gold');
-  }
+test('silver still requires seven consecutive logins and three workouts',async()=>{
+  const f=fixture({'users/a':{...premium(),medalProgress:medalProgress({tier:'silver',cycleDays:6,cycleWorkouts:2,lastClaimDayKey:daysAgo(1)})}});
+  const r=await f.request('a',{action:'dailyMedal'});assert.equal(r.body.promo,null);assert.equal(r.body.progress.cycleDays,7);
+  f.records.set('users/a',{...premium(),medalProgress:medalProgress({tier:'silver',cycleDays:7,cycleWorkouts:3,lastClaimDayKey:daysAgo(1)})});
+  const completed=await f.request('a',{action:'dailyMedal'});assert.equal(completed.body.promo.days,7);assert.equal(completed.body.progress.tier,'gold');
 });
-test('missed day resets cycle but preserves rank, collection and today workout',async()=>{
-  const f=fixture({'users/a':{...premium(),medalProgress:medalProgress({tier:'gold',cycleDays:5,cycleWorkouts:4,lastWorkoutDayKey:today(),lastClaimDayKey:daysAgo(2),totals:{bronze:7,silver:7,gold:5}})}});
-  const r=await f.request('a',{action:'dailyMedal'});assert.equal(r.body.progress.tier,'gold');assert.equal(r.body.progress.cycleDays,1);assert.equal(r.body.progress.cycleWorkouts,1);assert.equal(r.body.medals,20);
+test('Gold accepts 25 distinct days and fourteen unique credits within 30 days, not old aggregates',async()=>{
+  const days=Array.from({length:29},(_,i)=>daysAgo(i+1)).filter((_,i)=>![2,6,11,17,23].includes(i));
+  const records={'users/a':{...premium(),medalProgress:medalProgress({tier:'gold',cycleDays:999,cycleWorkouts:999,lastClaimDayKey:daysAgo(1),goldCycleStartDay:daysAgo(29),goldLoginDays:days})}};
+  for(let i=1;i<=13;i++)records['workoutCredits/a_'+daysAgo(i)]={userId:'a',dayKey:daysAgo(i),trainingId:'training-'+i};
+  records['workoutCredits/a_'+daysAgo(14)]={userId:'a',dayKey:daysAgo(14),trainingId:'training-13'};
+  records['workoutCredits/a_'+daysAgo(30)]={userId:'a',dayKey:daysAgo(30),trainingId:'expired'};
+  const f=fixture(records);
+  const r=await f.request('a',{action:'dailyMedal'});
+  assert.equal(r.body.promo,null);assert.equal(r.body.progress.cycleDays,25);assert.equal(r.body.progress.cycleWorkouts,13);
+  f.records.set('users/a',records['users/a']);
+  f.records.set('workoutCredits/a_'+today(),{userId:'a',dayKey:today(),trainingId:'training-14'});
+  const completed=await f.request('a',{action:'dailyMedal'});
+  assert.equal(completed.body.promo.days,30);assert.equal(completed.body.progress.tier,'gold');
+  assert.equal(completed.body.progress.cycleDays,0);assert.equal(completed.body.progress.cycleWorkouts,0);
+  assert.equal((await f.request('a',{action:'dailyMedal'})).body.promo,null);
+});
+test('legacy Gold does not manufacture history from old progress counters',async()=>{
+  const f=fixture({'users/a':{...premium(),medalProgress:medalProgress({tier:'gold',cycleDays:99,cycleWorkouts:99,lastClaimDayKey:daysAgo(2),totals:{bronze:7,silver:7,gold:5}})}});
+  const r=await f.request('a',{action:'dailyMedal'});assert.equal(r.body.progress.tier,'gold');assert.equal(r.body.progress.cycleDays,1);assert.equal(r.body.progress.cycleWorkouts,0);assert.equal(r.body.medals,20);assert.equal(r.body.promo,null);
 });
 test('reward inventory is scoped to authenticated owner',async()=>{
   const f=fixture({'promoCodes/a':{ownerId:'a',code:'A'},'promoCodes/b':{ownerId:'b',code:'B'}});

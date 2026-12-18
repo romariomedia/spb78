@@ -45,6 +45,16 @@ function StageWorkspaceContent({account,modules,nativeLifecycle,nativePush,onLog
  const [alerts,setAlerts]=useState({messages:0,notifications:0});
  useEffect(()=>{const ctrl=new AbortController();let pending=false;const refresh=async()=>{if(pending||ctrl.signal.aborted||document.visibilityState==='hidden')return;pending=true;try{const p=await modules.economy.premium(ctrl.signal);if(!ctrl.signal.aborted){setPremium(p.active);setPremiumKnown(true);}}catch{if(!ctrl.signal.aborted){setPremium(false);setPremiumKnown(false);}}finally{pending=false;}};
  void refresh();const timer=window.setInterval(refresh,60000);document.addEventListener('visibilitychange',refresh);return()=>{ctrl.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',refresh);};},[modules]);
+ // Count each visible, authenticated Moscow calendar day without requiring a profile visit.
+ useEffect(()=>{const ctrl=new AbortController();let pending=false,claimedDay='';
+  const claim=async()=>{if(pending||ctrl.signal.aborted||document.visibilityState==='hidden')return;
+   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+   if(claimedDay===today)return;
+   pending=true;try{const result=await modules.sportId.claim(ctrl.signal);if(!ctrl.signal.aborted&&result.progress.lastClaimDayKey===today)claimedDay=today;}catch{/* Retry when visible; never infer a successful login locally. */}finally{pending=false;}
+  };
+  void claim();const timer=window.setInterval(claim,60000);document.addEventListener('visibilitychange',claim);
+  return()=>{ctrl.abort();window.clearInterval(timer);document.removeEventListener('visibilitychange',claim);};
+ },[modules]);
  useEffect(()=>{applyStageTheme(normalizeStageTheme(prefs,premiumKnown&&premium));return()=>applyStageTheme(DEFAULT_THEME);},[prefs,premium,premiumKnown]);
  useEffect(()=>{const ctrl=new AbortController();void Promise.allSettled([modules.messaging.list(ctrl.signal),modules.messaging.notifications(ctrl.signal)]).then(([m,n])=>{if(!ctrl.signal.aborted)setAlerts(old=>({messages:m.status==='fulfilled'?m.value.reduce((sum,r)=>sum+r.unreadCount,0):old.messages,notifications:n.status==='fulfilled'?n.value.filter(r=>!r.readAt).length:old.notifications}));});return()=>ctrl.abort();},[modules]);
  const updateTheme=(next:ThemePreferences)=>{const safe=normalizeStageTheme(next,premiumKnown&&premium);setPrefs(safe);saveStageTheme(account.uid,safe);};

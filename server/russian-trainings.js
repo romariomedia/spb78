@@ -1,6 +1,6 @@
 import {createHash,randomUUID,randomBytes} from 'node:crypto';
 import {recordTrainingSignal,inspectTrainingCredit} from './russian-training-integrity.js';
-import {confirmedMedalProgress} from './russian-medal-progress.js';
+import {confirmedMedalProgress,grantMedalReward} from './russian-medal-progress.js';
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
@@ -354,6 +354,11 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:at,source,trainingId,trainingTitle:r.title,sport:r.sport};
    const patch={totalWorkouts:total,lastTrainingCredit:credit};
    patch.medalProgress=await confirmedMedalProgress(db,uid,at);
+   // Gold may complete with the last workout AFTER the day's login.
+   if(p.isDemo!==true&&patch.medalProgress.tier==='gold'&&await grantMedalReward(db,uid,at,patch.medalProgress)){
+    patch.medalProgress=await confirmedMedalProgress(db,uid,at);
+    patch.dailyMedalStreak=patch.medalProgress.cycleDays;
+   }
    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
    await inspectTrainingCredit(db,{uid,trainingId,at});
    return {total,credit};
