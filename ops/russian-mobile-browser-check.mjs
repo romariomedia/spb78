@@ -18,7 +18,7 @@ const browser=await chromium.launch({headless:true});
 let failures=0;
 try{
  for(const width of [320,360,412]){
-  const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+  const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
   const page=await context.newPage();page.setDefaultTimeout(12000);
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
@@ -130,7 +130,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -188,10 +188,11 @@ try{
    await emptyBox.getByRole('button',{name:'Открыть',exact:true}).click();
    const ceremony=page.getByRole('dialog',{name:'SPORTBUDDY78 BOX'});
    await ceremony.waitFor();
-   if(width!==412){await ceremony.getByRole('button',{name:'Пропустить анимацию'}).waitFor();if(width===360)await ceremony.getByRole('button',{name:'Пропустить анимацию'}).click();}
+   if(width!==412){await ceremony.getByRole('button',{name:'Пропустить анимацию'}).waitFor();await page.screenshot({path:join(out,width+'-box-opening.png')});if(width===360)await ceremony.getByRole('button',{name:'Пропустить анимацию'}).click();}else{assert.equal(await ceremony.getByRole('button',{name:'Пропустить анимацию'}).count(),0);}
    await ceremony.getByText(newGift.title,{exact:true}).waitFor();
    assert.equal(boxRequests,1);
    await check('box-ceremony');
+   await page.screenshot({path:join(out,width+'-box-result-viewport.png')});
    await ceremony.getByRole('button',{name:'Готово',exact:true}).click();
    await ceremony.waitFor({state:'hidden'});
    await emptyBox.getByRole('button',{name:'Получено',exact:true}).waitFor();

@@ -1,7 +1,7 @@
 /* Compact, vertical sports-award ceremony. Uses existing brand artwork, no videos
    or autoplay audio. Result is independent from the animated presentation. */
 .sb-box-victory{display:grid;gap:14px;min-width:0;color:#f4f7f5}
-.sb-victory-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:12px;padding:20px 14px;aspect-ratio:9/14;max-height:min(65dvh,520px);min-height:290px;border:1px solid color-mix(in srgb,var(--sb-elite-accent,#c5ff38) 46%,#101817);border-radius:20px;background:#06090a;text-align:center}
+.sb-victory-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:12px;padding:20px 14px;aspect-ratio:9/16;max-height:min(65dvh,520px);min-height:290px;border:1px solid color-mix(in srgb,var(--sb-elite-accent,#c5ff38) 46%,#101817);border-radius:20px;background:#06090a;text-align:center}
 .sb-victory-stadium,.sb-victory-track,.sb-victory-rays{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .sb-victory-stadium{background:radial-gradient(ellipse at 50% 64%,rgba(var(--sb-accent-glow,16,185,129),.28),transparent 42%),radial-gradient(ellipse at 50% 3%,#31403980,transparent 55%),linear-gradient(180deg,#0d181b 0%,#030607 58%,#101a16 100%)}
 .sb-victory-track{top:48%;background:repeating-linear-gradient(90deg,transparent 0 16%,#c7e9bc28 16.3% 16.8%,transparent 17% 33%);transform:perspective(220px) rotateX(51deg) scale(1.7);transform-origin:center top;mask-image:linear-gradient(transparent,#000)}
@@ -39,3 +39,10 @@
 @keyframes sb-victory-win{from{transform:scale(.8);opacity:.5}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.sb-box-victory *{animation:none!important;transition:none!important}}
 @media(max-width:360px){.sb-victory-stage{padding:12px 10px;min-height:280px}.sb-victory-brand-bottom{letter-spacing:.06em}}
+
+/* Keep the ceremony cinematic; once revealed, bring actionable details above the fold. */
+.sb-box-victory[data-phase="reveal"] .sb-victory-stage{aspect-ratio:auto;height:clamp(230px,38dvh,310px);min-height:0;max-height:none;padding:14px 12px;gap:8px}
+.sb-box-victory[data-phase="reveal"] .sb-victory-reveal{gap:7px}
+.sb-box-victory[data-phase="reveal"] .sb-victory-reveal>.sb-reward-art{width:min(43%,132px)}
+.sb-victory-done{width:100%;min-height:48px;display:flex;align-items:center;justify-content:center;margin:0 12px 10px}
+.sb-victory-art-note{font-size:11px;color:#aab8b7}
