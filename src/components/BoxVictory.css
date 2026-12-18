@@ -1,6 +1,6 @@
 /* Compact, vertical sports-award ceremony. Uses existing brand artwork and an opt-in original score.
    No downloaded video or autoplay sound. Result is independent from the animated presentation. */
-.sb-box-victory{display:grid;gap:14px;min-width:0;color:#f4f7f5}
+.sb-box-victory{position:relative;display:grid;gap:14px;min-width:0;color:#f4f7f5}
 .sb-victory-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:12px;padding:20px 14px;aspect-ratio:9/16;max-height:min(65dvh,520px);min-height:290px;border:1px solid color-mix(in srgb,var(--sb-elite-accent,#c5ff38) 46%,#101817);border-radius:20px;background:#06090a;text-align:center}
 .sb-victory-stadium,.sb-victory-track,.sb-victory-rays{position:absolute;inset:0;pointer-events:none;z-index:-1}
 .sb-victory-stadium{background:radial-gradient(ellipse at 50% 64%,rgba(var(--sb-accent-glow,16,185,129),.28),transparent 42%),radial-gradient(ellipse at 50% 3%,#31403980,transparent 55%),linear-gradient(180deg,#0d181b 0%,#030607 58%,#101a16 100%)}
@@ -58,7 +58,7 @@
 .sb-victory-milestone>strong{font-variant-numeric:tabular-nums;animation:sb-cinema-milestone 1.65s cubic-bezier(.15,.55,.3,1) both}
 .sb-victory-milestone>b{text-shadow:0 0 24px rgba(var(--sb-accent-glow,16,185,129),.38)}
 .sb-victory-podium{gap:7px;animation:sb-victory-enter .55s cubic-bezier(.16,1,.3,1) both}
-.sb-cinema-box-scene{--case-size:clamp(110px,39vw,154px);--case-half:calc(var(--case-size)/2);--case-depth:calc(var(--case-size)*.9);position:relative;display:grid;place-items:center;isolation:isolate;width:100%;height:clamp(183px,33dvh,250px);perspective:630px;perspective-origin:50% 34%}
+.sb-cinema-box-scene{--case-size:clamp(104px,35vw,148px);--case-half:calc(var(--case-size)/2);position:relative;display:grid;place-items:center;isolation:isolate;width:100%;height:clamp(183px,33dvh,250px);perspective:630px;perspective-origin:50% 34%}
 .sb-cinema-plinth,.sb-cinema-shadow,.sb-cinema-orbit{position:absolute;pointer-events:none}
 .sb-cinema-plinth{bottom:9%;width:78%;height:18%;border-radius:50%;border:1px solid #e8ffe837;box-shadow:0 7px 0 #071013,0 8px 0 #a6d8b526,0 12px 25px #000b;background:radial-gradient(ellipse at 50% 30%,#60766c77,#1a2629 52%,#081113 80%);transform:rotate(-1deg)}
 .sb-cinema-shadow{bottom:16%;width:53%;height:10%;border-radius:50%;background:#0009;filter:blur(8px)}
@@ -91,11 +91,11 @@
 .sb-cinema-controls>button,.sb-cinema-mute-result{min-width:0;display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px;font-size:12px;line-height:1.2;padding:8px 6px}
 .sb-cinema-controls>button>svg,.sb-cinema-mute-result>svg{flex-shrink:0}
 .sb-cinema-controls>button[aria-pressed=true]{border-color:var(--sb-elite-accent,#c5ff38);color:var(--sb-elite-accent,#c5ff38)}
-.sb-cinema-mute-result{width:100%}
+.sb-cinema-mute-result{position:absolute;top:9px;right:9px;z-index:4;width:44px;height:44px;padding:0;background:#101b1de8;color:var(--sb-elite-accent,#c5ff38)}
 @keyframes sb-cinema-milestone{from{transform:scale(.88) translateY(11px);opacity:0;filter:blur(3px)}40%,to{transform:none;opacity:1;filter:none}}
-@keyframes sb-cinema-case-arrive{0%{transform:translateY(12%) rotateX(-17deg) rotateY(-50deg) scale(.8);opacity:0}100%{transform:translateY(-9%) rotateX(-17deg) rotateY(-27deg);opacity:1}}
+@keyframes sb-cinema-case-arrive{0%{transform:translateY(12%) rotateX(-17deg) rotateY(-50deg) scale(.8)}100%{transform:translateY(-9%) rotateX(-17deg) rotateY(-27deg)}}
 @keyframes sb-cinema-orbit{from{opacity:0;transform:rotateX(65deg) scale(.55)}to{opacity:.7;transform:rotateX(65deg) scale(1)}}
-@keyframes sb-cinema-case-open{0%{transform:translateY(-9%) rotateX(-17deg) rotateY(-27deg)}100%{transform:translateY(-12%) rotateX(-24deg) rotateY(-18deg) scale(1.02)}}
+@keyframes sb-cinema-case-open{0%{transform:translateY(-9%) rotateX(-17deg) rotateY(-27deg)}100%{transform:translateY(3%) rotateX(-23deg) rotateY(-18deg)}}
 @keyframes sb-cinema-lid-open{0%,16%{transform:translateY(-3px)}65%,100%{transform:translateY(-3px) rotateX(102deg)}}
 @keyframes sb-cinema-core-light{0%,20%{opacity:0;scale:.75}70%,100%{opacity:.85;scale:1.12}}
 @keyframes sb-cinema-sparks{0%,30%{opacity:0;transform:scale(.62)}65%{opacity:.75}100%{opacity:0;transform:scale(1.16)}}

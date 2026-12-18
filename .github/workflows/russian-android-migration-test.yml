@@ -9,6 +9,9 @@ on:
       - 'capacitor.config.ts'
       - 'vite.russian-stage.config.ts'
       - 'src/stage/**'
+      - 'src/components/BoxVictory.*'
+      - 'src/components/RewardsSection.tsx'
+      - 'src/lib/boxCeremonyAudio.ts'
       - 'shared/russian-device-test.*'
       - 'ops/verify-migration-apk.py'
   workflow_dispatch:
