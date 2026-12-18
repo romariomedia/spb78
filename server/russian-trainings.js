@@ -62,7 +62,8 @@ async function eligibleCheckin(db,r,uid,at){
  if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
  if(!checkinInWindow(timeValue(r.starts_at),at))throw fail('TRAINING_CHECKIN_WINDOW',409);
 }
-export function createRussianTrainingService({pool,now=Date.now,requireCheckinChallenge=true}){
+export function createRussianTrainingService({pool,now=Date.now,requireCheckinChallenge=true,verifyAppAttestation=null}){
+ if(verifyAppAttestation!==null&&(typeof verifyAppAttestation!=='function'||!requireCheckinChallenge))throw Error('TRAINING_ATTESTATION_CONFIG_INVALID');
  return {
  async create(uid,body){
   const d=normalizeTraining(body?.training),request=body?.requestId;
@@ -122,10 +123,10 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    await db.query(`INSERT INTO sb78.training_checkin_challenges(user_id,training_id,session_digest,token_digest,issued_at,expires_at)
     VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id) DO UPDATE SET training_id=EXCLUDED.training_id,session_digest=EXCLUDED.session_digest,token_digest=EXCLUDED.token_digest,issued_at=EXCLUDED.issued_at,expires_at=EXCLUDED.expires_at,consumed_at=NULL`,
     [uid,trainingId,sessionDigest,digest(challenge),new Date(at),new Date(at+CHALLENGE_TTL)]);
-   return {trainingId,challenge,expiresInMs:CHALLENGE_TTL};
+   return {trainingId,challenge,expiresInMs:CHALLENGE_TTL,appProofRequired:verifyAppAttestation!==null};
   });
  },
- async checkin(uid,{trainingId,lat,lng,locationEvidence,challenge}={},sessionDigest){
+ async checkin(uid,{trainingId,lat,lng,locationEvidence,challenge,attestation}={},sessionDigest){
   if(!idOk(trainingId))throw fail('TRAINING_INVALID_COORDINATES');
   const challenged=challenge!==undefined;
   if(!challenged&&requireCheckinChallenge)throw fail('TRAINING_CHALLENGE_REQUIRED',409);
@@ -148,6 +149,10 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
     if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
     const evidence=parseLocationEvidence(locationEvidence);
     await eligibleCheckin(db,r,uid,at);
+    if(verifyAppAttestation){
+     if(!attestation||!evidence)throw fail('TRAINING_ATTESTATION_REQUIRED',409);
+     if(!await verifyAppAttestation({trainingId,challenge,lat,lng,locationEvidence,attestation}))throw fail('TRAINING_ATTESTATION_INVALID',409);
+    }else if(attestation!==undefined)throw fail('TRAINING_ATTESTATION_UNAVAILABLE',503);
     if(evidence?.mocked===true){
      await recordTrainingSignal(db,{uid,trainingId,kind:'mock_location',at,count:1});
      return {rejected:'TRAINING_LOCATION_MOCKED',status:409};

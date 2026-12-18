@@ -159,6 +159,17 @@ try{
  // A fresh challenge for the other participant does not affect the owner's.
  const fresh=await issue(joined);
  assert.ok((await pool.query("SELECT 1 FROM sb78.training_checkin_challenges WHERE user_id=$1 AND consumed_at IS NULL",[joined])).rowCount);
+ // Required application proof is selected by the operator, not by the client.
+ const strictProof=createRussianTrainingService({pool,now:()=>clock,verifyAppAttestation:async()=>false});
+ assert.throws(()=>createRussianTrainingService({pool,requireCheckinChallenge:false,verifyAppAttestation:async()=>true}),/TRAINING_ATTESTATION_CONFIG_INVALID/);
+ const protectedChallenge=await strictProof.checkinChallenge(owner,{trainingId},session);
+ assert.equal(protectedChallenge.appProofRequired,true);
+ await deny(strictProof.checkin(owner,base,session),'TRAINING_CHALLENGE_REQUIRED');
+ await deny(strictProof.checkin(owner,{...base,challenge:protectedChallenge.challenge},session),'TRAINING_ATTESTATION_REQUIRED');
+ await deny(strictProof.checkin(owner,{...base,challenge:protectedChallenge.challenge},session),'TRAINING_CHALLENGE_INVALID');
+ const rejectedProof=await strictProof.checkinChallenge(owner,{trainingId},session);
+ await deny(strictProof.checkin(owner,{...marked,challenge:rejectedProof.challenge,attestation:{version:1}},session),'TRAINING_ATTESTATION_INVALID');
+ assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[trainingId,owner])).rows[0].checked_in_at,null);
  const valid=await issue();
  const repeated=await Promise.allSettled([1,2].map(()=>strict.checkin(owner,{...base,challenge:valid,locationEvidence:{...nativeEvidence,mocked:false}},session)));
  assert.equal(repeated.filter(x=>x.status==='fulfilled').length,1);

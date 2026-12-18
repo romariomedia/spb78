@@ -49,9 +49,19 @@ test('cancelled training detail is accepted only for a participant',async()=>{co
 test('check-in challenge is training-bound and malformed responses cannot reach GPS submission',async()=>{
  const challenge='a'.repeat(64);
  const f=fixture({'/trainings/checkin-challenge':i=>{assert.deepEqual(JSON.parse(i.body),{trainingId:training.id});return json({trainingId:training.id,challenge,expiresInMs:90000});}});
- assert.equal(await f.client.checkinChallenge(training.id),challenge);
+ assert.deepEqual(await f.client.checkinChallenge(training.id),{challenge,appProofRequired:false});
+ assert.deepEqual(await fixture({'/trainings/checkin-challenge':()=>json({trainingId:training.id,challenge,expiresInMs:90000,appProofRequired:true})}).client.checkinChallenge(training.id),{challenge,appProofRequired:true});
  for(const bad of [{trainingId:'other',challenge,expiresInMs:90000},{trainingId:training.id,challenge:'bad',expiresInMs:90000},{trainingId:training.id,challenge,expiresInMs:999999}])
   await assert.rejects(fixture({'/trainings/checkin-challenge':()=>json(bad)}).client.checkinChallenge(training.id));
  await assert.rejects(f.client.checkin(training.id,'bad',draft.lat,draft.lng));
+ assert.equal(f.calls.length,1);
+});
+
+test('native attestation envelope must be bounded and match native evidence',async()=>{
+ const challenge='a'.repeat(64),evidence={source:'android_native',mocked:false,accuracyMeters:12,ageMs:200},proof={version:1,chain:['YWJjZA==','YWJjZA=='],signature:'YWJjZA=='};
+ const f=fixture({'/trainings/checkin':i=>{assert.deepEqual(JSON.parse(i.body).attestation,proof);return json({checkIn:{trainingId:training.id,userId:'a',timestamp:100,verified:true,distanceMeters:7},distanceMeters:7});}});
+ await f.client.checkin(training.id,challenge,draft.lat,draft.lng,undefined,evidence,proof);
+ await assert.rejects(f.client.checkin(training.id,challenge,draft.lat,draft.lng,undefined,undefined,proof));
+ for(const bad of [{...proof,version:2},{...proof,chain:['a']},{...proof,chain:['Y'.repeat(8000),'Y'.repeat(8000)]},{...proof,root:'forged'}])await assert.rejects(f.client.checkin(training.id,challenge,draft.lat,draft.lng,undefined,evidence,bad));
  assert.equal(f.calls.length,1);
 });

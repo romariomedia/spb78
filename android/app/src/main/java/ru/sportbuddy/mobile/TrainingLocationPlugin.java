@@ -20,6 +20,9 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
+import java.util.concurrent.SynchronousQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Foreground, one-shot training check-in. Never stores or records a location trail. */
 @CapacitorPlugin(name="SB78TrainingLocation",permissions={
@@ -33,15 +36,18 @@ public final class TrainingLocationPlugin extends Plugin {
     private LocationListener listener;
     private Runnable timeout;
     private long requestedAt;
+    // Shared single worker keeps keystore operations serialized even across activity recreation.
+    private static final ThreadPoolExecutor attestWorker=new ThreadPoolExecutor(0,1,30,TimeUnit.SECONDS,new SynchronousQueue<>());
 
     private static long elapsedMs(){return SystemClock.elapsedRealtimeNanos()/1_000_000L;}
     private boolean hasFine(){return ContextCompat.checkSelfPermission(getContext(),Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;}
     private boolean visible(){return getActivity()!=null && getActivity().getLifecycle().getCurrentState().isAtLeast(Lifecycle.State.STARTED);}
-    private void cleanup(){
+    private void stopLocation(){
         if(timeout!=null)main.removeCallbacks(timeout);
         if(manager!=null && listener!=null)try{manager.removeUpdates(listener);}catch(RuntimeException ignored){}
-        timeout=null;listener=null;manager=null;active=null;activeId=null;
+        timeout=null;listener=null;manager=null;
     }
+    private void cleanup(){stopLocation();active=null;activeId=null;}
     private void fail(String message,String code){PluginCall call=active;cleanup();if(call!=null)call.reject(message,code);}
     private void begin(PluginCall call){
         if(active!=call)return;
@@ -59,7 +65,20 @@ public final class TrainingLocationPlugin extends Plugin {
                 boolean mocked=Build.VERSION.SDK_INT>=31?location.isMock():location.isFromMockProvider();
                 JSObject output=new JSObject().put("requestId",activeId).put("lat",location.getLatitude()).put("lng",location.getLongitude())
                     .put("accuracyMeters",(double)location.getAccuracy()).put("ageMs",now-fixMs).put("mocked",mocked);
-                cleanup();call.resolve(output);
+                if(!Boolean.TRUE.equals(call.getBoolean("attest"))){cleanup();call.resolve(output);return;}
+                // Capture primitive values now; the worker cannot sign JS-supplied coordinates.
+                String trainingId=call.getString("trainingId"),challenge=call.getString("challenge");
+                double lat=location.getLatitude(),lng=location.getLongitude(),accuracy=location.getAccuracy();
+                long age=now-fixMs;
+                stopLocation();
+                timeout=()->{if(active==call)fail("Не удалось подтвердить подлинность приложения. Повторите попытку.","TRAINING_NATIVE_ATTESTATION_UNAVAILABLE");};
+                main.postDelayed(timeout,25000L);
+                try{attestWorker.execute(()->{
+                    JSObject proof=null;
+                    try{proof=TrainingAttestation.create(trainingId,challenge,lat,lng,accuracy,age,mocked);}catch(Exception ignored){}
+                    final JSObject result=proof;
+                    main.post(()->{if(active!=call)return;if(!visible()||result==null){fail("Не удалось подтвердить подлинность приложения на этом устройстве. Обратитесь в поддержку.","TRAINING_NATIVE_ATTESTATION_UNAVAILABLE");return;}output.put("attestation",result);cleanup();call.resolve(output);});
+                });}catch(RuntimeException e){fail("Проверка подлинности ещё выполняется. Повторите попытку.","TRAINING_NATIVE_ATTESTATION_UNAVAILABLE");}
             }
             @Override public void onProviderEnabled(String provider){}
             @Override public void onProviderDisabled(String provider){}
@@ -81,6 +100,7 @@ public final class TrainingLocationPlugin extends Plugin {
     @PluginMethod public void getFix(PluginCall call){
         String requestId=call.getString("requestId");
         if(requestId==null||!requestId.matches("[A-Za-z0-9_-]{8,100}")){call.reject("Некорректный запрос.","TRAINING_NATIVE_INVALID");return;}
+        if(Boolean.TRUE.equals(call.getBoolean("attest"))){String id=call.getString("trainingId"),challenge=call.getString("challenge");if(id==null||!id.matches("[A-Za-z0-9_-]{1,180}")||challenge==null||!challenge.matches("[a-f0-9]{64}")){call.reject("Некорректное подтверждение.","TRAINING_NATIVE_INVALID");return;}}
         main.post(()->{
             if(active!=null){call.reject("Проверка местоположения уже выполняется.","TRAINING_NATIVE_BUSY");return;}
             if(!visible()){call.reject("Откройте приложение для подтверждения места.","TRAINING_NATIVE_NOT_VISIBLE");return;}

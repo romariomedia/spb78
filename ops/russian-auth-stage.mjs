@@ -29,6 +29,7 @@ import {createRussianVideoService,verifyRussianVideoTools} from '../server/russi
 import {createRussianImageService} from '../server/russian-images.js';
 import {createRussianMediaService,createRussianStorageClient} from '../server/russian-media.js';
 import {createRussianTrainingService} from '../server/russian-trainings.js';
+import {createTrainingAttestationVerifier} from '../server/russian-training-attestation.js';
 import {createRussianPushDevices} from '../server/russian-push-devices.js';
 import {createRussianAnalytics} from '../server/russian-analytics.js';
 import {createRussianComplaints} from '../server/russian-complaints.js';
@@ -63,7 +64,14 @@ try{
  if(videoEnabled&&(!media||!social))throw Error('VIDEOS_REQUIRE_MEDIA_AND_SOCIAL');
  if(videoEnabled)await verifyRussianVideoTools();
  const videos=videoEnabled?createRussianVideoService({pool,media,allowStories:!!stories&&storyVideoEnabled}):undefined;
- const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool,requireCheckinChallenge:process.env.SB_RUSSIAN_TRAINING_LEGACY_CHECKIN!=='yes'}):undefined;
+ const appProof=process.env.SB_RUSSIAN_TRAINING_APP_ATTESTATION??'off';
+ if(!['off','required'].includes(appProof))throw Error('TRAINING_ATTESTATION_CONFIG_INVALID');
+ const verifyAppAttestation=appProof==='required'?createTrainingAttestationVerifier({
+  rootsPath:process.env.SB_RUSSIAN_ATTEST_ROOTS_PATH,statusPath:process.env.SB_RUSSIAN_ATTEST_STATUS_PATH,
+  packageName:process.env.SB_RUSSIAN_ATTEST_PACKAGE,signerSha256:process.env.SB_RUSSIAN_ATTEST_SIGNER_SHA256,
+  minVersion:Number(process.env.SB_RUSSIAN_ATTEST_MIN_VERSION)
+ }):null;
+ const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool,requireCheckinChallenge:process.env.SB_RUSSIAN_TRAINING_LEGACY_CHECKIN!=='yes',verifyAppAttestation}):undefined;
  const friends=process.env.SB_RUSSIAN_FRIENDS_STAGE_ENABLED==='yes'?createRussianFriendService({pool}):undefined;
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');
  const directChats=process.env.SB_RUSSIAN_DIRECT_CHATS_STAGE_ENABLED==='yes'?createRussianDirectChatService({pool}):undefined;

@@ -4,6 +4,14 @@ import {trainingStart,type CityId} from '../../shared/cities.js';
 export type TrainingDraft={title:string;sport:string;description:string;participantsMax:number;lat:number;lng:number;dateKey:string;time:string;districtId?:string;address?:string;participantGender?:'any'|'male'|'female';level?:'amateur'|'semi-pro'|'pro';venueId?:string;venueName?:string;venueRentalConfirmed?:boolean};
 export type GroupCursor={before:string;beforeId:string};
 export type TrainingLocationEvidence={source:'android_native';mocked:boolean;accuracyMeters:number;ageMs:number};
+export type TrainingAppAttestation={version:1;chain:string[];signature:string};
+export type TrainingCheckinChallenge={challenge:string;appProofRequired:boolean};
+export function parseTrainingAppAttestation(v:unknown):TrainingAppAttestation{
+ const a=object(v),b64=(x:unknown,max:number)=>{if(typeof x!=='string'||x.length<4||x.length>max||x.length%4!==0||!/^[A-Za-z0-9+/]+={0,2}$/.test(x))throw invalidSocial();return x;};
+ if(a.version!==1||!Array.isArray(a.chain)||a.chain.length<2||a.chain.length>6||Object.keys(a).sort().join(',')!=='chain,signature,version')throw invalidSocial();
+ const chain=a.chain.map(x=>b64(x,8000));if(chain.reduce((n,x)=>n+x.length,0)>12000)throw invalidSocial();
+ return {version:1,chain,signature:b64(a.signature,128)};
+}
 const draftKeys=['title','sport','description','participantsMax','lat','lng','dateKey','time','districtId','address','participantGender','level','venueId','venueName','venueRentalConfirmed'];
 const integer=(v:unknown,min:number,max:number)=>{const n=number(v,min,max);if(!Number.isSafeInteger(n))throw invalidSocial();return n;};
 const requestId=(v:unknown)=>{const s=identifier(v,100);if(s.length<8)throw invalidSocial();return s;};
@@ -69,13 +77,16 @@ export function createRussianTrainingClient(options:RussianClientOptions){
   async checkinChallenge(id:string,signal?:AbortSignal){
    const r=await post('/trainings/checkin-challenge',{trainingId:tid(id)},signal);
    if(r.trainingId!==id||typeof r.challenge!=='string'||!/^[a-f0-9]{64}$/.test(r.challenge)||r.expiresInMs!==90000)throw invalidSocial();
-   return r.challenge;
+   if(r.appProofRequired!==undefined&&typeof r.appProofRequired!=='boolean')throw invalidSocial();
+   return {challenge:r.challenge,appProofRequired:r.appProofRequired===true} satisfies TrainingCheckinChallenge;
   },
-  async checkin(id:string,challenge:string,lat:number,lng:number,signal?:AbortSignal,evidence?:TrainingLocationEvidence){
+  async checkin(id:string,challenge:string,lat:number,lng:number,signal?:AbortSignal,evidence?:TrainingLocationEvidence,proof?:TrainingAppAttestation){
    if(typeof challenge!=='string'||!/^[a-f0-9]{64}$/.test(challenge))throw invalidSocial();
    if(evidence!==undefined&&evidence.source!=='android_native')throw invalidSocial();
    const locationEvidence=evidence===undefined?undefined:{source:evidence.source,mocked:boolean(evidence.mocked),accuracyMeters:number(evidence.accuracyMeters,0.01,100),ageMs:integer(evidence.ageMs,0,10000)};
-   const r=await post('/trainings/checkin',{trainingId:tid(id),challenge,lat:number(lat,-90,90),lng:number(lng,-180,180),...(locationEvidence?{locationEvidence}:{})},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
+   if(proof!==undefined&&!locationEvidence)throw invalidSocial();
+   const attestation=proof===undefined?undefined:parseTrainingAppAttestation(proof);
+   const r=await post('/trainings/checkin',{trainingId:tid(id),challenge,lat:number(lat,-90,90),lng:number(lng,-180,180),...(locationEvidence?{locationEvidence}:{}),...(attestation?{attestation}:{})},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
    if(c.trainingId!==id||c.userId!==uid||c.verified!==true||r.distanceMeters!==distanceMeters)throw invalidSocial();
    return {trainingId:id,userId:uid,timestamp:integer(c.timestamp,0,Number.MAX_SAFE_INTEGER),verified:true as const,distanceMeters};
   },
