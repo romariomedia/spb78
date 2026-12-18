@@ -92,7 +92,7 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
    <div className="stage-feed-access">
     {checking?<p role="status">Проверяем доступ к публикациям…</p>:accessError?<p role="alert">{accessError}</p>:<>
      {accessPremium===false&&<><p>Чтобы публиковать записи, подключите Premium.</p><button className="sb-elite-action" onClick={()=>{setGate(false);onPremium();}}>Premium</button></>}
-     {verified===false&&<><p>Для публикации фото, видео и записей нужно подтвердить профиль.</p><button className="sb-profile-outline" onClick={()=>{setGate(false);onProfile();}}>Мой профиль</button></>}
+     {verified===false&&<><p>В закрытом тесте профиль подтверждает администратор. Анкету повторно заполнять не нужно. После подтверждения нажмите «Проверить доступ».</p><button className="sb-profile-outline" onClick={()=>{setGate(false);onProfile();}}>Мой профиль</button></>}
     </>}
     {!checking&&<button type="button" onClick={()=>void checkAccess(intent)}>Проверить доступ</button>}
    </div>

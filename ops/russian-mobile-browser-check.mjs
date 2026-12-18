@@ -139,7 +139,8 @@ try{
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
-    case '/places/list':data={authoritative:true,items:[],nextCursor:null};break;
+    case '/business/event':data={ok:true};break;
+    case '/places/list':data={authoritative:true,items:body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated'}]:[],nextCursor:null};break;
     case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
@@ -340,9 +341,21 @@ try{
    await page.getByText('Фото убрано из профиля.',{exact:true}).waitFor();
    assert.equal(photoWrites,5);assert.deepEqual(photos.portfolioAssetIds,[]);assert.equal(photos.avatarAssetId,asset);
    assert.equal(await page.locator('.stage-portfolio-rail img').count(),0);
+   const football=page.locator('.stage-profile-sports').getByRole('button',{name:'Футбол',exact:true});
+   const originalColor=await football.evaluate(e=>getComputedStyle(e).backgroundColor);
+   await football.click();
+   assert.equal(await football.getAttribute('aria-pressed'),'true');
+   assert.notEqual(await football.evaluate(e=>getComputedStyle(e).backgroundColor),originalColor);
+   await football.click();assert.equal(await football.getAttribute('aria-pressed'),'false');await football.click();
+   await check('sports-selected');
    await page.getByLabel('О себе и целях').fill('Проверка адаптации профиля');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Изменения сохранены.',{exact:true}).waitFor();assert.equal(profile.bio,'Проверка адаптации профиля');
+   assert.ok(profile.sports.includes('Футбол'));
+   await page.getByRole('button',{name:'Обзор',exact:true}).first().click();
+   await page.locator('.stage-about').getByText('Футбол',{exact:true}).waitFor();
+   assert.ok(await page.evaluate(()=>document.querySelector('.stage-about').getBoundingClientRect().bottom<=document.querySelector('.sb-profile-medal-line').getBoundingClientRect().top+1));
+   await check('profile-about');
    // Simulate server-side verification, not an actual client-side permission change.
    profile={...profile,isVerified:true};
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
@@ -517,6 +530,13 @@ try{
    await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
    await page.locator('[data-guide="city"].is-expanded').waitFor();
    await check('city');
+   const places=page.locator('.stage-places');
+   await page.locator('.sb-city-banner[data-category=places]').click();
+   await places.getByText('В этом городе пока нет опубликованных площадок.').waitFor();
+   assert.ok(await places.evaluate(e=>e.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))));
+   await places.getByRole('button',{name:'Закрыть площадки'}).click();
+   await places.waitFor({state:'detached'});
+   assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden');
    await page.getByRole('button',{name:'Уведомления',exact:true}).first().click();
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
@@ -547,6 +567,16 @@ try{
    await runLayout('bike-start');
    await page.locator('.sb-stage-modal-header').getByRole('button',{name:'Закрыть'}).click();
    await run.waitFor({state:'detached'});
+   await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.locator('.sb-city-banner[data-category=places]').click();
+   await places.getByText('Тестовый стадион',{exact:true}).first().click();
+   await places.getByText('Создать тренировку здесь').waitFor();
+   await check('venue-detail');
+   await places.getByRole('button',{name:'Назад',exact:true}).click();
+   await places.getByRole('button',{name:'Закрыть площадки'}).click();
+   await page.locator('.sb-city-banner[data-category=leisure]').click();
+   await page.getByText('В этом разделе пока нет опубликованных мест.').waitFor();
+   await page.getByRole('button',{name:'Назад в город'}).click();
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
    await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
    await picker.getByRole('button',{name:'Сохранить город'}).click();

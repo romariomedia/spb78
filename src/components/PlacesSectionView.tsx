@@ -390,7 +390,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
           <div className="mt-2 flex gap-1.5 overflow-x-auto no-scrollbar pb-1">
             {VENUE_SPORT_FILTERS.map(item => (
               <button
-                key={item}
+                key={item} aria-pressed={sport===item}
                 type="button"
                 onClick={() => { triggerHapticImpact('light'); setSport(item); }}
                 className={`px-3 py-2 rounded-xl text-[11px] font-black whitespace-nowrap border transition ${
@@ -407,7 +407,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
           <div className="mt-2 flex items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => setShowOnlyReady(value => !value)}
+              aria-pressed={showOnlyReady} onClick={() => setShowOnlyReady(value => !value)}
               className={`px-3 py-2 rounded-xl text-[11px] font-bold border ${
                 showOnlyReady ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'bg-slate-900 border-slate-800 text-slate-400'
               }`}
@@ -498,11 +498,12 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
               </button>
             ))}
 
-            {venues.length === 0 && (
+            {!catalogLoading&&!catalogError&&catalog.length===0&&<div role="status" className="stage-empty"><p>В этом городе пока нет опубликованных площадок.</p><button onClick={()=>setReload(v=>v+1)}>Обновить каталог</button></div>}
+            {!catalogLoading&&!catalogError&&catalog.length>0&&venues.length === 0 && (
               <div className="rounded-3xl border border-slate-800 bg-slate-900 p-8 text-center">
                 <MapPin className="w-8 h-8 mx-auto text-slate-600" />
                 <h3 className="mt-3 font-black">Площадок по фильтру не найдено</h3>
-                <p className="mt-1 text-xs text-slate-500">Сбросьте фильтры или попробуйте другой запрос.</p>
+                <p className="mt-1 text-xs text-slate-500">Сбросьте фильтры или попробуйте другой запрос.</p><button onClick={()=>{setQuery('');setNetwork(null);setSport('Все');setShowOnlyReady(false);}}>Сбросить фильтры</button>
               </div>
             )}
           </div>
