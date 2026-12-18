@@ -395,14 +395,19 @@ test('banked promo is not consumed during beta and extends Premium after midnigh
   assert.equal(second.body.premiumUntil,'2027-01-12T21:00:00.000Z');
   assert.equal((await f.request('a',{action:'training',operation:'createTraining',training:training()})).statusCode,200);
 });
-test('daily cycle keeps awarding stored codes during beta; BOX reopens for eligible Premium in January',async t=>{
+test('daily cycle keeps awarding stored codes during beta; legacy BOX cannot issue fictitious rewards after launch',async t=>{
   t.mock.timers.setTime(Date.parse('2026-12-30T12:00:00Z'));
   const f=fixture({'users/a':{...premium(),totalWorkouts:7,medalProgress:medalProgress({cycleDays:6,lastClaimDayKey:daysAgo(1)})}});
   const claimed=await f.request('a',{action:'dailyMedal'});
   assert.equal(claimed.body.promo.days,5);assert.equal(f.records.get('promoCodes/'+claimed.body.promo.code).usedAt,undefined);
   t.mock.timers.setTime(Date.parse('2026-12-31T21:00:00Z'));
   f.records.set('users/a',{...f.records.get('users/a'),premiumUntil:'2027-02-01'});
-  assert.equal((await f.request('a',{action:'openBox',tierIndex:0})).statusCode,200);
+  const before=structuredClone(f.records.get('users/a'));
+  const box=await f.request('a',{action:'openBox',tierIndex:0});
+  assert.equal(box.statusCode,409);
+  assert.match(box.body.error,/проверенных наград/);
+  assert.deepEqual(f.records.get('users/a'),before);
+  assert.equal(box.body.reward,undefined);
 });
 
 test('chat and friend transactions enqueue notifications for the recipient, not the sender',async()=>{
