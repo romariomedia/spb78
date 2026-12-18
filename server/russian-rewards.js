@@ -1,3 +1,4 @@
+import {insertBoxNotice,scheduleBoxNotices,listBoxNotices,readBoxNotice} from './russian-box-notifications.js';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {BETA_END,hasPremiumAccess} from '../shared/access-policy.js';
 const DAY=86400000,tiers=[7,14,28],categories=['ticket','gear','coupon','premium','certificate'];
@@ -46,6 +47,7 @@ async function applyFulfillment(db,{id,uid=null,revision,action,actor,reason=nul
  if(current!==revision)throw fail(conflict,409);
  if(action==='reported'&&status==='needs_help'||action==='received'&&status==='received'||action==='resolved'&&status!=='needs_help')throw fail(conflict,409);
  const {rows:[next]}=await db.query('INSERT INTO sb78.box_fulfillment_events(stock_id,revision,action,actor,reason,message,created_at) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING *',[id,current+1,action,actor,reason,message,at]);
+ await insertBoxNotice(db,{stockId:id,uid:row.user_id,kind:action==='resolved'?'support_answered':action==='received'?'received':'reported',revision:next.revision,at,pushUntil:actor==='admin'?new Date(at.getTime()+DAY):null});
  return {id,fulfillment:eventView(row,next),changed:true};
 }
 const promoView=r=>({code:r.code,days:r.days,source:r.source,title:r.title,createdAt:r.created_at,usedAt:r.redeemed_at});
@@ -84,6 +86,8 @@ async function boxAnalytics(db,at,days,owner=null){
 export function createRussianRewards({pool,sportId,now=Date.now}={}){
  if(!pool||!sportId)throw fail('SOCIAL_NOT_CONFIGURED',503);
  return Object.freeze({
+  async notifications(uid){await user(pool,uid);return listBoxNotices(pool,uid,now());},
+  async readNotification(uid,{notificationId}={}){await user(pool,uid);return readBoxNotice(pool,uid,notificationId,now());},
   async partnerAnalytics(uid,{days=30}={}){
    if(!analyticsDays(days))throw fail('SOCIAL_INVALID_INPUT');
    const u=await user(pool,uid);
@@ -113,6 +117,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     await db.query('UPDATE sb78.premium_promos SET redeemed_at=$2 WHERE code=$1',[code,new Date(at)]);
     await db.query("UPDATE sb78.users SET premium_until=$2,subscription_plan='premium',updated_at=now() WHERE id=$1",[uid,until]);
     await db.query("INSERT INTO sb78.billing_ledger(id,event_type,owner_user_id,subject_type,subject_id,amount_rub,created_at,payload) VALUES($1,'premium_promo_redemption',$2,'premium',$2,0,$3,$4::jsonb)",['premium:promo:'+code,uid,new Date(at),JSON.stringify({days:p.days,source:p.source,premiumUntil:until.toISOString()})]);
+    if(p.source==='box'){const {rows:[claim]}=await db.query('SELECT stock_id FROM sb78.box_claims WHERE promo_code=$1 AND user_id=$2',[code,uid]);if(claim)await insertBoxNotice(db,{stockId:claim.stock_id,uid,kind:'received',at:new Date(at)});}
     return {code,days:p.days,title:p.title,premiumUntil:until.toISOString()};
    });
   },
@@ -156,6 +161,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     const consumed=await db.query('UPDATE sb78.box_stock SET consumed_at=$2 WHERE id=$1 AND consumed_at IS NULL',[s.id,new Date(at)]);
     if(consumed.rowCount!==1)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     await db.query('INSERT INTO sb78.box_claims(user_id,tier,stock_id,promo_code,claimed_at) VALUES($1,$2,$3,$4,$5)',[uid,tier,s.id,promo?.code??null,new Date(at)]);
+    await scheduleBoxNotices(db,{stockId:s.id,uid,category:s.category,validUntil:s.redeem_until,at:new Date(at)});
     const inv=await inventory(db,uid),reward=inv.rewardItems.find(r=>r.id===s.id);
     if(!reward)throw fail('SOCIAL_NOT_CONFIGURED',503);
     return {...inv,reward,promo,alreadyClaimed:false};

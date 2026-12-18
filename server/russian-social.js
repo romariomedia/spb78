@@ -97,7 +97,7 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    const row=await active(pool,uid);return {settings:cleanSettings(row.raw_profile?.notificationSettings)};
   },
   async updateNotificationSettings(uid,patch){
-   const keys=['messages','friends','trainings','quiet','quietStart','quietEnd'];
+   const keys=['messages','friends','trainings','rewards','quiet','quietStart','quietEnd'];
    if(!patch||typeof patch!=='object'||Array.isArray(patch)||!Object.keys(patch).length||Object.entries(patch).some(([k,v])=>!keys.includes(k)||(['quietStart','quietEnd'].includes(k)?!Number.isInteger(v)||v<0||v>23:typeof v!=='boolean')))throw err('SOCIAL_INVALID_NOTIFICATION_SETTINGS');
    return tx(pool,async db=>{
     const row=await active(db,uid,true),settings=cleanSettings({...cleanSettings(row.raw_profile?.notificationSettings),...patch});

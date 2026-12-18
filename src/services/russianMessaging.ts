@@ -6,11 +6,14 @@ function message(v:unknown,uid:string,target?:string){
  if(target&&senderId!==uid&&senderId!==target||deletedAt&&r.text!==null||!deletedAt&&r.text===null)throw invalidSocial();
  return {id:messageId(r.id),senderId,text:deletedAt?null:string(r.text,2000),createdAt:timestamp(r.createdAt),deletedAt,readAt:nullableDate(r.readAt),replyToId:r.replyToId===null?null:messageId(r.replyToId)};
 }
-export type RussianNotificationPreferences={messages:boolean;friends:boolean;trainings:boolean;quiet:boolean;quietStart:number;quietEnd:number};
+export type RussianNotificationPreferences={messages:boolean;friends:boolean;trainings:boolean;rewards:boolean;quiet:boolean;quietStart:number;quietEnd:number};
 function notificationSettings(v:unknown):RussianNotificationPreferences{
  const r=object(v),hour=(v:unknown)=>{const n=number(v,0,23);if(!Number.isInteger(n))throw invalidSocial();return n;};
- return {messages:boolean(r.messages),friends:boolean(r.friends),trainings:boolean(r.trainings),quiet:boolean(r.quiet),quietStart:hour(r.quietStart),quietEnd:hour(r.quietEnd)};
+ return {messages:boolean(r.messages),friends:boolean(r.friends),trainings:boolean(r.trainings),rewards:r.rewards===undefined?true:boolean(r.rewards),quiet:boolean(r.quiet),quietStart:hour(r.quietStart),quietEnd:hour(r.quietEnd)};
 }
+export type BoxNoticeKind='assigned'|'expiring'|'expired'|'support_answered'|'received'|'reported';
+export type RussianNotification={id:string;createdAt:string;readAt:string|null}&({kind:'reward';rewardKind:BoxNoticeKind;rewardId:string}|{kind:'friend_request'|'friend_accepted'|'match';actorId:string;requestId:string|null});
+const uuid=(v:unknown)=>{const s=identifier(v);if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s))throw invalidSocial();return s;};
 export function createRussianMessagingClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);
  const get=async(path:string,signal?:AbortSignal)=>object(await api.get(uid,sessionId,path,signal));
@@ -39,7 +42,7 @@ export function createRussianMessagingClient(options:RussianClientOptions){
   async typingStatus(targetUserId:string,signal?:AbortSignal){const r=await send('/chats/direct/typing-status',{targetUserId:target(targetUserId)},signal);chatId(r.chatId);return boolean(r.typing);},
   async notificationSettings(signal?:AbortSignal){return notificationSettings((await get('/notifications/settings',signal)).settings);},
   async updateNotificationSettings(patch:Partial<RussianNotificationPreferences>,signal?:AbortSignal){
-   const keys=['messages','friends','trainings','quiet','quietStart','quietEnd'];
+   const keys=['messages','friends','trainings','rewards','quiet','quietStart','quietEnd'];
    if(!patch||!Object.keys(patch).length||Object.entries(patch).some(([k,v])=>!keys.includes(k)||(['quietStart','quietEnd'].includes(k)?typeof v!=='number'||!Number.isInteger(v)||v<0||v>23:typeof v!=='boolean')))throw invalidSocial();
    const settings=notificationSettings((await send('/notifications/settings',{patch},signal)).settings);
    if(Object.entries(patch).some(([k,v])=>settings[k as keyof RussianNotificationPreferences]!==v))throw invalidSocial();
@@ -47,7 +50,9 @@ export function createRussianMessagingClient(options:RussianClientOptions){
   },
   async notifications(signal?:AbortSignal){
    const r=await get('/notifications/list',signal);
-   return array(r.notifications,100,v=>{const n=object(v),kind=n.kind;if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match')throw invalidSocial();return {id:identifier(n.id),actorId:identifier(n.actorId),kind:kind as 'friend_request'|'friend_accepted'|'match',requestId:n.requestId===null?null:identifier(n.requestId),createdAt:timestamp(n.createdAt),readAt:nullableDate(n.readAt)};});
+   return array<RussianNotification>(r.notifications,100,v=>{const n=object(v),kind=n.kind,id=identifier(n.id),createdAt=timestamp(n.createdAt),readAt=nullableDate(n.readAt);
+    if(kind==='reward'){const rewardKind=n.rewardKind;if(rewardKind!=='assigned'&&rewardKind!=='expiring'&&rewardKind!=='expired'&&rewardKind!=='support_answered'&&rewardKind!=='received'&&rewardKind!=='reported'||!id.startsWith('boxn_'))throw invalidSocial();uuid(id.slice(5));return {id,kind,rewardKind,rewardId:uuid(n.rewardId),createdAt,readAt};}
+    if(kind!=='friend_request'&&kind!=='friend_accepted'&&kind!=='match'||id.startsWith('boxn_'))throw invalidSocial();return {id,actorId:identifier(n.actorId),kind,requestId:n.requestId===null?null:identifier(n.requestId),createdAt,readAt};});
   },
   async readNotification(id:string,signal?:AbortSignal){const r=await send('/notifications/read',{notificationId:identifier(id)},signal);if(r.id!==id)throw invalidSocial();return timestamp(r.readAt);}
  });

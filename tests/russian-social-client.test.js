@@ -44,8 +44,14 @@ test('related profiles must belong to requested ids and respect current public c
 test('nearby uses account district, validates results and excludes coordinates',async()=>{const p={id:'b',name:'Synthetic',districtId:'spb-centralny',publicConsentVersion:'SB78-PUBLIC-2026-10-26',lat:12,lng:34,hasUsedGeolocation:true,lastGeoAt:'private'};const districtId='spb-tsentralny',row={...p,districtId};const f=fixture({'/profiles/nearby':i=>{assert.deepEqual(JSON.parse(i.body),{});return json({districtId,profiles:[row],hasMore:false});}});assert.deepEqual(await f.social.nearby(),{districtId,profiles:[{id:'b',name:'Synthetic',districtId,publicConsentVersion:p.publicConsentVersion}],hasMore:false});for(const invalid of [{districtId,profiles:[{...row,districtId:'khb-centralny'}],hasMore:false},{districtId,profiles:[row,row],hasMore:false},{districtId:null,profiles:[row],hasMore:false}])await assert.rejects(fixture({'/profiles/nearby':()=>json(invalid)}).social.nearby());});
 
 test('notification preferences are session scoped and only allow supported patches',async()=>{
- const prefs={messages:true,friends:true,trainings:true,quiet:false,quietStart:23,quietEnd:8};
+ const prefs={rewards:true,messages:true,friends:true,trainings:true,quiet:false,quietStart:23,quietEnd:8};
  const f=fixture({'/notifications/settings':i=>{if(i.method==='GET')return json({settings:prefs});assert.deepEqual(JSON.parse(i.body),{patch:{messages:false}});return json({settings:{...prefs,messages:false}});}});
  assert.deepEqual(await f.chat.notificationSettings(),prefs);assert.equal((await f.chat.updateNotificationSettings({messages:false})).messages,false);
  await assert.rejects(f.chat.updateNotificationSettings({quietEnd:24}));await assert.rejects(f.chat.updateNotificationSettings({events:false}));assert.equal(f.calls.length,2);
+});
+
+test('BOX notifications expose only validated owner reward destinations',async()=>{
+ const uuid='00000000-0000-4000-8000-000000000001',id='boxn_'+uuid,notice={id,kind:'reward',rewardKind:'support_answered',rewardId:uuid,createdAt:'2027-01-02T00:00:00.000Z',readAt:null};
+ const f=fixture({'/notifications/list':()=>json({notifications:[notice]})});assert.deepEqual((await f.chat.notifications())[0],notice);
+ const bad=fixture({'/notifications/list':()=>json({notifications:[{...notice,rewardId:'https://example.test'}]})});await assert.rejects(bad.chat.notifications());
 });

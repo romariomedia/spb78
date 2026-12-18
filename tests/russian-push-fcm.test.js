@@ -97,3 +97,11 @@ test('invalid FCM device revocation is bound to the registration generation',asy
  const deliver=createRussianFcmDelivery({devices,messaging:{sendEachForMulticast:async()=>({responses:[{success:false,error:{code:'messaging/registration-token-not-registered'}}]})}});
  assert.deepEqual(await deliver(event),{delivered:0});assert.deepEqual(calls,[['synthetic-user',{token:'device-a',generation:'fixture-encrypted-generation'}]]);
 });
+
+test('BOX FCM uses generic copy, opaque ids and no gift or support secrets',async()=>{
+ const uuid='00000000-0000-4000-8000-000000000001',id='boxn_'+uuid;
+ const devices={tokens:async()=>[{token:'device-a',platform:'android'}]},messaging={sendEachForMulticast:async payload=>{
+  assert.deepEqual(payload.data,{eventId:id,recipient:'synthetic-user',kind:'box_reward',rewardId:uuid,notificationId:id});assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));assert.ok(!JSON.stringify(payload).includes('CLAIM-'));assert.equal(payload.android.notification.visibility,'private');return {successCount:1,responses:[{success:true}]};}};
+ const deliver=createRussianFcmDelivery({devices,messaging});await deliver({...event,eventId:id,kind:'box_reward',rewardId:uuid,notificationId:id,rewardKind:'support_answered',code:'CLAIM-SECRET',message:'PRIVATE_FIXTURE_SECRET_123'});
+ await assert.rejects(deliver({...event,eventId:id,kind:'box_reward',rewardId:'bad',notificationId:id,rewardKind:'received'}),/Invalid BOX push event/);
+});

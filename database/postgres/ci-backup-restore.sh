@@ -26,7 +26,7 @@ diff -u "$tmp/source.counts" "$tmp/restored.counts"
 # Identical canonical ordering and UTC settings for both disposable DBs.
 digests() {
   local db="$1" table order digest
-  for spec in "city_public_catalog:kind,id" "push_outbox:id" "maintenance_status:job" "chat_members:chat_id,user_id" "chat_messages:id" "feed_posts:id" "feed_comments:id" "box_partner_controls:owner_user_id" "box_stock:id"; do
+  for spec in "city_public_catalog:kind,id" "push_outbox:id" "maintenance_status:job" "chat_members:chat_id,user_id" "chat_messages:id" "feed_posts:id" "feed_comments:id" "box_partner_controls:owner_user_id" "box_stock:id" "box_notifications:id"; do
     table="${spec%%:*}"; order="${spec#*:}"
     digest="$(docker exec -u postgres -e TZ=UTC "$PG_CONTAINER" psql -w -X -U postgres -d "$db" -At -v ON_ERROR_STOP=1 -c "COPY (SELECT to_jsonb(t)::text FROM sb78.$table t ORDER BY $order) TO STDOUT" | sha256sum)"
     printf '%s %s\n' "$table" "$digest"
@@ -41,7 +41,7 @@ BEGIN
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
- IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>81 THEN
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>82 THEN
   RAISE EXCEPTION 'Unexpected restored table count';
  END IF;
  IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN

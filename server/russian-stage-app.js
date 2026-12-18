@@ -230,8 +230,8 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(friends){
   const subject=async req=>(await account(tokenFrom(req))).uid;
-  app.get('/notifications/list',async(req,res)=>res.json(await friends.notifications(await subject(req))));
-  app.post('/notifications/read',async(req,res)=>res.json(await friends.readNotification(await subject(req),req.body)));
+  app.get('/notifications/list',async(req,res)=>{const uid=await subject(req),social=await friends.notifications(uid);const box=rewards?await rewards.notifications(uid):[];res.json({notifications:[...social.notifications,...box].sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()||b.id.localeCompare(a.id)).slice(0,100)});});
+  app.post('/notifications/read',async(req,res)=>{const uid=await subject(req);res.json(await (rewards&&typeof req.body?.notificationId==='string'&&req.body.notificationId.startsWith('boxn_')?rewards.readNotification(uid,req.body):friends.readNotification(uid,req.body)));});
   app.get('/friends/list',async(req,res)=>res.json(await friends.list(await subject(req))));
   app.post('/friends/mutate',async(req,res)=>res.json(await friends.mutate(await subject(req),req.body)));
  }

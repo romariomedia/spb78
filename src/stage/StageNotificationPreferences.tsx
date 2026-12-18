@@ -4,7 +4,7 @@ import {useEffect,useRef,useState} from 'react';
 import {Moon} from 'lucide-react';
 import type {RussianModules} from '../services/russianModules';
 import type {RussianNotificationPreferences as Settings} from '../services/russianMessaging';
-const labels={messages:'Сообщения',friends:'Друзья и совпадения',trainings:'Заявки к тренерам'} as const;
+const labels={messages:'Сообщения',friends:'Друзья и совпадения',trainings:'Заявки к тренерам',rewards:'Подарки BOX и ответы поддержки'} as const;
 export function StageNotificationPreferences({modules,nativePush}:{modules:RussianModules;nativePush:RussianNativePush}){
  const device=useSyncExternalStore(nativePush.subscribe,nativePush.getSnapshot,nativePush.getSnapshot);
  const [settings,setSettings]=useState<Settings|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[rev,setRev]=useState(0);

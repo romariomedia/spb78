@@ -1,11 +1,11 @@
 import { CITIES,cityFromRecord,trainingStart } from '../shared/cities.js';
 import { createHash } from 'node:crypto';
 export const notificationId = value => createHash('sha256').update(value).digest('hex');
-export const DEFAULT_NOTIFICATION_SETTINGS = Object.freeze({messages:true,friends:true,trainings:true,events:true,quiet:false,quietStart:23,quietEnd:8,radiusKm:25});
+export const DEFAULT_NOTIFICATION_SETTINGS = Object.freeze({messages:true,friends:true,trainings:true,events:true,rewards:true,quiet:false,quietStart:23,quietEnd:8,radiusKm:25});
 export function cleanSettings(input={}) {
   if(!input||typeof input!=='object'||Array.isArray(input))input={};
   const p={...DEFAULT_NOTIFICATION_SETTINGS};
-  for(const key of ['messages','friends','trainings','events','quiet']) if(typeof input[key]==='boolean')p[key]=input[key];
+  for(const key of ['messages','friends','trainings','events','rewards','quiet']) if(typeof input[key]==='boolean')p[key]=input[key];
   for(const key of ['quietStart','quietEnd']) if(Number.isInteger(input[key])&&input[key]>=0&&input[key]<=23)p[key]=input[key];
   if([5,10,25,50,100].includes(input.radiusKm))p.radiusKm=input.radiusKm;
   return p;
