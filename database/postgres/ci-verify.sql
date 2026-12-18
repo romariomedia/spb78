@@ -12,8 +12,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>85 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 85)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>86 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 86)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','INSERT') OR NOT has_column_privilege('sb78_runtime','sb78.training_checkin_challenges','consumed_at','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_checkin_challenges','user_id','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','DELETE,TRUNCATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_checkin_challenges(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected check-in challenge privileges'; END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_integrity_signals','SELECT') OR NOT has_column_privilege('sb78_runtime','sb78.training_integrity_signals','kind','INSERT') OR NOT has_column_privilege('sb78_runtime','sb78.training_integrity_signals','outcome','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_integrity_signals','user_id','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_integrity_signals','outcome','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_integrity_signals','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_integrity_signals','TRUNCATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_integrity(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected training integrity privileges'; END IF;
@@ -21,6 +21,7 @@ BEGIN
   IF NOT has_table_privilege('sb78_runtime','sb78.box_partner_controls','SELECT') OR NOT has_column_privilege('sb78_runtime','sb78.box_partner_controls','paused','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_partner_controls','DELETE') OR has_column_privilege('sb78_runtime','sb78.box_partner_controls','owner_user_id','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','partner_attributed','UPDATE') THEN RAISE EXCEPTION 'Unexpected BOX partner control privileges'; END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','TRUNCATE') THEN RAISE EXCEPTION 'Unexpected BOX fulfillment privileges'; END IF;
   FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_table_privilege(r,'sb78.box_usage_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN RAISE EXCEPTION 'Unexpected public usage privileges'; END IF;
     IF has_table_privilege(r,'sb78.box_cost_events','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') THEN RAISE EXCEPTION 'Unexpected public finance privileges'; END IF;
     IF has_table_privilege(r,'sb78.training_checkin_challenges','SELECT,INSERT,UPDATE,DELETE,TRUNCATE') OR has_function_privilege(r,'sb78.purge_expired_training_checkin_challenges(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected public challenge privileges'; END IF;
     IF has_table_privilege(r,'sb78.training_integrity_signals','SELECT') OR has_column_privilege(r,'sb78.training_integrity_signals','outcome','UPDATE') OR has_function_privilege(r,'sb78.purge_expired_training_integrity(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected public integrity privileges'; END IF;
@@ -62,6 +63,7 @@ BEGIN
   IF has_table_privilege('sb78_runtime','sb78.run_trace_chunks','UPDATE') OR has_table_privilege('sb78_runtime','sb78.deleted_runs','DELETE') OR has_table_privilege('sb78_runtime','sb78.personal_runs','UPDATE') THEN
     RAISE EXCEPTION 'Unexpected RUN storage privileges';
   END IF;
+ IF has_table_privilege('anon','sb78.box_usage_events','SELECT') OR has_table_privilege('authenticated','sb78.box_usage_events','SELECT') OR has_table_privilege('service_role','sb78.box_usage_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_usage_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_usage_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_usage_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_usage_events','DELETE') THEN RAISE EXCEPTION 'Unexpected BOX usage privileges'; END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.box_cost_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_cost_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','DELETE') OR has_table_privilege('sb78_runtime','sb78.box_cost_events','TRUNCATE') THEN
     RAISE EXCEPTION 'BOX cost history privileges invalid';
   END IF;

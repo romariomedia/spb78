@@ -83,7 +83,7 @@ test('partner video library validates registered quota separately from playable 
 });
 
 test('BOX analytics uses the authenticated session and refuses inconsistent aggregate data',async()=>{
- const analyticsFixture={days:30,asOf:at,groups:['ticket','gear','coupon','certificate'].map(category=>({category,available:category==='ticket'?2:0,issued:category==='ticket'?1:0,received:category==='ticket'?1:0,needsHelp:0,awaiting:0,expiredPending:0,unlinkedIssued:0,receiptSeconds:category==='ticket'?3600:0,reasons:{partner_refused:0,cannot_contact:0,terms_mismatch:0,other:0}}))};
+ const analyticsFixture={days:30,asOf:at,usageConfirmed:null,audience:null,groups:['ticket','gear','coupon','certificate'].map(category=>({category,available:category==='ticket'?2:0,issued:category==='ticket'?1:0,received:category==='ticket'?1:0,usageConfirmed:null,needsHelp:0,awaiting:0,expiredPending:0,unlinkedIssued:0,receiptSeconds:category==='ticket'?3600:0,reasons:{partner_refused:0,cannot_contact:0,terms_mismatch:0,other:0}}))};
  const f=fixture({'/rewards/partner-analytics':i=>{assert.deepEqual(JSON.parse(i.body),{days:30});return json(analyticsFixture);}});
  assert.equal((await f.client.boxAnalytics(30)).groups[0].received,1);
  const bad=fixture({'/rewards/partner-analytics':()=>json({...analyticsFixture,groups:analyticsFixture.groups.map((g,i)=>i===0?{...g,unlinkedIssued:1}:g)})});

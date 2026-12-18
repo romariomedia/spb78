@@ -49,3 +49,12 @@ test('BOX fulfillment accepts server-confirmed owner status only',async()=>{
  assert.deepEqual((await f.client.updateFulfillment(before)).fulfillment,status);
  await assert.rejects(fixture({'/rewards/fulfillment':()=>json({id,fulfillment:{...status,actor:'admin'},changed:true})}).client.updateFulfillment(before));
 });
+
+test('BOX usage is separate from receipt and only accepts a matching owner feedback response',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc',input={id,fulfillmentRevision:3,revision:0,confirmed:true};
+ const answer={id,fulfillmentRevision:3,usage:{confirmed:true,revision:1,updatedAt:launch},changed:true};
+ const f=fixture({'/rewards/usage':i=>{assert.deepEqual(JSON.parse(i.body),input);return json(answer);}});
+ assert.deepEqual(await f.client.updateUsage(input),{id,usage:answer.usage,changed:true});
+ await assert.rejects(fixture({'/rewards/usage':()=>json({...answer,fulfillmentRevision:2})}).client.updateUsage(input));
+ await assert.rejects(fixture({'/rewards/usage':()=>json({...answer,usage:{...answer.usage,confirmed:false}})}).client.updateUsage(input));
+});

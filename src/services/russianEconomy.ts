@@ -1,5 +1,5 @@
 import type {UserProfile,PromoCode,RewardItem,BoxFulfillmentReason} from '../lib/types';
-import {parseBoxFulfillment,isFulfillmentReason} from '../lib/boxFulfillment';
+import {parseBoxFulfillment,isFulfillmentReason,parseBoxUsage} from '../lib/boxFulfillment';
 import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
@@ -22,7 +22,9 @@ function parsePromo(v:unknown,uid:string):PromoCode{
 function reward(v:unknown):RewardItem{
  const r=obj(v),category=r.category;
  if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='premium'&&category!=='certificate')throw invalid();
- return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(r.fulfillment!==undefined?{fulfillment:parseBoxFulfillment(r.fulfillment)}:{}),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
+ const fulfillment=r.fulfillment!==undefined?parseBoxFulfillment(r.fulfillment):undefined,usage=r.usage!==undefined?parseBoxUsage(r.usage):undefined;
+ if(usage&&(category==='premium'||!fulfillment||fulfillment.status!=='received'&&usage.revision!==0))throw invalid();
+ return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(fulfillment?{fulfillment}:{}),...(usage?{usage}:{}),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
 }
 function inventory(v:Record<string,unknown>){
  if(!Array.isArray(v.claimedBoxTiers)||!Array.isArray(v.rewardItems)||v.claimedBoxTiers.length>3||v.rewardItems.length!==v.claimedBoxTiers.length)throw invalid();
@@ -85,6 +87,15 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
     const fulfillment=parseBoxFulfillment(r.fulfillment);
     if(fulfillment.revision!==input.revision+1||fulfillment.actor!=='owner'||fulfillment.status!==(input.action==='reported'?'needs_help':'received')||fulfillment.reason!==(input.reason??null))throw invalid();
     return {id:input.id,fulfillment,changed:bool(r.changed)};
+   }catch(e){throw Error(message(e));}
+  },
+  async updateUsage(input:{id:string;fulfillmentRevision:number;revision:number;confirmed:boolean},signal?:AbortSignal){
+   try{
+    if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(input.id)||typeof input.confirmed!=='boolean')throw invalid();
+    const r=await post('/rewards/usage',{id:input.id,fulfillmentRevision:integer(input.fulfillmentRevision,1,2147483646),revision:integer(input.revision,0,2147483646),confirmed:input.confirmed},signal);
+    const usage=parseBoxUsage(r.usage);
+    if(r.id!==input.id||r.fulfillmentRevision!==input.fulfillmentRevision||usage.revision!==input.revision+1||usage.confirmed!==input.confirmed)throw invalid();
+    return {id:input.id,usage,changed:bool(r.changed)};
    }catch(e){throw Error(message(e));}
   },
   async redeemOwn(rawCode:string,signal?:AbortSignal){

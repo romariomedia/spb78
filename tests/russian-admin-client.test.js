@@ -116,7 +116,7 @@ test('admin BOX fulfillment search and audited response are revision-bound',asyn
 });
 
 test('BOX analytics admin scope and period',async()=>{
- const analyticsFixture={days:30,asOf:at,groups:['ticket','gear','coupon','certificate'].map(category=>({category,available:category==='ticket'?2:0,issued:category==='ticket'?1:0,received:category==='ticket'?1:0,needsHelp:0,awaiting:0,expiredPending:0,unlinkedIssued:0,receiptSeconds:category==='ticket'?3600:0,reasons:{partner_refused:0,cannot_contact:0,terms_mismatch:0,other:0}}))};
+ const analyticsFixture={days:30,asOf:at,usageConfirmed:1,audience:{recipients:1,trainedAfterClaim:1},groups:['ticket','gear','coupon','certificate'].map(category=>({category,available:category==='ticket'?2:0,issued:category==='ticket'?1:0,received:category==='ticket'?1:0,usageConfirmed:category==='ticket'?1:0,needsHelp:0,awaiting:0,expiredPending:0,unlinkedIssued:0,receiptSeconds:category==='ticket'?3600:0,reasons:{partner_refused:0,cannot_contact:0,terms_mismatch:0,other:0}}))};
  const f=fixture({'/rewards/analytics':i=>{assert.deepEqual(JSON.parse(i.body),{days:30,partnerOwnerId:'owner'});return json(analyticsFixture);}});
  await f.login();assert.equal((await f.client.boxAnalytics(30,'owner')).groups[0].received,1);
  await assert.rejects(f.client.boxAnalytics(30,'bad value'));

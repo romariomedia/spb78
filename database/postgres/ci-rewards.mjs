@@ -204,6 +204,8 @@ try{
  // A reserved award is not the same as a physically received gift.
  assert.equal(gift.reward.fulfillment.status,'awaiting');
  const waiting=group(await rewards.partnerAnalytics(c));
+ await assert.rejects(rewards.usage(a,{id:gift.reward.id,fulfillmentRevision:1,revision:0,confirmed:true}),{code:'SOCIAL_BOX_FULFILLMENT_CONFLICT'});
+ await assert.rejects(rewards.usage(b,{id:gift.reward.id,fulfillmentRevision:1,revision:0,confirmed:true}),{code:'SOCIAL_REWARD_NOT_FOUND'});
  assert.equal(waiting.issued,1);assert.equal(waiting.awaiting,1);assert.equal(waiting.received,0);assert.equal(waiting.available,0);
  assert.equal(group(await rewards.partnerAnalytics(b,{partnerOwnerId:c})).issued,0);
  assert.equal(group(await admin.analytics('fixture')).issued,1);
@@ -257,10 +259,32 @@ try{
  assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===claimedId).fulfillment.message,resolution.message);
  await assert.rejects(rewards.fulfillment(a,{id:claimedId,revision:1,action:'received'}),{code:'SOCIAL_BOX_FULFILLMENT_CONFLICT'});
  assert.equal((await rewards.fulfillment(a,{id:claimedId,revision:2,action:'received'})).fulfillment.actor,'owner');
+ const feedback={id:claimedId,fulfillmentRevision:3,revision:0,confirmed:true};
+ const concurrentFeedback=await Promise.all([rewards.usage(a,feedback),rewards.usage(a,feedback)]);
+ assert.equal(concurrentFeedback.filter(x=>x.changed).length,1);
+ assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===claimedId).usage.confirmed,true);
+ assert.equal(group(await admin.analytics('fixture',{partnerOwnerId:c})).usageConfirmed,1);
+ assert.equal((await rewards.partnerAnalytics(c)).usageConfirmed,null);
+ assert.equal((await rewards.partnerAnalytics(c)).audience,null);
+ assert.equal(group(await rewards.partnerAnalytics(c)).usageConfirmed,null);
+ await assert.rejects(rewards.usage(a,{...feedback,revision:0,confirmed:false}),{code:'SOCIAL_BOX_FULFILLMENT_CONFLICT'});
+ const undo=await rewards.usage(a,{...feedback,revision:1,confirmed:false});assert.equal(undo.usage.confirmed,false);
+ assert.equal(group(await admin.analytics('fixture',{partnerOwnerId:c})).usageConfirmed,0);
+ assert.equal((await rewards.usage(a,{...feedback,revision:2})).usage.confirmed,true);
  assert.equal(await boxPushRecipient(pool,answerJob,clock),null);assert.equal(await boxPushRecipient(pool,reminder,clock),null);
  assert.equal((await rewards.fulfillment(a,{id:claimedId,revision:3,action:'reported',reason:'partner_refused'})).fulfillment.status,'needs_help');
  const verified=await admin.updateFulfillment('fixture',{id:claimedId,revision:4,action:'received',message:'Fixture receipt verified',confirmed:true});
  assert.equal(verified.fulfillment.actor,'admin');
+ assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===claimedId).usage.confirmed,false);
+ await assert.rejects(rewards.usage(a,{...feedback,revision:3}),{code:'SOCIAL_BOX_FULFILLMENT_CONFLICT'});
+ assert.equal(group(await admin.analytics('fixture',{partnerOwnerId:c})).usageConfirmed,0);
+ assert.equal((await rewards.usage(a,{...feedback,fulfillmentRevision:5})).usage.confirmed,true);
+ assert.equal(group(await admin.analytics('fixture',{partnerOwnerId:c})).usageConfirmed,1);
+ const beforeActivity=await admin.analytics('fixture',{partnerOwnerId:c});
+ assert.deepEqual(beforeActivity.audience,{recipients:1,trainedAfterClaim:0});
+ await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),randomUUID()]);
+ assert.deepEqual((await admin.analytics('fixture',{partnerOwnerId:c})).audience,{recipients:1,trainedAfterClaim:1});
+ assert.equal((await admin.analytics('fixture',{partnerOwnerId:b})).audience.recipients,0);
  assert.equal((await controls('paused')).openReports,0);assert.equal((await controls('paused')).received30,1);
  assert.equal((await admin.setPartnerControl('fixture',{...resume,revision:3})).changed,true);
  assert.equal((await controls()).available,1);
@@ -275,6 +299,10 @@ try{
  const preserved=(await rewards.state(a)).rewardItems.find(x=>x.id===claimedId);
  assert.equal(preserved.code,gift.reward.code);assert.equal(preserved.title,gift.reward.title);assert.equal(preserved.validUntil,ticket.validUntil);
  assert.equal(preserved.fulfillment.revision,5);
+ assert.equal(preserved.usage.confirmed,true);
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.box_usage_events WHERE stock_id=$1',[claimedId])).rows[0].n,4);
+ await assert.rejects(pool.query('UPDATE sb78.box_usage_events SET confirmed=false WHERE stock_id=$1',[claimedId]),{code:'42501'});
+ await assert.rejects(pool.query('DELETE FROM sb78.box_usage_events WHERE stock_id=$1',[claimedId]),{code:'42501'});
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.box_fulfillment_events WHERE stock_id=$1',[claimedId])).rows[0].n,5);
  clock+=8*86400000;
  assert.equal(group(await rewards.partnerAnalytics(c,{days:7})).issued,0);
@@ -287,5 +315,21 @@ try{
  assert.equal((await rewards.fulfillment(a,{id:expiryStock.id,revision:0,action:'reported',reason:'other'})).fulfillment.status,'needs_help');
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
- console.log('Rewards launch, quality verification, expiry, inventory, ownership, partner pause and concurrent redemption integration passed');
+ // Synthetic cohort threshold: nine distinct later recipients plus the original recipient.
+ for(let i=0;i<9;i++){
+  const uid=randomUUID(),id=randomUUID(),at=new Date(clock);
+  await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic usage cohort','active',$2,'{}')",[uid,new Date(clock+86400000)]);
+  await admin.addStock('fixture',{...ticket,id,replaceId:null,validUntil:new Date(clock+3*86400000).toISOString()});
+  await pool.query('UPDATE sb78.box_stock SET consumed_at=$2 WHERE id=$1',[id,at]);
+  await pool.query('INSERT INTO sb78.box_claims(user_id,tier,stock_id,claimed_at) VALUES($1,28,$2,$3)',[uid,id,at]);
+  await rewards.fulfillment(uid,{id,revision:0,action:'received'});
+  if(i===0)await rewards.usage(uid,{id,fulfillmentRevision:1,revision:0,confirmed:true});
+ }
+ const smallCohort=await rewards.partnerAnalytics(c,{days:7}),largeCohort=await rewards.partnerAnalytics(c,{days:30});
+ assert.equal(smallCohort.usageConfirmed,null);
+ assert.equal(largeCohort.usageConfirmed,2);
+ assert.equal(largeCohort.audience,null);
+ assert.ok(largeCohort.groups.every(g=>g.usageConfirmed===null));
+ assert.equal((await admin.analytics('fixture',{days:30,partnerOwnerId:c})).audience.recipients,10);
+ console.log('Rewards launch, quality verification, expiry, inventory, ownership, partner pause, usage feedback and cohort privacy integration passed');
 }finally{await pool.end();}

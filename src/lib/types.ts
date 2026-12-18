@@ -1,6 +1,7 @@
 export type BoxFulfillmentStatus='awaiting'|'needs_help'|'received';
 export type BoxFulfillmentReason='partner_refused'|'cannot_contact'|'terms_mismatch'|'other';
 export type BoxFulfillment={status:BoxFulfillmentStatus;revision:number;actor:'owner'|'admin'|'system'|null;reason:BoxFulfillmentReason|null;message:string|null;updatedAt:string};
+export type BoxUsage={confirmed:boolean;revision:number;updatedAt:string|null};
 export interface RewardItem {
   id: string;
   title: string;
@@ -14,6 +15,7 @@ export interface RewardItem {
   redemptionInstructions?: string;
   validUntil?: string;
   fulfillment?: BoxFulfillment;
+  usage?: BoxUsage;
 }
 
 export interface BoxTierConfig {

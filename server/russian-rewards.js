@@ -38,6 +38,9 @@ const fulfillmentView=(r)=>{
  return {status:eventStatus(r.ful_action),revision:r.ful_revision??0,actor:r.ful_actor??null,reason:r.ful_reason??null,message:r.ful_message??null,updatedAt:new Date(r.ful_created_at??r.claimed_at).toISOString()};
 };
 const latestJoin="LEFT JOIN LATERAL (SELECT action,actor,reason,message,revision,created_at FROM sb78.box_fulfillment_events WHERE stock_id=c.stock_id ORDER BY revision DESC LIMIT 1) e ON true";
+const usageJoin="LEFT JOIN LATERAL (SELECT confirmed,revision,created_at FROM sb78.box_usage_events WHERE stock_id=c.stock_id AND fulfillment_revision=e.revision ORDER BY revision DESC LIMIT 1) u ON true";
+const usageColumns="u.confirmed AS usage_confirmed,u.revision AS usage_revision,u.created_at AS usage_created_at";
+const usageView=(r)=>({confirmed:r.usage_confirmed??false,revision:r.usage_revision??0,updatedAt:r.usage_created_at?.toISOString()??null});
 const eventColumns="e.action AS ful_action,e.actor AS ful_actor,e.reason AS ful_reason,e.message AS ful_message,e.revision AS ful_revision,e.created_at AS ful_created_at";
 const eventView=(row,event)=>fulfillmentView({...row,ful_action:event?.action,ful_actor:event?.actor,ful_reason:event?.reason,ful_message:event?.message,ful_revision:event?.revision,ful_created_at:event?.created_at});
 const revisionOk=v=>Number.isSafeInteger(v)&&v>=0&&v<2147483647;
@@ -58,18 +61,21 @@ async function applyFulfillment(db,{id,uid=null,revision,action,actor,reason=nul
  return {id,fulfillment:eventView(row,next),changed:true};
 }
 const promoView=r=>({code:r.code,days:r.days,source:r.source,title:r.title,createdAt:r.created_at,usedAt:r.redeemed_at});
-const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),fulfillment:fulfillmentView(r),...(r.quality_verified_at?{provider:r.provider,redemptionInstructions:r.redemption_instructions,validUntil:r.redeem_until?new Date(r.redeem_until).toISOString():undefined}:{}),...(r.promo_code?{promoCode:r.promo_code}:{})});
+const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),fulfillment:fulfillmentView(r),...(r.category!=="premium"?{usage:usageView(r)}:{}),...(r.quality_verified_at?{provider:r.provider,redemptionInstructions:r.redemption_instructions,validUntil:r.redeem_until?new Date(r.redeem_until).toISOString():undefined}:{}),...(r.promo_code?{promoCode:r.promo_code}:{})});
 async function inventory(db,uid){
- const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code,s.quality_verified_at,s.provider,s.redemption_instructions,s.redeem_until,p.redeemed_at AS promo_redeemed_at,'+eventColumns+' FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id LEFT JOIN sb78.premium_promos p ON p.code=c.promo_code '+latestJoin+' WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
+ const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code,s.quality_verified_at,s.provider,s.redemption_instructions,s.redeem_until,p.redeemed_at AS promo_redeemed_at,'+eventColumns+','+usageColumns+' FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id LEFT JOIN sb78.premium_promos p ON p.code=c.promo_code '+latestJoin+' '+usageJoin+' WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
  return {claimedBoxTiers:rows.map(r=>r.tier),rewardItems:rows.map(rewardView)};
 }
 const analyticsDays=v=>[7,30,90].includes(v);
-async function boxAnalytics(db,at,days,owner=null){
+async function boxAnalytics(db,at,days,owner=null,partner=false){
  // Single-statement snapshot. Claim time selects the cohort; latest status is current.
  const {rows}=await db.query(`SELECT s.category,
   count(*) FILTER(WHERE ${available})::int AS available,
   count(c.stock_id)::int AS issued,
   count(c.stock_id) FILTER(WHERE e.action='received')::int AS received,
+  count(c.stock_id) FILTER(WHERE e.action='received' AND u.confirmed)::int AS used,
+  count(DISTINCT c.user_id)::int AS recipients,
+  count(DISTINCT c.user_id) FILTER(WHERE NOT $4::boolean AND EXISTS(SELECT 1 FROM sb78.training_credits t WHERE t.user_id=c.user_id AND t.credited_at>c.claimed_at AND t.credited_at<=$2))::int AS trained,
   count(c.stock_id) FILTER(WHERE e.action='reported')::int AS needs_help,
   count(c.stock_id) FILTER(WHERE e.action IS DISTINCT FROM 'received' AND e.action IS DISTINCT FROM 'reported')::int AS awaiting,
   count(c.stock_id) FILTER(WHERE e.action IS DISTINCT FROM 'received' AND s.redeem_until<=$2)::int AS expired_pending,
@@ -81,14 +87,17 @@ async function boxAnalytics(db,at,days,owner=null){
   COALESCE(sum(GREATEST(0,extract(epoch FROM e.created_at-c.claimed_at))) FILTER(WHERE e.action='received'),0)::float8 AS receipt_seconds
  FROM sb78.box_stock s
  LEFT JOIN sb78.box_claims c ON c.stock_id=s.id AND c.claimed_at BETWEEN $1 AND $2
- ${latestJoin}
+ ${latestJoin} ${usageJoin}
  WHERE s.category<>'premium' AND ($3::varchar IS NULL OR s.partner_owner_user_id=$3)
- GROUP BY s.category`,[new Date(at-days*DAY),new Date(at),owner]);
+ GROUP BY GROUPING SETS ((s.category),())`,[new Date(at-days*DAY),new Date(at),owner,partner]);
  const groups=categories.filter(category=>category!=='premium').map(category=>{
   const r=rows.find(x=>x.category===category)||{};
-  return {category,available:r.available??0,issued:r.issued??0,received:r.received??0,needsHelp:r.needs_help??0,awaiting:r.awaiting??0,expiredPending:r.expired_pending??0,unlinkedIssued:r.unlinked_issued??0,receiptSeconds:r.receipt_seconds??0,reasons:{partner_refused:r.refused??0,cannot_contact:r.unreachable??0,terms_mismatch:r.mismatch??0,other:r.other??0}};
+  return {category,available:r.available??0,issued:r.issued??0,received:r.received??0,usageConfirmed:partner?null:r.used??0,needsHelp:r.needs_help??0,awaiting:r.awaiting??0,expiredPending:r.expired_pending??0,unlinkedIssued:r.unlinked_issued??0,receiptSeconds:r.receipt_seconds??0,reasons:{partner_refused:r.refused??0,cannot_contact:r.unreachable??0,terms_mismatch:r.mismatch??0,other:r.other??0}};
  });
- return {days,asOf:new Date(at).toISOString(),groups};
+ const total=rows.find(x=>x.category===null)||{};
+ // Partner use feedback is shown only in aggregate for sufficiently large cohorts.
+ // Training-credit behavior is internal admin analytics; no IDs or activity histories are returned.
+ return {days,asOf:new Date(at).toISOString(),groups,usageConfirmed:partner&&(total.recipients??0)<10?null:total.used??0,audience:partner?null:{recipients:total.recipients??0,trainedAfterClaim:total.trained??0}};
 }
 export function createRussianRewards({pool,sportId,now=Date.now}={}){
  if(!pool||!sportId)throw fail('SOCIAL_NOT_CONFIGURED',503);
@@ -100,7 +109,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    const u=await user(pool,uid);
    if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    // Owner identity comes exclusively from the authenticated session.
-   return boxAnalytics(pool,now(),days,uid);
+   return boxAnalytics(pool,now(),days,uid,true);
   },
   async promos(uid){
    await user(pool,uid);
@@ -138,6 +147,24 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
    return tx(pool,async db=>{await user(db,uid,true);return applyFulfillment(db,{id,uid,revision,action,actor:'owner',reason,at:new Date(now())});});
+  },
+  async usage(uid,{id,fulfillmentRevision,revision,confirmed}={}){
+   if(!uuid(id)||!revisionOk(fulfillmentRevision)||fulfillmentRevision===0||!revisionOk(revision)||typeof confirmed!=='boolean')throw fail('SOCIAL_INVALID_INPUT');
+   return tx(pool,async db=>{
+    const account=await user(db,uid,true);
+    if(account.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['box-fulfillment:'+id]);
+    const {rows:[row]}=await db.query('SELECT s.category,e.action,e.revision FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id '+latestJoin+' WHERE c.stock_id=$1 AND c.user_id=$2',[id,uid]);
+    if(!row||row.category==='premium')throw fail('SOCIAL_REWARD_NOT_FOUND',404);
+    if(row.action!=='received'||row.revision!==fulfillmentRevision)throw fail('SOCIAL_BOX_FULFILLMENT_CONFLICT',409);
+    const {rows:[last]}=await db.query('SELECT confirmed,revision,created_at FROM sb78.box_usage_events WHERE stock_id=$1 AND fulfillment_revision=$2 ORDER BY revision DESC LIMIT 1',[id,fulfillmentRevision]);
+    const current=last?.revision??0;
+    const view=r=>({confirmed:r.confirmed,revision:r.revision,updatedAt:r.created_at.toISOString()});
+    if(last&&current===revision+1&&last.confirmed===confirmed)return {id,fulfillmentRevision,usage:view(last),changed:false};
+    if(current!==revision||(last?.confirmed??false)===confirmed)throw fail('SOCIAL_BOX_FULFILLMENT_CONFLICT',409);
+    const {rows:[next]}=await db.query('INSERT INTO sb78.box_usage_events(stock_id,fulfillment_revision,revision,confirmed,created_at) VALUES($1,$2,$3,$4,$5) RETURNING confirmed,revision,created_at',[id,fulfillmentRevision,current+1,confirmed,new Date(now())]);
+    return {id,fulfillmentRevision,usage:view(next),changed:true};
+   });
   },
   async open(uid,{tierIndex}={}){
    if(!Number.isInteger(tierIndex)||!tiers[tierIndex])throw fail('SOCIAL_INVALID_INPUT');
