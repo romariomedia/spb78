@@ -13,7 +13,7 @@ const jpeg=await sharp({create:{width:64,height:64,channels:3,background:'#537a3
 const png=await sharp({create:{width:64,height:64,channels:3,background:'#537a33'}}).png().toBuffer();
 const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z';
 const premium={active:true,betaFree:false,subscriptionPlan:'premium',premiumUntil:until,effectiveUntil:until,betaEndsAt:launch,checkoutAvailable:false,pricingRevision:1,plans:[{plan:'monthly',days:30,rubles:790,amount:'790.00',currency:'RUB'},{plan:'yearly',days:365,rubles:5900,amount:'5900.00',currency:'RUB'}]};
-const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience:0,declaredAchievements:[],rankVerification:'declared',levelLabel:'Начинающий',publicEnabled:false,publicSlug:''},progress:{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false},medals:0,totalWorkouts:0,premiumUntil:null};
+const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience:0,declaredAchievements:[],rankVerification:'declared',levelLabel:'Начинающий',publicEnabled:false,publicSlug:''},progress:{tier:'gold',cycleDays:18,cycleWorkouts:10,totals:{bronze:7,silver:7,gold:18},cyclesCompleted:{bronze:1,silver:1,gold:0},lastClaimDayKey:null,hasWorkoutEver:true},medals:32,totalWorkouts:14,premiumUntil:null};
 const browser=await chromium.launch({headless:true});
 let failures=0;
 try{
@@ -23,6 +23,7 @@ try{
   await page.addInitScript(()=>{const Native=window.AudioContext;window.__sb78AudioContexts=[];
    if(Native)window.AudioContext=class extends Native{constructor(...args){super(...args);window.__sb78AudioContexts.push(this);}};
   });
+  const sportState=structuredClone(sport);let medalRequests=0;
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
@@ -62,7 +63,14 @@ try{
     case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
-    case '/sport-id/state':data=sport;break;
+    case '/sport-id/state':data=sportState;break;
+    case '/sport-id/claim':{
+     assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;
+     const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+     const rewardGiven=sportState.progress.lastClaimDayKey!==day;
+     if(rewardGiven){sportState.progress.lastClaimDayKey=day;sportState.progress.cycleDays++;sportState.progress.totals.gold++;sportState.medals++;}
+     data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
+    }
     case '/premium/state':data=premium;break;
     case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
@@ -158,8 +166,10 @@ try{
    await page.locator('input[type=email]').fill('fixture@example.test');
    await page.locator('input[type=password]').fill('Fixture123456');
    await check('login');
+   const automaticMedal=page.waitForResponse(r=>new URL(r.url()).pathname==='/stage-api/sport-id/claim'&&r.ok());
    await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+   await automaticMedal;assert.equal(medalRequests,1);
    await check('feed');
    const homeGuide=page.locator('[data-guide="home"]');
    const homeDismiss=homeGuide.getByRole('button',{name:'Понятно: Спорт. Люди. Город.',exact:true});
@@ -182,6 +192,9 @@ try{
    await gate.waitFor({state:'hidden'});
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
+   const gold=page.getByRole('region',{name:'Золотой цикл'});
+   await gold.getByText('Дни входа: 19 / 25',{exact:true}).waitFor();
+   await gold.getByText('Подтверждённые тренировки: 10 / 14',{exact:true}).waitFor();
    await check('profile');
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
@@ -490,7 +503,7 @@ try{
    await page.getByRole('button',{name:'Уведомления',exact:true}).first().click();
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
-   assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
+   assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
