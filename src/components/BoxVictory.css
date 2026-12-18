@@ -1,0 +1,41 @@
+/* Compact, vertical sports-award ceremony. Uses existing brand artwork, no videos
+   or autoplay audio. Result is independent from the animated presentation. */
+.sb-box-victory{display:grid;gap:14px;min-width:0;color:#f4f7f5}
+.sb-victory-stage{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto;align-items:center;justify-items:center;gap:12px;padding:20px 14px;aspect-ratio:9/14;max-height:min(65dvh,520px);min-height:290px;border:1px solid color-mix(in srgb,var(--sb-elite-accent,#c5ff38) 46%,#101817);border-radius:20px;background:#06090a;text-align:center}
+.sb-victory-stadium,.sb-victory-track,.sb-victory-rays{position:absolute;inset:0;pointer-events:none;z-index:-1}
+.sb-victory-stadium{background:radial-gradient(ellipse at 50% 64%,rgba(var(--sb-accent-glow,16,185,129),.28),transparent 42%),radial-gradient(ellipse at 50% 3%,#31403980,transparent 55%),linear-gradient(180deg,#0d181b 0%,#030607 58%,#101a16 100%)}
+.sb-victory-track{top:48%;background:repeating-linear-gradient(90deg,transparent 0 16%,#c7e9bc28 16.3% 16.8%,transparent 17% 33%);transform:perspective(220px) rotateX(51deg) scale(1.7);transform-origin:center top;mask-image:linear-gradient(transparent,#000)}
+.sb-victory-rays{inset:-30% -25%;background:conic-gradient(from 25deg at 50% 63%,transparent 0 12%,#9eea761c 12% 16%,transparent 16% 34%,#9eea7615 34% 39%,transparent 39% 61%,#9eea761c 61% 65%,transparent 65%);animation:sb-victory-light 4s ease-in-out both}
+.sb-victory-brand{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;font:800 clamp(12px,4vw,16px)/1.2 var(--sb-font-display,system-ui);letter-spacing:-.03em}
+.sb-victory-brand>img{width:26px;height:26px;object-fit:contain}
+.sb-victory-brand span span,.sb-victory-category{color:var(--sb-elite-accent,#c5ff38)}
+.sb-victory-brand-bottom{font-size:10px;font-weight:800;letter-spacing:.13em;color:#aab8b7}
+.sb-victory-milestone,.sb-victory-podium,.sb-victory-reveal{position:relative;display:grid;justify-items:center;align-content:center;gap:10px;width:100%;min-width:0;animation:sb-victory-enter .65s cubic-bezier(.16,1,.3,1) both}
+.sb-victory-milestone>svg,.sb-victory-reveal>svg{color:var(--sb-elite-accent,#c5ff38)}
+.sb-victory-milestone>strong{font:900 clamp(72px,24vw,124px)/.86 var(--sb-font-display,system-ui);letter-spacing:-.09em;color:#fff;text-shadow:0 0 28px rgba(var(--sb-accent-glow,16,185,129),.48)}
+.sb-victory-milestone>span,.sb-victory-podium>span{font-size:12px;font-weight:750;line-height:1.35;letter-spacing:.06em;max-width:220px;color:#cadad5}
+.sb-victory-milestone>b,.sb-victory-podium>strong,.sb-victory-reveal>strong{font:850 clamp(17px,5vw,25px)/1.15 var(--sb-font-display,system-ui);color:var(--sb-elite-accent,#c5ff38);overflow-wrap:anywhere}
+.sb-victory-podium>.sb-reward-art,.sb-victory-reveal>.sb-reward-art{width:min(57%,180px);border:1px solid #ffffff27;border-radius:20px;box-shadow:0 12px 38px #0009,0 0 42px rgba(var(--sb-accent-glow,16,185,129),.35)}
+.sb-victory-podium>.sb-reward-art{animation:sb-victory-box .95s cubic-bezier(.16,1,.3,1) both}
+.sb-victory-podium.is-opening>.sb-reward-art{animation:sb-victory-ascend 1.5s cubic-bezier(.2,.8,.2,1) both}
+.sb-victory-orbit{position:absolute;top:15%;width:73%;aspect-ratio:1;border:1px solid rgba(var(--sb-accent-glow,16,185,129),.6);border-radius:50%;box-shadow:0 0 30px rgba(var(--sb-accent-glow,16,185,129),.2);z-index:-1;animation:sb-victory-orbit 1.4s ease-out both}
+.sb-victory-plinth{width:65%;height:13px;border-radius:50%;margin-top:-17px;background:radial-gradient(ellipse,#c8ff7680,transparent 72%);box-shadow:0 6px 12px #0008}
+.sb-victory-reveal>.sb-reward-art{animation:sb-victory-win .8s cubic-bezier(.2,.8,.2,1) both}
+.sb-victory-controls,.sb-victory-result,.sb-victory-terms{display:grid;gap:10px;min-width:0;overflow-wrap:anywhere}
+.sb-victory-controls>p,.sb-victory-saved{color:#cbd5e1;font-size:12px;line-height:1.45}
+.sb-victory-controls>button{display:flex;align-items:center;justify-content:center;gap:6px;min-height:44px}
+.sb-victory-category{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.08em}
+.sb-victory-result h2{font-size:22px;font-weight:850;line-height:1.15;overflow-wrap:anywhere}
+.sb-victory-result>p,.sb-victory-terms{font-size:14px;line-height:1.5}
+.sb-victory-terms,.sb-victory-code{padding:12px;background:var(--sb-surface,#0f172a);border:1px solid var(--sb-border,#1e293b);border-radius:13px}
+.sb-victory-code{display:grid;gap:4px;overflow-wrap:anywhere}
+.sb-victory-code>small{font-size:11px;color:#b9c9c8}.sb-victory-code>strong{font-size:16px;letter-spacing:.025em}
+.sb-victory-saved{display:flex;align-items:flex-start;gap:7px}.sb-victory-saved>svg{color:var(--sb-elite-accent,#c5ff38);flex-shrink:0}
+@keyframes sb-victory-enter{from{opacity:0;transform:translateY(18px) scale(.93)}to{opacity:1;transform:none}}
+@keyframes sb-victory-light{from{transform:rotate(-14deg);opacity:.2}to{transform:rotate(9deg);opacity:1}}
+@keyframes sb-victory-box{from{transform:translateY(28px) scale(.86);opacity:.2}to{transform:none;opacity:1}}
+@keyframes sb-victory-ascend{0%{transform:none}65%{transform:translateY(-13px) scale(1.05);box-shadow:0 0 55px rgba(var(--sb-accent-glow,16,185,129),.6)}100%{transform:translateY(-8px) scale(1.02)}}
+@keyframes sb-victory-orbit{from{transform:scale(.62);opacity:.2}to{transform:scale(1);opacity:.8}}
+@keyframes sb-victory-win{from{transform:scale(.8);opacity:.5}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.sb-box-victory *{animation:none!important;transition:none!important}}
+@media(max-width:360px){.sb-victory-stage{padding:12px 10px;min-height:280px}.sb-victory-brand-bottom{letter-spacing:.06em}}

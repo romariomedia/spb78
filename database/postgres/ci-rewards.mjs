@@ -19,7 +19,7 @@ try{
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedAvailable:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedExistingCustomers:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedTerms:false}),{code:'ADMIN_INVALID_INPUT'});
- const ticket={id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ let ticket={id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:''}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(BETA_END).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,redemptionInstructions:''}),{code:'ADMIN_INVALID_INPUT'});
@@ -27,6 +27,21 @@ try{
  assert.equal((await admin.addStock('fixture',short)).created,true);
  assert.equal((await admin.addStock('fixture',ticket)).created,true);
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:'Different partner'}),{code:'ADMIN_REWARD_CONFLICT'});
+ const oldTicket=ticket;
+ ticket={...ticket,id:randomUUID(),replaceId:oldTicket.id,title:'Replacement sports ticket'};
+ assert.equal((await admin.addStock('fixture',ticket)).created,true);
+ assert.equal((await admin.addStock('fixture',ticket)).created,false);
+ await assert.rejects(admin.addStock('fixture',{...ticket,id:randomUUID()}),{code:'ADMIN_REWARD_CONFLICT'});
+ await assert.rejects(admin.listStock('user',{}),{code:'ADMIN_ACCESS_DENIED'});
+ const list=await admin.listStock('fixture',{tier:28,status:'available'});
+ assert.ok(list.items.some(x=>x.id===ticket.id&&x.replacesStockId===oldTicket.id&&!('claim_code' in x)&&!('code' in x)));
+ assert.ok((await admin.listStock('fixture',{tier:28,status:'withdrawn'})).items.some(x=>x.id===oldTicket.id));
+ const extra={...oldTicket,id:randomUUID()};
+ await admin.addStock('fixture',extra);
+ await assert.rejects(admin.withdrawStock('user',{id:extra.id,reason:'Synthetic'}),{code:'ADMIN_ACCESS_DENIED'});
+ assert.equal((await admin.withdrawStock('fixture',{id:extra.id,reason:'Synthetic'})).changed,true);
+ assert.equal((await admin.withdrawStock('fixture',{id:extra.id,reason:'Synthetic'})).changed,false);
+ assert.ok(!(await admin.listStock('fixture',{tier:28,status:'available'})).items.some(x=>x.id===extra.id));
  // Simulate pre-policy inventory. It must remain excluded from a new claim.
  await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at) VALUES($1,14,'coupon','Legacy fixture','Unverified','Fixture',$2,$3)",[randomUUID(),'LEGACY-'+randomUUID(),new Date(clock)]);
  assert.equal((await admin.addStock('fixture',stock)).created,true);
@@ -77,6 +92,9 @@ try{
  assert.equal(gift.reward.redemptionInstructions,ticket.redemptionInstructions);
  assert.equal(gift.reward.validUntil,ticket.validUntil);
  assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===ticket.id).provider,ticket.provider);
+ await assert.rejects(admin.withdrawStock('fixture',{id:ticket.id,reason:'Already claimed'}),{code:'ADMIN_REWARD_CONFLICT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,id:randomUUID(),replaceId:ticket.id}),{code:'ADMIN_REWARD_CONFLICT'});
+ assert.ok((await admin.listStock('fixture',{tier:28,status:'claimed'})).items.some(x=>x.id===ticket.id));
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
  console.log('Rewards launch, quality verification, expiry, inventory, ownership and concurrent redemption integration passed');

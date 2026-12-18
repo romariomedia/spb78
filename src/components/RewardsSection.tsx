@@ -1,6 +1,6 @@
 import { isBetaActive } from '../lib/release';
 import React, { useRef,useState } from 'react';
-import { useReducedMotion } from 'framer-motion';
+import {BoxVictory} from './BoxVictory';
 import { Gift, ShieldCheck, MapPin, Package, ChevronRight, Lock } from 'lucide-react';
 import type {UserProfile,RewardItem} from '../lib/types';
 import {SPORTBUDDY_BOX_TIERS,openSportBuddyBox} from '../services/rewards';
@@ -8,13 +8,12 @@ import {isPremiumActive} from '../services/promo';
 import {boxTierState} from '../lib/eliteProfile';
 import {BoxExamples,RewardArtwork} from './EliteProfile';
 import {CollapsibleCard} from './CollapsibleCard';
-import {launchMatchConfetti} from '../services/native';
 interface Props{boxEnabled?:boolean;availableBoxTiers?:number[];user:UserProfile;onUpdateUser:(u:UserProfile)=>void;onOpenModal:(title:string,subtitle:string,content:React.ReactNode)=>void;openReward?:typeof openSportBuddyBox;serverAccess?:{beta:boolean;active:boolean}}
 const rewardName=(r:RewardItem)=>r.category==='ticket'?'Спортивный билет':r.category==='gear'?'Экипировка':r.category==='premium'?'Дни Premium':r.category==='certificate'?'Сертификат':'Купон';
 const artwork=(r:RewardItem)=>r.category==='ticket'?'tickets':r.category==='gear'?'gear':r.category==='premium'||r.category==='certificate'?'certificate':'discount';
 function RewardDetails({item}:{item:RewardItem}){return <div className="sb-reward-details"><RewardArtwork kind={artwork(item)}/><h3>{item.title}</h3><p>{item.description}</p><div className="sb-elite-card"><MapPin size={17}/>{item.location}</div>{item.provider&&<p><strong>Предоставляет:</strong> {item.provider}</p>}{item.redemptionInstructions&&<p><strong>Как получить:</strong> {item.redemptionInstructions}</p>}{item.validUntil&&<p><strong>Получить до:</strong> {new Date(item.validUntil).toLocaleString('ru-RU',{timeZone:'Europe/Moscow'})} МСК</p>}<div className="sb-elite-card sb-reward-code"><small>Внутренний код получения BOX</small><strong>{item.code}</strong></div></div>;}
 export function RewardsSection({user,boxEnabled=true,availableBoxTiers,onUpdateUser,onOpenModal,openReward=openSportBuddyBox,serverAccess}:Props){
- const [opening,setOpening]=useState<number|null>(null),lock=useRef(false),reduced=useReducedMotion();
+ const [opening,setOpening]=useState<number|null>(null),lock=useRef(false);
  const claimed=user.claimedBoxTiers||[],inventory=user.rewardItems||[],workouts=Number.isFinite(user.totalWorkouts)?Math.max(0,Math.floor(user.totalWorkouts)):0,beta=serverAccess?.beta??isBetaActive(),premium=serverAccess?.active??isPremiumActive(user);
  const next=SPORTBUDDY_BOX_TIERS.find(t=>!claimed.includes(t.requiredWorkouts));
  const target=next?.requiredWorkouts||28,percent=Math.min(100,Math.round(workouts/target*100));
@@ -23,8 +22,8 @@ export function RewardsSection({user,boxEnabled=true,availableBoxTiers,onUpdateU
    lock.current=true;setOpening(index);
    try{const result=await openReward(user,index);
      if(result.error){onOpenModal('SportBuddy78 BOX','Статус награды',<p className="sb-box-note">{result.error}</p>);return;}
-     onUpdateUser(result.updatedUser);if(!reduced)launchMatchConfetti();
-     onOpenModal('НАГРАДА BOX',`Результат за ${tier.requiredWorkouts} тренировок`,<><RewardDetails item={result.wonItem}/>{result.promo&&<div className="sb-elite-card sb-reward-code p-3"><small>Промокод на {result.promo.days} дней Premium</small><strong>{result.promo.code}</strong></div>}</>);
+     onUpdateUser(result.updatedUser);
+     onOpenModal('SPORTBUDDY78 BOX',`Результат за ${tier.requiredWorkouts} тренировок`,<BoxVictory key={result.wonItem.id} item={result.wonItem} workouts={tier.requiredWorkouts} promo={result.promo}/>);
    }finally{lock.current=false;setOpening(null);}
  };
  return <div className="sb-box-section">
