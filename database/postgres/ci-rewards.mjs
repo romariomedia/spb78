@@ -100,6 +100,29 @@ try{
  assert.ok(!(await rewards.state(a)).claimedBoxTiers.includes(14));
  // A retry is still idempotent after expiry, and no new stock is available.
  assert.equal((await admin.addStock('fixture',short)).created,false);
+ const controls=async(filter='all')=>(await admin.listPartnerQuality('fixture',{filter})).items.find(x=>x.partnerOwnerId===c);
+ assert.equal((await controls()).revision,0);assert.equal((await controls()).available,1);
+ assert.equal(await controls('attention'),undefined);
+ await assert.rejects(admin.listPartnerQuality('user'),{code:'ADMIN_ACCESS_DENIED'});
+ const pause={partnerOwnerId:c,paused:true,revision:0,reason:'Synthetic quality review',confirmed:true};
+ await assert.rejects(admin.setPartnerControl('user',pause),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(admin.setPartnerControl('fixture',{...pause,confirmed:false}),{code:'ADMIN_INVALID_INPUT'});
+ assert.equal((await admin.setPartnerControl('fixture',pause)).changed,true);
+ assert.equal((await admin.setPartnerControl('fixture',pause)).changed,false);
+ assert.equal((await controls('paused')).held,1);
+ assert.equal((await controls('paused')).available,0);
+ assert.equal(group(await rewards.partnerAnalytics(c)).available,0);
+ assert.ok((await admin.listStock('fixture',{status:'partner_hold'})).items.some(x=>x.id===ticket.id&&x.partnerAttributed));
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[]);
+ await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ assert.ok(!(await rewards.state(a)).claimedBoxTiers.includes(28));
+ await assert.rejects(admin.setPartnerControl('fixture',{...pause,paused:false}),{code:'ADMIN_REWARD_CONFLICT'});
+ // Missing owner never turns previously attributed inventory into ordinary stock.
+ await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at,quality_verified_at,provider,redemption_instructions,redeem_until,partner_attributed) VALUES($1,14,'coupon','Orphaned fixture','Fixture','Fixture',$2,$3,$3,'Fixture','Fixture',$4,true)",[randomUUID(),'ORPHAN-'+randomUUID(),new Date(clock),new Date(BETA_END+2*86400000)]);
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[]);
+ const resume={...pause,paused:false,revision:1,reason:'Synthetic conditions rechecked'};
+ assert.equal((await admin.setPartnerControl('fixture',resume)).changed,true);
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
  const gift=await rewards.open(a,{tierIndex:2});
  assert.equal(gift.reward.provider,ticket.provider);
  assert.equal(gift.reward.redemptionInstructions,ticket.redemptionInstructions);
@@ -125,6 +148,18 @@ try{
  assert.ok(!JSON.stringify(queue).includes(gift.reward.code));
  const help=group(await rewards.partnerAnalytics(c));assert.equal(help.needsHelp,1);assert.equal(help.reasons.terms_mismatch,1);
  assert.equal(help.received,0);assert.equal(help.awaiting,0);
+ const flagged=await controls('attention');assert.equal(flagged.openReports,1);assert.equal(flagged.mismatch,1);assert.equal(flagged.paused,false);
+ assert.equal((await admin.listFulfillment('fixture',{status:'needs_help',partnerOwnerId:c})).items.length,1);
+ assert.equal((await admin.listFulfillment('fixture',{status:'needs_help',partnerOwnerId:b})).items.length,0);
+ // Pausing after a complaint does not change or revoke previously issued rewards.
+ assert.equal((await admin.setPartnerControl('fixture',{...pause,revision:2})).changed,true);
+ const otherStock={...short,id:randomUUID(),validUntil:new Date(BETA_END+2*86400000).toISOString(),partnerOwnerId:b,confirmedPartnerOwner:true};
+ await admin.addStock('fixture',otherStock);
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[14]);
+ const heldStock={...otherStock,id:randomUUID(),partnerOwnerId:c};await admin.addStock('fixture',heldStock);
+ assert.equal((await controls('paused')).held,1);
+ assert.equal(group(await rewards.partnerAnalytics(b)).available,1);
+ await admin.withdrawStock('fixture',{id:otherStock.id,reason:'Synthetic test completed'});
  await assert.rejects(admin.updateFulfillment('user',{id:claimedId,revision:1,action:'resolved',message:'Fixture investigation'}),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(admin.updateFulfillment('fixture',{id:claimedId,revision:1,action:'received',message:'Fixture receipt'}),{code:'ADMIN_INVALID_INPUT'});
  const resolution={id:claimedId,revision:1,action:'resolved',message:'Fixture conditions restored'};
@@ -136,6 +171,10 @@ try{
  assert.equal((await rewards.fulfillment(a,{id:claimedId,revision:3,action:'reported',reason:'partner_refused'})).fulfillment.status,'needs_help');
  const verified=await admin.updateFulfillment('fixture',{id:claimedId,revision:4,action:'received',message:'Fixture receipt verified',confirmed:true});
  assert.equal(verified.fulfillment.actor,'admin');
+ assert.equal((await controls('paused')).openReports,0);assert.equal((await controls('paused')).received30,1);
+ assert.equal((await admin.setPartnerControl('fixture',{...resume,revision:3})).changed,true);
+ assert.equal((await controls()).available,1);
+ await admin.withdrawStock('fixture',{id:heldStock.id,reason:'Synthetic test completed'});
  const receivedReport=await rewards.partnerAnalytics(c,{days:7});
  const received=group(receivedReport);assert.equal(received.received,1);assert.equal(received.needsHelp,0);assert.equal(received.issued,1);
  assert.equal(received.unlinkedIssued,0);assert.equal(received.reasons.partner_refused,0);
@@ -152,5 +191,5 @@ try{
  assert.equal(group(await rewards.partnerAnalytics(c,{days:30})).issued,1);
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
- console.log('Rewards launch, quality verification, expiry, inventory, ownership and concurrent redemption integration passed');
+ console.log('Rewards launch, quality verification, expiry, inventory, ownership, partner pause and concurrent redemption integration passed');
 }finally{await pool.end();}

@@ -29,8 +29,11 @@ export type VerificationStatus='all'|'pending'|'approved'|'rejected'|'revoked'|'
 export type ClaimType='all'|'rank'|'achievement'|'trainer';
 export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type FulfillmentRow={id:string;userId:string;tier:number;title:string;provider:string|null;validUntil:string|null;claimedAt:string;fulfillment:BoxFulfillment};
-export type StockStatus='available'|'claimed'|'withdrawn'|'unreviewed'|'expired';
-export type StockItem={id:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays:number|null;provider:string|null;redemptionInstructions:string|null;validUntil:string|null;createdAt:string;replacesStockId:string|null;partnerOwnerId:string|null;status:StockStatus};
+export type StockStatus='available'|'claimed'|'withdrawn'|'unreviewed'|'expired'|'partner_hold';
+export type PartnerQualityFilter='all'|'attention'|'paused';
+export type PartnerControl={partnerOwnerId:string;paused:boolean;revision:number;reason:string|null;changedAt:string|null};
+export type PartnerQualityRow=PartnerControl&{provider:string|null;issued30:number;received30:number;openReports:number;refused:number;mismatch:number;expiredPending:number;available:number;held:number};
+export type StockItem={id:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays:number|null;provider:string|null;redemptionInstructions:string|null;validUntil:string|null;createdAt:string;replacesStockId:string|null;partnerOwnerId:string|null;partnerAttributed:boolean;status:StockStatus};
 export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
 export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
 export type ReportStatus='new'|'reviewing'|'resolved'|'dismissed';
@@ -67,6 +70,12 @@ const bool=(v:unknown):boolean=>{if(typeof v!=='boolean')throw invalid();return 
 const date=(v:unknown):string=>{const s=str(v,64);if(!Number.isFinite(Date.parse(s)))throw invalid();return s;};
 const optionalDate=(v:unknown)=>v===null?null:date(v);
 const subject=(v:unknown):AdminSubject=>{if(v!=='trainer'&&v!=='venue'&&v!=='massage')throw invalid();return v;};
+const partnerId=(v:unknown)=>{const s=str(v,128);if(!/^[A-Za-z0-9_-]+$/.test(s))throw invalid();return s;};
+function parsePartnerControl(v:unknown):PartnerControl{
+ const x=obj(v),paused=bool(x.paused),revision=integer(x.revision,0,2147483647),reason=x.reason===null?null:str(x.reason,300),changedAt=x.changedAt===null?null:date(x.changedAt);
+ if(revision===0?(paused||reason!==null||changedAt!==null):!reason||reason.trim().length<5||!changedAt)throw invalid();
+ return {partnerOwnerId:partnerId(x.partnerOwnerId),paused,revision,reason,changedAt};
+}
 const id=(v:unknown,max=180)=>{const s=str(v,max);if(!/^[A-Za-z0-9_:-]+$/.test(s))throw invalid();return s;};
 const uuid=(v:unknown)=>{const s=str(v,36);if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(s))throw invalid();return s;};
 const optionalText=(v:unknown,max:number)=>v===''?'':str(v,max);
@@ -460,9 +469,9 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    return {enabled:bool(r.enabled),launchAt:date(r.launchAt),stock};
   },
   async setBoxEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/rewards/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
-  async listFulfillment(input:{status:BoxFulfillmentStatus|'all';cursor:string|null;searchCode:string|null},signal?:AbortSignal){
+  async listFulfillment(input:{status:BoxFulfillmentStatus|'all';cursor:string|null;searchCode:string|null;partnerOwnerId?:string|null},signal?:AbortSignal){
    if(!['all','awaiting','needs_help','received'].includes(input.status)||input.searchCode!==null&&!/^CLAIM-[A-F0-9]{24}$/.test(input.searchCode))throw invalid();
-   const r=await admin('/rewards/fulfillment/list',{status:input.status,cursor:input.cursor===null?null:uuid(input.cursor),searchCode:input.searchCode},signal);
+   const r=await admin('/rewards/fulfillment/list',{status:input.status,cursor:input.cursor===null?null:uuid(input.cursor),searchCode:input.searchCode,...(input.partnerOwnerId?{partnerOwnerId:partnerId(input.partnerOwnerId)}:{})},signal);
    if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
    const items:FulfillmentRow[]=r.items.map(v=>{const x=obj(v),tier=integer(x.tier,7,28),fulfillment=parseBoxFulfillment(x.fulfillment);
     if(![7,14,28].includes(tier)||fulfillment.actor==='system'||input.status!=='all'&&fulfillment.status!==input.status)throw invalid();
@@ -478,18 +487,36 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(r.id!==input.id||fulfillment.actor!=='admin'||fulfillment.revision!==input.revision+1||fulfillment.status!==(input.action==='resolved'?'awaiting':'received')||fulfillment.message!==message)throw invalid();
    return {id:input.id,fulfillment,changed:bool(r.changed)};
   },
+  async listPartnerQuality(filter:PartnerQualityFilter,cursor:string|null,signal?:AbortSignal){
+   if(!['all','attention','paused'].includes(filter))throw invalid();
+   const r=await admin('/rewards/partner-quality/list',{filter,cursor:cursor===null?null:partnerId(cursor)},signal);
+   if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
+   const items:PartnerQualityRow[]=r.items.map(v=>{const x=obj(v),control=parsePartnerControl(x),n=(v:unknown)=>integer(v,0,2147483647);
+    const row={...control,provider:x.provider===null?null:str(x.provider,160),issued30:n(x.issued30),received30:n(x.received30),openReports:n(x.openReports),refused:n(x.refused),mismatch:n(x.mismatch),expiredPending:n(x.expiredPending),available:n(x.available),held:n(x.held)};
+    if(row.received30>row.issued30||row.refused+row.mismatch>row.openReports||row.paused&&row.available!==0||!row.paused&&row.held!==0||filter==='paused'&&!row.paused||filter==='attention'&&!row.paused&&!row.openReports&&!row.expiredPending)throw invalid();
+    return row;
+   });
+   return {items,nextCursor:r.nextCursor===null?null:partnerId(r.nextCursor)};
+  },
+  async setPartnerControl(input:{partnerOwnerId:string;paused:boolean;revision:number;reason:string;confirmed:boolean},signal?:AbortSignal){
+   const reason=str(input.reason.trim(),300);if(reason.length<5||input.confirmed!==true)throw invalid();
+   const r=await admin('/rewards/partner-quality/update',{partnerOwnerId:partnerId(input.partnerOwnerId),paused:bool(input.paused),revision:integer(input.revision,0,2147483646),reason,confirmed:true},signal);
+   const control=parsePartnerControl(r);
+   if(control.partnerOwnerId!==input.partnerOwnerId||control.paused!==input.paused||control.revision!==input.revision+1||control.reason!==reason)throw invalid();
+   return {...control,changed:bool(r.changed)};
+  },
   async boxAnalytics(days:BoxAnalyticsDays,partnerOwnerId:string|null,signal?:AbortSignal){
    if(![7,30,90].includes(days)||partnerOwnerId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(partnerOwnerId))throw invalid();
    return parseBoxAnalytics(await admin('/rewards/analytics',{days,partnerOwnerId},signal),days);
   },
   async listStock(input:{tier:number|null;status:StockStatus|'all';cursor:string|null},signal?:AbortSignal){
-   if(input.tier!==null&&![7,14,28].includes(input.tier)||!['all','available','claimed','withdrawn','unreviewed','expired'].includes(input.status))throw invalid();
+   if(input.tier!==null&&![7,14,28].includes(input.tier)||!['all','available','claimed','withdrawn','unreviewed','expired','partner_hold'].includes(input.status))throw invalid();
    const r=await admin('/rewards/stock/list',{tier:input.tier,status:input.status,cursor:input.cursor===null?null:uuid(input.cursor)},signal);
    if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
    const items:StockItem[]=r.items.map(v=>{const x=obj(v),tier=integer(x.tier,7,28),category=x.category as RewardCategory,status=x.status as StockStatus;
-    if(![7,14,28].includes(tier)||!['ticket','gear','coupon','premium','certificate'].includes(category)||!['available','claimed','withdrawn','unreviewed','expired'].includes(status))throw invalid();
+    if(![7,14,28].includes(tier)||!['ticket','gear','coupon','premium','certificate'].includes(category)||!['available','claimed','withdrawn','unreviewed','expired','partner_hold'].includes(status))throw invalid();
     const optional=(v:unknown,max:number)=>v===null?null:str(v,max);
-    return {id:uuid(x.id),tier,category,status,title:str(x.title,160),description:str(x.description,600),location:str(x.location,160),premiumDays:x.premiumDays===null?null:integer(x.premiumDays,1,365),provider:optional(x.provider,160),redemptionInstructions:optional(x.redemptionInstructions,600),validUntil:x.validUntil===null?null:date(x.validUntil),createdAt:date(x.createdAt),replacesStockId:x.replacesStockId===null?null:uuid(x.replacesStockId),partnerOwnerId:x.partnerOwnerId==null?null:id(x.partnerOwnerId,128)};
+    return {id:uuid(x.id),tier,category,status,title:str(x.title,160),description:str(x.description,600),location:str(x.location,160),premiumDays:x.premiumDays===null?null:integer(x.premiumDays,1,365),provider:optional(x.provider,160),redemptionInstructions:optional(x.redemptionInstructions,600),validUntil:x.validUntil===null?null:date(x.validUntil),createdAt:date(x.createdAt),replacesStockId:x.replacesStockId===null?null:uuid(x.replacesStockId),partnerOwnerId:x.partnerOwnerId==null?null:partnerId(x.partnerOwnerId),partnerAttributed:x.partnerAttributed===undefined?x.partnerOwnerId!=null:bool(x.partnerAttributed)};
    });
    return {items,nextCursor:r.nextCursor===null?null:uuid(r.nextCursor)};
   },

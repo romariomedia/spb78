@@ -121,3 +121,13 @@ test('BOX analytics admin scope and period',async()=>{
  await f.login();assert.equal((await f.client.boxAnalytics(30,'owner')).groups[0].received,1);
  await assert.rejects(f.client.boxAnalytics(30,'bad value'));
 });
+
+test('partner quality control validates scope, confirmation, revision and aggregated counts',async()=>{
+ const row={partnerOwnerId:'owner',provider:'Synthetic partner',paused:false,revision:0,reason:null,changedAt:null,issued30:1,received30:0,openReports:1,refused:0,mismatch:1,expiredPending:0,available:2,held:0};
+ const input={partnerOwnerId:'owner',paused:true,revision:0,reason:'Synthetic review',confirmed:true};
+ const f=fixture({'/rewards/partner-quality/list':i=>{assert.deepEqual(JSON.parse(i.body),{filter:'attention',cursor:null});return json({items:[row],nextCursor:null});},'/rewards/partner-quality/update':i=>{assert.deepEqual(JSON.parse(i.body),input);return json({partnerOwnerId:'owner',paused:true,revision:1,reason:input.reason,changedAt:at,changed:true});}});
+ await f.login();assert.equal((await f.client.listPartnerQuality('attention',null)).items[0].mismatch,1);
+ await assert.rejects(f.client.setPartnerControl({...input,confirmed:false}));
+ assert.equal((await f.client.setPartnerControl(input)).paused,true);
+ const bad=fixture({'/rewards/partner-quality/list':()=>json({items:[{...row,received30:2}],nextCursor:null})});await bad.login();await assert.rejects(bad.client.listPartnerQuality('attention',null));
+});

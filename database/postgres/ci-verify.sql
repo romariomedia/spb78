@@ -12,11 +12,13 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>80 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 80)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>81 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 81)';
   END IF;
+  IF NOT has_table_privilege('sb78_runtime','sb78.box_partner_controls','SELECT') OR NOT has_column_privilege('sb78_runtime','sb78.box_partner_controls','paused','UPDATE') OR has_table_privilege('sb78_runtime','sb78.box_partner_controls','DELETE') OR has_column_privilege('sb78_runtime','sb78.box_partner_controls','owner_user_id','UPDATE') OR has_column_privilege('sb78_runtime','sb78.box_stock','partner_attributed','UPDATE') THEN RAISE EXCEPTION 'Unexpected BOX partner control privileges'; END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','INSERT') OR has_table_privilege('sb78_runtime','sb78.box_fulfillment_events','TRUNCATE') THEN RAISE EXCEPTION 'Unexpected BOX fulfillment privileges'; END IF;
   FOREACH r IN ARRAY ARRAY['anon','authenticated','service_role'] LOOP
+    IF has_table_privilege(r,'sb78.box_partner_controls','SELECT') OR has_column_privilege(r,'sb78.box_partner_controls','paused','UPDATE') THEN RAISE EXCEPTION 'Unexpected public BOX partner control privileges'; END IF;
     IF has_table_privilege(r,'sb78.box_fulfillment_events','SELECT') OR has_table_privilege(r,'sb78.box_fulfillment_events','INSERT') THEN RAISE EXCEPTION 'Unexpected public BOX fulfillment privileges'; END IF;
   END LOOP;
   IF to_regclass('sb78.push_outbox_expiring_idx') IS NULL OR to_regclass('sb78.push_devices_active_recent_idx') IS NULL THEN RAISE EXCEPTION 'Missing push delivery indexes'; END IF;
