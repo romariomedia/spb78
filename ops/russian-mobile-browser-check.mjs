@@ -27,8 +27,8 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
-  const oldGift={id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
-  const newGift={...oldGift,id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
+  const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
+  const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
   let otherProfiles=[],otherReads=0,likedIds=[],matchIds=[],matchAttempts=0,limitMatch=true,invite=null,matchCatalogLoads=[];
   let meetingPolicy={count:1,blockedUntil:null};
@@ -77,7 +77,12 @@ try{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
      assert.ok(['received','reported'].includes(input.action));if(input.action==='reported')assert.equal(input.reason,'terms_mismatch');
      oldGift.fulfillment={status:input.action==='reported'?'needs_help':'received',revision:input.revision+1,actor:'owner',reason:input.reason??null,message:null,updatedAt:launch};
+     oldGift.usage={confirmed:false,revision:0,updatedAt:null};
      data={id:oldGift.id,fulfillment:oldGift.fulfillment,changed:true};break;
+    }
+    case '/rewards/usage':{
+     const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.fulfillmentRevision,oldGift.fulfillment.revision);assert.equal(input.revision,oldGift.usage.revision);assert.equal(typeof input.confirmed,'boolean');
+     oldGift.usage={confirmed:input.confirmed,revision:input.revision+1,updatedAt:launch};data={id:oldGift.id,fulfillmentRevision:input.fulfillmentRevision,usage:oldGift.usage,changed:true};break;
     }
     case '/rewards/box':assert.equal(boxReady,true);assert.equal(boxClaimed,false);boxRequests++;boxClaimed=true;data={claimedBoxTiers:[7,14],rewardItems:[newGift,oldGift],reward:newGift,promo:null,alreadyClaimed:false};break;
     case '/rewards/promos':data={promos:[]};break;
@@ -203,6 +208,7 @@ try{
    await page.getByText('НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ',{exact:true}).waitFor();
    await page.getByText('Контрольный подарок',{exact:true}).click();
    await page.getByText('Получите у тестового организатора',{exact:false}).waitFor();
+   await page.getByText(oldGift.benefit.summary,{exact:true}).waitFor();
    await check('box-quality');
    const oldReward=page.locator('details').filter({hasText:'Контрольный подарок'});
    await oldReward.getByRole('button',{name:'Сообщить о проблеме'}).click();
@@ -215,6 +221,13 @@ try{
    await oldReward.getByRole('button',{name:'Подтвердить получение'}).click();
    await oldReward.getByText('Подтверждено вами',{exact:false}).waitFor();
    await check('box-received');
+   page.once('dialog',d=>d.accept());
+   await oldReward.getByRole('button',{name:'Я воспользовался подарком',exact:true}).click();
+   await oldReward.getByText('Использование отмечено',{exact:true}).waitFor();
+   await check('box-usage');
+   page.once('dialog',d=>d.accept());
+   await oldReward.getByRole('button',{name:'Отменить отметку',exact:true}).click();
+   await oldReward.getByRole('button',{name:'Я воспользовался подарком',exact:true}).waitFor();
    boxReady=true;
    if(width===412)await page.emulateMedia({reducedMotion:'reduce'});
    await page.getByRole('button',{name:'Обновить',exact:true}).click();
@@ -248,6 +261,8 @@ try{
     assert.equal(await ceremony.getByRole('button',{name:'Включить звук',exact:true}).count(),0);
    }
    await ceremony.getByText(newGift.title,{exact:true}).waitFor();
+   await ceremony.getByText('Ваша выгода · 50% скидки',{exact:true}).waitFor();
+   await ceremony.getByText(newGift.benefit.summary,{exact:true}).waitFor();
    assert.equal(boxRequests,1);
    await check('box-ceremony');
    await page.screenshot({path:join(out,width+'-box-result-viewport.png')});
