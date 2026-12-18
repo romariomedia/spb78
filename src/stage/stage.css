@@ -234,3 +234,9 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
  .sb-stage-modal-overlay.sb-stage-modal-fullscreen>[role=dialog]{height:100vh;max-height:100vh;height:100dvh;max-height:100dvh;border-radius:0;border:0;}
  .sb-stage-modal-fullscreen .sb-stage-modal-body:has(.stage-portfolio-viewer){overflow:hidden;}
 }
+.sb-feed-composer-modal input[type=file].hidden{display:none;}
+.sb-feed-composer-modal>div:has(input[type=file]),.sb-feed-composer-modal>div:last-child{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:12px;}
+.sb-feed-composer-modal>div:has(input[type=file]) button,.sb-feed-composer-modal summary{display:flex;align-items:center;gap:8px;min-height:44px;}
+.sb-feed-composer-modal>div:last-child button{min-height:46px;padding:10px 18px;font-size:14px;font-weight:800;border-radius:22px;background:var(--accent);color:#101509;}
+.sb-feed-composer-modal>div:last-child button:disabled{opacity:.5;}
+.sb-feed-composer-modal>label{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.45;}
