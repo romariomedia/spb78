@@ -36,7 +36,7 @@ digests postgres > "$tmp/source.digests"
 digests sb78_restore_ci > "$tmp/restored.digests"
 diff -u "$tmp/source.digests" "$tmp/restored.digests"
 docker exec -i -u postgres "$PG_CONTAINER" psql -w -X -U postgres -d sb78_restore_ci -v ON_ERROR_STOP=1 <<'SQL'
-DO $
+DO $$
 DECLARE r text;
 BEGIN
   -- Incremental and replayed migrations must converge to least privilege.
