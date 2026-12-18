@@ -1,5 +1,5 @@
 import express from 'express';
-import {timingSafeEqual} from 'node:crypto';
+import {timingSafeEqual,createHash} from 'node:crypto';
 import {resolveRussianIdentity} from './russian-auth.js';
 import {RUSSIAN_MEDIA_LIMITS} from './russian-media.js';
 import {IMAGE_MAX_BYTES} from './russian-images.js';
@@ -243,7 +243,11 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.post('/trainings/create',async(req,res)=>res.status(201).json(await trainings.create(await subject(req),req.body)));
   app.post('/trainings/membership',async(req,res)=>res.json(await trainings.membership(await subject(req),req.body)));
   app.post('/trainings/update',async(req,res)=>res.json(await trainings.update(await subject(req),req.body)));
-  app.post('/trainings/checkin',async(req,res)=>res.json(await trainings.checkin(await subject(req),req.body)));
+  // Bind to the exact bearer credential only AFTER server-side authentication.
+  // Refresh during the 90-second flow requires a new challenge; never trust a body session ID.
+  const checkinSubject=async req=>{const token=tokenFrom(req);const {uid}=await account(token);return {uid,sessionDigest:createHash('sha256').update(token).digest('hex')};};
+  app.post('/trainings/checkin-challenge',async(req,res)=>{const a=await checkinSubject(req);res.json(await trainings.checkinChallenge(a.uid,req.body,a.sessionDigest));});
+  app.post('/trainings/checkin',async(req,res)=>{const a=await checkinSubject(req);res.json(await trainings.checkin(a.uid,req.body,a.sessionDigest));});
   app.post('/trainings/complete',async(req,res)=>res.json(await trainings.complete(await subject(req),req.body)));
   app.post('/trainings/credit',async(req,res)=>res.json(await trainings.credit(await subject(req),req.body)));
   app.post('/trainings/rate',async(req,res)=>res.json(await trainings.rate(await subject(req),req.body)));

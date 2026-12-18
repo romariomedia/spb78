@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
@@ -49,9 +50,10 @@ test('training HTTP routes require verified identity and never trust body uid',a
   if(token!=='access')throw Object.assign(Error('private'),{code:'LOCAL_AUTH_DENIED',status:401});
   return identity;
  }};
- const routes={'list':'list','create':'create','membership':'membership','update':'update','checkin':'checkin','complete':'complete','credit':'credit','rate':'rate','messages':'messages','send-message':'sendMessage','cancel':'cancel'};
- const trainings=Object.fromEntries(Object.values(routes).map(method=>[method,async(subject,body)=>{
+ const routes={'list':'list','create':'create','membership':'membership','update':'update','checkin-challenge':'checkinChallenge','checkin':'checkin','complete':'complete','credit':'credit','rate':'rate','messages':'messages','send-message':'sendMessage','cancel':'cancel'};
+ const trainings=Object.fromEntries(Object.values(routes).map(method=>[method,async(subject,body,sessionDigest)=>{
   calls.push({method,subject});
+  if(method==='checkin'||method==='checkinChallenge')assert.equal(sessionDigest,createHash('sha256').update('access').digest('hex'));
   if(body.trainingId==='foreign')throw Object.assign(Error('private'),{code:'TRAINING_ACCESS_DENIED',status:403});
   return {ok:true};
  }]));
@@ -64,12 +66,12 @@ test('training HTTP routes require verified identity and never trust body uid',a
   assert.equal((await request(route,'access')).status,route==='create'?201:200);
   assert.deepEqual(calls.at(-1),{method,subject:uid});
  }
- assert.equal(calls.length,11);
+ assert.equal(calls.length,12);
  assert.equal((await request('messages','foreign')).status,403);
  assert.equal((await request('messages','expired')).status,401);
  const denied=await request('messages','access',{trainingId:'foreign',uid:'forged'});
  assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{error:'TRAINING_ACCESS_DENIED'});
- assert.equal(calls.length,12);
+ assert.equal(calls.length,13);
 });
 
 test('Sport ID verification stage routes bind requests to authenticated owner',async t=>{

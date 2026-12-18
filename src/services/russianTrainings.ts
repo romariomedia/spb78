@@ -66,10 +66,16 @@ export function createRussianTrainingClient(options:RussianClientOptions){
    const r=await post('/trainings/membership',{trainingId:tid(id),joined:boolean(joined)},signal),participantIds=uniqueIds(r.participantIds,100);
    if(r.joined!==joined||participantIds.includes(uid)!==joined)throw invalidSocial();return {joined,participantIds};
   },
-  async checkin(id:string,lat:number,lng:number,signal?:AbortSignal,evidence?:TrainingLocationEvidence){
+  async checkinChallenge(id:string,signal?:AbortSignal){
+   const r=await post('/trainings/checkin-challenge',{trainingId:tid(id)},signal);
+   if(r.trainingId!==id||typeof r.challenge!=='string'||!/^[a-f0-9]{64}$/.test(r.challenge)||r.expiresInMs!==90000)throw invalidSocial();
+   return r.challenge;
+  },
+  async checkin(id:string,challenge:string,lat:number,lng:number,signal?:AbortSignal,evidence?:TrainingLocationEvidence){
+   if(typeof challenge!=='string'||!/^[a-f0-9]{64}$/.test(challenge))throw invalidSocial();
    if(evidence!==undefined&&evidence.source!=='android_native')throw invalidSocial();
    const locationEvidence=evidence===undefined?undefined:{source:evidence.source,mocked:boolean(evidence.mocked),accuracyMeters:number(evidence.accuracyMeters,0.01,100),ageMs:integer(evidence.ageMs,0,10000)};
-   const r=await post('/trainings/checkin',{trainingId:tid(id),lat:number(lat,-90,90),lng:number(lng,-180,180),...(locationEvidence?{locationEvidence}:{})},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
+   const r=await post('/trainings/checkin',{trainingId:tid(id),challenge,lat:number(lat,-90,90),lng:number(lng,-180,180),...(locationEvidence?{locationEvidence}:{})},signal),c=object(r.checkIn),distanceMeters=integer(c.distanceMeters,0,300);
    if(c.trainingId!==id||c.userId!==uid||c.verified!==true||r.distanceMeters!==distanceMeters)throw invalidSocial();
    return {trainingId:id,userId:uid,timestamp:integer(c.timestamp,0,Number.MAX_SAFE_INTEGER),verified:true as const,distanceMeters};
   },

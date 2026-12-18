@@ -63,7 +63,7 @@ try{
  if(videoEnabled&&(!media||!social))throw Error('VIDEOS_REQUIRE_MEDIA_AND_SOCIAL');
  if(videoEnabled)await verifyRussianVideoTools();
  const videos=videoEnabled?createRussianVideoService({pool,media,allowStories:!!stories&&storyVideoEnabled}):undefined;
- const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool}):undefined;
+ const trainings=process.env.SB_RUSSIAN_TRAININGS_STAGE_ENABLED==='yes'?createRussianTrainingService({pool,requireCheckinChallenge:process.env.SB_RUSSIAN_TRAINING_LEGACY_CHECKIN!=='yes'}):undefined;
  const friends=process.env.SB_RUSSIAN_FRIENDS_STAGE_ENABLED==='yes'?createRussianFriendService({pool}):undefined;
  if(friends)await pool.query('SELECT 1 FROM sb78.friendships LIMIT 1');
  const directChats=process.env.SB_RUSSIAN_DIRECT_CHATS_STAGE_ENABLED==='yes'?createRussianDirectChatService({pool}):undefined;

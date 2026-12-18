@@ -9,7 +9,11 @@ if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool();
 const [owner,member,outsider]=Array.from({length:3},()=>randomUUID());
 let clock=Date.parse('2026-12-14T08:00:00Z');
-const service=createRussianTrainingService({pool,now:()=>clock});
+// Existing lifecycle tests exercise the explicit legacy-compatibility switch;
+// strict service must require a challenge regardless of client evidence.
+const service=createRussianTrainingService({pool,now:()=>clock,requireCheckinChallenge:false});
+const strict=createRussianTrainingService({pool,now:()=>clock});
+const session=randomBytes(32).toString('hex'),otherSession=randomBytes(32).toString('hex');
 const ids=[];
 const training={title:'Synthetic training',sport:'football',participantsMax:2,lat:59.9386,lng:30.3141,dateKey:'2026-12-14',time:'15:00'};
 const deny=(promise,code)=>assert.rejects(promise,{code});
@@ -112,6 +116,7 @@ try{
 
  clock=Date.parse('2026-12-14T10:59:00Z');
  await deny(service.checkin(owner,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_CHECKIN_WINDOW');
+ await deny(strict.checkinChallenge(owner,{trainingId},session),'TRAINING_CHECKIN_WINDOW');
  clock=Date.parse('2026-12-14T12:01:00Z');
  assert.ok((await service.list(owner,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
  assert.ok((await service.list(joined,{cityId:'spb'})).trainings.some(x=>x.id===trainingId));
@@ -130,14 +135,50 @@ try{
  const {rows:mockSignals}=await pool.query("SELECT training_id,evidence_count FROM sb78.training_integrity_signals WHERE user_id=$1 AND kind='mock_location'",[owner]);
  assert.deepEqual(mockSignals,[{training_id:trainingId,evidence_count:1}]);
  assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[trainingId,owner])).rows[0].checked_in_at,null);
- assert.equal((await service.checkin(owner,{...marked,locationEvidence:{...nativeEvidence,mocked:false}})).distanceMeters,0);
- // Browser/old native clients remain usable without untrusted evidence.
- assert.equal((await service.checkin(joined,{trainingId,lat:training.lat,lng:training.lng})).distanceMeters,0);
+ // Challenge is strictly mandatory; identity, credential, training, expiry and
+ // exact one-time use checked in PostgreSQL, including simultaneous submissions.
+ const base={trainingId,lat:training.lat,lng:training.lng};
+ await deny(strict.checkin(owner,base,session),'TRAINING_CHALLENGE_REQUIRED');
+ await deny(strict.checkinChallenge(other,{trainingId},session),'TRAINING_ACCESS_DENIED');
+ const issue=async(uid=owner)=>{const a=await strict.checkinChallenge(uid,{trainingId},session);assert.equal(a.expiresInMs,90000);assert.match(a.challenge,/^[a-f0-9]{64}$/);return a.challenge;};
+ const firstChallenge=await issue();
+ const challenge=await issue();
+ await deny(strict.checkin(owner,{...base,challenge:firstChallenge},session),'TRAINING_CHALLENGE_INVALID');
+ await deny(strict.checkin(owner,{...base,challenge},otherSession),'TRAINING_CHALLENGE_INVALID');
+ await deny(strict.checkin(joined,{...base,challenge},session),'TRAINING_CHALLENGE_INVALID');
+ await deny(strict.checkin(owner,{...base,trainingId:upcoming[0].id,challenge},session),'TRAINING_CHALLENGE_INVALID');
+ const stored=(await pool.query("SELECT token_digest,session_digest FROM sb78.training_checkin_challenges WHERE user_id=$1",[owner])).rows[0];
+ assert.notEqual(stored.token_digest,challenge);assert.equal(stored.session_digest,session);
+ await deny(strict.checkin(owner,{...base,lat:training.lat+0.01,challenge},session),'TRAINING_TOO_FAR');
+ await deny(strict.checkin(owner,{...base,challenge},session),'TRAINING_CHALLENGE_INVALID');
+ const mockChallenge=await issue();
+ await deny(strict.checkin(owner,{...marked,challenge:mockChallenge},session),'TRAINING_LOCATION_MOCKED');
+ await deny(strict.checkin(owner,{...base,challenge:mockChallenge},session),'TRAINING_CHALLENGE_INVALID');
+ const expired=await issue();clock+=90000;
+ await deny(strict.checkin(owner,{...base,challenge:expired},session),'TRAINING_CHALLENGE_INVALID');
+ // A fresh challenge for the other participant does not affect the owner's.
+ const fresh=await issue(joined);
+ assert.ok((await pool.query("SELECT 1 FROM sb78.training_checkin_challenges WHERE user_id=$1 AND consumed_at IS NULL",[joined])).rowCount);
+ const valid=await issue();
+ const repeated=await Promise.allSettled([1,2].map(()=>strict.checkin(owner,{...base,challenge:valid,locationEvidence:{...nativeEvidence,mocked:false}},session)));
+ assert.equal(repeated.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(repeated.find(x=>x.status==='rejected').reason.code,'TRAINING_CHALLENGE_INVALID');
+ assert.equal(repeated.find(x=>x.status==='fulfilled').value.distanceMeters,0);
+ assert.equal((await strict.checkin(joined,{...base,challenge:fresh},session)).distanceMeters,0);
+ await deny(strict.checkinChallenge(owner,{trainingId},session),'TRAINING_ALREADY_CHECKED_IN');
+ // Test DB's real-time retention boundary independently of the synthetic service clock.
+ await pool.query("UPDATE sb78.training_checkin_challenges SET issued_at=statement_timestamp()-interval '100 seconds',expires_at=statement_timestamp()-interval '10 seconds',consumed_at=NULL WHERE user_id=$1",[owner]);
+ await pool.query("UPDATE sb78.training_checkin_challenges SET issued_at=statement_timestamp(),expires_at=statement_timestamp()+interval '90 seconds',consumed_at=NULL WHERE user_id=$1",[joined]);
+ await assert.rejects(pool.query('SELECT sb78.purge_expired_training_checkin_challenges(0)'),{code:'22023'});
+ await pool.query('SELECT sb78.purge_expired_training_checkin_challenges(500)');
+ assert.equal((await pool.query('SELECT 1 FROM sb78.training_checkin_challenges WHERE user_id=$1',[owner])).rowCount,0);
+ assert.equal((await pool.query('SELECT 1 FROM sb78.training_checkin_challenges WHERE user_id=$1',[joined])).rowCount,1);
+ // Legacy endpoint is tested separately by the remaining lifecycle scenarios.
  await deny(service.checkin(owner,{trainingId,lat:training.lat,lng:training.lng}),'TRAINING_ALREADY_CHECKED_IN');
  await deny(service.credit(joined,{trainingId,source:'participant-completion'}),'TRAINING_CLOSED');
  await deny(service.complete(joined,{trainingId}),'TRAINING_ACCESS_DENIED');
  await deny(service.complete(owner,{trainingId}),'TRAINING_TOO_SHORT');
- clock=Date.parse('2026-12-14T12:16:00Z');
+ clock=Date.parse('2026-12-14T12:18:00Z');
  assert.equal((await service.complete(owner,{trainingId})).training.isCompleted,true);
  assert.equal((await service.messages(joined,{trainingId})).archived,true);
  assert.ok(!(await service.inbox(joined)).groups.some(g=>g.id===trainingId));

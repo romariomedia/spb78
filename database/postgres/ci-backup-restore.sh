@@ -26,7 +26,7 @@ diff -u "$tmp/source.counts" "$tmp/restored.counts"
 # Identical canonical ordering and UTC settings for both disposable DBs.
 digests() {
   local db="$1" table order digest
-  for spec in "city_public_catalog:kind,id" "push_outbox:id" "maintenance_status:job" "chat_members:chat_id,user_id" "chat_messages:id" "feed_posts:id" "feed_comments:id" "box_partner_controls:owner_user_id" "box_stock:id" "box_notifications:id" "training_integrity_signals:id"; do
+  for spec in "city_public_catalog:kind,id" "push_outbox:id" "maintenance_status:job" "chat_members:chat_id,user_id" "chat_messages:id" "feed_posts:id" "feed_comments:id" "box_partner_controls:owner_user_id" "box_stock:id" "box_notifications:id" "training_integrity_signals:id" "training_checkin_challenges:user_id"; do
     table="${spec%%:*}"; order="${spec#*:}"
     digest="$(docker exec -u postgres -e TZ=UTC "$PG_CONTAINER" psql -w -X -U postgres -d "$db" -At -v ON_ERROR_STOP=1 -c "COPY (SELECT to_jsonb(t)::text FROM sb78.$table t ORDER BY $order) TO STDOUT" | sha256sum)"
     printf '%s %s\n' "$table" "$digest"
@@ -41,7 +41,7 @@ BEGIN
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
- IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>83 THEN
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>84 THEN
   RAISE EXCEPTION 'Unexpected restored table count';
  END IF;
  IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN
@@ -52,6 +52,7 @@ BEGIN
  END IF;
  IF NOT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema='sb78' AND table_name='push_outbox' AND column_name='delivered_token_hashes' AND data_type='jsonb' AND is_nullable='NO') OR to_regclass('sb78.push_outbox_expiring_idx') IS NULL OR to_regclass('sb78.chat_messages_visible_seq_idx') IS NULL OR to_regclass('sb78.feed_visible_comments_page_idx') IS NULL OR to_regclass('sb78.trainings_city_home_idx') IS NULL THEN RAISE EXCEPTION 'Missing restored performance or delivery schema'; END IF;
  IF has_table_privilege('sb78_runtime','sb78.maintenance_status','DELETE') OR has_table_privilege('anon','sb78.maintenance_status','SELECT') OR NOT has_function_privilege('sb78_runtime','sb78.retire_city_event_media(integer)','EXECUTE') OR has_function_privilege('anon','sb78.retire_city_event_media(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected restored maintenance privileges'; END IF;
+ IF has_table_privilege('anon','sb78.training_checkin_challenges','SELECT') OR has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','DELETE') OR has_column_privilege('sb78_runtime','sb78.training_checkin_challenges','user_id','UPDATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_checkin_challenges(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_training_checkin_challenges(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected restored challenge privileges'; END IF;
  IF has_table_privilege('anon','sb78.training_integrity_signals','SELECT') OR has_table_privilege('sb78_runtime','sb78.training_integrity_signals','DELETE') OR has_column_privilege('sb78_runtime','sb78.training_integrity_signals','user_id','UPDATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_integrity(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_training_integrity(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected restored training integrity privileges'; END IF;
  IF has_column_privilege('sb78_runtime','sb78.city_meeting_messages','content','UPDATE') OR has_table_privilege('sb78_runtime','sb78.admin_audit','DELETE') OR has_table_privilege('sb78_runtime','sb78.push_outbox','DELETE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_push_jobs(integer)','EXECUTE') OR has_function_privilege('anon','sb78.purge_expired_push_jobs(integer)','EXECUTE') THEN
   RAISE EXCEPTION 'Unexpected restored privilege boundaries';

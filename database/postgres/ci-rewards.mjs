@@ -25,8 +25,9 @@ try{
   const {training:{id:trainingId}}=await trainingService.create(a,{training,requestId:randomUUID()});
   if(i<7)await trainingService.membership(b,{trainingId,joined:true});
   trainClock+=61*60000;
-  await trainingService.checkin(a,{trainingId,lat:training.lat,lng:training.lng});
-  if(i<7)await trainingService.checkin(b,{trainingId,lat:training.lat,lng:training.lng});
+  const challengeA=(await trainingService.checkinChallenge(a,{trainingId},'a'.repeat(64))).challenge;
+  await trainingService.checkin(a,{trainingId,lat:training.lat,lng:training.lng,challenge:challengeA},'a'.repeat(64));
+  if(i<7){const challengeB=(await trainingService.checkinChallenge(b,{trainingId},'b'.repeat(64))).challenge;await trainingService.checkin(b,{trainingId,lat:training.lat,lng:training.lng,challenge:challengeB},'b'.repeat(64));}
   await assert.rejects(trainingService.complete(a,{trainingId}),{code:'TRAINING_TOO_SHORT'});
   trainClock+=15*60000;
   await trainingService.complete(a,{trainingId});

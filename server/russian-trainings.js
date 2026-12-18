@@ -1,4 +1,4 @@
-import {createHash,randomUUID} from 'node:crypto';
+import {createHash,randomUUID,randomBytes} from 'node:crypto';
 import {recordTrainingSignal,inspectTrainingCredit} from './russian-training-integrity.js';
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
@@ -8,6 +8,9 @@ import {assertMeetingAllowed} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
+const CHALLENGE_TTL=90000;
+const digest=value=>createHash('sha256').update(value).digest('hex');
+const digestOk=value=>typeof value==='string'&&/^[a-f0-9]{64}$/.test(value);
 const MINUTE=60000,EARLY_CHECKIN=60*MINUTE,LATE_CHECKIN=90*MINUTE,MIN_ATTENDANCE=15*MINUTE;
 // Optional for older APK/browser compatibility. A client report is not
 // hardware attestation; a missing or negative flag never proves authentic GPS.
@@ -52,7 +55,14 @@ async function syncChat(db,id,archive=false){
  if(archive)await db.query("UPDATE sb78.chats SET source_payload=source_payload || jsonb_build_object('archivedAt',now()),updated_at=now() WHERE id=$1",[chatId]);
 }
 const view=(r,participantIds)=>{const {ratings,requestFingerprint,...payload}=r.source_payload;return {...payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status};};
-export function createRussianTrainingService({pool,now=Date.now}){
+async function eligibleCheckin(db,r,uid,at){
+ if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
+ const m=(await db.query("SELECT * FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[r.id,uid])).rows[0];
+ if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
+ if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
+ if(!checkinInWindow(timeValue(r.starts_at),at))throw fail('TRAINING_CHECKIN_WINDOW',409);
+}
+export function createRussianTrainingService({pool,now=Date.now,requireCheckinChallenge=true}){
  return {
  async create(uid,body){
   const d=normalizeTraining(body?.training),request=body?.requestId;
@@ -99,42 +109,70 @@ export function createRussianTrainingService({pool,now=Date.now}){
   const {rows}=await pool.query("WITH selected AS (SELECT * FROM sb78.trainings WHERE source_payload->>'cityId'=$1 AND status='active' AND (organizer_type<>'official' OR source_payload->>'officialStatus'='published') AND starts_at>=$2 ORDER BY starts_at,id LIMIT 4) SELECT s.*,COALESCE((SELECT array_agg(m.user_id ORDER BY m.joined_at,m.user_id) FROM sb78.training_members m WHERE m.training_id=s.id AND m.status='joined'),ARRAY[]::varchar[]) AS participant_ids FROM selected s ORDER BY s.starts_at,s.id",[cityId,new Date(now())]);
   return {trainings:rows.map(r=>view(r,r.participant_ids))};
  },
- async checkin(uid,{trainingId,lat,lng,locationEvidence}={}){
-  if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
-  const evidence=parseLocationEvidence(locationEvidence);
+ async checkinChallenge(uid,{trainingId}={},sessionDigest){
+  if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
+  if(!digestOk(sessionDigest))throw fail('TRAINING_CHALLENGE_REQUIRED',409);
+  return tx(pool,async db=>{
+   const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
+   if(!r)throw fail('TRAINING_NOT_FOUND',404);
+   await user(db,uid,true);
+   const at=now();
+   await eligibleCheckin(db,r,uid,at);
+   const challenge=randomBytes(32).toString('hex');
+   await db.query(`INSERT INTO sb78.training_checkin_challenges(user_id,training_id,session_digest,token_digest,issued_at,expires_at)
+    VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(user_id) DO UPDATE SET training_id=EXCLUDED.training_id,session_digest=EXCLUDED.session_digest,token_digest=EXCLUDED.token_digest,issued_at=EXCLUDED.issued_at,expires_at=EXCLUDED.expires_at,consumed_at=NULL`,
+    [uid,trainingId,sessionDigest,digest(challenge),new Date(at),new Date(at+CHALLENGE_TTL)]);
+   return {trainingId,challenge,expiresInMs:CHALLENGE_TTL};
+  });
+ },
+ async checkin(uid,{trainingId,lat,lng,locationEvidence,challenge}={},sessionDigest){
+  if(!idOk(trainingId))throw fail('TRAINING_INVALID_COORDINATES');
+  const challenged=challenge!==undefined;
+  if(!challenged&&requireCheckinChallenge)throw fail('TRAINING_CHALLENGE_REQUIRED',409);
+  if(challenged&&(!digestOk(challenge)||!digestOk(sessionDigest)))throw fail('TRAINING_CHALLENGE_INVALID',409);
   const result=await tx(pool,async db=>{
    const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
    if(!r)throw fail('TRAINING_NOT_FOUND',404);
-   // Serialize all check-ins by one account, including simultaneous requests
-   // for different trainings; only venue coordinates already in the catalog are used.
    await user(db,uid,true);
-   const at=now(),start=timeValue(r.starts_at);
-   if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
-   const m=(await db.query("SELECT * FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
-   if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
-   if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
-   if(!checkinInWindow(start,at))throw fail('TRAINING_CHECKIN_WINDOW',409);
-   if(evidence?.mocked===true){
-    await recordTrainingSignal(db,{uid,trainingId,kind:'mock_location',at,count:1});
-    return {rejected:'TRAINING_LOCATION_MOCKED'};
+   const at=now();
+   if(challenged){
+    // Consume on both successful and domain-rejected submissions; no replay,
+    // even if two requests arrive simultaneously. Database errors roll back.
+    const used=await db.query(`UPDATE sb78.training_checkin_challenges SET consumed_at=$5
+     WHERE user_id=$1 AND training_id=$2 AND session_digest=$3 AND token_digest=$4
+      AND consumed_at IS NULL AND issued_at<=$5 AND expires_at>$5`,
+     [uid,trainingId,sessionDigest,digest(challenge),new Date(at)]);
+    if(used.rowCount!==1)throw fail('TRAINING_CHALLENGE_INVALID',409);
    }
-   if(r.latitude==null||r.longitude==null)throw fail('TRAINING_INVALID_COORDINATES',409);
-   const venueLat=Number(r.latitude),venueLng=Number(r.longitude);
-   const distanceMeters=Math.round(distanceBetween(venueLat,venueLng,lat,lng));
-   if(!Number.isFinite(distanceMeters)||distanceMeters>300)throw fail('TRAINING_TOO_FAR',409);
-   // A conservative impossibility check, not a judgment about the athlete.
-   // Do not ingest a personal location history or infer an exact travel route.
-   const recent=(await db.query("SELECT t.latitude,t.longitude FROM sb78.training_members m JOIN sb78.trainings t ON t.id=m.training_id WHERE m.user_id=$1 AND m.training_id<>$2 AND m.checked_in_at BETWEEN $3 AND $4 AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL",[uid,trainingId,new Date(at-60*MINUTE),new Date(at)])).rows;
-   const conflicts=recent.filter(x=>distanceBetween(venueLat,venueLng,Number(x.latitude),Number(x.longitude))>100000).length;
-   if(conflicts){
-    // Commit just the deduplicated diagnostic signal, then reject attendance.
-    await recordTrainingSignal(db,{uid,trainingId,kind:'location_conflict',at,count:Math.min(conflicts,100)});
-    return {rejected:'TRAINING_LOCATION_CONFLICT'};
+   try{
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
+    const evidence=parseLocationEvidence(locationEvidence);
+    await eligibleCheckin(db,r,uid,at);
+    if(evidence?.mocked===true){
+     await recordTrainingSignal(db,{uid,trainingId,kind:'mock_location',at,count:1});
+     return {rejected:'TRAINING_LOCATION_MOCKED',status:409};
+    }
+    if(r.latitude==null||r.longitude==null)throw fail('TRAINING_INVALID_COORDINATES',409);
+    const venueLat=Number(r.latitude),venueLng=Number(r.longitude);
+    const distanceMeters=Math.round(distanceBetween(venueLat,venueLng,lat,lng));
+    if(!Number.isFinite(distanceMeters)||distanceMeters>300)throw fail('TRAINING_TOO_FAR',409);
+    // A conservative impossibility check, not a judgment about the athlete.
+    // Do not ingest a personal location history or infer an exact travel route.
+    const recent=(await db.query("SELECT t.latitude,t.longitude FROM sb78.training_members m JOIN sb78.trainings t ON t.id=m.training_id WHERE m.user_id=$1 AND m.training_id<>$2 AND m.checked_in_at BETWEEN $3 AND $4 AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL",[uid,trainingId,new Date(at-60*MINUTE),new Date(at)])).rows;
+    const conflicts=recent.filter(x=>distanceBetween(venueLat,venueLng,Number(x.latitude),Number(x.longitude))>100000).length;
+    if(conflicts){
+     // Commit just the deduplicated diagnostic signal, then reject attendance.
+     await recordTrainingSignal(db,{uid,trainingId,kind:'location_conflict',at,count:Math.min(conflicts,100)});
+     return {rejected:'TRAINING_LOCATION_CONFLICT',status:409};
+    }
+    await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(at)]);
+    return {checkIn:{trainingId,userId:uid,timestamp:at,verified:true,distanceMeters},distanceMeters};
+   }catch(e){
+    if(challenged&&typeof e.code==='string'&&/^TRAINING_[A-Z_]+$/.test(e.code)&&Number.isInteger(e.status))return {rejected:e.code,status:e.status};
+    throw e;
    }
-   await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(at)]);
-   return {checkIn:{trainingId,userId:uid,timestamp:at,verified:true,distanceMeters},distanceMeters};
   });
-  if(result.rejected)throw fail(result.rejected,409);
+  if(result.rejected)throw fail(result.rejected,result.status);
   return result;
  },
  async complete(uid,{trainingId}={}){
