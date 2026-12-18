@@ -135,6 +135,29 @@ jobs:
           import {scramVerifier} from './ops/russian-stage-vps-smoke.mjs';
           console.log("ALTER ROLE sb78_api PASSWORD '"+scramVerifier('fixture-ci-db-password-123')+"';");
           NODE
+      - name: Capture release schema fingerprint from disposable PostgreSQL
+        env:
+          SB_MIGRATION_CI: "yes"
+          SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres
+        run: |
+          set -euo pipefail
+          node ops/russian-schema-preflight.mjs --capture "$GITHUB_SHA" > "$RUNNER_TEMP/sb78-schema.json"
+          node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json"
+      - name: Prove schema comparison detects drift
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+          SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres
+        run: |
+          set -euo pipefail
+          sql() { docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres -c "$1"; }
+          sql 'CREATE TABLE sb78.ci_schema_drift_probe (id integer)'
+          trap "sql 'DROP TABLE sb78.ci_schema_drift_probe'" EXIT
+          status=0
+          node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json" || status=$?
+          test "$status" -eq 1
+          sql 'DROP TABLE sb78.ci_schema_drift_probe'
+          trap - EXIT
+          node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json"
       - name: Test restricted runtime login and synthetic identity
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -189,8 +212,19 @@ jobs:
           node database/postgres/ci-chat-load.mjs
           node database/postgres/ci-push-load.mjs
           node --expose-gc database/postgres/ci-mixed-load.mjs
+      - name: Verify integration tests left the release schema intact
+        env:
+          SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres
+        run: node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json"
       - name: Rehearse schema backup and restore into a separate disposable database
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
         run: |
           bash database/postgres/ci-backup-restore.sh
+      - name: Publish reviewed schema fingerprint after successful integration and restore
+        uses: actions/upload-artifact@v4
+        with:
+          name: sb78-schema-${{ github.sha }}
+          path: ${{ runner.temp }}/sb78-schema.json
+          if-no-files-found: error
+          retention-days: 30
