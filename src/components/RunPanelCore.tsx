@@ -65,7 +65,7 @@ function RunScore({meters,duration,activity,energyWeightKg,maxSpeedKmh,finished=
   </div>;
 }
 export type RunPanelTransport=Pick<ReturnType<typeof createRunSyncClient>,'syncPersonalRuns'|'loadRunPage'|'loadRunTrack'|'loadCourseRanking'>;
-export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true,nativeDriver=nativeRunGps,renderIntro}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean;nativeDriver?:NativeRunDriver;renderIntro?:(view:'start'|'routes'|'official')=>ReactNode}){
+export function RunPanelCore({userId,initialView,initialActivity='run',onClose,onSaved,onCreateCourseTraining,city='spb',transport,allowNative=true,allowExternalMap=true,nativeDriver=nativeRunGps,renderIntro,stageLayout=false}:RunPanelProps&{transport:RunPanelTransport;allowNative?:boolean;allowExternalMap?:boolean;nativeDriver?:NativeRunDriver;stageLayout?:boolean;renderIntro?:(view:'start'|'routes'|'official')=>ReactNode}){
   const {syncPersonalRuns,loadRunPage,loadRunTrack,loadCourseRanking}=transport;
   const [initialDraft]=useState(()=>readPendingRun(userId));
   const [history,setHistory]=useState(()=>readPersonalRuns(userId));
@@ -422,13 +422,13 @@ export function RunPanelCore({userId,initialView,initialActivity='run',onClose,o
     if(!ok&&!window.confirm('Черновик не удалось сохранить. Всё равно закрыть и потерять данные?'))return;
     stop();onClose();
   }
-  return <Modal variant="elite" isOpen onClose={close} title={`SB78 ${gpsBrand(activity)}`} subtitle={bike?'Персональная велоактивность':'Персональная беговая активность'}>
+  return <Modal variant="elite" isOpen portal={stageLayout} fullScreenOnMobile={stageLayout} onClose={close} title={`SB78 ${gpsBrand(activity)}`} subtitle={bike?'Персональная велоактивность':'Персональная беговая активность'}>
    <div className="sb-run-panel">
     {nativeRecovering&&<p role="status" className="sb-elite-muted text-xs">Проверяем сохранённый GPS-черновик Android…</p>}
     {restored&&<p role="status" className="sb-elite-card sb-run-draft-note">{bike?'Восстановили незавершённую велопрогулку.':'Восстановили незавершённую пробежку.'} GPS не включён — продолжите или сохраните результат.</p>}
     {mode==='ready'&&<>
       <div className="sb-elite-segments sb-gps-activity-switch" aria-label="Вид GPS-активности"><button type="button" aria-pressed={!bike} disabled={nativeRecovering} onClick={()=>changeActivity('run')}><Footprints size={17}/> Бег</button><button type="button" aria-pressed={bike} disabled={nativeRecovering} onClick={()=>changeActivity('bike')}><Bike size={19}/> Велопрогулка</button></div>
-      <div className={`sb-elite-segments ${bike?'':'sb-run-segments'}`}><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>{bike?'Поездка':'Пробежка'}</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button>{!bike&&city==='spb'&&<button type="button" aria-pressed={view==='official'} onClick={()=>setView('official')}>Трассы SB78</button>}</div>
+      <div className={`sb-elite-segments ${bike||city!=='spb'?'':'sb-run-segments'}`}><button type="button" aria-pressed={view==='start'} onClick={()=>setView('start')}>{bike?'Поездка':'Пробежка'}</button><button type="button" aria-pressed={view==='routes'} onClick={()=>setView('routes')}>Мои маршруты</button>{!bike&&city==='spb'&&<button type="button" aria-pressed={view==='official'} onClick={()=>setView('official')}>Трассы SB78</button>}</div>
       {renderIntro?.(view)}
       {view==='start'?<div className="sb-elite-card sb-run-intro">{bike?<Bike size={36}/>:<Footprints size={36}/>}<h3 className="sb-elite-heading">{official?official.name:route?'Повторить маршрут':bike?'Свободная велопрогулка':'Свободная пробежка'}</h3><p>{bike?'Время, дистанция и средняя скорость по GPS.':'Время, дистанция, средняя скорость и темп по GPS.'} {backgroundCapable?'На Android GPS может продолжаться при блокировке экрана через системное уведомление. Разрешите уведомления, чтобы использовать фон.':'Запись работает на открытом экране.'} Черновик остаётся на устройстве. Историю можно хранить только здесь или синхронизировать с аккаунтом.</p>{(route||official)&&<><Trace points={[]} target={official?coursePoints(official):route?.points}/><button type="button" className="sb-elite-card sb-run-history" onClick={()=>void chooseRoute()}>{bike?'Свободная велопрогулка':'Свободная пробежка'}</button></>}<button className="sb-elite-action" type="button" onClick={()=>void start()} disabled={nativeRecovering||nativeAction}><Play size={18}/> Начать запись GPS</button></div>:view==='routes'?<>
         <p className="sb-elite-muted text-sm">Повторяйте свои сохранённые GPS-треки. {bike?'Веломаршруты хранятся отдельно и не участвуют в беговом рейтинге.':'Личные маршруты не участвуют в рейтинге трасс SB78.'}</p>

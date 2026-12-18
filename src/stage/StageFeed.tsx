@@ -37,7 +37,7 @@ function FeedEvents({modules,onEvents}:{modules:RussianModules;onEvents:()=>void
  return <section className="sb-feed-events rounded-2xl border border-sky-500/25 bg-slate-900/80 p-3 shadow-lg space-y-2.5"><button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(x=>!x);setSelected(undefined);}} className="flex w-full items-center gap-2 text-left"><Ticket className="h-4 w-4 shrink-0 text-sky-400"/><span className="sb-feed-events-title min-w-0 flex-1"><strong>Спортивная афиша</strong><small>Санкт-Петербург · события и компания</small></span><span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300">{expanded&&loaded&&!error?visible.length:'—'}</span><ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${expanded?'rotate-180':''}`}/></button>{expanded&&(selected?<StageCityDirectory key={selected} modules={modules} city="spb" kind="event" initialId={selected} onClose={()=>{setSelected(undefined);setRevision(x=>x+1);}}/>:<><div className="flex items-center gap-2 overflow-x-auto no-scrollbar text-[11px] font-bold">{([7,30] as const).map(d=><button type="button" key={d} aria-pressed={days===d} onClick={()=>setDays(d)} className={`shrink-0 rounded-lg border px-2.5 py-1.5 ${days===d?'border-sky-400 bg-sky-400/15 text-sky-300':'border-slate-700 text-slate-400'}`}>{d} дней</button>)}{['Все','Хоккей','Футбол','Баскетбол','Волейбол','Медиалиги'].map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)} className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 ${filter===f?'bg-sky-400 text-slate-950':'border-slate-700 text-slate-300'}`}>{f}</button>)}</div><p className="text-[11px] text-slate-400">«Иду» — поиск компании; билет приобретается отдельно.</p>{error?<p role="alert">Не удалось загрузить афишу. <button onClick={()=>setRevision(x=>x+1)}>Повторить</button></p>:!loaded?<p role="status">Загружаем события…</p>:visible.length?<div className="grid gap-3 sm:grid-cols-2">{visible.slice(0,6).map((item,index)=><StageEventCard key={item.id} item={item} modules={modules} index={index} onOpen={()=>setSelected(item.id)}/>)}</div>:<p className="text-center text-xs text-slate-400">На выбранный период событий пока нет.</p>}<button className="sb-profile-outline w-full" onClick={onEvents}>Вся спортивная афиша</button></>)}</section>;
 }
 function present(p:Post,thread:Thread|null):FeedPost{return {...p,authorAvatar:'',authorPlan:p.authorPlan==='premium'?'premium':undefined,comments:(thread?.postId===p.id?[...thread.comments].reverse():p.comments).map(c=>({...c,authorAvatar:''}))};}
-export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}:{modules:RussianModules;account:RussianAccount;premium:boolean;onProfile:()=>void;onPremium:()=>void;onEvents:()=>void}){
+export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}:{modules:RussianModules;account:RussianAccount;premium:boolean|null;onProfile:()=>void;onPremium:()=>void;onEvents:()=>void}){
  const [posts,setPosts]=useState<Post[]>([]),[cursor,setCursor]=useState<string|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[clock,setClock]=useState(Date.now()),[comment,setComment]=useState(''),[commentFor,setCommentFor]=useState(''),[verified,setVerified]=useState<boolean|null>(null),[sports,setSports]=useState<string[]>([]),[avatar,setAvatar]=useState(''),[compose,setCompose]=useState<false|'text'|'media'>(false),[gate,setGate]=useState(false);
  const [thread,setThread]=useState<Thread|null>(null);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
@@ -50,11 +50,34 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
  },[modules]);
  async function readThread(id:string,s:AbortSignal,more=false){const r=await modules.social.feedComments(id,more&&thread?.postId===id?thread.nextCursor:null,s);if(s.aborted)return;setThread(old=>more&&old?.postId===id?{...r,comments:[...new Map([...old.comments,...r.comments].map(c=>[c.id,c])).values()]}:r);}
  function toggleThread(p:Post){if(busy||lock.current)return;setComment('');setThread(null);if(commentFor===p.id){setCommentFor('');return;}setCommentFor(p.id);if(p.summary)void act(s=>readThread(p.id,s));}
- const canPublish=premium&&verified===true;
- function open(mode:'text'|'media'){if(busy)return;if(canPublish)setCompose(mode);else setGate(true);}
+ const canPublish=premium===true&&verified===true;
+ const [checking,setChecking]=useState(false);
+ const [accessError,setAccessError]=useState('');
+ const [checkedPremium,setCheckedPremium]=useState<boolean|null>(null);
+ const accessBusy=useRef(false),gateOpen=useRef(false);
+ const accessPremium=premium??checkedPremium;
+ async function checkAccess(mode:'text'|'media'){
+  const c=life.current;
+  if(!c||accessBusy.current)return;
+  accessBusy.current=true;setChecking(true);setAccessError('');
+  try{
+   const [profile,plan]=await Promise.all([modules.social.profile(c.signal),modules.economy.premium(c.signal)]);
+   if(c.signal.aborted)return;
+   const confirmed=(profile as Record<string,unknown>).isVerified===true;
+   setVerified(confirmed);setCheckedPremium(plan.active);
+   if(gateOpen.current&&confirmed&&plan.active){setGate(false);setCompose(mode);}
+  }catch{if(!c.signal.aborted)setAccessError('Не удалось проверить доступ. Проверьте соединение и повторите попытку.');}
+  finally{accessBusy.current=false;if(!c.signal.aborted)setChecking(false);}
+ }
+ const [intent,setIntent]=useState<'text'|'media'>('text');
+ function open(mode:'text'|'media'){
+  if(canPublish){setCompose(mode);return;}
+  gateOpen.current=true;setIntent(mode);setGate(true);setAccessError('');
+  if(verified===null||premium===null)void checkAccess(mode);
+ }
  const replace=(p:Post)=>setPosts(old=>old.map(x=>x.id===p.id?p:x));
  async function publish(d:FeedComposition,s:AbortSignal){
-  if(!canPublish||s.aborted)throw Error('Проверьте доступ к публикациям.');
+  if(!(canPublish||checkedPremium===true&&verified===true)||s.aborted)throw Error('Проверьте доступ к публикациям.');
   const payload={content:d.text,sportTag:d.sport==='Общее'?'':d.sport,confirmed:true};
   const p=d.mediaUrl?d.mediaType==='video'?await modules.social.createVideoPost({...payload,mediaAssetId:d.mediaUrl},s):await modules.social.createImagePost({...payload,mediaAssetId:d.mediaUrl},s):await modules.social.createPost(payload.content,payload.sportTag,true,s);
   if(!s.aborted){setPosts(old=>[p,...old.filter(x=>x.id!==p.id)]);setLoaded(true);setNotice('Публикация добавлена.');}
@@ -65,7 +88,15 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
  {error&&<p role="alert">{error} При неопределённом результате обновите ленту перед повтором.</p>}{notice&&<p role="status">{notice}</p>}{busy&&!loaded&&<p role="status" className="sb-feed-status">Загружаем ленту…</p>}{loaded&&!error&&!visible.length&&!cursor&&<EliteFeedEmpty/>}
  {visible.map(p=><PostCard key={p.id} post={present(p,thread)} reactionCount={p.likesCount} commentsPending={commentFor===p.id&&p.summary&&thread?.postId!==p.id&&busy} onMoreComments={commentFor===p.id&&p.summary&&(thread?.postId!==p.id||thread.nextCursor)?()=>void act(s=>readThread(p.id,s,thread?.postId===p.id)):undefined} moreCommentsLabel={thread?.postId===p.id?'Ранее':'Загрузить комментарии'} currentUserId={account.uid} currentUserAvatar={avatar} localOnly busy={busy||!!compose} privateMedia={p.mediaAssetId?<Asset modules={modules} id={p.mediaAssetId} video={p.mediaType==='video'} expiresAt={p.expiresAt}/>:undefined} isCommentsOpen={commentFor===p.id} commentDraft={commentFor===p.id?comment:''} commentMaxLength={500} onToggleLike={()=>void act(async s=>{const r=await modules.social.toggleLike(p.id,s);if(!s.aborted)replace(r.post);})} onToggleComments={()=>toggleThread(p)} onShare={x=>void share(x)} onCommentDraftChange={setComment} onSendComment={()=>{if(!comment.trim()||!window.confirm('Опубликовать комментарий до истечения срока поста?'))return;void act(async s=>{const r=await modules.social.comment(p.id,comment,true,s);if(!s.aborted){replace(r.post);setComment('');if(r.post.summary){setThread(old=>old?.postId===p.id?{...old,comments:[r.comment,...old.comments.filter(c=>c.id!==r.comment.id)]}:old);if(thread?.postId!==p.id){try{await readThread(p.id,s);}catch{if(!s.aborted)setNotice('Комментарий опубликован. Откройте обсуждение повторно для обновления.');}}}}});}} onRemove={p.authorId===account.uid?()=>{if(window.confirm('Удалить публикацию?'))void act(async s=>{await modules.social.removePost(p.id,s);if(!s.aborted)setPosts(old=>old.filter(x=>x.id!==p.id));});}:undefined}/>)}
  {cursor&&<button disabled={busy} onClick={()=>void act(s=>load(s,true))}>Ещё публикации</button>}
- {gate&&<Modal variant="elite" isOpen onClose={()=>setGate(false)} title="Публикации SportBuddy78"><p>Для публикаций необходимы активный Premium и верифицированный профиль. Просмотр, реакции и комментарии доступны по действующим правилам.</p>{!premium&&<button onClick={()=>{setGate(false);onPremium();}}>Premium</button>}{verified!==true&&<button onClick={()=>{setGate(false);onProfile();}}>Мой профиль</button>}</Modal>}
+ {gate&&<Modal portal variant="elite" isOpen onClose={()=>{gateOpen.current=false;setGate(false);}} title="Публикации SportBuddy78">
+   <div className="stage-feed-access">
+    {checking?<p role="status">Проверяем доступ к публикациям…</p>:accessError?<p role="alert">{accessError}</p>:<>
+     {accessPremium===false&&<><p>Чтобы публиковать записи, подключите Premium.</p><button className="sb-elite-action" onClick={()=>{setGate(false);onPremium();}}>Premium</button></>}
+     {verified===false&&<><p>Для публикации фото, видео и записей нужно подтвердить профиль.</p><button className="sb-profile-outline" onClick={()=>{setGate(false);onProfile();}}>Мой профиль</button></>}
+    </>}
+    {!checking&&<button type="button" onClick={()=>void checkAccess(intent)}>Проверить доступ</button>}
+   </div>
+ </Modal>}
  {compose&&<FeedComposerView name={account.name} avatar={avatar} sports={sports} stage intro={<StageGuide id="feed"/>} initialMedia={compose==='media'} onClose={()=>setCompose(false)} upload={async(f,type,s)=>type==='video'?(await modules.images.uploadVideo(f,s)).id:(await modules.images.upload(f,'feed-image',s)).id} onPublish={publish}/>}
  </section>;
 }

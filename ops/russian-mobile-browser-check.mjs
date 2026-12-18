@@ -193,6 +193,8 @@ try{
    await page.locator('.sb-feed-composer-main').click();
    const gate=page.getByRole('dialog',{name:'Публикации SportBuddy78'});
    await gate.waitFor();assert.equal(created,0);
+   await page.waitForFunction(()=>{const el=document.querySelector('[role=dialog]');if(!el)return false;const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&r.width>innerWidth*.8&&el.contains(document.elementFromPoint(innerWidth/2,innerHeight/2));});
+   await check('feed-access');
    await gate.getByRole('button',{name:'Закрыть',exact:true}).click();
    await gate.waitFor({state:'hidden'});
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
@@ -518,6 +520,38 @@ try{
    await page.getByRole('button',{name:'Уведомления',exact:true}).first().click();
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
+   await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).click();
+   const picker=page.getByRole('dialog',{name:'Выберите город'});
+   await picker.getByRole('button',{name:'Санкт-Петербург',exact:true}).click();
+   await picker.getByRole('button',{name:'Сохранить город'}).click();
+   await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).waitFor();
+   assert.equal(profile.cityId,'spb');assert.equal(profile.districtId,'');
+   await page.getByRole('button',{name:/Начать пробежку/}).first().click();
+   const run=page.locator('.sb-run-panel');
+   await run.getByRole('button',{name:'Трассы SB78'}).waitFor();
+   async function runLayout(label){
+    await page.waitForFunction(()=>{
+     const panel=document.querySelector('.sb-run-panel'),head=document.querySelector('.sb-stage-modal-header');
+     if(!panel||!head)return false;
+     const r=panel.getBoundingClientRect(),h=head.getBoundingClientRect();
+     return h.top>=-1&&h.bottom<=r.top+1&&r.width>=innerWidth*.85&&r.left>=0&&r.right<=innerWidth+1&&panel.scrollWidth<=panel.clientWidth+2;
+    });
+    await check(label);
+   }
+   await runLayout('run-start');
+   await run.getByRole('button',{name:'Мои маршруты',exact:true}).click();
+   await runLayout('run-routes');
+   await run.getByRole('button',{name:'Велопрогулка',exact:true}).click();
+   await run.getByRole('button',{name:'Поездка',exact:true}).click();
+   await runLayout('bike-start');
+   await page.locator('.sb-stage-modal-header').getByRole('button',{name:'Закрыть'}).click();
+   await run.waitFor({state:'detached'});
+   await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
+   await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
+   await picker.getByRole('button',{name:'Сохранить город'}).click();
+   await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).waitFor();
+   assert.equal(profile.cityId,'khb');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}

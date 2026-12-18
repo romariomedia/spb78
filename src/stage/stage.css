@@ -191,3 +191,46 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-guide.is-expanded .stage-guide-toggle{background:rgba(var(--sb-accent-glow,16,185,129),.11);border:1px solid rgba(var(--sb-accent-glow,16,185,129),.23);margin-left:30px}
 .stage-guide .stage-guide-toggle:focus-visible{outline:2px solid var(--sb-accent,#34d399);outline-offset:2px}
 @media(max-width:360px){.stage-guide.is-expanded{padding:11px}.stage-guide-copy{gap:8px}.stage-guide.is-expanded .stage-guide-toggle{margin-left:28px}}
+
+/* The isolated WebView build cannot depend on utility classes in the public app. */
+.sb-stage-modal-overlay{background:rgb(2 6 14 / .78);padding:10px;}
+.sb-stage-modal-overlay>div:first-child:not([role=dialog]){position:absolute;inset:0;}
+.sb-stage-modal-overlay>[role=dialog]{max-height:92vh;max-height:92dvh;border:1px solid var(--line);border-radius:22px;background:var(--bg);color:var(--sb-elite-ink);}
+.sb-stage-modal-header{border-bottom:1px solid var(--line);}
+.sb-stage-modal-header h3{font-size:18px;font-weight:800;}
+.sb-stage-modal-header p{font-size:12px;color:var(--sb-elite-muted);}
+.sb-stage-modal-overlay .sb-stage-modal-body{overscroll-behavior:contain;overflow-y:auto;}
+.sb-stage-modal-overlay .sb-run-panel{min-width:0;width:100%;margin:auto;max-width:640px;overflow-wrap:anywhere;}
+.sb-run-panel .sb-elite-segments button{min-width:0;padding:7px 3px;min-height:44px;font-size:12px;line-height:1.25;}
+.sb-run-panel .sb-elite-segments button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 10%,var(--surface));border-color:var(--accent);}
+.sb-run-panel .sb-run-intro{display:flex;flex-direction:column;align-items:center;padding:16px;}
+.sb-run-panel .sb-run-intro h3{font-size:clamp(20px,6vw,25px);}
+.sb-run-panel .sb-run-intro p{line-height:1.5;}
+.sb-run-panel .sb-run-intro .sb-elite-action{width:100%;}
+.sb-run-panel .sb-run-history{display:flex;min-width:0;}
+.sb-run-panel .sb-run-score-grid{display:flex;flex-direction:column;}
+.stage-run-entry{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.stage-run-entry h2,.stage-run-entry button:nth-child(3){grid-column:1/-1;}
+.stage-run-entry button:nth-child(3){grid-row:3;}
+.stage-run-entry button{padding:10px 4px;line-height:1.35;font-size:13px;font-weight:750;}
+.stage-run-entry button:nth-child(2){background:var(--accent);color:#101509;}
+.stage-header .stage-city-trigger{background:transparent;border:0;padding:0;min-height:44px;justify-content:flex-start;max-width:100%;font-size:12px;}
+.stage-city-trigger svg{flex:none;color:var(--accent);}
+.stage-city-picker,.stage-feed-access{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;padding:4px;}
+.stage-city-picker button,.stage-feed-access button{display:flex;align-items:center;gap:8px;justify-content:center;min-height:48px;}
+.stage-city-picker [aria-pressed]{justify-content:flex-start;}
+.stage-city-picker [aria-pressed=true]{color:var(--accent);border-color:var(--accent);}
+.stage-city-picker button svg:last-child:not(:first-child){margin-left:auto;}
+.stage-city-picker p,.stage-feed-access p{font-size:14px;line-height:1.55;}
+.stage-save-error,.stage-city-picker [role=alert]{color:#ff9090;}
+.sb-feed-composer-modal{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+.sb-feed-composer-modal .flex-wrap{flex-wrap:wrap;}
+.sb-feed-composer-modal textarea,.sb-feed-composer-modal select{width:100%;min-width:0;}
+.sb-feed-composer-modal img,.sb-feed-composer-modal video{max-width:100%;max-height:36vh;object-fit:contain;}
+.sb-feed-composer-modal>div:first-of-type img{width:40px;height:40px;border-radius:50%;object-fit:cover;}
+.sb-feed-composer-modal label input[type=checkbox]{flex-shrink:0;width:22px;height:22px;}
+@media(max-width:640px){
+ .sb-stage-modal-overlay.sb-stage-modal-fullscreen{padding:0;}
+ .sb-stage-modal-overlay.sb-stage-modal-fullscreen>[role=dialog]{height:100vh;max-height:100vh;height:100dvh;max-height:100dvh;border-radius:0;border:0;}
+ .sb-stage-modal-fullscreen .sb-stage-modal-body:has(.stage-portfolio-viewer){overflow:hidden;}
+}
