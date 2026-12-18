@@ -1,3 +1,4 @@
+import {createTrainingIntegrityAdmin} from './russian-training-integrity.js';
 import {insertBoxNotice,scheduleBoxNotices,listBoxNotices,readBoxNotice} from './russian-box-notifications.js';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {BETA_END,hasPremiumAccess} from '../shared/access-policy.js';
@@ -179,7 +180,10 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
  if(!pool||typeof requireAdmin!=='function')throw fail('ADMIN_CONFIG_REQUIRED',503);
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  async function audit(db,email,action,id,payload){await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),email,action,'rewards',id,JSON.stringify(payload)]);}
+ const integrity=createTrainingIntegrityAdmin({pool,requireAdmin,now});
  return Object.freeze({
+  listTrainingIntegrity:integrity.list,
+  reviewTrainingIntegrity:integrity.review,
   async analytics(token,{days=30,partnerOwnerId=null}={}){
    await authorize(token);
    if(!analyticsDays(days)||partnerOwnerId!==null&&!uidOk(partnerOwnerId))throw fail('ADMIN_INVALID_INPUT');

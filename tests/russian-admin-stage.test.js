@@ -15,7 +15,8 @@ test('admin stage is isolated, validates bearer session and strips OTP secrets',
   list:async(value,input)=>{await auth.requireAdmin(value);calls.push(['list',input.status]);return {requests:[],nextCursor:null};},
   review:async(value,input)=>{await auth.requireAdmin(value);calls.push(['review',input.operation]);return {ok:true};}
  };
- const app=createRussianAdminStageApp({auth,verification,stageKey:key});
+ const rewards={listTrainingIntegrity:async(value,input)=>{await auth.requireAdmin(value);calls.push(['integrity',input.filter]);return {items:[],nextCursor:null};},reviewTrainingIntegrity:async(value,input)=>{await auth.requireAdmin(value);calls.push(['integrity-review',input.outcome]);return {changed:true};}};
+ const app=createRussianAdminStageApp({auth,verification,rewards,stageKey:key});
  const server=app.listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));t.after(()=>new Promise(r=>server.close(r)));
  const request=(path,{body,headers={}}={})=>fetch('http://127.0.0.1:'+server.address().port+path,{method:body?'POST':'GET',headers:{'x-sb78-admin-stage-key':key,...(body?{'content-type':'application/json'}:{}),...headers},...(body?{body:JSON.stringify(body)}:{})});
  const bearer={authorization:'Bearer '+token};
@@ -29,6 +30,7 @@ test('admin stage is isolated, validates bearer session and strips OTP secrets',
   assert.equal((await request(path,{body:{sessionId:token,authorized:true}})).status,401);
   assert.equal((await request(path,{body:{},headers:{authorization:'Bearer '+'c'.repeat(64)}})).status,401);
  }
+ for(const path of ['/rewards/integrity/list','/rewards/integrity/review'])assert.equal((await request(path,{body:{sessionId:token}})).status,401);
  assert.deepEqual(calls,[]);
  assert.deepEqual(await (await request('/auth/session',{headers:bearer})).json(),{authorized:true,email,expiresAt:'expiry'});
  assert.equal((await request('/verification/list',{body:{status:'pending'},headers:bearer})).status,200);

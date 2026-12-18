@@ -1,4 +1,5 @@
 import {createHash,randomUUID} from 'node:crypto';
+import {recordTrainingSignal,inspectTrainingCredit} from './russian-training-integrity.js';
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
@@ -91,7 +92,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
  },
  async checkin(uid,{trainingId,lat,lng}={}){
   if(!idOk(trainingId)||!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180)throw fail('TRAINING_INVALID_COORDINATES');
-  return tx(pool,async db=>{
+  const result=await tx(pool,async db=>{
    const r=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1 FOR UPDATE',[trainingId])).rows[0];
    if(!r)throw fail('TRAINING_NOT_FOUND',404);
    // Serialize all check-ins by one account, including simultaneous requests
@@ -110,10 +111,17 @@ export function createRussianTrainingService({pool,now=Date.now}){
    // A conservative impossibility check, not a judgment about the athlete.
    // Do not ingest a personal location history or infer an exact travel route.
    const recent=(await db.query("SELECT t.latitude,t.longitude FROM sb78.training_members m JOIN sb78.trainings t ON t.id=m.training_id WHERE m.user_id=$1 AND m.training_id<>$2 AND m.checked_in_at BETWEEN $3 AND $4 AND t.latitude IS NOT NULL AND t.longitude IS NOT NULL",[uid,trainingId,new Date(at-60*MINUTE),new Date(at)])).rows;
-   if(recent.some(x=>distanceBetween(venueLat,venueLng,Number(x.latitude),Number(x.longitude))>100000))throw fail('TRAINING_LOCATION_CONFLICT',409);
+   const conflicts=recent.filter(x=>distanceBetween(venueLat,venueLng,Number(x.latitude),Number(x.longitude))>100000).length;
+   if(conflicts){
+    // Commit just the deduplicated diagnostic signal, then reject attendance.
+    await recordTrainingSignal(db,{uid,trainingId,kind:'location_conflict',at,count:Math.min(conflicts,100)});
+    return null;
+   }
    await db.query('UPDATE sb78.training_members SET checked_in_at=$3 WHERE training_id=$1 AND user_id=$2',[trainingId,uid,new Date(at)]);
    return {checkIn:{trainingId,userId:uid,timestamp:at,verified:true,distanceMeters},distanceMeters};
   });
+  if(!result)throw fail('TRAINING_LOCATION_CONFLICT',409);
+  return result;
  },
  async complete(uid,{trainingId}={}){
   if(!idOk(trainingId))throw fail('TRAINING_INVALID_REQUEST');
@@ -290,6 +298,7 @@ export function createRussianTrainingService({pool,now=Date.now}){
    const progress=p.medalProgress||{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null};
    patch.medalProgress={...progress,cycleWorkouts:Number(progress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};
    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
+   await inspectTrainingCredit(db,{uid,trainingId,at});
    return {total,credit};
   });
  },

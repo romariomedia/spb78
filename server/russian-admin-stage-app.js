@@ -123,6 +123,8 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/business/mutate',async(req,res)=>res.json(await business.mutate(tokenFrom(req),req.body)));
  }
  if(rewards){
+  app.post('/rewards/integrity/list',async(req,res)=>res.json(await rewards.listTrainingIntegrity(tokenFrom(req),req.body)));
+  app.post('/rewards/integrity/review',async(req,res)=>res.json(await rewards.reviewTrainingIntegrity(tokenFrom(req),req.body)));
   app.post('/rewards/partner-quality/list',async(req,res)=>res.json(await rewards.listPartnerQuality(tokenFrom(req),req.body)));
   app.post('/rewards/partner-quality/update',async(req,res)=>res.json(await rewards.setPartnerControl(tokenFrom(req),req.body)));
   app.post('/rewards/analytics',async(req,res)=>res.json(await rewards.analytics(tokenFrom(req),req.body)));

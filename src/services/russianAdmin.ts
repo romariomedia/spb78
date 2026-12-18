@@ -30,6 +30,17 @@ export type ClaimType='all'|'rank'|'achievement'|'trainer';
 export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type FulfillmentRow={id:string;userId:string;tier:number;title:string;provider:string|null;validUntil:string|null;claimedAt:string;fulfillment:BoxFulfillment};
 export type StockStatus='available'|'claimed'|'withdrawn'|'unreviewed'|'expired'|'partner_hold';
+export type TrainingIntegrityKind='location_conflict'|'repeated_solo'|'repeated_pair';
+export type TrainingIntegrityOutcome='cleared'|'follow_up';
+export type TrainingIntegrityFilter='pending'|'reviewed'|'all';
+export type TrainingIntegrityRow={id:string;userId:string;trainingId:string;kind:TrainingIntegrityKind;evidenceCount:number;occurredAt:string;reviewedAt:string|null;outcome:TrainingIntegrityOutcome|null};
+function parseTrainingIntegrity(value:unknown):TrainingIntegrityRow{
+ const r=obj(value),kind=r.kind,outcome=r.outcome;
+ if(kind!=='location_conflict'&&kind!=='repeated_solo'&&kind!=='repeated_pair'||outcome!==null&&outcome!=='cleared'&&outcome!=='follow_up')throw invalid();
+ const occurredAt=date(r.occurredAt),reviewedAt=r.reviewedAt===null?null:date(r.reviewedAt);
+ if((reviewedAt===null)!==(outcome===null)||reviewedAt!==null&&Date.parse(reviewedAt)<Date.parse(occurredAt))throw invalid();
+ return {id:uuid(r.id),userId:id(r.userId,128),trainingId:id(r.trainingId,180),kind,evidenceCount:integer(r.evidenceCount,kind==='location_conflict'?1:5,100),occurredAt,reviewedAt,outcome};
+}
 export type PartnerQualityFilter='all'|'attention'|'paused';
 export type PartnerControl={partnerOwnerId:string;paused:boolean;revision:number;reason:string|null;changedAt:string|null};
 export type PartnerQualityRow=PartnerControl&{provider:string|null;issued30:number;received30:number;openReports:number;refused:number;mismatch:number;expiredPending:number;available:number;held:number};
@@ -486,6 +497,22 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const fulfillment=parseBoxFulfillment(r.fulfillment);
    if(r.id!==input.id||fulfillment.actor!=='admin'||fulfillment.revision!==input.revision+1||fulfillment.status!==(input.action==='resolved'?'awaiting':'received')||fulfillment.message!==message)throw invalid();
    return {id:input.id,fulfillment,changed:bool(r.changed)};
+  },
+  async listTrainingIntegrity(filter:TrainingIntegrityFilter,cursor:string|null,signal?:AbortSignal){
+   if(!['pending','reviewed','all'].includes(filter))throw invalid();
+   const r=await admin('/rewards/integrity/list',{filter,cursor:cursor===null?null:uuid(cursor)},signal);
+   if(!Array.isArray(r.items)||r.items.length>25)throw invalid();
+   const items=r.items.map(parseTrainingIntegrity);
+   if(items.some(x=>filter==='pending'&&x.outcome!==null||filter==='reviewed'&&x.outcome===null))throw invalid();
+   const nextCursor=r.nextCursor===null?null:uuid(r.nextCursor);
+   if(nextCursor!==null&&nextCursor!==items.at(-1)?.id)throw invalid();
+   return {items,nextCursor};
+  },
+  async reviewTrainingIntegrity(input:{id:string;outcome:TrainingIntegrityOutcome;confirmed:boolean},signal?:AbortSignal){
+   if(input.confirmed!==true||input.outcome!=='cleared'&&input.outcome!=='follow_up')throw invalid();
+   const r=await admin('/rewards/integrity/review',{id:uuid(input.id),outcome:input.outcome,confirmed:true},signal),row=parseTrainingIntegrity(r);
+   if(row.id!==input.id||row.outcome!==input.outcome)throw invalid();
+   return {...row,changed:bool(r.changed)};
   },
   async listPartnerQuality(filter:PartnerQualityFilter,cursor:string|null,signal?:AbortSignal){
    if(!['all','attention','paused'].includes(filter))throw invalid();

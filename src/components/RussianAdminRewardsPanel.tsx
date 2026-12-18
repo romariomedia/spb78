@@ -1,3 +1,4 @@
+import {TrainingIntegrityPanel} from './TrainingIntegrityPanel';
 import {BoxAnalyticsPanel} from './BoxAnalyticsPanel';
 import {useEffect,useRef,useState} from 'react';
 import {RussianAdminError,type RussianAdminClient,type RewardCategory,type StockItem,type StockStatus,type FulfillmentRow,type PartnerQualityRow,type PartnerQualityFilter,type VerificationStatus,type ClaimType,type VerificationRow,type ReviewOperation} from '../services/russianAdmin';
@@ -53,6 +54,7 @@ export function RussianAdminRewardsPanel({source,onExpired,onGuardChange}:Props)
    <div className="grid grid-cols-3 gap-2">{data.stock.map(x=><div key={x.tier} className="rounded-xl border border-slate-700 p-2"><strong>{x.tier} тренировок</strong><p className="text-sm">Проверено и доступно: {x.available} / {x.total}</p></div>)}</div>
    <button className="sb-profile-outline" disabled={busy||!!uncertain} onClick={()=>{if(window.confirm('Изменить доступность BOX?'))void act(async s=>{await source.setBoxEnabled(!data.enabled,s);return 'Настройка сохранена.';});}}>{data.enabled?'Отключить':'Разрешить'} BOX</button></div>}
   <div className="rounded-xl border border-slate-700 p-3"><BoxAnalyticsPanel mode="admin" source={source} revision={rev} onExpired={onExpired}/></div>
+  <TrainingIntegrityPanel source={source} revision={rev} onExpired={onExpired}/>
   <section className="rounded-xl border border-slate-700 p-3 space-y-3">
    <h3 className="font-bold text-lg">Контроль качества партнёров BOX</h3>
    <p className="text-sm text-slate-300">Проверяйте жалобы и просроченные неподтверждённые подарки. Это поводы для проверки, а не доказательства нарушения. Новые выдачи приостанавливаются только по решению администратора; право на уже выданный подарок сохраняется.</p>

@@ -33,6 +33,29 @@ try{
   await trainingService.credit(a,{trainingId,source:'organizer-completion'});
   if(i<7)await trainingService.credit(b,{trainingId,source:'participant-completion'});
  }
+ // Repeated training patterns are signals only: they neither revoke grants
+ // nor change the user's Premium/BOX state. No direct user API exposes them.
+ await assert.rejects(admin.listTrainingIntegrity('user'),{code:'ADMIN_ACCESS_DENIED'});
+ const signals=(await admin.listTrainingIntegrity('fixture')).items;
+ assert.ok(signals.some(x=>x.userId===a&&x.kind==='repeated_solo'));
+ assert.ok(signals.some(x=>x.userId===b&&x.kind==='repeated_pair'));
+ const pairSignal=signals.find(x=>x.userId===a&&x.kind==='repeated_pair');
+ assert.ok(pairSignal);
+ assert.equal(pairSignal.evidenceCount,5);
+ assert.equal(pairSignal.outcome,null);
+ assert.ok(!JSON.stringify(signals).includes('latitude')&&!JSON.stringify(signals).includes('claim_code'));
+ await assert.rejects(admin.reviewTrainingIntegrity('user',{id:pairSignal.id,outcome:'cleared',confirmed:true}),{code:'ADMIN_ACCESS_DENIED'});
+ await assert.rejects(admin.reviewTrainingIntegrity('fixture',{id:pairSignal.id,outcome:'cleared',confirmed:false}),{code:'ADMIN_INVALID_INPUT'});
+ const review={id:pairSignal.id,outcome:'cleared',confirmed:true};
+ const reviewed=await Promise.all([admin.reviewTrainingIntegrity('fixture',review),admin.reviewTrainingIntegrity('fixture',review)]);
+ assert.equal(reviewed.filter(x=>x.changed).length,1);
+ assert.equal((await admin.listTrainingIntegrity('fixture',{filter:'reviewed'})).items.find(x=>x.id===pairSignal.id).outcome,'cleared');
+ assert.ok(!(await admin.listTrainingIntegrity('fixture',{filter:'pending'})).items.some(x=>x.id===pairSignal.id));
+ await assert.rejects(admin.reviewTrainingIntegrity('fixture',{...review,outcome:'follow_up'}),{code:'ADMIN_INTEGRITY_CONFLICT'});
+ const retired=randomUUID(),fresh=randomUUID();
+ for(const [id,days] of [[retired,31],[fresh,1]])await pool.query("INSERT INTO sb78.training_integrity_signals(id,user_id,training_id,kind,signal_day,occurred_at,evidence_count) SELECT $1,$2,'synthetic-retention','location_conflict',((statement_timestamp()-$3::integer*interval '1 day') AT TIME ZONE 'UTC')::date,statement_timestamp()-$3::integer*interval '1 day',1",[id,c,days]);
+ await pool.query('SELECT sb78.purge_expired_training_integrity(500)');
+ assert.deepEqual((await pool.query('SELECT id FROM sb78.training_integrity_signals WHERE id=ANY($1::uuid[])',[[retired,fresh]])).rows,[{id:fresh}]);
  assert.equal((await rewards.state(a)).totalWorkouts,28);
  assert.equal((await rewards.state(b)).totalWorkouts,7);
  assert.equal((await rewards.state(c)).totalWorkouts,0);

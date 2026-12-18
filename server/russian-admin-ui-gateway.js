@@ -11,7 +11,7 @@ const posts=new Set([
  '/partners/campaign-images/list','/partners/campaign-images/cover','/partners/campaign-images/archive-status','/partners/campaign-images/confirm-archive','/partners/campaign-images/retirement-history','/partners/campaign-images/summary','/partners/campaign-images/preview',
  '/partners/campaign-videos/list','/partners/campaign-videos/select','/partners/campaign-videos/archive-status','/partners/campaign-videos/confirm-archive','/partners/campaign-videos/summary','/partners/campaign-videos/preview',
  '/places/list','/places/mutate','/events/list','/events/mutate','/catalog/photos/preview','/business/crm','/business/settings','/business/prices','/business/register','/business/mutate',
- '/rewards/partner-quality/list','/rewards/partner-quality/update','/rewards/analytics','/rewards/settings','/rewards/stock','/rewards/stock/list','/rewards/stock/withdraw','/rewards/fulfillment/list','/rewards/fulfillment/update','/rewards/promo','/premium/prices','/premium/grant'
+ '/rewards/integrity/list','/rewards/integrity/review','/rewards/partner-quality/list','/rewards/partner-quality/update','/rewards/analytics','/rewards/settings','/rewards/stock','/rewards/stock/list','/rewards/stock/withdraw','/rewards/fulfillment/list','/rewards/fulfillment/update','/rewards/promo','/premium/prices','/premium/grant'
 ]);
 const login=new Set(['/auth/request-otp','/auth/verify-otp']);
 const photoUpload=/^\/partners\/campaign-images\/upload\/[A-Za-z0-9_-]{1,180}$/;

@@ -162,6 +162,11 @@ try{
  const checkins=await Promise.allSettled([service.checkin(owner,{trainingId:west.id,lat:training.lat,lng:training.lng}),service.checkin(owner,{trainingId:conflict.id,lat:eastern.lat,lng:eastern.lng})]);
  assert.equal(checkins.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(checkins.find(x=>x.status==='rejected').reason.code,'TRAINING_LOCATION_CONFLICT');
+ const rejected=checkins[0].status==='rejected'?{id:west.id,lat:training.lat,lng:training.lng}:{id:conflict.id,lat:eastern.lat,lng:eastern.lng};
+ await deny(service.checkin(owner,{trainingId:rejected.id,lat:rejected.lat,lng:rejected.lng}),'TRAINING_LOCATION_CONFLICT');
+ const {rows:conflictSignals}=await pool.query("SELECT training_id,evidence_count FROM sb78.training_integrity_signals WHERE user_id=$1 AND kind='location_conflict'",[owner]);
+ assert.deepEqual(conflictSignals,[{training_id:rejected.id,evidence_count:1}]);
+ assert.equal((await pool.query('SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2',[rejected.id,owner])).rows[0].checked_in_at,null);
  clock=Date.parse('2026-12-14T21:00:00Z');
  await deny(service.complete(owner,{trainingId:west.id}),'TRAINING_CLOSED');
  await deny(service.complete(owner,{trainingId:east.id}),'TRAINING_NOT_STARTED');
