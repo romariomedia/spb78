@@ -46,7 +46,7 @@ export function RewardArtwork({kind,branded=false}:{kind:'box'|'tickets'|'premiu
  return <div className={'sb-reward-art sb-reward-art-'+kind} role="img" aria-label="Иллюстрация примера награды">{branded&&(kind==='box'||kind==='gear')&&<img src="/elite/s78-original.png" alt="Оригинальная эмблема S78"/>}</div>;
 }
 export function BoxExamples(){
- return <section className="sb-box-examples"><div><h3 className="sb-elite-heading">ПРИМЕРЫ НАГРАД</h3><p>Иллюстрации возможных форматов, не подтверждённые предложения партнёров.</p></div><div className="sb-box-example-grid">
- {([{kind:'tickets',label:'Спортивные билеты'},{kind:'premium',label:'Дни Premium',note:'За медальные циклы'},{kind:'gear',label:'Экипировка'},{kind:'discount',label:'Партнёрские скидки'},{kind:'certificate',label:'Сертификаты',note:'Пример формата'}] as const).map(item=><article key={item.kind}><RewardArtwork kind={item.kind} branded={item.kind==='gear'}/><strong>{item.label}</strong>{'note' in item&&<small>{item.note}</small>}</article>)}
+ return <section className="sb-box-examples"><div><h3 className="sb-elite-heading">НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ</h3><p>Цель BOX — ценить вашу активность. Только согласованные подарки, понятные условия и скидки, которыми могут воспользоваться действующие клиенты, а не только новички. Ниже — примеры форматов, не подтверждённые предложения партнёров.</p></div><div className="sb-box-example-grid">
+ {([{kind:'tickets',label:'Спортивные билеты'},{kind:'premium',label:'Дни Premium',note:'Подарочные дни подписки'},{kind:'gear',label:'Экипировка'},{kind:'discount',label:'Партнёрские скидки',note:'Не только на первый заказ'},{kind:'certificate',label:'Сертификаты',note:'Пример формата'}] as const).map(item=><article key={item.kind}><RewardArtwork kind={item.kind} branded={item.kind==='gear'}/><strong>{item.label}</strong>{'note' in item&&<small>{item.note}</small>}</article>)}
  </div></section>;
 }

@@ -5,6 +5,9 @@ const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
+// New stock is eligible only after a recorded quality review and while claimable.
+const available="s.consumed_at IS NULL AND s.quality_verified_at IS NOT NULL AND (s.category='premium' OR s.redeem_until>$2) AND NOT EXISTS(SELECT 1 FROM sb78.box_claims c WHERE c.stock_id=s.id)";
+const isoDate=v=>{if(typeof v!=='string')return null;const t=Date.parse(v);return Number.isFinite(t)&&new Date(t).toISOString()===v?new Date(t):null;};
 const codeFor=prefix=>prefix+'-'+randomBytes(12).toString('hex').toUpperCase();
 const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
 async function user(db,uid,lock=false){
@@ -18,9 +21,9 @@ async function config(db,lock=false){
  if(!r)throw fail('SOCIAL_NOT_CONFIGURED',503);return r.box_enabled;
 }
 const promoView=r=>({code:r.code,days:r.days,source:r.source,title:r.title,createdAt:r.created_at,usedAt:r.redeemed_at});
-const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),...(r.promo_code?{promoCode:r.promo_code}:{})});
+const rewardView=r=>({id:r.stock_id,category:r.category,title:r.title,description:r.description,location:r.location,code:r.claim_code,dateEarned:new Date(r.claimed_at).toISOString(),...(r.quality_verified_at?{provider:r.provider,redemptionInstructions:r.redemption_instructions,validUntil:r.redeem_until?new Date(r.redeem_until).toISOString():undefined}:{}),...(r.promo_code?{promoCode:r.promo_code}:{})});
 async function inventory(db,uid){
- const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
+ const {rows}=await db.query('SELECT c.*,s.category,s.title,s.description,s.location,s.claim_code,s.quality_verified_at,s.provider,s.redemption_instructions,s.redeem_until FROM sb78.box_claims c JOIN sb78.box_stock s ON s.id=c.stock_id WHERE c.user_id=$1 ORDER BY c.claimed_at DESC,c.tier',[uid]);
  return {claimedBoxTiers:rows.map(r=>r.tier),rewardItems:rows.map(rewardView)};
 }
 export function createRussianRewards({pool,sportId,now=Date.now}={}){
@@ -53,7 +56,9 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
   },
   async state(uid){
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
-   return {...await inventory(pool,uid),totalWorkouts:Number(u.raw_profile?.totalWorkouts||0),boxEnabled:boxEnabled&&at>=BETA_END,launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   const enabled=boxEnabled&&at>=BETA_END;
+   const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replace('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
+   return {...await inventory(pool,uid),totalWorkouts:Number(u.raw_profile?.totalWorkouts||0),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async open(uid,{tierIndex}={}){
    if(!Number.isInteger(tierIndex)||!tiers[tierIndex])throw fail('SOCIAL_INVALID_INPUT');
@@ -68,7 +73,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     const workouts=Number(u.raw_profile?.totalWorkouts||0);
     if(!Number.isSafeInteger(workouts)||workouts<tier)throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
     // Row locks serialize claims; SKIP LOCKED avoids double allocating a physical reward.
-    const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND s.consumed_at IS NULL AND NOT EXISTS(SELECT 1 FROM sb78.box_claims c WHERE c.stock_id=s.id) ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier]);
+    const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND '+available+' ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier,new Date(now())]);
     if(!s)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     let promo=null;
     if(s.category==='premium'){
@@ -92,20 +97,26 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
  return Object.freeze({
   async state(token){
    await authorize(token);
-   const {rows}=await pool.query("SELECT tier,count(*)::int AS total,count(*) FILTER(WHERE consumed_at IS NULL)::int AS available FROM sb78.box_stock GROUP BY tier ORDER BY tier");
+   const {rows}=await pool.query('SELECT s.tier,count(*)::int AS total,count(*) FILTER(WHERE '+available.replace('$2','$1')+')::int AS available FROM sb78.box_stock s GROUP BY s.tier ORDER BY s.tier',[new Date(now())]);
    return {enabled:await config(pool),launchAt:new Date(BETA_END).toISOString(),stock:tiers.map(tier=>{const r=rows.find(x=>x.tier===tier);return {tier,total:r?.total??0,available:r?.available??0};})};
   },
   async setEnabled(token,{enabled}={}){const email=await authorize(token);if(typeof enabled!=='boolean')throw fail('ADMIN_INVALID_INPUT');return tx(pool,async db=>{await db.query("UPDATE sb78.reward_settings SET box_enabled=$1 WHERE id='main'",[enabled]);await audit(db,email,'box.settings','main',{enabled});return {enabled};});},
   async addStock(token,input={}){
    const email=await authorize(token),{id,tier,category,premiumDays}=input;
    const title=clean(input.title,160),description=clean(input.description,600),location=clean(input.location,160);
-   if(!uuid(id)||!tiers.includes(tier)||!categories.includes(category)||!title||!description||!location||(category==='premium'?(!Number.isInteger(premiumDays)||premiumDays<1||premiumDays>365):premiumDays!=null)||input.confirmedAvailable!==true)throw fail('ADMIN_INVALID_INPUT');
+   const provider=category==='premium'?'SportBuddy78':clean(input.provider,160);
+   const instructions=category==='premium'?'Активируйте именной промокод в разделе «Промокоды и подарочные дни».':clean(input.redemptionInstructions,600);
+   const validUntil=category==='premium'?null:isoDate(input.validUntil);
+   if(!uuid(id)||!tiers.includes(tier)||!categories.includes(category)||!title||!description||!location||!provider||!instructions||(category==='premium'?(!Number.isInteger(premiumDays)||premiumDays<1||premiumDays>365||input.validUntil!=null):premiumDays!=null||!validUntil)||input.confirmedAvailable!==true||input.confirmedExistingCustomers!==true||input.confirmedTerms!==true)throw fail('ADMIN_INVALID_INPUT');
    return tx(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['box-stock:'+id]);
     const {rows:[old]}=await db.query('SELECT * FROM sb78.box_stock WHERE id=$1',[id]);
-    if(old){if(old.tier!==tier||old.category!==category||old.title!==title||old.description!==description||old.location!==location||old.premium_days!==(premiumDays??null))throw fail('ADMIN_REWARD_CONFLICT',409);return {id,created:false};}
-    await db.query('INSERT INTO sb78.box_stock(id,tier,category,title,description,location,premium_days,claim_code,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)',[id,tier,category,title,description,location,premiumDays??null,codeFor('CLAIM'),new Date(now())]);
-    await audit(db,email,'box.stock.add',id,{tier,category,title,premiumDays:premiumDays??null});return {id,created:true};
+    if(old){if(!old.quality_verified_at||old.tier!==tier||old.category!==category||old.title!==title||old.description!==description||old.location!==location||old.premium_days!==(premiumDays??null)||old.provider!==provider||old.redemption_instructions!==instructions||(old.redeem_until?.toISOString()??null)!==(validUntil?.toISOString()??null))throw fail('ADMIN_REWARD_CONFLICT',409);return {id,created:false};}
+    // Check expiry only on a new insertion; idempotent retries remain safe.
+    const checkedAt=new Date(now());
+    if(validUntil&&validUntil.getTime()<=Math.max(checkedAt.getTime(),BETA_END))throw fail('ADMIN_INVALID_INPUT');
+    await db.query('INSERT INTO sb78.box_stock(id,tier,category,title,description,location,premium_days,claim_code,created_at,quality_verified_at,provider,redemption_instructions,redeem_until) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9,$10,$11,$12)',[id,tier,category,title,description,location,premiumDays??null,codeFor('CLAIM'),checkedAt,provider,instructions,validUntil]);
+    await audit(db,email,'box.stock.add',id,{tier,category,title,premiumDays:premiumDays??null,provider,redemptionInstructions:instructions,validUntil:validUntil?.toISOString()??null,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true});return {id,created:true};
    });
   },
   async issuePromo(token,input={}){

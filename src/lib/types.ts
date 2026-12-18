@@ -7,6 +7,9 @@ export interface RewardItem {
   icon: string;
   dateEarned: string;
   code?: string;
+  provider?: string;
+  redemptionInstructions?: string;
+  validUntil?: string;
 }
 
 export interface BoxTierConfig {

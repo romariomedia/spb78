@@ -59,6 +59,8 @@ try{
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/sport-id/state':data=sport;break;
     case '/premium/state':data=premium;break;
+    case '/rewards/state':data={claimedBoxTiers:[14],rewardItems:[{id:'fixture-gift',category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch}],totalWorkouts:14,boxEnabled:true,premium:true,launchAt:launch,availableBoxTiers:[]};break;
+    case '/rewards/promos':data={promos:[]};break;
     case '/images/upload/feed-image':assert.equal(req.headers()['content-type'],'image/png');assert.ok(req.postDataBuffer()?.length);feedUploads++;data={id:feedAsset,purpose:'feed-image',mediaType:'image',mimeType:'image/jpeg',bytes:jpeg.length};break;
     case '/images/read/'+feedAsset:feedReads++;await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/feed/list':data={posts,nextCursor:null,retentionDays:30};break;
@@ -125,7 +127,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -169,6 +171,15 @@ try{
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
    await check('profile');
+   await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
+   await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
+   const emptyBox=page.locator('.sb-box-tiers article').filter({hasText:'BOX 01'});
+   assert.equal(await emptyBox.getByRole('button',{name:'Нет наград',exact:true}).isEnabled(),false);
+   await page.getByText('НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ',{exact:true}).waitFor();
+   await page.getByText('Контрольный подарок',{exact:true}).click();
+   await page.getByText('Получите у тестового организатора',{exact:false}).waitFor();
+   await check('box-quality');
+   await page.getByRole('button',{name:'К профилю',exact:true}).click();
    await page.getByRole('button',{name:'Настройки',exact:true}).click();
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await check('profile-edit');
@@ -415,7 +426,7 @@ try{
    await page.getByText('Пока тихо',{exact:true}).waitFor();
    await check('notifications');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
-   console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
+   console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
   finally{await context.close();}
  }

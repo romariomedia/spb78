@@ -9,7 +9,7 @@ let clock=BETA_END-1;
 const sportId={rewards:async()=>({rewards:[]}),redeem:async()=>{throw Error('Unexpected medal code');}};
 const rewards=createRussianRewards({pool,sportId,now:()=>clock});
 const admin=createRussianRewardsAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
-const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',description:'Synthetic inventory only',location:'Online',premiumDays:5,confirmedAvailable:true};
+const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',description:'Synthetic inventory only',location:'Online',premiumDays:5,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
 const promo={requestId:randomUUID(),userId:a,days:7,title:'Synthetic partner promo'};
 try{
  for(const [id,n] of [[a,28],[b,7],[c,0]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(BETA_END+30*86400000),JSON.stringify({totalWorkouts:n})]);
@@ -17,6 +17,18 @@ try{
  assert.equal((await admin.state('fixture')).stock.length,3);
  await assert.rejects(admin.addStock('user',stock),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedAvailable:false}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...stock,confirmedExistingCustomers:false}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...stock,confirmedTerms:false}),{code:'ADMIN_INVALID_INPUT'});
+ const ticket={id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ await assert.rejects(admin.addStock('fixture',{...ticket,provider:''}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(BETA_END).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,redemptionInstructions:''}),{code:'ADMIN_INVALID_INPUT'});
+ const short={...ticket,id:randomUUID(),tier:14,validUntil:new Date(BETA_END+60000).toISOString()};
+ assert.equal((await admin.addStock('fixture',short)).created,true);
+ assert.equal((await admin.addStock('fixture',ticket)).created,true);
+ await assert.rejects(admin.addStock('fixture',{...ticket,provider:'Different partner'}),{code:'ADMIN_REWARD_CONFLICT'});
+ // Simulate pre-policy inventory. It must remain excluded from a new claim.
+ await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at) VALUES($1,14,'coupon','Legacy fixture','Unverified','Fixture',$2,$3)",[randomUUID(),'LEGACY-'+randomUUID(),new Date(clock)]);
  assert.equal((await admin.addStock('fixture',stock)).created,true);
  assert.equal((await admin.addStock('fixture',stock)).created,false);
  const p=await admin.issuePromo('fixture',promo);
@@ -33,7 +45,7 @@ try{
  assert.equal(redeem.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(redeem.find(x=>x.status==='fulfilled').value.premiumUntil,new Date(BETA_END+37*86400000).toISOString());
  await assert.rejects(rewards.open(c,{tierIndex:0}),{code:'SOCIAL_BOX_PROGRESS_REQUIRED'});
- await assert.rejects(rewards.open(a,{tierIndex:1}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[7,14,28]);
  const pair=await Promise.allSettled([rewards.open(a,{tierIndex:0}),rewards.open(b,{tierIndex:0})]);
  assert.equal(pair.filter(x=>x.status==='fulfilled').length,1);
  assert.equal(pair.find(x=>x.status==='rejected').reason.code,'SOCIAL_BOX_OUT_OF_STOCK');
@@ -53,7 +65,19 @@ try{
  assert.ok(used.rows[0].consumed_at);
  assert.deepEqual((await admin.state('fixture')).stock.find(x=>x.tier===7),{tier:7,total:1,available:0});
  await assert.rejects(rewards.open(loser,{tierIndex:0}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ clock=BETA_END+60000;
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
+ assert.deepEqual((await admin.state('fixture')).stock.find(x=>x.tier===14),{tier:14,total:2,available:0});
+ await assert.rejects(rewards.open(a,{tierIndex:1}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ assert.ok(!(await rewards.state(a)).claimedBoxTiers.includes(14));
+ // A retry is still idempotent after expiry, and no new stock is available.
+ assert.equal((await admin.addStock('fixture',short)).created,false);
+ const gift=await rewards.open(a,{tierIndex:2});
+ assert.equal(gift.reward.provider,ticket.provider);
+ assert.equal(gift.reward.redemptionInstructions,ticket.redemptionInstructions);
+ assert.equal(gift.reward.validUntil,ticket.validUntil);
+ assert.equal((await rewards.state(a)).rewardItems.find(x=>x.id===ticket.id).provider,ticket.provider);
  await admin.setEnabled('fixture',{enabled:false});
  await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
- console.log('Rewards launch, inventory, ownership and concurrent redemption integration passed');
+ console.log('Rewards launch, quality verification, expiry, inventory, ownership and concurrent redemption integration passed');
 }finally{await pool.end();}

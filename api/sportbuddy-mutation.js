@@ -845,23 +845,11 @@ async function redeemPromo(db, uid, rawCode) {
   });
 }
 
-async function openBox(db, uid, tierIndex) {
-  if (isBetaActive()) throw Object.assign(new Error('SportBuddy BOX откроется 1 января 2027 года. Ваш прогресс тренировок сохраняется.'), {status:403});
-  const required = [7,14,28][Number(tierIndex)]; if (!required) throw Object.assign(new Error('Бокс не найден'), { status: 400 });
-  const rewards = [
-    [{ title:'Билет на домашний матч ФК «Зенит»',category:'ticket',description:'Официальный билет на домашний матч.',location:'Санкт-Петербург',icon:'⚽️' },{ title:'Фирменный шейкер SportBuddy PRO',category:'gear',description:'Спортивный термошейкер.',location:'Санкт-Петербург',icon:'🥤' },{ title:'Скидочный ваучер 1000₽',category:'coupon',description:'Партнёрский ваучер SportBuddy.',location:'Санкт-Петербург',icon:'🏷️' }],
-    [{ title:'Слот на беговой марафон «Белые Ночи СПб»',category:'ticket',description:'Стартовый пакет партнёрского забега.',location:'Санкт-Петербург',icon:'🏃‍♂️' },{ title:'Комплект фитнес-резинок Pro-Loop Ultimate',category:'gear',description:'Набор эластичных лент.',location:'Санкт-Петербург',icon:'🏋️‍♀️' },{ title:'VIP-посещение бассейна на Крестовском',category:'ticket',description:'Партнёрское посещение бассейна.',location:'Санкт-Петербург',icon:'🏊‍♂️' }],
-    [{ title:'Абонемент на 1 месяц в фитнес-клуб',category:'premium',description:'Партнёрский абонемент.',location:'Санкт-Петербург',icon:'💎' },{ title:'Беспроводные спортивные наушники',category:'gear',description:'Спортивные наушники.',location:'Доставка',icon:'🎧' },{ title:'VIP-билет на баскетбольное дерби',category:'ticket',description:'Партнёрский билет.',location:'Санкт-Петербург',icon:'🏀' }]
-  ];
-  return db.runTransaction(async tx => {
-    const ref = db.collection('users').doc(uid), snap = await tx.get(ref); if (!snap.exists) throw Object.assign(new Error('Профиль не найден'), { status: 404 });
-    const user = snap.data(); if (!premiumActive(user)) throw Object.assign(new Error('Открытие BOX доступно только Premium'), { status: 403 });
-    if (Number(user.totalWorkouts || 0) < required) throw Object.assign(new Error(`Для открытия BOX нужно ${required} тренировок`), { status: 409 });
-    const claimed = Array.isArray(user.claimedBoxTiers) ? user.claimedBoxTiers : []; if (claimed.includes(required)) throw Object.assign(new Error('Этот BOX уже открыт'), { status: 409 });
-    const selected = rewards[Number(tierIndex)][Math.floor(Math.random()*rewards[Number(tierIndex)].length)];
-    const reward = { ...selected, id:`rew_${randomUUID()}`, dateEarned:new Date().toLocaleDateString('ru-RU'), code:`SPB-${Math.floor(100000+Math.random()*900000)}` };
-    const items = [reward, ...(Array.isArray(user.rewardItems) ? user.rewardItems : [])]; tx.update(ref, { claimedBoxTiers:[...claimed,required], rewardItems:items }); return { reward, claimedBoxTiers:[...claimed,required], rewardItems:items };
-  });
+// BOX issuance exists only in the verified, transactional PostgreSQL inventory.
+// Never synthesize partner tickets or discount codes in the legacy contour.
+async function openBox() {
+  if (isBetaActive()) throw Object.assign(new Error('SportBuddy BOX откроется не ранее 1 января 2027 года. Ваш прогресс тренировок сохраняется.'), {status:403});
+  throw Object.assign(new Error('BOX доступен только в новой версии при наличии проверенных наград. Ваш прогресс тренировок сохраняется.'), {status:409});
 }
 
 export default async function handler(req,res) {
@@ -880,7 +868,7 @@ export default async function handler(req,res) {
         result = { promos:promos.docs.map(doc=>doc.data()) }; break;
       }
       case 'dailyMedal': result = await dailyMedal(db, decoded.uid); break;
-      case 'openBox': result = await openBox(db, decoded.uid, body.tierIndex); break;
+      case 'openBox': result = await openBox(); break;
       case 'redeemPromo': result = await redeemPromo(db, decoded.uid, body.code); break;
       case 'checkin': result = await checkinMutation(db, decoded.uid, body); break;
       case 'completeTraining': result = await completeTraining(db, decoded.uid, body.trainingId); break;

@@ -37,10 +37,10 @@ test('logout discards an outstanding response and 401 clears current session',as
 
 test('stock retry uses id not requestId and confirms actual inventory',async()=>{
  const ids=[];let attempt=0;
- const f=fixture({'/rewards/state':()=>json({enabled:false,launchAt:at,stock:[7,14,28].map(tier=>({tier,total:1,available:1}))}),'/rewards/stock':i=>{const b=JSON.parse(i.body);assert.equal('requestId' in b,false);ids.push(b.id);return ++attempt===1?json({error:'ADMIN_STAGE_UNAVAILABLE'},503):json({id:b.id,created:false});}});
+ const f=fixture({'/rewards/state':()=>json({enabled:false,launchAt:at,stock:[7,14,28].map(tier=>({tier,total:1,available:1}))}),'/rewards/stock':i=>{const b=JSON.parse(i.body);assert.equal('requestId' in b,false);assert.equal(b.confirmedExistingCustomers,true);assert.equal(b.confirmedTerms,true);ids.push(b.id);return ++attempt===1?json({error:'ADMIN_STAGE_UNAVAILABLE'},503):json({id:b.id,created:false});}});
  await f.login();assert.equal((await f.client.rewardsState()).stock[0].available,1);
- const input={tier:7,category:'premium',title:'Fixture',description:'Fixture only',location:'Online',premiumDays:5,confirmedAvailable:true};
- await assert.rejects(f.client.addStock({...input,confirmedAvailable:false}));await assert.rejects(f.client.addStock(input));assert.equal((await f.client.addStock(input)).created,false);assert.equal(ids[0],ids[1]);
+ const input={tier:7,category:'premium',title:'Fixture',description:'Fixture only',location:'Online',premiumDays:5,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ await assert.rejects(f.client.addStock({...input,confirmedAvailable:false}));await assert.rejects(f.client.addStock({...input,confirmedExistingCustomers:false}));await assert.rejects(f.client.addStock({...input,confirmedTerms:false}));await assert.rejects(f.client.addStock(input));assert.equal((await f.client.addStock(input)).created,false);assert.equal(ids[0],ids[1]);
 });
 test('verification sends exact request version and private evidence identifier',async()=>{
  const row={id:'f'.repeat(64),userId:'owner',userName:'Fixture',claimType:'trainer',title:'Fixture trainer',sport:'Football',note:'',officialUrl:'',evidenceIds:['12345678-1234-1234-1234-123456789012'],status:'pending',requestVersion:'12345678-1234-1234-1234-123456789013',createdAt:at,trainerLevel:'',reviewNote:''};

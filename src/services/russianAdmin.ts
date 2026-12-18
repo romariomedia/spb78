@@ -454,9 +454,9 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    return {enabled:bool(r.enabled),launchAt:date(r.launchAt),stock};
   },
   async setBoxEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/rewards/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
-  async addStock(input:{tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays?:number;confirmedAvailable:boolean},signal?:AbortSignal){
-   if(![7,14,28].includes(input.tier)||!['ticket','gear','coupon','premium','certificate'].includes(input.category)||input.confirmedAvailable!==true)throw invalid();
-   const r=await mutation('/rewards/stock',{tier:input.tier,category:input.category,title:str(input.title.trim(),160),description:str(input.description.trim(),600),location:str(input.location.trim(),160),...(input.category==='premium'?{premiumDays:integer(input.premiumDays,1,365)}:{}),confirmedAvailable:true},signal,'id');
+  async addStock(input:{tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays?:number;provider?:string;redemptionInstructions?:string;validUntil?:string;confirmedAvailable:boolean;confirmedExistingCustomers:boolean;confirmedTerms:boolean},signal?:AbortSignal){
+   if(![7,14,28].includes(input.tier)||!['ticket','gear','coupon','premium','certificate'].includes(input.category)||input.confirmedAvailable!==true||input.confirmedExistingCustomers!==true||input.confirmedTerms!==true)throw invalid();
+   const r=await mutation('/rewards/stock',{tier:input.tier,category:input.category,title:str(input.title.trim(),160),description:str(input.description.trim(),600),location:str(input.location.trim(),160),...(input.category==='premium'?{premiumDays:integer(input.premiumDays,1,365)}:{provider:str(input.provider?.trim(),160),redemptionInstructions:str(input.redemptionInstructions?.trim(),600),validUntil:date(input.validUntil)}),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true},signal,'id');
    return {id:uuid(r.id),created:bool(r.created)};
   },
   async issuePromo(input:{userId:string;days:number;title:string},signal?:AbortSignal){

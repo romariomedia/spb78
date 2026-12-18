@@ -3,7 +3,7 @@ import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
 export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
-export type BoxState={claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string};
+export type BoxState={claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
 const invalid=()=>Error('Некорректный ответ сервера.');
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
 const text=(v:unknown,max=600):string=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw invalid();return v;};
@@ -21,7 +21,7 @@ function parsePromo(v:unknown,uid:string):PromoCode{
 function reward(v:unknown):RewardItem{
  const r=obj(v),category=r.category;
  if(category!=='ticket'&&category!=='gear'&&category!=='coupon'&&category!=='premium'&&category!=='certificate')throw invalid();
- return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned)};
+ return {id:text(r.id,180),title:text(r.title,160),category,description:text(r.description),location:text(r.location,160),code:text(r.code,80),icon:'gift',dateEarned:date(r.dateEarned),...(r.provider!=null?{provider:text(r.provider,160),redemptionInstructions:text(r.redemptionInstructions),validUntil:optionalDate(r.validUntil)}:{})};
 }
 function inventory(v:Record<string,unknown>){
  if(!Array.isArray(v.claimedBoxTiers)||!Array.isArray(v.rewardItems)||v.claimedBoxTiers.length>3||v.rewardItems.length!==v.claimedBoxTiers.length)throw invalid();
@@ -56,7 +56,9 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
  }
  async function box(signal?:AbortSignal):Promise<BoxState>{
   const r=await get('/rewards/state',signal);
-  return {...inventory(r),totalWorkouts:integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER),boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt)};
+  const raw=r.availableBoxTiers;
+  if(raw!==undefined&&(!Array.isArray(raw)||raw.length>3||raw.some(x=>typeof x!=='number'||!tiers.includes(x))||new Set(raw).size!==raw.length))throw invalid();
+  return {...inventory(r),totalWorkouts:integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER),boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
  }
  async function loadCodes(signal?:AbortSignal):Promise<PromoCode[]>{
   const r=await get('/rewards/promos',signal);

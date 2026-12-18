@@ -26,9 +26,9 @@ test('beta prevents promo mutation and server progress prevents local forged BOX
 test('BOX out of stock never updates inventory and confirmed certificate is supported',async()=>{
  const f=fixture({'/rewards/box':()=>json({error:'SOCIAL_BOX_OUT_OF_STOCK'},409)});
  const result=await f.client.openReward(user,0);assert.equal(result.updatedUser,user);assert.match(result.error,/Право на BOX сохраняется/);
- const item={id:'certificate',category:'certificate',title:'Prize',description:'Details',location:'SPB',code:'CLAIM-TEST',dateEarned:launch};
+ const item={id:'certificate',category:'certificate',title:'Prize',description:'Details',location:'SPB',code:'CLAIM-TEST',dateEarned:launch,provider:'Fixture partner',redemptionInstructions:'Contact fixture office',validUntil:until};
  const g=fixture({'/rewards/box':()=>json({claimedBoxTiers:[7],rewardItems:[item],reward:item,promo:null,alreadyClaimed:false})});
- const won=await g.client.openReward(user,0);assert.equal(won.wonItem.category,'certificate');assert.deepEqual(won.updatedUser.claimedBoxTiers,[7]);
+ const won=await g.client.openReward(user,0);assert.equal(won.wonItem.category,'certificate');assert.equal(won.wonItem.provider,'Fixture partner');assert.equal(won.wonItem.redemptionInstructions,'Contact fixture office');assert.equal(won.wonItem.validUntil,until);assert.deepEqual(won.updatedUser.claimedBoxTiers,[7]);
 });
 test('wrong login and stale response never deliver an entitlement',async()=>{
  let finish;const pending=new Promise(r=>{finish=r;});const f=fixture({'/rewards/redeem':()=>pending});
@@ -38,4 +38,6 @@ test('wrong login and stale response never deliver an entitlement',async()=>{
 test('malformed or inconsistent server state fails closed',async()=>{
  await assert.rejects(fixture({'/premium/state':()=>json({...premium,checkoutAvailable:true})}).client.snapshot());
  await assert.rejects(fixture({'/rewards/state':()=>json({...box,premium:false})}).client.snapshot());
+ assert.deepEqual((await fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[]})}).client.snapshot()).box.availableBoxTiers,[]);
+ await assert.rejects(fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[7,7]})}).client.snapshot());
 });
