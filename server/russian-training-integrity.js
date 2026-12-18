@@ -8,8 +8,8 @@ const view=r=>({id:r.id,userId:r.user_id,trainingId:r.training_id,kind:r.kind,ev
 export async function recordTrainingSignal(db,{uid,trainingId,kind,at,count}){
  const date=new Date(at),cooldown=kind==='location_conflict'?0:7*DAY;
  await db.query(`INSERT INTO sb78.training_integrity_signals(id,user_id,training_id,kind,signal_day,occurred_at,evidence_count)
- SELECT $1,$2,$3,$4,$5,$6,$7
- WHERE NOT EXISTS(SELECT 1 FROM sb78.training_integrity_signals WHERE user_id=$2 AND kind=$4 AND occurred_at BETWEEN $8 AND $6)
+ SELECT $1::uuid,$2::varchar,$3::varchar,$4::text,$5::date,$6::timestamptz,$7::integer
+ WHERE NOT EXISTS(SELECT 1 FROM sb78.training_integrity_signals WHERE user_id=$2::varchar AND kind=$4::text AND occurred_at BETWEEN $8::timestamptz AND $6::timestamptz)
  ON CONFLICT(user_id,kind,signal_day) DO NOTHING`,[randomUUID(),uid,trainingId,kind,date.toISOString().slice(0,10),date,count,new Date(at-cooldown)]);
 }
 // Patterns are review prompts only. Regular training partners and solo
