@@ -100,6 +100,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(rewards){
   const subject=async req=>(await account(tokenFrom(req))).uid;
+  app.post('/rewards/partner-analytics',async(req,res)=>res.json(await rewards.partnerAnalytics(await subject(req),req.body)));
   app.get('/rewards/state',async(req,res)=>res.json(await rewards.state(await subject(req))));
   app.get('/rewards/promos',async(req,res)=>res.json(await rewards.promos(await subject(req))));
   app.post('/rewards/redeem',async(req,res)=>res.json(await rewards.redeem(await subject(req),req.body)));

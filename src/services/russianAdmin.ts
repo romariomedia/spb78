@@ -1,3 +1,4 @@
+import {parseBoxAnalytics,type BoxAnalyticsDays} from '../lib/boxAnalytics';
 import {parseBoxFulfillment} from '../lib/boxFulfillment';
 import type {BoxFulfillment,BoxFulfillmentStatus} from '../lib/types';
 import {parseAdRequest,adId,type AdStatus,type AdCursor,type AdRequest} from './partnerAdRequests';
@@ -29,7 +30,7 @@ export type ClaimType='all'|'rank'|'achievement'|'trainer';
 export type ReviewOperation='approve'|'reject'|'revoke'|'setTrainerLevel';
 export type FulfillmentRow={id:string;userId:string;tier:number;title:string;provider:string|null;validUntil:string|null;claimedAt:string;fulfillment:BoxFulfillment};
 export type StockStatus='available'|'claimed'|'withdrawn'|'unreviewed'|'expired';
-export type StockItem={id:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays:number|null;provider:string|null;redemptionInstructions:string|null;validUntil:string|null;createdAt:string;replacesStockId:string|null;status:StockStatus};
+export type StockItem={id:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays:number|null;provider:string|null;redemptionInstructions:string|null;validUntil:string|null;createdAt:string;replacesStockId:string|null;partnerOwnerId:string|null;status:StockStatus};
 export type RewardCategory='ticket'|'gear'|'coupon'|'premium'|'certificate';
 export type VerificationRow={id:string;userId:string;userName:string;claimType:Exclude<ClaimType,'all'>;title:string;sport:string;note:string;officialUrl:string;evidenceIds:string[];status:Exclude<VerificationStatus,'all'>;requestVersion:string;createdAt:string;trainerLevel:string;reviewNote:string};
 export type ReportStatus='new'|'reviewing'|'resolved'|'dismissed';
@@ -477,6 +478,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(r.id!==input.id||fulfillment.actor!=='admin'||fulfillment.revision!==input.revision+1||fulfillment.status!==(input.action==='resolved'?'awaiting':'received')||fulfillment.message!==message)throw invalid();
    return {id:input.id,fulfillment,changed:bool(r.changed)};
   },
+  async boxAnalytics(days:BoxAnalyticsDays,partnerOwnerId:string|null,signal?:AbortSignal){
+   if(![7,30,90].includes(days)||partnerOwnerId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(partnerOwnerId))throw invalid();
+   return parseBoxAnalytics(await admin('/rewards/analytics',{days,partnerOwnerId},signal),days);
+  },
   async listStock(input:{tier:number|null;status:StockStatus|'all';cursor:string|null},signal?:AbortSignal){
    if(input.tier!==null&&![7,14,28].includes(input.tier)||!['all','available','claimed','withdrawn','unreviewed','expired'].includes(input.status))throw invalid();
    const r=await admin('/rewards/stock/list',{tier:input.tier,status:input.status,cursor:input.cursor===null?null:uuid(input.cursor)},signal);
@@ -484,7 +489,7 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const items:StockItem[]=r.items.map(v=>{const x=obj(v),tier=integer(x.tier,7,28),category=x.category as RewardCategory,status=x.status as StockStatus;
     if(![7,14,28].includes(tier)||!['ticket','gear','coupon','premium','certificate'].includes(category)||!['available','claimed','withdrawn','unreviewed','expired'].includes(status))throw invalid();
     const optional=(v:unknown,max:number)=>v===null?null:str(v,max);
-    return {id:uuid(x.id),tier,category,status,title:str(x.title,160),description:str(x.description,600),location:str(x.location,160),premiumDays:x.premiumDays===null?null:integer(x.premiumDays,1,365),provider:optional(x.provider,160),redemptionInstructions:optional(x.redemptionInstructions,600),validUntil:x.validUntil===null?null:date(x.validUntil),createdAt:date(x.createdAt),replacesStockId:x.replacesStockId===null?null:uuid(x.replacesStockId)};
+    return {id:uuid(x.id),tier,category,status,title:str(x.title,160),description:str(x.description,600),location:str(x.location,160),premiumDays:x.premiumDays===null?null:integer(x.premiumDays,1,365),provider:optional(x.provider,160),redemptionInstructions:optional(x.redemptionInstructions,600),validUntil:x.validUntil===null?null:date(x.validUntil),createdAt:date(x.createdAt),replacesStockId:x.replacesStockId===null?null:uuid(x.replacesStockId),partnerOwnerId:x.partnerOwnerId==null?null:id(x.partnerOwnerId,128)};
    });
    return {items,nextCursor:r.nextCursor===null?null:uuid(r.nextCursor)};
   },
@@ -492,9 +497,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const r=await admin('/rewards/stock/withdraw',{id:uuid(input.id),reason:str(input.reason.trim(),300)},signal);
    if(r.id!==input.id)throw invalid();return {id:uuid(r.id),changed:bool(r.changed)};
   },
-  async addStock(input:{replaceId?:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays?:number;provider?:string;redemptionInstructions?:string;validUntil?:string;confirmedAvailable:boolean;confirmedExistingCustomers:boolean;confirmedTerms:boolean},signal?:AbortSignal){
+  async addStock(input:{replaceId?:string;tier:number;category:RewardCategory;title:string;description:string;location:string;premiumDays?:number;provider?:string;redemptionInstructions?:string;validUntil?:string;partnerOwnerId?:string;confirmedPartnerOwner?:boolean;confirmedAvailable:boolean;confirmedExistingCustomers:boolean;confirmedTerms:boolean},signal?:AbortSignal){
    if(![7,14,28].includes(input.tier)||!['ticket','gear','coupon','premium','certificate'].includes(input.category)||input.confirmedAvailable!==true||input.confirmedExistingCustomers!==true||input.confirmedTerms!==true)throw invalid();
-   const r=await mutation('/rewards/stock',{...(input.replaceId?{replaceId:uuid(input.replaceId)}:{}),tier:input.tier,category:input.category,title:str(input.title.trim(),160),description:str(input.description.trim(),600),location:str(input.location.trim(),160),...(input.category==='premium'?{premiumDays:integer(input.premiumDays,1,365)}:{provider:str(input.provider?.trim(),160),redemptionInstructions:str(input.redemptionInstructions?.trim(),600),validUntil:date(input.validUntil)}),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true},signal,'id');
+   if(input.partnerOwnerId!==undefined&&(input.category==='premium'||!(/^[A-Za-z0-9_-]{1,128}$/.test(input.partnerOwnerId))||input.confirmedPartnerOwner!==true))throw invalid();
+   const r=await mutation('/rewards/stock',{...(input.replaceId?{replaceId:uuid(input.replaceId)}:{}),tier:input.tier,category:input.category,title:str(input.title.trim(),160),description:str(input.description.trim(),600),location:str(input.location.trim(),160),...(input.category==='premium'?{premiumDays:integer(input.premiumDays,1,365)}:{provider:str(input.provider?.trim(),160),redemptionInstructions:str(input.redemptionInstructions?.trim(),600),validUntil:date(input.validUntil),...(input.partnerOwnerId?{partnerOwnerId:input.partnerOwnerId,confirmedPartnerOwner:true}:{})}),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true},signal,'id');
    return {id:uuid(r.id),created:bool(r.created)};
   },
   async issuePromo(input:{userId:string;days:number;title:string},signal?:AbortSignal){

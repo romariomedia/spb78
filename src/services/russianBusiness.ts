@@ -1,3 +1,4 @@
+import {parseBoxAnalytics,type BoxAnalyticsDays} from '../lib/boxAnalytics';
 import {partnerPeriod} from './partnerAnalytics';
 import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
 import type {BusinessLegalProfile,BusinessSubjectType,BusinessMetricRow,BusinessMetricSummary} from './businessBilling';
@@ -162,6 +163,10 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
    if(plans.length!==3||new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
    return {enabled:bool(r.enabled),commercialOpen:bool(r.commercialOpen),commercialLaunchAt:date(r.commercialLaunchAt),plans,checkoutAvailable:false as const};
+  },
+  async boxAnalytics(days:BoxAnalyticsDays,signal?:AbortSignal){
+   if(![7,30,90].includes(days))throw invalid();
+   return parseBoxAnalytics(await post('/rewards/partner-analytics',{days},signal),days,true);
   },
   async dashboard(cursor:CrmCursor|null=null,signal?:AbortSignal){
    const r=await post('/business/dashboard',{limit:20,cursor},signal);
