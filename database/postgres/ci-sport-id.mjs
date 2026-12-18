@@ -146,6 +146,9 @@ try{
  assert.equal(decisions.rows.length,4);
  assert.ok(decisions.rows.every(r=>r.admin_email==='admin@example.test'));
  await assert.rejects(pool.query("DELETE FROM sb78.admin_audit WHERE entity_id=$1",[rankRequest.id]),{code:'42501'});
+ // A migrated or corrupted display aggregate must not create progress or value.
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[a,JSON.stringify({totalWorkouts:999,totalDailyMedals:999,medalProgress:{tier:'gold',cycleDays:99,cycleWorkouts:99,totals:{bronze:99,silver:99,gold:99},cyclesCompleted:{bronze:99,silver:99,gold:99},lastClaimDayKey:'2026-12-01',hasWorkoutEver:true}})]);
+ const safeState=await service.state(a);assert.equal(safeState.progress.tier,'bronze');assert.equal(safeState.medals,0);assert.equal(safeState.progress.cycleWorkouts,0);
  const first=await Promise.all([service.claim(a),service.claim(a)]);
  assert.equal(first.filter(r=>r.rewardGiven).length,1);
  let result;
@@ -167,12 +170,12 @@ try{
  const reset=await service.claim(a);
  assert.equal(reset.streak,1);
  assert.equal(reset.medals,8);
- // Synthetic verified workout state; training credit is tested separately.
+ // Synthetic immutable training-credit rows; actual check-in and credit are tested separately.
  clock=Date.parse('2027-02-01T12:00:00Z');
  for(const [tier,workouts,days,next] of [['bronze',1,5,'silver'],['silver',3,7,'gold'],['gold',5,30,'gold']]){
   for(let i=0;i<7;i++){
    if(i<workouts){
-    await pool.query("UPDATE sb78.users SET raw_profile=jsonb_set(jsonb_set(jsonb_set(raw_profile,'{medalProgress,cycleWorkouts}',to_jsonb(COALESCE((raw_profile#>>'{medalProgress,cycleWorkouts}')::int,0)+1)),'{medalProgress,hasWorkoutEver}','true'::jsonb),'{medalProgress,lastWorkoutDayKey}',to_jsonb($2::text)) WHERE id=$1",[a,new Date(clock).toISOString().slice(0,10)]);
+    await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),randomUUID()]);
    }
    result=await service.claim(a);
    clock+=86400000;
@@ -181,5 +184,17 @@ try{
   assert.equal(result.promo.days,days);
   assert.equal(result.newTier,next);
  }
- console.log('Sport ID integration passed');
+ // Gold must not award again based on stale raw workout counters; duplicate
+ // historical training IDs spanning days count as one, not five.
+ const priorCount=(await service.rewards(a)).rewards.length;
+ const duplicateTraining=randomUUID();
+ for(let i=0;i<7;i++){
+  if(i<5)await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[a,new Date(clock),duplicateTraining]);
+  result=await service.claim(a);clock+=86400000;
+ }
+ assert.equal(result.progress.cycleDays,7);assert.equal(result.progress.cycleWorkouts,1);assert.equal(result.promo,null);
+ assert.equal((await service.rewards(a)).rewards.length,priorCount);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isDemo\":true}'::jsonb WHERE id=$1",[b]);
+ await assert.rejects(service.claim(b),{code:'SOCIAL_ACCESS_DENIED'});
+ console.log('Sport ID integration passed: immutable streak and training credits, no aggregate or duplicate grant');
 }finally{await pool.end();}

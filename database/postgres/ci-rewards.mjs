@@ -31,6 +31,7 @@ try{
   await assert.rejects(trainingService.complete(a,{trainingId}),{code:'TRAINING_TOO_SHORT'});
   trainClock+=15*60000;
   await trainingService.complete(a,{trainingId});
+  if(i===0)await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[a,JSON.stringify({lastTrainingCredit:{dayKey:new Date(trainClock+3*3600000).toISOString().slice(0,10)}})]);
   await trainingService.credit(a,{trainingId,source:'organizer-completion'});
   if(i<7)await trainingService.credit(b,{trainingId,source:'participant-completion'});
  }
@@ -121,6 +122,11 @@ try{
  // A stale/imported profile count cannot cancel genuine verified credit.
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"totalWorkouts\":0}'::jsonb WHERE id=$1",[a]);
  assert.equal((await rewards.state(a)).totalWorkouts,28);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isDemo\":true}'::jsonb WHERE id=$1",[a]);
+ await assert.rejects(rewards.open(a,{tierIndex:0}),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(rewards.redeem(a,{code:p.code}),{code:'SOCIAL_ACCESS_DENIED'});
+ await assert.rejects(admin.issuePromo('fixture',{...promo,requestId:randomUUID()}),{code:'ADMIN_INVALID_INPUT'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'isDemo' WHERE id=$1",[a]);
  await assert.rejects(rewards.redeem(b,{code:p.code}),{code:'SOCIAL_REWARD_NOT_FOUND'});
  const redeem=await Promise.allSettled([rewards.redeem(a,{code:p.code}),rewards.redeem(a,{code:p.code})]);
  assert.equal(redeem.filter(x=>x.status==='fulfilled').length,1);
@@ -178,6 +184,14 @@ try{
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[]);
  const resume={...pause,paused:false,revision:1,reason:'Synthetic conditions rechecked'};
  assert.equal((await admin.setPartnerControl('fixture',resume)).changed,true);
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
+ // Existing verified stock may become ineligible when the partner's account is suspended.
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isSuspended\":true}'::jsonb WHERE id=$1",[c]);
+ assert.deepEqual((await rewards.state(a)).availableBoxTiers,[]);
+ assert.equal((await controls('attention')).held,1);
+ assert.ok((await admin.listStock('fixture',{status:'partner_hold'})).items.some(x=>x.id===ticket.id));
+ await assert.rejects(rewards.open(a,{tierIndex:2}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile-'isSuspended' WHERE id=$1",[c]);
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
  const gift=await rewards.open(a,{tierIndex:2});
  assert.equal(gift.reward.provider,ticket.provider);

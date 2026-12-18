@@ -1,5 +1,6 @@
 import {createHash,randomUUID,randomBytes} from 'node:crypto';
 import {recordTrainingSignal,inspectTrainingCredit} from './russian-training-integrity.js';
+import {confirmedMedalProgress} from './russian-medal-progress.js';
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
@@ -337,7 +338,7 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    const u=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
    if(!u||u.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
    const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},at);
-   if(p.lastTrainingCredit?.dayKey===dayKey)throw fail('TRAINING_ALREADY_CREDITED',409);
+   // The immutable credit ledger, not the cached lastTrainingCredit, controls duplicates.
    // One training can span Moscow midnight while still on the same local
    // calendar day (e.g. Khabarovsk). The user row lock serializes all grants.
    if((await db.query('SELECT 1 FROM sb78.training_credits WHERE user_id=$1 AND training_id=$2 LIMIT 1',[uid,trainingId])).rowCount)throw fail('TRAINING_ALREADY_CREDITED',409);
@@ -352,8 +353,7 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    const total=prior+1;
    const credit={id:uid+'_'+dayKey,userId:uid,dayKey,timestamp:at,source,trainingId,trainingTitle:r.title,sport:r.sport};
    const patch={totalWorkouts:total,lastTrainingCredit:credit};
-   const progress=p.medalProgress||{tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null};
-   patch.medalProgress={...progress,cycleWorkouts:Number(progress.cycleWorkouts||0)+1,lastWorkoutDayKey:dayKey,hasWorkoutEver:true};
+   patch.medalProgress=await confirmedMedalProgress(db,uid,at);
    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
    await inspectTrainingCredit(db,{uid,trainingId,at});
    return {total,credit};

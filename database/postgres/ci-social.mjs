@@ -23,6 +23,10 @@ try{
  await assert.rejects(service.updateNotificationSettings(a,{events:false}),{code:'SOCIAL_INVALID_NOTIFICATION_SETTINGS'});
  assert.equal((await service.profile(a)).profile.email,a+'@example.test');assert.equal((await service.profile(a)).profile.hiddenFixture,undefined);
  await assert.rejects(service.updateProfile(a,{isVerified:true}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
+ for(const forged of [{premiumUntil:'2099-01-01'},{subscriptionPlan:'premium'},{totalWorkouts:999},{medalProgress:{tier:'gold',cycleDays:7,cycleWorkouts:99}},{totalDailyMedals:999},{lastTrainingCredit:{dayKey:'2027-01-03'}},{isDemo:false}]){
+  await assert.rejects(service.updateProfile(c,forged),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
+ }
+ assert.equal((await service.profile(c)).profile.premiumUntil,null);
  await assert.rejects(service.updateProfile(a,{gender:'female'}),{code:'SOCIAL_PROFILE_FIELDS_NOT_ALLOWED'});
  await assert.rejects(service.updateProfile(a,{districtId:'khb-centralny',cityId:'spb'}),{code:'SOCIAL_DISTRICT_CITY_MISMATCH'});
  const p=(await service.updateProfile(a,{bio:'Synthetic training',sports:['Бег'],cityId:'khb',districtId:'khb-centralny',themeAccent:'lime'})).profile;

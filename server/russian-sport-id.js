@@ -1,10 +1,10 @@
 import {claimFromPassport,claimFingerprint,verificationRequestId,applyVerifiedClaims} from './sport-id-verification.js';
 import {sanitizeSportPassportDraft,levelLabel} from './sport-passport.js';
 import {randomUUID} from 'node:crypto';
-import {trainingDay} from '../shared/cities.js';
+import {confirmedMedalProgress,medalConfig,medalDay,totalMedals} from './russian-medal-progress.js';
+import {BETA_END} from '../shared/access-policy.js';
 const PUBLIC_VERSION='SB78-SPORT-ID-PUBLIC-2026-10-26';
-const config={bronze:{workouts:0,days:5},silver:{workouts:3,days:7},gold:{workouts:5,days:30}};
-const initial=()=>({tier:'bronze',cycleDays:0,cycleWorkouts:0,totals:{bronze:0,silver:0,gold:0},cyclesCompleted:{bronze:0,silver:0,gold:0},lastClaimDayKey:null,hasWorkoutEver:false});
+
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
 // Only server-reviewed requests can contribute a badge; the helper compares the
 // fingerprint against the current passport and never exposes evidence or notes.
@@ -88,25 +88,29 @@ export function createRussianSportIdService({pool,now=Date.now}){
    return {profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)}};
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  },async state(uid){
-  const {rows:[u]}=await pool.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'",[uid]);
-  if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
-  const raw=u.raw_profile||{},progress=raw.medalProgress||initial();
-  const draft=raw.sportPassport||{};
-  const sports=Array.isArray(raw.sports)?raw.sports:[];
-  const profile=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:'',publicEnabled:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION,publicSlug:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION?draft.publicSlug:''},sports);
-  return {profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)},progress,medals:Object.values(progress.totals).reduce((a,b)=>a+Number(b||0),0),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const {rows:[u]}=await db.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' FOR SHARE",[uid]);
+   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const raw=u.raw_profile||{},progress=await confirmedMedalProgress(db,uid,now());
+   const draft=raw.sportPassport||{},sports=Array.isArray(raw.sports)?raw.sports:[];
+   const profile=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:'',publicEnabled:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION,publicSlug:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION?draft.publicSlug:''},sports);
+   const result={profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)},progress,medals:totalMedals(progress),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
+   await db.query('COMMIT');return result;
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  },async rewards(uid){
   const {rows}=await pool.query("SELECT r.code,r.tier,r.premium_days,r.created_at,r.redeemed_at FROM sb78.medal_rewards r JOIN sb78.users u ON u.id=r.user_id WHERE r.user_id=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb ORDER BY r.created_at DESC,r.code LIMIT 100",[uid]);
   return {rewards:rows.map(r=>({code:r.code,tier:r.tier,days:r.premium_days,createdAt:r.created_at,redeemedAt:r.redeemed_at}))};
  },async redeem(uid,{code}={}){
   if(typeof code!=='string'||!/^SB-[A-F0-9]{16}$/.test(code))throw fail('SOCIAL_INVALID_INPUT',400);
   const at=now();
-  if(at<Date.parse('2027-01-01T00:00:00+03:00'))throw fail('SOCIAL_REWARD_NOT_AVAILABLE',409);
+  if(at<BETA_END)throw fail('SOCIAL_REWARD_NOT_AVAILABLE',409);
   const db=await pool.connect();
   try{
    await db.query('BEGIN');
    const {rows:[u]}=await db.query("SELECT premium_until,raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
-   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   if(!u||u.raw_profile?.isSuspended===true||u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    const {rows:[reward]}=await db.query('SELECT premium_days,redeemed_at FROM sb78.medal_rewards WHERE code=$1 AND user_id=$2 FOR UPDATE',[code,uid]);
    if(!reward)throw fail('SOCIAL_REWARD_NOT_FOUND',404);
    if(reward.redeemed_at)throw fail('SOCIAL_REWARD_ALREADY_REDEEMED',409);
@@ -122,26 +126,19 @@ export function createRussianSportIdService({pool,now=Date.now}){
   try{
    await db.query('BEGIN');
    const {rows:[u]}=await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
-   if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
-   const at=now(),today=trainingDay({locationName:'Санкт-Петербург'},at);
-   const yesterday=new Date(Date.parse(today+'T00:00:00Z')-86400000).toISOString().slice(0,10);
-   const raw=u.raw_profile||{},p=raw.medalProgress||initial();
-   const total=x=>Object.values(x.totals).reduce((a,b)=>a+Number(b||0),0);
-   const tier=p.tier,cfg=config[tier];
-   const inserted=await db.query('INSERT INTO sb78.daily_medal_claims(user_id,claim_day,tier) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING claim_day',[uid,today,tier]);
-   if(!inserted.rowCount){await db.query('COMMIT');return {progress:p,medals:total(p),streak:p.cycleDays,rewardGiven:false,promoted:false,newTier:tier,promo:null};}
-   const reset=p.lastClaimDayKey&&p.lastClaimDayKey!==yesterday;
-   const next={...p,cycleDays:(reset?0:Number(p.cycleDays||0))+1,cycleWorkouts:reset?(p.lastWorkoutDayKey===today?1:0):Number(p.cycleWorkouts||0),lastClaimDayKey:today,lastClaimTimestamp:at,hasWorkoutEver:p.hasWorkoutEver||Number(raw.totalWorkouts||0)>0,totals:{...p.totals,[tier]:Number(p.totals[tier]||0)+1}};
-   let promo=null;
+   if(!u||u.raw_profile?.isSuspended===true||u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const at=now(),today=medalDay(at),before=await confirmedMedalProgress(db,uid,at),tier=before.tier,cfg=medalConfig[tier];
+   const inserted=await db.query('INSERT INTO sb78.daily_medal_claims(user_id,claim_day,tier,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING claim_day',[uid,today,tier,new Date(at)]);
+   if(!inserted.rowCount){await db.query('COMMIT');return {progress:before,medals:totalMedals(before),streak:before.cycleDays,rewardGiven:false,promoted:false,newTier:tier,promo:null};}
+   let next=await confirmedMedalProgress(db,uid,at),promo=null;
    if(next.cycleDays>=7&&next.cycleWorkouts>=cfg.workouts){
     const code='SB-'+randomUUID().replace(/-/g,'').slice(0,16).toUpperCase();
-    await db.query('INSERT INTO sb78.medal_rewards(code,user_id,claim_day,tier,premium_days) VALUES($1,$2,$3,$4,$5)',[code,uid,today,tier,cfg.days]);
+    await db.query('INSERT INTO sb78.medal_rewards(code,user_id,claim_day,tier,premium_days,created_at) VALUES($1,$2,$3,$4,$5,$6)',[code,uid,today,tier,cfg.days,new Date(at)]);
     promo={code,days:cfg.days,source:'streak',ownerId:uid,createdAt:new Date(at).toISOString()};
-    next.cyclesCompleted={...p.cyclesCompleted,[tier]:Number(p.cyclesCompleted[tier]||0)+1};
-    next.tier=tier==='bronze'&&next.hasWorkoutEver?'silver':tier==='silver'?'gold':tier;
-    next.cycleDays=0;next.cycleWorkouts=0;
+    next=await confirmedMedalProgress(db,uid,at);
    }
-   const medals=total(next);
+   const medals=totalMedals(next);
+   // Profile fields are a display cache, never an input to economic entitlement.
    await db.query('UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1',[uid,JSON.stringify({medalProgress:next,totalDailyMedals:medals,dailyMedalStreak:next.cycleDays,medalTier:next.tier,lastClaimedDate:today,lastLoginTimestamp:at})]);
    await db.query('COMMIT');
    return {progress:next,medals,streak:next.cycleDays,rewardGiven:true,tierEarned:tier,promoted:next.tier!==tier,newTier:next.tier,promo};

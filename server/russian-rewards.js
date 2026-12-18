@@ -9,7 +9,7 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
 const clean=(v,max)=>typeof v==='string'&&v.trim().length<=max?v.trim():'';
 // New stock is eligible only after a recorded quality review and while claimable.
 const baseAvailable="s.consumed_at IS NULL AND s.withdrawn_at IS NULL AND s.quality_verified_at IS NOT NULL AND (s.category='premium' OR s.redeem_until>$2) AND NOT EXISTS(SELECT 1 FROM sb78.box_claims c WHERE c.stock_id=s.id)";
-const partnerAllowed="(NOT s.partner_attributed OR EXISTS(SELECT 1 FROM sb78.box_partner_controls pc WHERE pc.owner_user_id=s.partner_owner_user_id AND NOT pc.paused))";
+const partnerAllowed="(NOT s.partner_attributed OR EXISTS(SELECT 1 FROM sb78.box_partner_controls pc JOIN sb78.users puser ON puser.id=pc.owner_user_id WHERE pc.owner_user_id=s.partner_owner_user_id AND NOT pc.paused AND puser.status='active' AND puser.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND puser.raw_profile->'isDemo' IS DISTINCT FROM 'true'::jsonb))";
 const available=baseAvailable+' AND '+partnerAllowed;
 const controlView=r=>({partnerOwnerId:r.owner_user_id,paused:r.paused,revision:r.revision,reason:r.reason,changedAt:r.changed_at?.toISOString()??null});
 const isoDate=v=>{if(typeof v!=='string')return null;const t=Date.parse(v);return Number.isFinite(t)&&new Date(t).toISOString()===v?new Date(t):null;};
@@ -117,6 +117,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    if(!/^(BOX|SPB)-[A-F0-9]{24}$/.test(code))throw fail('SOCIAL_INVALID_INPUT');
    return tx(pool,async db=>{
     const u=await user(db,uid,true);
+    if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
     const {rows:[p]}=await db.query('SELECT * FROM sb78.premium_promos WHERE code=$1 AND owner_user_id=$2 FOR UPDATE',[code,uid]);
     if(!p)throw fail('SOCIAL_REWARD_NOT_FOUND',404);
     if(p.redeemed_at)throw fail('SOCIAL_REWARD_ALREADY_REDEEMED',409);
@@ -144,6 +145,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    if(at<BETA_END)throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
    return tx(pool,async db=>{
     const u=await user(db,uid,true);
+    if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(!await config(db,true))throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
     if(!hasPremiumAccess({premiumUntil:u.premium_until},at))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     const old=await inventory(db,uid);
@@ -156,8 +158,12 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     // The control row exists before linked stock can be issued. Hold a shared row
     // lock through commit, so a pause and an award cannot pass each other.
     if(s.partner_attributed){
-     const {rows:[control]}=await db.query('SELECT paused FROM sb78.box_partner_controls WHERE owner_user_id=$1 FOR SHARE',[s.partner_owner_user_id]);
-     if(!control||control.paused)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
+     // Recheck partner standing under row locks; do not wait indefinitely in
+     // inverse account lock order when two partners claim each other's stock.
+     let control;
+     try{({rows:[control]}=await db.query("SELECT pc.paused,u.status,u.raw_profile FROM sb78.box_partner_controls pc JOIN sb78.users u ON u.id=pc.owner_user_id WHERE pc.owner_user_id=$1 FOR SHARE OF pc,u NOWAIT",[s.partner_owner_user_id]));}
+     catch(e){if(e.code==='55P03')throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);throw e;}
+     if(!control||control.paused||control.status!=='active'||control.raw_profile?.isSuspended===true||control.raw_profile?.isDemo===true)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     }
     let promo=null;
     if(s.category==='premium'){
@@ -203,13 +209,13 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
      count(c.stock_id) FILTER(WHERE e.action='reported' AND e.reason='partner_refused')::int AS refused,
      count(c.stock_id) FILTER(WHERE e.action='reported' AND e.reason='terms_mismatch')::int AS mismatch,
      count(c.stock_id) FILTER(WHERE e.action IS DISTINCT FROM 'received' AND s.redeem_until<=$2)::int AS expired_pending,
-     count(s.id) FILTER(WHERE ${baseAvailable} AND NOT p.paused)::int AS available,
-     count(s.id) FILTER(WHERE ${baseAvailable} AND p.paused)::int AS held
+     count(s.id) FILTER(WHERE ${available})::int AS available,
+     count(s.id) FILTER(WHERE ${baseAvailable} AND NOT ${partnerAllowed})::int AS held
     FROM sb78.box_partner_controls p JOIN sb78.box_stock s ON s.partner_owner_user_id=p.owner_user_id
     LEFT JOIN sb78.box_claims c ON c.stock_id=s.id ${latestJoin}
     WHERE ($1::varchar IS NULL OR p.owner_user_id COLLATE "C">$1 COLLATE "C")
     GROUP BY p.owner_user_id
-   ) SELECT * FROM quality WHERE $3='all' OR ($3='paused' AND paused) OR ($3='attention' AND (paused OR open_reports>0 OR expired_pending>0))
+   ) SELECT * FROM quality WHERE $3='all' OR ($3='paused' AND paused) OR ($3='attention' AND (paused OR held>0 OR open_reports>0 OR expired_pending>0))
    ORDER BY owner_user_id COLLATE "C" LIMIT 26`,[cursor,at,filter,since]);
    return {items:rows.slice(0,25).map(r=>({...controlView(r),provider:r.provider,issued30:r.issued30,received30:r.received30,openReports:r.open_reports,refused:r.refused,mismatch:r.mismatch,expiredPending:r.expired_pending,available:r.available,held:r.held})),nextCursor:rows.length>25?rows[24].owner_user_id:null};
   },
@@ -314,7 +320,8 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
    const code='SPB-'+requestId.replace(/-/g,'').slice(0,24).toUpperCase();
    return tx(pool,async db=>{
     await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['promo:'+code]);
-    await user(db,userId,true);
+    const recipient=await user(db,userId,true);
+    if(recipient.raw_profile?.isDemo===true)throw fail('ADMIN_INVALID_INPUT');
     const {rows:[old]}=await db.query('SELECT * FROM sb78.premium_promos WHERE code=$1',[code]);
     if(old){if(old.owner_user_id!==userId||old.days!==days||old.title!==title||old.source!=='partner')throw fail('ADMIN_REWARD_CONFLICT',409);return {...promoView(old),created:false};}
     const {rows:[p]}=await db.query("INSERT INTO sb78.premium_promos(code,owner_user_id,source,title,days,created_at) VALUES($1,$2,'partner',$3,$4,$5) RETURNING *",[code,userId,title,days,new Date(now())]);

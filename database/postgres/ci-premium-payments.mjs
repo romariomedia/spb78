@@ -10,7 +10,7 @@ const byKey=new Map(),byId=new Map();
 const provider={create:async({key,body})=>{
  creates++;if(byKey.has(key))return byKey.get(key);
  assert.equal(body.capture,true);assert.equal('save_payment_method' in body,false);assert.equal('userId' in body.metadata,false);
- const p={id:randomUUID(),test:true,paid:false,status:'pending',amount:body.amount,metadata:body.metadata,confirmation:{confirmation_url:'https://yoomoney.ru/test'}};
+ const p={id:randomUUID(),test:true,paid:false,status:'pending',amount:body.amount,refunded_amount:{currency:'RUB',value:'0.00'},metadata:body.metadata,confirmation:{confirmation_url:'https://yoomoney.ru/test'}};
  byKey.set(key,p);byId.set(p.id,p);return p;
 },get:async id=>structuredClone(byId.get(id))};
 const pay=createRussianPremiumPayments({pool,provider,enabled:true,now:()=>clock});
@@ -37,12 +37,36 @@ try{
  p.test=true;const original=p.amount.value;p.amount.value='1.00';
  await assert.rejects(pay.reconcile(a,{intentId:item.intentId}),{code:'PAYMENT_PROVIDER_MISMATCH'});
  p.amount.value=original;
+ const refund=p.refunded_amount;delete p.refunded_amount;
+ await assert.rejects(pay.reconcile(a,{intentId:item.intentId}),{code:'PAYMENT_PROVIDER_MISMATCH'});
+ p.refunded_amount={currency:'USD',value:'0.00'};await assert.rejects(pay.reconcile(a,{intentId:item.intentId}),{code:'PAYMENT_PROVIDER_MISMATCH'});
+ p.refunded_amount=refund;
  const settled=await Promise.all([pay.reconcile(a,{intentId:item.intentId}),pay.reconcileProviderEvent({event:'payment.succeeded',object:{id:p.id}})]);
  assert.equal(settled[0].state,'fulfilled');
  assert.equal(settled[0].premiumUntil,new Date(BETA_END+30*86400000).toISOString());
  const ledger=await pool.query('SELECT id,payload FROM sb78.billing_ledger WHERE payment_id=$1',[p.id]);assert.equal(ledger.rowCount,1);assert.equal(ledger.rows[0].payload.test,true);
  const next=await pay.checkout(a,{...body,requestId:randomUUID()});const q=byId.get(next.paymentId);q.status='succeeded';q.paid=true;
  assert.equal((await pay.reconcile(a,{intentId:next.intentId})).premiumUntil,new Date(BETA_END+60*86400000).toISOString());
+ // Partial/full refund before fulfillment: no premium days, manual review only.
+ const beforeRefund=await pay.checkout(a,{...body,requestId:randomUUID()}),rp=byId.get(beforeRefund.paymentId);
+ rp.status='succeeded';rp.paid=true;rp.refunded_amount={currency:'RUB',value:'1.00'};
+ const priorUntil=(await pool.query('SELECT premium_until FROM sb78.users WHERE id=$1',[a])).rows[0].premium_until.toISOString();
+ const reviewed=await pay.reconcile(a,{intentId:beforeRefund.intentId});assert.equal(reviewed.state,'manual_review');assert.equal(reviewed.premiumUntil,null);
+ assert.equal((await pool.query('SELECT premium_until FROM sb78.users WHERE id=$1',[a])).rows[0].premium_until.toISOString(),priorUntil);
+ const review=(await pool.query('SELECT payload FROM sb78.billing_ledger WHERE payment_id=$1',[rp.id])).rows[0].payload;assert.equal(review.reason,'refund_before_fulfillment');assert.equal(review.refundedKopecks,100);
+ // Refund after a grant: append a single review for an observed cumulative amount,
+ // ignore forged webhook amount, preserve unrelated subscription days.
+ p.refunded_amount={currency:'RUB',value:'2.00'};
+ const notification={event:'refund.succeeded',object:{payment_id:p.id,amount:{currency:'RUB',value:'999999.00'}}};
+ await Promise.all([pay.reconcileProviderEvent(notification),pay.reconcileProviderEvent(notification)]);
+ assert.equal((await pay.reconcile(a,{intentId:item.intentId})).state,'fulfilled');
+ const reviews=await pool.query("SELECT payload FROM sb78.billing_ledger WHERE payment_id=$1 AND event_type='premium_test_refund_review'",[p.id]);
+ assert.equal(reviews.rowCount,1);assert.equal(reviews.rows[0].payload.refundedKopecks,200);
+ p.refunded_amount={currency:'RUB',value:'3.00'};await pay.reconcileProviderEvent(notification);
+ assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.billing_ledger WHERE payment_id=$1 AND event_type='premium_test_refund_review'",[p.id])).rows[0].n,2);
+ assert.equal((await pool.query('SELECT premium_until FROM sb78.users WHERE id=$1',[a])).rows[0].premium_until.toISOString(),priorUntil);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||'{\"isDemo\":true}'::jsonb WHERE id=$1",[a]);
+ await assert.rejects(pay.checkout(a,{...body,requestId:randomUUID()}),{code:'PAYMENT_ACCESS_DENIED'});
  const suspended=await pay.checkout(b,{...body,requestId:randomUUID()});
  await pool.query("UPDATE sb78.users SET raw_profile=jsonb_set(raw_profile,'{isSuspended}','true'::jsonb) WHERE id=$1",[b]);
  const s=byId.get(suspended.paymentId);s.status='succeeded';s.paid=true;
