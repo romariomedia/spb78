@@ -1,0 +1,17 @@
+/* Reward status and claim code stay independently readable even on 320px. */
+.sb-fulfillment-summary{cursor:pointer;line-height:1.35;overflow-wrap:anywhere}
+.sb-fulfillment-summary>small{display:block;margin-top:5px;color:#aab8b7;font-size:12px;line-height:1.4;padding-left:13px}
+.sb-fulfillment-claim-code{display:grid;gap:6px;margin:12px 0;padding:12px;border:1px solid var(--sb-border,#314047);background:var(--sb-surface,#0d151a);border-radius:12px;min-width:0;overflow-wrap:anywhere}
+.sb-fulfillment-claim-code>small{display:block;color:#aab8b7;font-size:12px;line-height:1.4}
+.sb-fulfillment-claim-code>strong{display:block;font-size:14px;letter-spacing:.025em;line-height:1.4;overflow-wrap:anywhere}
+.sb-fulfillment-card{display:grid;gap:12px;margin-top:12px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.sb-fulfillment-header{display:flex;align-items:flex-start;gap:8px;line-height:1.3}
+.sb-fulfillment-header>svg{flex-shrink:0;margin-top:2px;color:var(--sb-elite-accent,#c5ff38)}
+.sb-fulfillment-card[data-status="needs_help"] .sb-fulfillment-header>svg{color:#f4c368}
+.sb-fulfillment-card>small{color:#aab8b7;font-size:12px;line-height:1.45}
+.sb-fulfillment-card>p{font-size:13px;line-height:1.5;margin:0}
+.sb-fulfillment-actions{display:grid;gap:8px;min-width:0}
+.sb-fulfillment-actions>button{display:flex;align-items:center;justify-content:center;text-align:center;width:100%;min-height:44px;font-size:12px;line-height:1.3;white-space:normal;overflow-wrap:anywhere}
+.sb-fulfillment-actions>label{display:grid;gap:6px;font-size:12px}
+.sb-fulfillment-select{display:block;width:100%;max-width:100%;min-width:0;border:1px solid var(--sb-border,#314047);background:var(--sb-surface,#0d151a);color:inherit;border-radius:10px;padding:10px 8px;min-height:44px;font-size:13px}
+.sb-fulfillment-actions>p{font-size:12px;line-height:1.45;color:#aab8b7}
