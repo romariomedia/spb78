@@ -739,3 +739,8 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-profile-feature>svg{color:var(--accent);flex:none;}
 @media(prefers-reduced-motion:reduce){.stage-activity-dock button,.stage-profile-feature,.stage-ascent-more{animation:none!important;transition:none!important;}}
 .stage-app .stage-activity-dock .stage-activity-create{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:linear-gradient(130deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface));}
+/* The navigation's intrinsic height must include the complete label row. */
+.stage-bottom-shell-activity .stage-bottom-nav{display:block;height:auto;min-height:calc(65px + env(safe-area-inset-bottom,0px));padding:0 0 env(safe-area-inset-bottom,0px);overflow:visible;}
+.stage-bottom-shell-activity .stage-bottom-nav>div{display:flex;flex-direction:row;align-items:stretch;padding:4px 9px;min-height:65px;height:auto;gap:2px;}
+.stage-bottom-shell-activity .stage-bottom-nav button{flex:1 1 0;width:auto;min-height:57px;height:auto;padding:7px 2px;align-content:center;}
+.stage-content.stage-content-has-dock{padding-bottom:144px;}

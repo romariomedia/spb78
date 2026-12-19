@@ -667,9 +667,9 @@ try{
    await dock.waitFor();
    await page.waitForFunction(()=>{const el=document.querySelector('.stage-activity-create');return el&&!el.disabled;});
    assert.equal(await page.locator('.stage-run-entry').count(),0);
-   const dockGeometry=async()=>dock.evaluate(el=>{const r=el.getBoundingClientRect(),nav=document.querySelector('.stage-bottom-nav').getBoundingClientRect(),circle=el.querySelector('.stage-dock-run-circle').getBoundingClientRect();return {fixed:getComputedStyle(el.closest('.stage-bottom-shell')).position==='fixed',top:r.top,bottom:r.bottom,navTop:nav.top,navBottom:nav.bottom,screen:innerHeight,circle:Math.abs(circle.width-circle.height)<1};});
+   const dockGeometry=async()=>dock.evaluate(el=>{const r=el.getBoundingClientRect(),nav=document.querySelector('.stage-bottom-nav').getBoundingClientRect(),circle=el.querySelector('.stage-dock-run-circle').getBoundingClientRect();return {fixed:getComputedStyle(el.closest('.stage-bottom-shell')).position==='fixed',top:r.top,bottom:r.bottom,navTop:nav.top,navBottom:nav.bottom,screen:innerHeight,labels:[...document.querySelectorAll('.stage-bottom-nav button>span')].every(label=>label.getBoundingClientRect().bottom<=innerHeight+1&&label.getBoundingClientRect().bottom<=nav.bottom+1),circle:Math.abs(circle.width-circle.height)<1};});
    const initialDock=await dockGeometry();
-   assert.ok(initialDock.fixed&&initialDock.circle&&initialDock.bottom<=initialDock.navTop+1&&initialDock.navBottom<=initialDock.screen+1,JSON.stringify(initialDock));
+   assert.ok(initialDock.fixed&&initialDock.circle&&initialDock.labels&&initialDock.bottom<=initialDock.navTop+1&&initialDock.navBottom<=initialDock.screen+1,JSON.stringify(initialDock));
    await dock.getByRole('button',{name:/RUN —/}).click();
    const chooser=page.getByRole('dialog',{name:'SB78 RUN / BIKE'});
    await chooser.getByRole('button',{name:/Велопрогулка/}).click();
@@ -768,7 +768,7 @@ try{
    await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
    await page.waitForFunction(()=>{const cards=document.querySelectorAll('.stage-training-card'),dock=document.querySelector('.stage-activity-dock');return cards.length&&dock&&cards[cards.length-1].getBoundingClientRect().bottom<=dock.getBoundingClientRect().top+1;});
    const scrolledDock=await dockGeometry();
-   assert.ok(scrolledDock.fixed&&Math.abs(scrolledDock.top-initialDock.top)<=2,JSON.stringify({initialDock,scrolledDock}));
+   assert.ok(scrolledDock.fixed&&scrolledDock.labels&&Math.abs(scrolledDock.top-initialDock.top)<=2,JSON.stringify({initialDock,scrolledDock}));
    await page.screenshot({path:join(out,width+'-activity-dock-viewport.png')});
    await check('activity-dock-scrolled');
    await page.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).click();
