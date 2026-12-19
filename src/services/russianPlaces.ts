@@ -51,6 +51,7 @@ function venue(v:unknown):SportVenue{
  const p=r.coordinates;
  return {id:r.id,name:str(r.name,160,true),address:str(r.address,300,true),sports:strings(r.sports,60,12,true),status,
  networkId:str(r.networkId,80)||undefined,checkedAt:str(r.checkedAt,10)||undefined,phone:str(r.phone,80)||undefined,hours:str(r.hours,180)||undefined,priceText:str(r.priceText,180)||undefined,description:str(r.description,3000)||undefined,note:str(r.note,1000)||undefined,contactName:str(r.contactName,160)||undefined,website:url(r.website)||undefined,
+ ratingSource:url(r.ratingSource)||undefined,priceSource:url(r.priceSource)||undefined,priceNote:str(r.priceNote,500)||undefined,priceValidThrough:str(r.priceValidThrough,10)||undefined,
  coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:catalogPhotos(r.photos),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true,partnerVideoIds:videos(r.partnerVideoIds)};
 }
 function massage(v:unknown):MassageListing{

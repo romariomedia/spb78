@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
+import {readFileSync} from 'node:fs';
+import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
+const curated=JSON.parse(readFileSync(new URL('../data/sb78-curated-city-2026-12.json',import.meta.url),'utf8'));
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import sharp from 'sharp';
@@ -26,6 +29,7 @@ try{
   const sportState=structuredClone(sport);let medalRequests=0;
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
+  let curatedEnabled=false;
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
   const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
   const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
@@ -141,8 +145,8 @@ try{
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
     case '/business/event':data={ok:true};break;
-    case '/places/list':data={authoritative:true,items:body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
-    case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:[],nextCursor:null};break;}
+    case '/places/list':data={authoritative:true,items:curatedEnabled&&body().subjectType==='venue'?curated.venues.filter(x=>x.city===body().city).map(x=>({...x.card,id:x.id,isPromoted:false})):body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
+    case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:curatedEnabled?curated.directory.filter(x=>x.city===input.city&&x.kind===input.kind).map(x=>normalizeCityDirectoryCard(x.kind,x.card)):[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
     default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
@@ -614,6 +618,29 @@ try{
    await picker.getByRole('button',{name:'Сохранить город'}).click();
    await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).waitFor();
    assert.equal(profile.cityId,'khb');
+   curatedEnabled=true;
+   await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.locator('.sb-city-banner[data-category=places]').click();
+   await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
+   await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();
+   await places.getByText('Половина манежа от 9 000 ₽ / час',{exact:true}).waitFor();
+   await check('curated-khb-venue');
+   await places.getByRole('button',{name:'Назад',exact:true}).click();
+   await places.getByRole('button',{name:'Закрыть площадки'}).click();
+   await page.locator('.sb-city-banner[data-category=rinks]').click();
+   await page.getByText('Каток · СК «Лидер»',{exact:true}).first().waitFor();
+   await page.getByRole('button',{name:'О месте',exact:true}).click();
+   await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
+   assert.equal(await page.getByRole('link',{name:'Позвонить',exact:true}).getAttribute('href'),'tel:+74212940420');
+   await page.getByText('Взрослые 400 ₽/ч · дети 200 ₽/ч · прокат 200 ₽/ч',{exact:true}).waitFor();
+   await check('curated-khb-rink');
+   await page.getByRole('button',{name:'К каталогу'}).click();
+   await page.getByRole('button',{name:'Назад в город'}).click();
+   await page.locator('.sb-city-banner[data-category=leisure]').click();
+   await page.getByText('ГЛК «Хехцир»',{exact:true}).first().waitFor();
+   await page.getByRole('button',{name:'О месте',exact:true}).click();
+   await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
+   await check('curated-khb-leisure');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}

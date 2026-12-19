@@ -18,11 +18,13 @@ export function normalizePlaceCard(type,input={}){
  const name=text(input.name,160),address=text(input.address,300),sports=list(input.sports,60,12);
  if(name.length<2||address.length<3||!sports.length)throw fail('ADMIN_INVALID_INPUT');
  const result={name,address,sports,status:['curated','needs_confirmation','restricted'].includes(input.status)?input.status:'needs_confirmation',isPublished:input.isPublished!==false,isVerified:input.isVerified===true};
- for(const [key,max] of Object.entries({networkId:80,checkedAt:10,phone:80,hours:180,priceText:180,description:3000,note:1000,contactName:160}))if(text(input[key],max))result[key]=text(input[key],max);
+ for(const [key,max] of Object.entries({networkId:80,checkedAt:10,phone:80,hours:180,priceText:180,description:3000,note:1000,contactName:160,priceNote:500,priceValidThrough:10}))if(text(input[key],max))result[key]=text(input[key],max);
  if(validVenueCoordinates(input.coordinates))result.coordinates={lat:input.coordinates.lat,lng:input.coordinates.lng};
  if(typeof input.rating==='number'&&Number.isFinite(input.rating)&&input.rating>=0&&input.rating<=5)result.rating=input.rating;
  if(Number.isSafeInteger(input.reviews)&&input.reviews>=0)result.reviews=input.reviews;
  if(url(input.website))result.website=url(input.website);
+ for(const field of ['ratingSource','priceSource'])if(url(input[field]))result[field]=url(input[field]);
+ if(result.priceValidThrough&&!/^\d{4}-\d{2}-\d{2}$/.test(result.priceValidThrough))delete result.priceValidThrough;
  try{result.photos=catalogPhotos(input.photos);}catch{throw fail('ADMIN_INVALID_INPUT');}
  result.amenities=list(input.amenities,80,20);
  return result;

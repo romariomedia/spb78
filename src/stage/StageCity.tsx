@@ -13,7 +13,7 @@ import type {RussianModules} from '../services/russianModules';
 import type {CityId} from '../../shared/cities.js';
 const emptyVenues=()=>[];
 const spbCategories:readonly CityCategory[]=['places','trainers','recovery','leisure','rinks','events'];
-const khbCategories:readonly CityCategory[]=['places','trainers'];
+const khbCategories:readonly CityCategory[]=['places','trainers','leisure','rinks'];
 export function StageCity({modules,uid,onBookings,onCreateTraining,initialCategory,initialId}:{modules:RussianModules;uid:string;onBookings:()=>void;onCreateTraining:(v:SportVenue)=>void;initialCategory?:'places'|'events';initialId?:string}){
  const [archive,setArchive]=useState(false);
  const [city,setCity]=useState<CityId|null>(null),[selected,setSelected]=useState<{category:CityCategory;id?:string}|null>(initialCategory?{category:initialCategory,id:initialId}:null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
@@ -24,7 +24,7 @@ export function StageCity({modules,uid,onBookings,onCreateTraining,initialCatego
    if(!city)throw Error('Город не определён');
    const jobs:Array<{category:CityCategory;load:()=>Promise<CitySearchEntry[]>}>=[{category:'places',load:async()=>(await modules.places.loadVenues(city,signal)).map(venueCityEntry)}];
    if(city==='spb')jobs.push({category:'recovery',load:async()=>(await modules.places.loadMassage(city,signal)).map(x=>({id:x.id,category:'recovery',title:x.name,subtitle:x.address,keywords:x.services+' '+x.district}))});
-   if(city==='spb')for(const [kind,category] of [['destination','leisure'],['rink','rinks'],['event','events']] as const)jobs.push({category,load:async()=>(await modules.cityDirectory.list(kind,city,signal)).map(x=>({id:x.id,category,title:x.title,subtitle:x.address,keywords:x.searchText}))});
+   for(const [kind,category] of [['destination','leisure'],['rink','rinks'],['event','events']] as const)if(city==='spb'||kind!=='event')jobs.push({category,load:async()=>(await modules.cityDirectory.list(kind,city,signal)).map(x=>({id:x.id,category,title:x.title,subtitle:x.address,keywords:x.searchText}))});
    const results=await Promise.allSettled(jobs.map(j=>j.load()));if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');
    const entries:CitySearchEntry[]=[],issues:CityCategory[]=[];
    results.forEach((r,i)=>{if(r.status==='fulfilled')entries.push(...r.value);else if(jobs[i])issues.push(jobs[i]!.category);});

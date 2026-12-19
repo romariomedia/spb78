@@ -18,8 +18,8 @@ function parse(v:unknown,kind:DirectoryKind):DirectoryCard{
   const eventStatus=r.eventStatus??'published';if(eventStatus!=='published'&&eventStatus!=='cancelled'&&eventStatus!=='completed'||eventStatus!=='published'&&ticketUrl)throw invalidSocial();
   return {...base,eventStatus,startsAt:r.startsAt,dateKey,time,sport:string(r.sport,80),league:string(r.league,120,true),locationName:string(r.locationName,180),ticketUrl,organizerUrl,isMediaLeague:r.isMediaLeague};
  }
- const region=r.region;if(region!=='spb'&&region!=='lo'&&region!=='karelia')throw invalidSocial();
- return {...base,photos:catalogPhotos(r.photos,safePhoto),region,format:string(r.format,100),pace:string(r.pace,100),plan:string(r.plan,2000),access:string(r.access,2000),photoCredit:string(r.photoCredit,300,true),phone:string(r.phone,80,true),website:link(r.website),hours:string(r.hours,300,true),priceText:string(r.priceText,500,true),priceCheckedAt:string(r.priceCheckedAt,40,true),seasonStatus:string(r.seasonStatus,20)};
+ const region=r.region;if(region!=='spb'&&region!=='lo'&&region!=='karelia'&&region!=='khb')throw invalidSocial();
+ return {...base,photos:catalogPhotos(r.photos,safePhoto),region,format:string(r.format,100),pace:string(r.pace,100),plan:string(r.plan,2000),access:string(r.access,2000),photoCredit:string(r.photoCredit,300,true),phone:string(r.phone,80,true),website:link(r.website),hours:string(r.hours,300,true),priceText:string(r.priceText,500,true),priceCheckedAt:string(r.priceCheckedAt,40,true),seasonStatus:string(r.seasonStatus,20),priceSource:link(r.priceSource),rating:typeof r.rating==='number'&&Number.isFinite(r.rating)&&r.rating>=0&&r.rating<=5?r.rating:undefined,reviews:typeof r.reviews==='number'&&Number.isSafeInteger(r.reviews)&&r.reviews>=0?r.reviews:undefined,ratingSource:link(r.ratingSource)};
 }
 export function createRussianCityDirectoryClient(options:RussianClientOptions){
  const api=createRussianSessionTransport(options);

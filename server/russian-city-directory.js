@@ -31,7 +31,7 @@ export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Dat
  if(!Array.isArray(entries)||entries.length>2000)throw fail('CITY_DIRECTORY_INVALID');
  const ids=new Set(),validated=entries.map(e=>{
   const {kind,city,card}=e;
-  if(!cities.includes(city)||kind==='event'&&city!=='spb'||kind!=='event'&&city!=='spb')throw fail('CITY_DIRECTORY_INVALID');
+  if(!cities.includes(city)||kind==='event'&&city!=='spb'||kind!=='event'&&((city==='khb')!==(card?.region==='khb')))throw fail('CITY_DIRECTORY_INVALID');
   const clean=normalizeCityDirectoryCard(kind,card),key=kind+':'+clean.id;
   if(kind==='event'&&clean.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
   if(ids.has(key))throw fail('CITY_DIRECTORY_INVALID');ids.add(key);

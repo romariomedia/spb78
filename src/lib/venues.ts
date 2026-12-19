@@ -16,6 +16,10 @@ export interface SportVenue {
   hours?: string;
   priceText?: string;
   rating?: number;
+  ratingSource?: string;
+  priceSource?: string;
+  priceNote?: string;
+  priceValidThrough?: string;
   reviews?: number;
   website?: string;
   status: VenueCatalogStatus;

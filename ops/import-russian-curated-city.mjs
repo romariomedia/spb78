@@ -1,0 +1,40 @@
+#!/usr/bin/env node
+// New editorial collection only. Never imports legacy seeds, users, events or private media.
+import {readFileSync,statSync,realpathSync} from 'node:fs';
+import {resolve,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {createRussianPostgresPool} from '../server/russian-postgres.js';
+import {seedRussianPlaces,normalizePlaceCard} from '../server/russian-place-catalog.js';
+import {seedRussianCityDirectory} from '../server/russian-city-directory.js';
+import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
+if(process.env.SB_RUSSIAN_CATALOG_IMPORT_STAGE!=='yes')throw Error('Explicit isolated catalog import required');
+const args=process.argv.slice(2),apply=args.length===1&&args[0]==='--apply';
+if(args.length&&!apply)throw Error('Supported option: --apply');
+const root=realpathSync(fileURLToPath(new URL('../public/',import.meta.url)));
+const collection=JSON.parse(readFileSync(new URL('../data/sb78-curated-city-2026-12.json',import.meta.url),'utf8'));
+const keys=new Set();
+for(const e of [...collection.venues,...collection.directory]){
+ const id=e.id??e.card.id;
+ if(keys.has(id)||!id.startsWith('sb78-'+e.city+'-')||!['spb','khb'].includes(e.city)||e.card.isVerified===true||e.card.isPublished!==true)throw Error('Unexpected collection record');
+ keys.add(id);
+ if(e.type==='venue')normalizePlaceCard(e.type,e.card);
+ else if(['destination','rink'].includes(e.kind))normalizeCityDirectoryCard(e.kind,e.card);
+ else throw Error('Unsupported collection record');
+ for(const photo of e.card.photos??[e.card.photo]){
+  if(!/^\/(venues|leisure)\/editorial-[a-z0-9-]+\.webp$/.test(photo))throw Error('Unreviewed cover: '+id);
+  const path=realpathSync(resolve(root,'.'+photo)),info=statSync(path);
+  if(!path.startsWith(root+sep)||!info.isFile()||info.size>200000)throw Error('Invalid cover: '+id);
+ }
+}
+const pool=createRussianPostgresPool();
+try{
+ const places=await seedRussianPlaces(pool,collection.venues);
+ const directory=await seedRussianCityDirectory(pool,collection.directory);
+ console.log(JSON.stringify({mode:'dry-run',places,directory}));
+ if(apply){
+  // Separate create-only transactions. Rerunning after interruption preserves all existing cards.
+  const places=await seedRussianPlaces(pool,collection.venues,{apply:true});
+  const directory=await seedRussianCityDirectory(pool,collection.directory,{apply:true,notifyNewEvents:false});
+  console.log(JSON.stringify({mode:'apply',places,directory}));
+ }
+}finally{await pool.end();}

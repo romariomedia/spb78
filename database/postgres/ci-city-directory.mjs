@@ -112,10 +112,19 @@ try{
  await seedRussianCityDirectory(pool,entries,{now,apply:true});assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  assert.equal((await service.list(uid,{kind:'event',city:'khb'})).items.length,0);
  await assert.rejects(seedRussianCityDirectory(pool,[{kind:'event',city:'spb',card:{...event('bad','2026-12-20'),officialSourceUrl:'javascript:alert(1)'}}],{now}));
+ const newKhab={kind:'rink',city:'khb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id:'khb-'+suffix,region:'khb',rating:4.8,reviews:100,ratingSource:'https://example.test/rating',priceText:'500 ₽',priceSource:'https://example.test/price'}};
+ assert.equal((await seedRussianCityDirectory(pool,[newKhab])).wouldCreate,1);
+ assert.equal((await seedRussianCityDirectory(pool,[newKhab],{apply:true})).created,1);
+ assert.equal((await seedRussianCityDirectory(pool,[newKhab],{apply:true})).preserved,1);
+ const khb=(await service.list(uid,{kind:'rink',city:'khb'})).items.find(x=>x.id===newKhab.card.id);
+ assert.equal(khb.rating,4.8);assert.equal(khb.priceSource,'https://example.test/price');
+ assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===newKhab.card.id));
+ await assert.rejects(seedRussianCityDirectory(pool,[{...newKhab,city:'spb'}]),{code:'CITY_DIRECTORY_INVALID'});
+ await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=$1",[newKhab.card.id]);
  await pool.query("UPDATE sb78.users SET status='suspended' WHERE id=$1",[uid]);await assert.rejects(service.list(uid,{kind:'rink'}),{code:'SOCIAL_ACCESS_DENIED'});
  console.log('City directory dry run, replay, archive protection, event cutoff and access passed');
 }finally{
  // CI cleanup using supported runtime UPDATE; catalogue intentionally denies DELETE.
- await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId]]).catch(()=>{});
+ await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId,'khb-'+suffix]]).catch(()=>{});
  for(const u of [uid,other,optout])await pool.query('DELETE FROM sb78.users WHERE id=$1',[u]).catch(()=>{});await pool.end();
 }

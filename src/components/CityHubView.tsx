@@ -20,7 +20,7 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
  const [mapLoading,setMapLoading]=useState(false);
  const [mapError,setMapError]=useState(false);
  const searchActive=normalizeCityQuery(query).length>=2;
- const available=CITY_CATEGORIES.filter(c=>(!enabledCategories||enabledCategories.includes(c.id))&&isCityCategoryAvailable(c.id,leisureEnabled)&&(city==='spb'||['places','trainers','events'].includes(c.id)));
+ const available=CITY_CATEGORIES.filter(c=>(!enabledCategories||enabledCategories.includes(c.id))&&isCityCategoryAvailable(c.id,leisureEnabled)&&(city==='spb'||['places','trainers','events'].includes(c.id)||authoritative&&['leisure','rinks'].includes(c.id)));
  useEffect(()=>{setIndex(null);setFilter('all');},[leisureEnabled,city]);
  useEffect(()=>{if(!searchActive)setFilter('all');},[searchActive]);
  useEffect(()=>{
@@ -45,7 +45,7 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
      <div className="sb-city-hero-gradient"/>
      <div className="sb-city-hero-copy"><span><MapPin size={15}/> {CITIES[city].name}</span><h2 className="sb-elite-heading">ГОРОД<span>.</span></h2><p>Спорт, движение и новые места.</p></div>
    </div>
-   {city==='khb'&&<div className="sb-elite-card p-4"><strong>Хабаровск · новый город</strong><p className="sb-elite-muted text-sm">Тренировки, знакомства, бег и велосипед доступны. Местный каталог пополняется; отдых и восстановление появятся после проверки объектов.</p></div>}
+   {city==='khb'&&<div className="sb-elite-card p-4"><strong>Хабаровск · новый город</strong><p className="sb-elite-muted text-sm">Тренировки, знакомства, бег и велосипед доступны. Местный каталог пополняется. Новые места публикуем после проверки информации.</p></div>}
    <div className="sb-city-search" role="search"><Search aria-hidden/><input type="search" aria-label="Поиск по спортивному городу" placeholder="Найти площадку, тренера или место" value={query} onChange={e=>setQuery(e.target.value)} maxLength={100}/>{query&&<button type="button" aria-label="Очистить поиск" onClick={()=>setQuery('')}><X size={18}/></button>}</div>
    <div className="sb-elite-segments sb-city-segments" aria-label="Вид каталога"><button type="button" aria-pressed={view==='catalog'} onClick={()=>setView('catalog')}><Compass size={17}/> Каталог</button><button type="button" disabled={!mapEnabled} aria-pressed={view==='map'} onClick={()=>setView('map')}><Map size={17}/> Карта</button></div>
    {view==='map'?<section className="sb-city-map" aria-label="Карта спортивного города">
