@@ -12,12 +12,12 @@ const dateText = (t: HomeTraining) => t.dateKey ? formatDayLabel(t.dateKey,train
 export type HomeActions<T extends HomeTraining> = {
   onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onTrainings:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(t:T)=>void;
 };
-export function EliteHomeView<T extends HomeTraining>({avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',...actions}:HomeActions<T>&{avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;trainingState?:'loading'|'error'|'ready'}){
+export function EliteHomeView<T extends HomeTraining>({avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',...actions}:HomeActions<T>&{avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;trainingState?:'loading'|'error'|'ready'}){
   const {onRun,onRoutes,onCreate,onTrainings,onPlaces,onEvents,onProfile,onTraining}=actions;
   const shortcuts = [
     {label:'Тренировки', icon:Dumbbell, action:onTrainings},
     {label:'Маршруты', icon:Route, action:onRoutes},
-    {label:'Площадки', icon:MapPin, action:onPlaces},
+    {label:placesLabel, icon:MapPin, action:onPlaces},
     {label:'События', icon:Ticket, action:onEvents},
   ];
   return <div className="sb-elite-overview">
@@ -56,3 +56,4 @@ export function EliteHomeView<T extends HomeTraining>({avatar,upcoming,joinedIds
     </section>
   </div>;
 }
+

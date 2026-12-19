@@ -2,10 +2,10 @@ import {StageGuide} from './StageGuide';
 import {cityFromRecord} from '../../shared/cities.js';
 import {StageStories} from './StageStories';
 import {StageFeedPartners} from './StageFeedPartners';
-import {ChevronDown,Ticket} from 'lucide-react';
+import {ChevronDown,ChevronRight,Ticket} from 'lucide-react';
 import {StageEventCard,StageCityDirectory} from './StageCityDirectory';
 import type {DirectoryCard} from '../../shared/city-directory-policy.js';
-import {useEffect,useRef,useState} from 'react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {EliteFeedIntro,EliteFeedEmpty} from '../components/EliteFeedIntro';
 import {PostCard} from '../components/PostCard';
 import {FeedComposerView,type FeedComposition} from '../components/FeedComposerView';
@@ -34,10 +34,25 @@ function FeedEvents({modules,onEvents}:{modules:RussianModules;onEvents:()=>void
  const [expanded,setExpanded]=useState(false),[items,setItems]=useState<DirectoryCard[]>([]),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[days,setDays]=useState<7|30>(30),[filter,setFilter]=useState('Все'),[selected,setSelected]=useState<string|undefined>(),[revision,setRevision]=useState(0);
  useEffect(()=>{if(!expanded)return;const c=new AbortController();setLoaded(false);setError(false);modules.cityDirectory.list('event','spb',c.signal).then(r=>{if(!c.signal.aborted){setItems(r);setLoaded(true);}}).catch(()=>{if(!c.signal.aborted)setError(true);});return()=>c.abort();},[modules,expanded,revision]);
  const visible=items.filter(x=>(x.startsAt??0)>Date.now()&&(x.startsAt??0)<=Date.now()+days*86400000&&(filter==='Все'||(filter==='Медиалиги'?x.isMediaLeague:x.sport===filter)));
- return <section className="sb-feed-events rounded-2xl border border-sky-500/25 bg-slate-900/80 p-3 shadow-lg space-y-2.5"><button type="button" aria-expanded={expanded} onClick={()=>{setExpanded(x=>!x);setSelected(undefined);}} className="flex w-full items-center gap-2 text-left"><Ticket className="h-4 w-4 shrink-0 text-sky-400"/><span className="sb-feed-events-title min-w-0 flex-1"><strong>Спортивная афиша</strong><small>Санкт-Петербург · события и компания</small></span><span className="rounded-lg border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-bold text-sky-300">{expanded&&loaded&&!error?visible.length:'—'}</span><ChevronDown className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${expanded?'rotate-180':''}`}/></button>{expanded&&(selected?<StageCityDirectory key={selected} modules={modules} city="spb" kind="event" initialId={selected} onClose={()=>{setSelected(undefined);setRevision(x=>x+1);}}/>:<><div className="flex items-center gap-2 overflow-x-auto no-scrollbar text-[11px] font-bold">{([7,30] as const).map(d=><button type="button" key={d} aria-pressed={days===d} onClick={()=>setDays(d)} className={`shrink-0 rounded-lg border px-2.5 py-1.5 ${days===d?'border-sky-400 bg-sky-400/15 text-sky-300':'border-slate-700 text-slate-400'}`}>{d} дней</button>)}{['Все','Хоккей','Футбол','Баскетбол','Волейбол','Медиалиги'].map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)} className={`shrink-0 whitespace-nowrap rounded-lg border px-2.5 py-1.5 ${filter===f?'bg-sky-400 text-slate-950':'border-slate-700 text-slate-300'}`}>{f}</button>)}</div><p className="text-[11px] text-slate-400">«Иду» — поиск компании; билет приобретается отдельно.</p>{error?<p role="alert">Не удалось загрузить афишу. <button onClick={()=>setRevision(x=>x+1)}>Повторить</button></p>:!loaded?<p role="status">Загружаем события…</p>:visible.length?<div className="grid gap-3 sm:grid-cols-2">{visible.slice(0,6).map((item,index)=><StageEventCard key={item.id} item={item} modules={modules} index={index} onOpen={()=>setSelected(item.id)}/>)}</div>:<p className="text-center text-xs text-slate-400">На выбранный период событий пока нет.</p>}<button className="sb-profile-outline w-full" onClick={onEvents}>Вся спортивная афиша</button></>)}</section>;
+ return <section className="sb-feed-events stage-home-events">
+  <button type="button" className="stage-home-events-toggle" aria-expanded={expanded} aria-controls="stage-home-events-content" onClick={()=>{setExpanded(x=>!x);setSelected(undefined);}}>
+   <span className="stage-home-events-icon"><Ticket size={23} aria-hidden/></span>
+   <span className="stage-home-events-copy"><strong>Спортивная афиша</strong><small>Санкт-Петербург · события и компания</small></span>
+   <span className="stage-home-events-chevron"><ChevronDown size={20} aria-hidden/></span>
+  </button>
+  <div id="stage-home-events-content" className="stage-home-events-panel" hidden={!expanded}>
+   {expanded&&(selected?<StageCityDirectory key={selected} modules={modules} city="spb" kind="event" initialId={selected} onClose={()=>{setSelected(undefined);setRevision(x=>x+1);}}/>:<>
+    <div className="stage-home-events-period" role="group" aria-label="Период афиши">{([7,30] as const).map(d=><button type="button" key={d} aria-pressed={days===d} onClick={()=>setDays(d)}>{d} дней</button>)}</div>
+    <div className="stage-home-events-sports" role="group" aria-label="Вид спорта в афише">{['Все','Хоккей','Футбол','Баскетбол','Волейбол','Медиалиги'].map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}</div>
+    <p className="stage-home-events-note">«Иду» — поиск компании; билет приобретается отдельно.</p>
+    {error?<div className="stage-home-events-empty" role="alert">Не удалось загрузить афишу. <button onClick={()=>setRevision(x=>x+1)}>Повторить</button></div>:!loaded?<p role="status" className="stage-home-events-empty">Загружаем события…</p>:visible.length?<div className="stage-home-events-grid">{visible.slice(0,6).map((item,index)=><StageEventCard key={item.id} item={item} modules={modules} index={index} onOpen={()=>setSelected(item.id)}/>)}</div>:<div className="stage-home-events-empty"><Ticket size={22} aria-hidden/><p>На выбранный период событий пока нет.</p></div>}
+    <button className="stage-home-events-all" onClick={onEvents}><span>Вся спортивная афиша</span><ChevronRight size={17} aria-hidden/></button>
+   </>)}
+  </div>
+ </section>;
 }
 function present(p:Post,thread:Thread|null):FeedPost{return {...p,authorAvatar:'',authorPlan:p.authorPlan==='premium'?'premium':undefined,comments:(thread?.postId===p.id?[...thread.comments].reverse():p.comments).map(c=>({...c,authorAvatar:''}))};}
-export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}:{modules:RussianModules;account:RussianAccount;premium:boolean|null;onProfile:()=>void;onPremium:()=>void;onEvents:()=>void}){
+export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents,children}:{modules:RussianModules;account:RussianAccount;premium:boolean|null;onProfile:()=>void;onPremium:()=>void;onEvents:()=>void;children?:ReactNode}){
  const [posts,setPosts]=useState<Post[]>([]),[cursor,setCursor]=useState<string|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[clock,setClock]=useState(Date.now()),[comment,setComment]=useState(''),[commentFor,setCommentFor]=useState(''),[verified,setVerified]=useState<boolean|null>(null),[sports,setSports]=useState<string[]>([]),[avatar,setAvatar]=useState(''),[compose,setCompose]=useState<false|'text'|'media'>(false),[gate,setGate]=useState(false);
  const [thread,setThread]=useState<Thread|null>(null);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
@@ -50,13 +65,14 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
  },[modules]);
  async function readThread(id:string,s:AbortSignal,more=false){const r=await modules.social.feedComments(id,more&&thread?.postId===id?thread.nextCursor:null,s);if(s.aborted)return;setThread(old=>more&&old?.postId===id?{...r,comments:[...new Map([...old.comments,...r.comments].map(c=>[c.id,c])).values()]}:r);}
  function toggleThread(p:Post){if(busy||lock.current)return;setComment('');setThread(null);if(commentFor===p.id){setCommentFor('');return;}setCommentFor(p.id);if(p.summary)void act(s=>readThread(p.id,s));}
- const canPublish=premium===true&&verified===true;
  const [checking,setChecking]=useState(false);
  const [accessError,setAccessError]=useState('');
  const [checkedPremium,setCheckedPremium]=useState<boolean|null>(null);
  const accessBusy=useRef(false),gateOpen=useRef(false);
- const accessPremium=premium??checkedPremium;
- async function checkAccess(mode:'text'|'media'){
+ const accessPremium=checkedPremium??premium;
+ const canPublish=accessPremium===true&&verified===true;
+ useEffect(()=>setCheckedPremium(null),[premium,modules]);
+ async function checkAccess(mode:'text'|'media'|'story'){
   const c=life.current;
   if(!c||accessBusy.current)return;
   accessBusy.current=true;setChecking(true);setAccessError('');
@@ -65,13 +81,13 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
    if(c.signal.aborted)return;
    const confirmed=(profile as Record<string,unknown>).isVerified===true;
    setVerified(confirmed);setCheckedPremium(plan.active);
-   if(gateOpen.current&&confirmed&&plan.active){setGate(false);setCompose(mode);}
+   if(gateOpen.current&&confirmed&&plan.active){gateOpen.current=false;setGate(false);if(mode!=='story')setCompose(mode);}
   }catch{if(!c.signal.aborted)setAccessError('Не удалось проверить доступ. Проверьте соединение и повторите попытку.');}
   finally{accessBusy.current=false;if(!c.signal.aborted)setChecking(false);}
  }
- const [intent,setIntent]=useState<'text'|'media'>('text');
- function open(mode:'text'|'media'){
-  if(canPublish){setCompose(mode);return;}
+ const [intent,setIntent]=useState<'text'|'media'|'story'>('text');
+ function open(mode:'text'|'media'|'story'){
+  if(canPublish){if(mode!=='story')setCompose(mode);return;}
   gateOpen.current=true;setIntent(mode);setGate(true);setAccessError('');
   if(verified===null||premium===null)void checkAccess(mode);
  }
@@ -84,7 +100,7 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
  }
  async function share(p:FeedPost){try{const text=p.content?'SportBuddy78 · '+p.authorName+'\n'+p.content:'SportBuddy78 · спортивная публикация '+p.authorName;if(navigator.share){await navigator.share({text});}else if(navigator.clipboard){await navigator.clipboard.writeText(text);setNotice('Текст записи скопирован.');}else setError('Поделиться на этом устройстве пока нельзя.');}catch(e){if(!(e instanceof DOMException&&e.name==='AbortError'))setError('Не удалось поделиться записью.');}}
  const visible=posts.filter(p=>Date.parse(p.expiresAt)>clock);
- return <section className="sb-elite-feed space-y-3"><EliteFeedIntro userName={account.name} avatar={avatar} canPublish={canPublish} onCompose={()=>open('text')} onRecord={()=>open('media')}/><p className="sb-feed-status">{FEED_RETENTION_NOTICE}</p><StageStories modules={modules} uid={account.uid} avatar={avatar} canPublish={canPublish} onLocked={()=>setGate(true)}/>{cityFromRecord({locationName:account.city})==='spb'&&<FeedEvents modules={modules} onEvents={onEvents}/>}<StageFeedPartners modules={modules}/><div className="sb-feed-stream-heading"><h2 className="sb-elite-heading">ПУБЛИКАЦИИ</h2><button disabled={busy||!!compose} onClick={()=>void act(s=>load(s))}>Обновить</button></div>
+ return <><StageStories modules={modules} uid={account.uid} avatar={avatar} canPublish={canPublish} onLocked={()=>open('story')}/>{children}<section className="sb-elite-feed space-y-3"><EliteFeedIntro userName={account.name} avatar={avatar} canPublish={canPublish} onCompose={()=>open('text')} onRecord={()=>open('media')}/><p className="sb-feed-status">{FEED_RETENTION_NOTICE}</p>{cityFromRecord({locationName:account.city})==='spb'&&<FeedEvents modules={modules} onEvents={onEvents}/>}<StageFeedPartners modules={modules}/><div className="sb-feed-stream-heading"><h2 className="sb-elite-heading">ПУБЛИКАЦИИ</h2><button disabled={busy||!!compose} onClick={()=>void act(s=>load(s))}>Обновить</button></div>
  {error&&<p role="alert">{error} При неопределённом результате обновите ленту перед повтором.</p>}{notice&&<p role="status">{notice}</p>}{busy&&!loaded&&<p role="status" className="sb-feed-status">Загружаем ленту…</p>}{loaded&&!error&&!visible.length&&!cursor&&<EliteFeedEmpty/>}
  {visible.map(p=><PostCard key={p.id} post={present(p,thread)} reactionCount={p.likesCount} commentsPending={commentFor===p.id&&p.summary&&thread?.postId!==p.id&&busy} onMoreComments={commentFor===p.id&&p.summary&&(thread?.postId!==p.id||thread.nextCursor)?()=>void act(s=>readThread(p.id,s,thread?.postId===p.id)):undefined} moreCommentsLabel={thread?.postId===p.id?'Ранее':'Загрузить комментарии'} currentUserId={account.uid} currentUserAvatar={avatar} localOnly busy={busy||!!compose} privateMedia={p.mediaAssetId?<Asset modules={modules} id={p.mediaAssetId} video={p.mediaType==='video'} expiresAt={p.expiresAt}/>:undefined} isCommentsOpen={commentFor===p.id} commentDraft={commentFor===p.id?comment:''} commentMaxLength={500} onToggleLike={()=>void act(async s=>{const r=await modules.social.toggleLike(p.id,s);if(!s.aborted)replace(r.post);})} onToggleComments={()=>toggleThread(p)} onShare={x=>void share(x)} onCommentDraftChange={setComment} onSendComment={()=>{if(!comment.trim()||!window.confirm('Опубликовать комментарий до истечения срока поста?'))return;void act(async s=>{const r=await modules.social.comment(p.id,comment,true,s);if(!s.aborted){replace(r.post);setComment('');if(r.post.summary){setThread(old=>old?.postId===p.id?{...old,comments:[r.comment,...old.comments.filter(c=>c.id!==r.comment.id)]}:old);if(thread?.postId!==p.id){try{await readThread(p.id,s);}catch{if(!s.aborted)setNotice('Комментарий опубликован. Откройте обсуждение повторно для обновления.');}}}}});}} onRemove={p.authorId===account.uid?()=>{if(window.confirm('Удалить публикацию?'))void act(async s=>{await modules.social.removePost(p.id,s);if(!s.aborted)setPosts(old=>old.filter(x=>x.id!==p.id));});}:undefined}/>)}
  {cursor&&<button disabled={busy} onClick={()=>void act(s=>load(s,true))}>Ещё публикации</button>}
@@ -98,5 +114,5 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents}
    </div>
  </Modal>}
  {compose&&<FeedComposerView name={account.name} avatar={avatar} sports={sports} stage intro={<StageGuide id="feed"/>} initialMedia={compose==='media'} onClose={()=>setCompose(false)} upload={async(f,type,s)=>type==='video'?(await modules.images.uploadVideo(f,s)).id:(await modules.images.upload(f,'feed-image',s)).id} onPublish={publish}/>}
- </section>;
+ </section></>;
 }

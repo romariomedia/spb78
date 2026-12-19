@@ -150,7 +150,7 @@ try{
     case '/places/list':data={authoritative:true,items:curatedEnabled&&body().subjectType==='venue'?curated.venues.filter(x=>x.city===body().city).map(x=>({...x.card,id:x.id,isPromoted:false})):body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
     case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:curatedEnabled?curated.directory.filter(x=>x.city===input.city&&x.kind===input.kind).map(x=>normalizeCityDirectoryCard(x.kind,x.card)):[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
-    case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
+    case '/stories/list':data={videoEnabled:true,stories:Array.from({length:5},(_,i)=>({id:String(i+1).repeat(64),authorId:'12345678-1234-1234-1234-1234567890'+String(31+i),authorName:['Александр Александрович','Мария','Иван','Софья','Дмитрий'][i],avatarAssetId:null,mediaAssetId:asset,mediaType:'image',caption:'',createdAt:Date.now()-60000,expiresAt:Date.now()-60000+86400000})).map(x=>({...x,expiresAt:x.createdAt+86400000}))};break;
     default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
    }
    await route.fulfill({status:path.startsWith('/images/upload/')?201:200,json:data});
@@ -160,12 +160,12 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions,.stage-home-stories,.sb-elite-shortcuts,.stage-home-events,.stage-home-events-toggle,.stage-home-events-panel:not([hidden]),.stage-home-events-period,.stage-home-events-sports';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
       const r=n.getBoundingClientRect(),p=el.getBoundingClientRect();
-      if(!r.width||n.closest('.stage-portfolio-rail,.sb-chat-filters,.sb-people-filters,.sb-activity-chips,[hidden]'))return false;
+      if(!r.width||n.closest('.stage-portfolio-rail,.sb-chat-filters,.sb-people-filters,.sb-activity-chips,.sb-story-row,[hidden]'))return false;
       return r.right>p.right+2||r.left<p.left-2||n.scrollWidth>n.clientWidth+3&&n instanceof HTMLElement&&getComputedStyle(n).overflowX==='visible';
      }).slice(0,16).map(n=>({tag:n.tagName,cls:typeof n.className==='string'?n.className:'svg',text:n.textContent?.trim().slice(0,70),width:Math.round(n.getBoundingClientRect().width),client:n.clientWidth,scroll:n.scrollWidth,wrap:getComputedStyle(n).flexWrap,display:getComputedStyle(n).display}))
     }));
@@ -183,6 +183,20 @@ try{
    await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
+   const stories=page.getByRole('region',{name:'Истории сообщества'});
+   await stories.getByRole('button',{name:'Твоя история',exact:true}).waitFor();
+   await stories.getByRole('button',{name:'Истории: Александр Александрович'}).waitFor();
+   assert.equal(await stories.count(),1);
+   assert.ok(await stories.evaluate(el=>!!(el.compareDocumentPosition(document.querySelector('.sb-elite-hero'))&Node.DOCUMENT_POSITION_FOLLOWING)));
+   assert.ok(await stories.evaluate(el=>el.getBoundingClientRect().height<=175&&el.querySelector('.sb-story-row').scrollWidth>el.querySelector('.sb-story-row').clientWidth));
+   assert.ok(await stories.getByRole('button',{name:'Твоя история',exact:true}).evaluate(el=>{const a=el.getBoundingClientRect(),b=el.querySelector('.sb-story-ring').getBoundingClientRect(),label=el.querySelector(':scope>span');return b.left>=a.left&&b.right<=a.right&&label.scrollHeight<=label.clientHeight+1;}));
+   await check('home-stories');
+   await stories.getByRole('button',{name:'Твоя история',exact:true}).click();
+   await page.getByRole('dialog',{name:'Публикации SportBuddy78'}).getByRole('button',{name:'Закрыть',exact:true}).click();
+   await page.getByRole('button',{name:'Места города',exact:true}).click();
+   await page.locator('.sb-city-banner[data-category=places]').waitFor();
+   assert.equal(await page.locator('.stage-places').count(),0);
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await check('feed');
    const homeGuide=page.locator('[data-guide="home"]');
    const homeDismiss=homeGuide.getByRole('button',{name:'Понятно: Спорт. Люди. Город.',exact:true});
@@ -581,6 +595,28 @@ try{
    await picker.getByRole('button',{name:'Сохранить город'}).click();
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).waitFor();
    assert.equal(profile.cityId,'spb');assert.equal(profile.districtId,'');
+   const events=page.locator('.stage-home-events'),toggle=events.locator('.stage-home-events-toggle');
+   await toggle.waitFor();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+   assert.ok(await toggle.evaluate(el=>el.getBoundingClientRect().width>=el.parentElement.clientWidth-1));
+   assert.equal(await events.locator('.stage-home-events-panel').isVisible(),false);
+   await check('home-events-collapsed');
+   await toggle.click();
+   assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+   await events.getByText('На выбранный период событий пока нет.',{exact:true}).waitFor();
+   await events.getByRole('button',{name:'7 дней',exact:true}).click();
+   await events.getByRole('button',{name:'Хоккей',exact:true}).click();
+   assert.equal(await events.getByRole('button',{name:'7 дней',exact:true}).getAttribute('aria-pressed'),'true');
+   assert.equal(await events.getByRole('button',{name:'Хоккей',exact:true}).getAttribute('aria-pressed'),'true');
+   await check('home-events-expanded');
+   await events.screenshot({path:join(out,width+'-home-events-panel.png')});
+   await toggle.click();
+   assert.equal(await events.locator('.stage-home-events-panel').isVisible(),false);
+   await toggle.click();
+   await events.getByRole('button',{name:'Вся спортивная афиша',exact:true}).click();
+   await nav.getByRole('button',{name:'Город',exact:true}).waitFor();
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
+   await page.getByRole('button',{name:'Места города',exact:true}).waitFor();
    await page.getByRole('button',{name:/Начать пробежку/}).first().click();
    const run=page.locator('.sb-run-panel');
    await run.getByRole('button',{name:'Трассы SB78'}).waitFor();
@@ -819,3 +855,4 @@ try{
  }
 }finally{await browser.close();}
 assert.equal(failures,0,'Mobile browser acceptance failed');
+
