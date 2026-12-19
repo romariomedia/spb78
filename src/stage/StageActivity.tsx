@@ -4,13 +4,14 @@ import {PlacesSectionView} from '../components/PlacesSectionView';
 import {DistrictSelect} from '../components/DistrictSelect';
 import {SPORTS} from '../lib/types';
 import {StageGuide} from './StageGuide';
+import type {StageRunView} from './StageRun';
 import {StageTrainingCard,TrainingSportHeader,TrainingFacts,TrainingCapacity} from './StageTrainingCard';
 import {androidTrainingLocationAvailable,nativeTrainingLocation} from '../services/nativeTrainingLocation';
 import {RussianClientError} from '../services/russianSessionTransport';
 import {useStageVisibleRefresh} from './useStageVisibleRefresh';
 import {StageCityReport} from './StageCityReport';
 import {useEffect,useRef,useState} from 'react';
-import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle,RefreshCw,Dumbbell,CalendarClock,ClipboardCheck,ArrowLeft,Check} from 'lucide-react';
+import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle,RefreshCw,Dumbbell,CalendarClock,ClipboardCheck,ArrowLeft,Check,History,Footprints,Bike} from 'lucide-react';
 import {EliteActivityScope,EliteActivityEmpty} from '../components/EliteActivityFilters';
 import type {ActivityScope,ActivitySource} from '../lib/eliteActivity';
 import type {RussianAccount} from '../services/russianAuth';
@@ -39,10 +40,10 @@ const trainingSteps=[
  {name:'Команда',title:'Кого ждём на тренировке?',hint:'Определите количество мест, уровень подготовки и расскажите участникам, как будет проходить тренировка.',Icon:Users},
  {name:'Проверка',title:'Всё готово к старту?',hint:'Проверьте детали перед сохранением. По ним участники будут выбирать тренировку.',Icon:ClipboardCheck}
 ] as const;
-export function StageActivity({account,modules,initialVenue,onVenueConsumed,initialCreate=false,initialTrainingId,onGuardChange}:{account:RussianAccount;modules:RussianModules;initialVenue?:SportVenue|null;onVenueConsumed?:()=>void;initialCreate?:boolean;initialTrainingId?:string;onGuardChange?:(state:{dirty:boolean;busy:boolean})=>void}){
+export function StageActivity({account,modules,initialVenue,onVenueConsumed,initialCreate=false,initialTrainingId,onGuardChange,dock,onOpenRun}:{account:RussianAccount;modules:RussianModules;initialVenue?:SportVenue|null;onVenueConsumed?:()=>void;initialCreate?:boolean;initialTrainingId?:string;onGuardChange?:(state:{dirty:boolean;busy:boolean})=>void;dock:HTMLDivElement|null;onOpenRun:(view:StageRunView)=>boolean}){
  const [rows,setRows]=useState<T[]>([]),[scope,setScope]=useState<ActivityScope>('all'),[source,setSource]=useState<ActivitySource>('all'),[mine,setMine]=useState(false),[selected,setSelected]=useState(initialTrainingId??''),[form,setForm]=useState<'create'|'edit'|null>(initialVenue||initialCreate?'create':null),[draft,setDraft]=useState<TrainingDraft>(()=>initialVenue?{...initial,sport:initialVenue.sports[0]??'',address:initialVenue.address,lat:initialVenue.coordinates?.lat??NaN,lng:initialVenue.coordinates?.lng??NaN,venueId:initialVenue.id,venueName:initialVenue.name,venueRentalConfirmed:false}:initial),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[chat,setChat]=useState(false),[archived,setArchived]=useState(false),[messages,setMessages]=useState<M[]>([]),[cursor,setCursor]=useState<GroupCursor|null>(null),[text,setText]=useState('');
  const city=cityFromRecord({locationName:account.city});
- const [placePicker,setPlacePicker]=useState(false);
+ const [placePicker,setPlacePicker]=useState(false),[runChooser,setRunChooser]=useState(false),[historyChooser,setHistoryChooser]=useState(false);
  const [step,setStep]=useState(0),[stepError,setStepError]=useState('');
  const wizardHeading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{if(!form)return;const h=wizardHeading.current;h?.closest('.sb-stage-modal-body')?.scrollTo({top:0,behavior:'auto'});h?.focus({preventScroll:true});},[step,form]);
@@ -108,10 +109,16 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  }
  function send(){if(!current||!text.trim()||archived)return;const value=messageKey.current??{id:current.id,key:crypto.randomUUID(),text:text.trim()};if(value.id!==current.id||value.text!==text.trim())return;messageKey.current=value;void act(async s=>{const m=await modules.trainings.sendMessage(value.id,value.key,value.text,s);if(!s.aborted){messageKey.current=null;setText('');setMessages(old=>[...new Map([...old,m].map(x=>[x.id,x])).values()]);}});}
  const filtered=rows.filter(t=>(!mine||t.participantIds.includes(account.uid))&&(source==='all'||(source==='official')===t.isOfficial)&&(scope==='all'||(scope==='history'?t.status!=='active':t.status==='active'))).sort((a,b)=>a.status==='active'&&b.status!=='active'?-1:b.status==='active'&&a.status!=='active'?1:trainingStart(a)-trainingStart(b));
- return <section className="panel stage-activity-panel"><header className="sb-activity-header"><div className="sb-activity-kicker">SPORTBUDDY<span>78</span> / PERFORMANCE</div><h1 className="sb-elite-heading">АКТИВНОСТЬ</h1><p>Тренируйся. Двигайся вперёд.</p></header>
+ return <section className="panel stage-activity-panel"><header className="sb-activity-header stage-activity-heading"><div><div className="sb-activity-kicker">SPORTBUDDY<span>78</span> / PERFORMANCE</div><h1 className="sb-elite-heading">АКТИВНОСТЬ</h1></div><button type="button" className="stage-activity-refresh" aria-label="Обновить" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>void act(load)}><RefreshCw size={20}/></button></header>
  {!form&&!current&&<StageGuide id="activity"/>}
  {!form&&error&&<p role="alert">{error}</p>}{refreshFailed&&<p role="status" className="muted">Автоматическое обновление временно недоступно. Показаны последние подтверждённые данные.</p>}{notice&&<p role="status">{notice}</p>}
- <div className="stage-activity-actions"><button className="stage-activity-create sb-elite-action" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>begin()}><CalendarPlus size={22}/><span>Создать тренировку</span><ChevronRight size={18}/></button><button className="stage-activity-refresh" aria-label="Обновить" disabled={busy} onClick={()=>void act(load)}><RefreshCw size={20}/></button></div>
+ {dock&&createPortal(<div className="stage-activity-dock" role="group" aria-label="Быстрые действия активности">
+ <button type="button" className="stage-dock-side" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>setHistoryChooser(true)}><History size={22} aria-hidden/><span>Моя история</span></button>
+ <button type="button" className="stage-dock-run" aria-label="RUN — начать пробежку или велопрогулку" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>setRunChooser(true)}><span className="stage-dock-run-circle"><Footprints size={22} aria-hidden/><strong>RUN</strong></span><small>Бег / Вело</small></button>
+ <button type="button" className="stage-activity-create stage-dock-side" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>begin()}><CalendarPlus size={22} aria-hidden/><span>Создать тренировку</span></button>
+ </div>,dock)}
+ {runChooser&&<Modal portal variant="elite" isOpen title="SB78 RUN / BIKE" onClose={()=>setRunChooser(false)}><div className="stage-activity-choice"><button type="button" className="sb-elite-action" onClick={()=>{if(onOpenRun('start'))setRunChooser(false);}}><Footprints size={25}/><span><strong>Начать пробежку</strong><small>Перейти к GPS и выбору трассы</small></span><ChevronRight size={18}/></button><button type="button" onClick={()=>{if(onOpenRun('bike'))setRunChooser(false);}}><Bike size={25}/><span><strong>Велопрогулка</strong><small>Дистанция, время и скорость</small></span><ChevronRight size={18}/></button></div></Modal>}
+ {historyChooser&&<Modal portal variant="elite" isOpen title="Моя история" onClose={()=>setHistoryChooser(false)}><div className="stage-activity-choice"><button type="button" onClick={()=>{if(onOpenRun('routes'))setHistoryChooser(false);}}><Footprints size={25}/><span><strong>Пробежки и велопрогулки</strong><small>Сохранённые GPS-активности и маршруты</small></span><ChevronRight size={18}/></button><button type="button" onClick={()=>{if(text.trim()&&!window.confirm('Закрыть чат без сохранения сообщения?'))return;setSelected('');setChat(false);setText('');setMine(true);setScope('history');setSource('all');setHistoryChooser(false);window.scrollTo(0,0);}}><Dumbbell size={25}/><span><strong>Мои тренировки</strong><small>Завершённые и отменённые</small></span><ChevronRight size={18}/></button></div></Modal>}
  {form?<Modal portal fullScreenOnMobile variant="elite" isOpen title={form==='create'?'Создать тренировку':'Редактировать тренировку'} onClose={closeWizard}
  footer={<div className="stage-wizard-footer">{stepError&&<p role="alert">{stepError}</p>}<div className="stage-wizard-nav">
  <button className="stage-wizard-back" disabled={busy||!!createKey.current} onClick={()=>step===0?closeWizard():goStep(step-1)}>{step===0?'Отмена':<><ArrowLeft size={18}/> Назад</>}</button>

@@ -160,7 +160,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions,.stage-home-stories,.sb-elite-shortcuts,.stage-home-events,.stage-home-events-toggle,.stage-home-events-panel:not([hidden]),.stage-home-events-period,.stage-home-events-sports';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions,.stage-home-stories,.sb-elite-shortcuts,.stage-home-events,.stage-home-events-toggle,.stage-home-events-panel:not([hidden]),.stage-home-events-period,.stage-home-events-sports,.stage-activity-dock,.stage-ascent,.stage-ascent-map,.stage-ascent-next,.stage-ascent-road,.stage-ascent-road-level,.stage-ascent-cycle,.stage-profile-utilities,.stage-profile-feature';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -188,8 +188,8 @@ try{
    await stories.getByRole('button',{name:'Истории: Александр Александрович'}).waitFor();
    assert.equal(await stories.count(),1);
    assert.ok(await stories.evaluate(el=>!!(el.compareDocumentPosition(document.querySelector('.sb-elite-hero'))&Node.DOCUMENT_POSITION_FOLLOWING)));
-   const storyLayout=await stories.evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.querySelector('.sb-story-row').scrollWidth,width:el.querySelector('.sb-story-row').clientWidth}));
-   assert.ok(storyLayout.height<=175&&storyLayout.scroll>storyLayout.width,'Stories rail: '+JSON.stringify(storyLayout));
+   const storyLayout=await stories.evaluate(el=>({height:el.getBoundingClientRect().height,background:getComputedStyle(el).backgroundColor,border:getComputedStyle(el).borderTopWidth,scroll:el.querySelector('.sb-story-row').scrollWidth,width:el.querySelector('.sb-story-row').clientWidth}));
+   assert.ok(storyLayout.height<=135&&storyLayout.background==='rgba(0, 0, 0, 0)'&&storyLayout.border==='0px'&&storyLayout.scroll>storyLayout.width,'Stories rail: '+JSON.stringify(storyLayout));
    assert.ok(await stories.getByRole('button',{name:'Твоя история',exact:true}).evaluate(el=>{const a=el.getBoundingClientRect(),b=el.querySelector('.sb-story-ring').getBoundingClientRect(),label=el.querySelector(':scope>span');return b.left>=a.left&&b.right<=a.right&&label.scrollHeight<=label.clientHeight+1;}));
    await check('home-stories');
    await stories.getByRole('button',{name:'Твоя история',exact:true}).click();
@@ -225,6 +225,19 @@ try{
    const gold=page.getByRole('region',{name:'Золотой цикл'});
    await gold.getByText('Дни входа: 19 / 25',{exact:true}).waitFor();
    await gold.getByText('Подтверждённые тренировки: 10 / 14',{exact:true}).waitFor();
+   await page.locator('.stage-ascent-map').scrollIntoViewIfNeeded();
+   await page.waitForFunction(()=>{const img=document.querySelector('.stage-ascent-map img');return img?.complete&&img.naturalWidth>0;});
+   assert.equal(await page.locator('.stage-ascent-marker').getAttribute('data-level'),'5');
+   assert.equal(await page.locator('.stage-ascent-next progress').getAttribute('value'),'5');
+   assert.equal(await page.locator('.stage-ascent-next progress').getAttribute('max'),'7');
+   await page.locator('.stage-ascent-map').screenshot({path:join(out,width+'-profile-ascent-map.png')});
+   await page.getByRole('button',{name:'Все 30 уровней',exact:true}).click();
+   assert.equal(await page.locator('.stage-ascent-road-level').count(),30);
+   await check('profile-ascent-road');
+   await page.getByRole('button',{name:'Свернуть маршрут',exact:true}).click();
+   await page.locator('.stage-profile-partner').scrollIntoViewIfNeeded();
+   assert.ok(await page.locator('.stage-profile-partner').isEnabled());
+   assert.ok(await page.locator('.stage-profile-bookings').isEnabled());
    await check('profile');
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
@@ -650,8 +663,31 @@ try{
    await page.getByRole('button',{name:'Назад в город'}).click();
    await nav.getByRole('button',{name:'Активность',exact:true}).click();
    const activityCreate=page.locator('.stage-activity-create');
+   const dock=page.getByRole('group',{name:'Быстрые действия активности'});
+   await dock.waitFor();
+   await page.waitForFunction(()=>{const el=document.querySelector('.stage-activity-create');return el&&!el.disabled;});
+   assert.equal(await page.locator('.stage-run-entry').count(),0);
+   const dockGeometry=async()=>dock.evaluate(el=>{const r=el.getBoundingClientRect(),nav=document.querySelector('.stage-bottom-nav').getBoundingClientRect(),circle=el.querySelector('.stage-dock-run-circle').getBoundingClientRect();return {fixed:getComputedStyle(el.closest('.stage-bottom-shell')).position==='fixed',top:r.top,bottom:r.bottom,navTop:nav.top,navBottom:nav.bottom,screen:innerHeight,circle:Math.abs(circle.width-circle.height)<1};});
+   const initialDock=await dockGeometry();
+   assert.ok(initialDock.fixed&&initialDock.circle&&initialDock.bottom<=initialDock.navTop+1&&initialDock.navBottom<=initialDock.screen+1,JSON.stringify(initialDock));
+   await dock.getByRole('button',{name:/RUN —/}).click();
+   const chooser=page.getByRole('dialog',{name:'SB78 RUN / BIKE'});
+   await chooser.getByRole('button',{name:/Велопрогулка/}).click();
+   await run.waitFor();
+   await page.locator('.sb-stage-modal-header').getByRole('button',{name:'Закрыть'}).click();
+   await run.waitFor({state:'detached'});
+   await dock.getByRole('button',{name:'Моя история',exact:true}).click();
+   const historyChoice=page.getByRole('dialog',{name:'Моя история'});
+   await historyChoice.getByRole('button',{name:/Пробежки и велопрогулки/}).click();
+   await run.waitFor();
+   await page.locator('.sb-stage-modal-header').getByRole('button',{name:'Закрыть'}).click();
+   await run.waitFor({state:'detached'});
+   await dock.getByRole('button',{name:'Моя история',exact:true}).click();
+   await historyChoice.getByRole('button',{name:/Мои тренировки/}).click();
+   assert.ok(await page.getByRole('checkbox',{name:'Мои тренировки',exact:true}).isChecked());
+   await page.getByRole('checkbox',{name:'Мои тренировки',exact:true}).uncheck();
+   await page.getByRole('button',{name:'Все',exact:true}).click();
    assert.ok(await activityCreate.isEnabled());
-   assert.ok(await activityCreate.evaluate(el=>{const r=el.getBoundingClientRect(),style=getComputedStyle(el);return r.height>=48&&style.display==='flex'&&style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.backgroundColor!==getComputedStyle(el.parentElement.querySelector('.stage-activity-refresh')).backgroundColor;}));
    await check('activity-primary');
    await page.getByRole('button',{name:'Создать тренировку',exact:true}).click();
    await wizard.getByLabel('Название',{exact:true}).fill('Контрольная тренировка');
@@ -729,6 +765,12 @@ try{
    await trainingCards.filter({hasText:'Завершённая пробежка'}).getByText('Завершена',{exact:true}).waitFor();
    await trainingCards.filter({hasText:'Отменённая велопрогулка'}).getByText('Отменена',{exact:true}).waitFor();
    await check('training-card-list');
+   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   await page.waitForFunction(()=>{const cards=document.querySelectorAll('.stage-training-card'),dock=document.querySelector('.stage-activity-dock');return cards.length&&dock&&cards[cards.length-1].getBoundingClientRect().bottom<=dock.getBoundingClientRect().top+1;});
+   const scrolledDock=await dockGeometry();
+   assert.ok(scrolledDock.fixed&&Math.abs(scrolledDock.top-initialDock.top)<=2,JSON.stringify({initialDock,scrolledDock}));
+   await page.screenshot({path:join(out,width+'-activity-dock-viewport.png')});
+   await check('activity-dock-scrolled');
    await page.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).click();
    await trainingDetail.getByText('пос. Парголово, дорога в Каменку, 12, спортивный комплекс, вход со стороны центральной аллеи',{exact:true}).waitFor();
    assert.ok(await trainingDetail.getByRole('button',{name:'Записаться',exact:true}).isEnabled());
