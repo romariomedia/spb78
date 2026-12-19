@@ -36,7 +36,7 @@ try{
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
   const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
-  let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};
+  let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};let savedTraining=null;
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
@@ -136,11 +136,12 @@ try{
     }
     case '/notifications/list':data={notifications:[]};break;
     case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
+    case '/trainings/create':{const t=body().training;assert.equal(t.venueId,'test_venue');assert.equal(t.venueName,'Тестовый стадион');assert.equal(t.address,'Тестовый адрес');assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,59.94);assert.equal(t.lng,30.31);assert.equal(t.title,'Контрольная тренировка');savedTraining={...t,id:'training_fixture_1',createdBy:uid,cityId:'spb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};data={training:savedTraining};break;}
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
     case '/business/event':data={ok:true};break;
-    case '/places/list':data={authoritative:true,items:body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated'}]:[],nextCursor:null};break;
+    case '/places/list':data={authoritative:true,items:body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
     case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
@@ -294,6 +295,8 @@ try{
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await page.locator('.stage-profile input[type=file]').first().setInputFiles({name:'fixture.png',mimeType:'image/png',buffer:png});
    await page.getByText('Фото сохранено.',{exact:true}).waitFor();assert.equal(uploads,1);assert.equal(photoWrites,1);assert.equal(photos.avatarAssetId,asset);
+   await page.waitForFunction(()=>{const img=document.querySelector('.stage-header-avatar img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth>0;});
+   await page.waitForFunction(()=>{const buttons=[...document.querySelectorAll('.sb-elite-header-actions button')],r=buttons.map(b=>b.getBoundingClientRect());return r.length===3&&r.every(x=>Math.abs(x.width-x.height)<1&&Math.abs(x.top-r[0].top)<1)&&r.every((x,i)=>i===0||x.left>=r[i-1].right)&&r[2].right<=innerWidth;});
    const avatarPhoto=page.locator('.stage-photo-row img');
    await page.waitForFunction(()=>{const img=document.querySelector('.stage-photo-row img');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
    assert.ok(await avatarPhoto.isVisible());
@@ -525,6 +528,11 @@ try{
    await page.getByLabel('Название',{exact:true}).waitFor();
    await page.locator('[data-guide="createTraining"].is-expanded').waitFor();
    await check('training-editor');
+   await page.getByLabel('Название',{exact:true}).fill('Сохранить черновик');
+   await page.getByRole('button',{name:/Выбрать площадку из каталога/}).click();
+   await page.locator('.stage-places').getByText('В этом городе пока нет опубликованных площадок.').waitFor();
+   await page.locator('.stage-places').getByRole('button',{name:'Закрыть площадки'}).click();
+   assert.equal(await page.getByLabel('Название',{exact:true}).inputValue(),'Сохранить черновик');
    page.once('dialog',d=>void d.accept());
    await nav.getByRole('button',{name:'Город',exact:true}).click();
    await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
@@ -577,6 +585,23 @@ try{
    await page.locator('.sb-city-banner[data-category=leisure]').click();
    await page.getByText('В этом разделе пока нет опубликованных мест.').waitFor();
    await page.getByRole('button',{name:'Назад в город'}).click();
+   await nav.getByRole('button',{name:'Активность',exact:true}).click();
+   await page.getByRole('button',{name:'Создать тренировку',exact:true}).click();
+   await page.getByLabel('Название',{exact:true}).fill('Контрольная тренировка');
+   await page.getByRole('button',{name:/Выбрать площадку из каталога/}).click();
+   await places.getByText('Тестовый стадион',{exact:true}).first().click();
+   await places.getByRole('button',{name:'Выбрать эту площадку'}).click();
+   assert.equal(await page.getByLabel('Название',{exact:true}).inputValue(),'Контрольная тренировка');
+   assert.equal(await page.getByLabel('Адрес',{exact:true}).inputValue(),'Тестовый адрес');
+   assert.equal(await page.getByLabel('Вид спорта',{exact:true}).inputValue(),'Футбол');
+   await page.getByLabel('Описание',{exact:true}).fill('Контрольный сценарий');
+   await page.getByLabel('Дата',{exact:true}).fill(new Date(Date.now()+86400000).toISOString().slice(0,10));
+   await page.getByLabel('Время по городу тренировки',{exact:true}).fill('15:00');
+   await page.getByLabel(/Условия аренды или посещения/).check();
+   await check('training-selected-venue');
+   await page.getByRole('button',{name:'Сохранить',exact:true}).click();
+   await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
+   assert.ok(savedTraining);
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
    await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
    await picker.getByRole('button',{name:'Сохранить город'}).click();
