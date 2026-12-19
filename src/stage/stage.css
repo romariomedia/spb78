@@ -428,3 +428,58 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-activity-panel .sb-activity-chips>button{flex:1 1 90px;white-space:normal;line-height:1.25;padding:7px;min-width:0;}
 .stage-activity-panel .sb-activity-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
 .stage-activity-panel .sb-activity-segments button{min-width:0;white-space:normal;overflow-wrap:normal;}
+
+/* Training creation: one decision per screen, a persistent footer and a readable preview.
+ * Deliberately use ordinary CSS for older Android WebViews. */
+.stage-training-wizard{gap:16px;padding-bottom:8px;overflow-wrap:anywhere;}
+.stage-wizard-progress{display:grid;gap:8px;min-width:0;}
+.stage-wizard-progress-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--sb-elite-muted);}
+.stage-wizard-progress-label strong{color:var(--accent);font-weight:850;}
+.stage-wizard-progress-track{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;}
+.stage-wizard-progress-track span{height:5px;background:var(--line);border-radius:8px;}
+.stage-wizard-progress-track [data-progress=complete]{background:var(--accent);}
+.stage-wizard-banner{min-width:0;display:grid;gap:9px;padding:18px;border:1px solid #485245;border-radius:20px;background:linear-gradient(125deg,#16241f,#101722 76%);color:#f5f7f8;}
+.stage-wizard-banner-0,.stage-wizard-banner-3{background:linear-gradient(90deg,rgba(9,15,20,.99),rgba(9,15,20,.88) 65%,rgba(9,15,20,.62)),url('/elite/training-card.webp') center right/cover;}
+.stage-wizard-banner-1{background:linear-gradient(125deg,#152623,#101721 80%);}
+.stage-wizard-banner-2{background:linear-gradient(135deg,#19282d,#111722 80%);}
+.stage-wizard-banner-4{background:linear-gradient(125deg,#243222,#101721 82%);}
+.stage-wizard-symbol{display:grid;place-items:center;width:44px;height:44px;border-radius:13px;border:1px solid #53633c;background:#171f19;color:var(--accent);}
+.stage-wizard-banner h2{font-size:clamp(22px,6.1vw,30px);line-height:1.13;font-weight:900;letter-spacing:-.025em;text-transform:none;color:#f5f7f8;outline:none;}
+.stage-wizard-banner p{color:#d0d9df;font-size:13px;line-height:1.55;max-width:48ch;}
+.stage-training-wizard .stage-wizard-fields{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;gap:15px;}
+.stage-wizard-fields label{font-size:13px;line-height:1.4;}
+.stage-wizard-fields input:not([type=checkbox]),.stage-wizard-fields select,.stage-wizard-fields textarea{min-height:48px;font-size:16px;}
+.stage-wizard-fields .stage-training-location{background:var(--bg);}
+.stage-wizard-fields .stage-training-location button{white-space:normal;}
+.stage-wizard-fields .stage-training-location p{font-size:13px;}
+.stage-wizard-city{display:flex;gap:8px;align-items:center;color:var(--accent);font-size:13px;line-height:1.4;}
+.stage-wizard-city svg,.stage-wizard-summary-row>svg{flex:none;color:var(--accent);}
+.stage-wizard-preview{display:grid;gap:0;min-width:0;border:1px solid var(--line);border-radius:16px;overflow:hidden;background:var(--bg);}
+.stage-wizard-preview-hero{padding:16px;background:linear-gradient(125deg,#1d2b24,#14191f);color:#f3f5f7;}
+.stage-wizard-preview-hero span{display:inline-block;color:var(--accent);font-weight:850;font-size:12px;}
+.stage-wizard-preview-hero h3{margin-top:5px;font-weight:900;line-height:1.25;font-size:21px;}
+.stage-wizard-summary-row{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:13px;}
+.stage-wizard-summary-row>div{display:grid;gap:4px;min-width:0;}
+.stage-wizard-summary-row p,.stage-wizard-preview-description small{font-size:12px;line-height:1.5;color:var(--sb-elite-muted);}
+.stage-wizard-summary-row strong{font-size:14px;line-height:1.4;}
+.stage-wizard-preview-description{border-top:1px solid var(--line);padding:13px;display:grid;gap:5px;line-height:1.5;}
+.stage-wizard-note{padding:11px 12px;border:1px solid var(--line);border-radius:12px;color:var(--sb-elite-muted);font-size:12px;line-height:1.5;}
+.stage-wizard-footer{width:100%;min-width:0;display:grid;gap:8px;}
+.sb-stage-modal-footer:has(.stage-wizard-footer){display:block;padding:10px 12px max(10px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--bg);}
+.stage-wizard-footer [role=alert]{font-size:12px;line-height:1.4;}
+.stage-wizard-nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:8px;}
+.stage-wizard-nav button{min-width:0;min-height:50px;display:flex;align-items:center;justify-content:center;gap:7px;line-height:1.25;padding:10px 8px;font-size:14px;font-weight:800;border-radius:13px;}
+.stage-wizard-nav button svg{flex:none;}
+.stage-wizard-nav .stage-wizard-next{background:var(--accent);border-color:var(--accent);color:#101509;}
+.stage-wizard-nav .stage-wizard-next:disabled{opacity:.5;}
+.stage-wizard-nav .stage-wizard-back{background:var(--surface);color:var(--sb-elite-ink);}
+.stage-city-meetings{display:grid;gap:12px;min-width:0;}
+.stage-city-meetings-header{display:flex;align-items:center;justify-content:space-between;gap:10px;}
+.stage-city-meetings-header h3{font-size:17px;font-weight:850;min-width:0;}
+.stage-city-meetings .stage-city-meetings-refresh{flex:none;display:grid;place-items:center;width:44px;height:44px;padding:0;}
+.stage-directory .stage-city-meetings .stage-city-meeting-create{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:50px;width:100%;min-width:0;background:var(--accent);border:1px solid var(--accent);color:#101509;font-weight:850;font-size:14px;line-height:1.25;border-radius:14px;text-align:left;}
+.stage-city-meeting-create span{flex:1;min-width:0;}
+.stage-city-meeting-create svg{flex:none;}
+.stage-profile .stage-profile-logout{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;background:#b4233b;color:#fff;border:1px solid #d85868;border-radius:13px;font-size:14px;font-weight:800;line-height:1.25;}
+.stage-profile-logout svg{flex:none;}
+@media(max-width:360px){.stage-wizard-banner{padding:14px;gap:8px;}.stage-training-wizard .stage-wizard-fields{padding:11px;}.stage-wizard-nav button{font-size:13px;}.stage-wizard-banner p{font-size:12px;}}
