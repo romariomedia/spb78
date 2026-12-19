@@ -619,11 +619,16 @@ try{
    await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).waitFor();
    assert.equal(profile.cityId,'khb');
    curatedEnabled=true;
+   for(const asset of [...new Set([...curated.venues,...curated.directory].flatMap(x=>x.card.photos??[x.card.photo]))]){
+    const response=await context.request.get(origin+asset);assert.equal(response.status(),200,asset);assert.match(response.headers()['content-type']||'',/^image\/webp/,asset);
+   }
+   const loadedCover=async()=>page.waitForFunction(()=>{const img=document.querySelector('.sb-catalog-gallery img');return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0;});
    await nav.getByRole('button',{name:'Город',exact:true}).click();
    await page.locator('.sb-city-banner[data-category=places]').click();
    await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
    await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();
    await places.getByText('Половина манежа от 9 000 ₽ / час',{exact:true}).waitFor();
+   await loadedCover();
    await check('curated-khb-venue');
    await places.getByRole('button',{name:'Назад',exact:true}).click();
    await places.getByRole('button',{name:'Закрыть площадки'}).click();
@@ -633,6 +638,7 @@ try{
    await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
    assert.equal(await page.getByRole('link',{name:'Позвонить',exact:true}).getAttribute('href'),'tel:+74212940420');
    await page.getByText('Взрослые 400 ₽/ч · дети 200 ₽/ч · прокат 200 ₽/ч',{exact:true}).waitFor();
+   await loadedCover();
    await check('curated-khb-rink');
    await page.getByRole('button',{name:'К каталогу'}).click();
    await page.getByRole('button',{name:'Назад в город'}).click();
@@ -640,6 +646,7 @@ try{
    await page.getByText('ГЛК «Хехцир»',{exact:true}).first().waitFor();
    await page.getByRole('button',{name:'О месте',exact:true}).click();
    await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
+   await loadedCover();
    await check('curated-khb-leisure');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');

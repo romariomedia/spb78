@@ -24,7 +24,7 @@ export function normalizePlaceCard(type,input={}){
  if(Number.isSafeInteger(input.reviews)&&input.reviews>=0)result.reviews=input.reviews;
  if(url(input.website))result.website=url(input.website);
  for(const field of ['ratingSource','priceSource'])if(url(input[field]))result[field]=url(input[field]);
- if(result.priceValidThrough&&!/^\d{4}-\d{2}-\d{2}$/.test(result.priceValidThrough))delete result.priceValidThrough;
+ if(result.priceValidThrough&&(!result.priceText||!result.priceSource||!/^\d{4}-\d{2}-\d{2}$/.test(result.priceValidThrough)))delete result.priceValidThrough;
  try{result.photos=catalogPhotos(input.photos);}catch{throw fail('ADMIN_INVALID_INPUT');}
  result.amenities=list(input.amenities,80,20);
  return result;
@@ -125,6 +125,8 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
     }else{
      if(!cities.includes(city)||typeof input.card?.isPublished!=='boolean')throw fail('ADMIN_INVALID_INPUT');
      const card=normalizePlaceCard(type,input.card);
+     // A changed tariff must not inherit evidence or expiry of the old tariff.
+     if(type==='venue'&&old&&card.priceText!==old.card.priceText&&card.priceSource===old.card.priceSource)for(const k of ['priceSource','priceNote','priceValidThrough'])delete card[k];
      if(Array.isArray(old?.card?.partnerVideoIds))card.partnerVideoIds=old.card.partnerVideoIds;
      await verifyUploadedPhotos(db,type==='venue'?card.photos:card.media.filter(x=>x.type==='image').map(x=>x.url));
      if(card.isPublished&&type==='massage'&&card.providerType==='private'&&input.confirmedPublicConsent!==true)throw fail('ADMIN_PUBLIC_CONSENT_REQUIRED',409);
@@ -194,6 +196,7 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
     let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
     const card={...old.card,isPublished:published};
     for(const k of Object.keys(changes)){if(k==='partnerVideoIds')card[k]=[...changes[k]];else if(Object.hasOwn(normalized,k))card[k]=normalized[k];else delete card[k];}
+    if(type==='venue'&&card.priceText!==old.card.priceText)for(const k of ['priceSource','priceNote','priceValidThrough'])delete card[k];
     const {rows:[next]}=await db.query('UPDATE sb78.place_catalog SET card=$3::jsonb,published=$4,revision=revision+1,updated_at=now() WHERE subject_type=$1 AND subject_id=$2 RETURNING *',[type,id,JSON.stringify(card),published]);
     // Complimentary basic placement through the pilot, without promotion or ad privileges.
     await db.query('UPDATE sb78.business_listing_accounts SET label=$3,complimentary_until=CASE WHEN $4 THEN GREATEST(complimentary_until,$5::timestamptz) ELSE complimentary_until END,updated_at=now() WHERE subject_type=$1 AND subject_id=$2',[type,id,card.name,published,new Date(PARTNER_SELF_SERVICE_UNTIL)]);

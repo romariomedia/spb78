@@ -11,7 +11,7 @@ const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),id='place-'
 let clock=Date.parse('2027-01-02T00:00:00+03:00');
 const auth=async t=>t==='fixture'?{authorized:true,email:'admin@example.test'}:null;
 const api=createRussianPlaceCatalog({pool,now:()=>clock}),admin=createRussianPlaceAdmin({pool,requireAdmin:auth}),business=createRussianBusinessAdmin({pool,requireAdmin:auth,now:()=>clock}),crm=createRussianBusinessCrm({pool,pepper:'fixture-place-metrics-pepper-1234567',now:()=>clock,placeVisible:russianPlaceVisible});
-const card={name:'Synthetic venue',address:'Synthetic address',sports:['Футбол'],priceText:'1000',photos:['https://example.test/venue.jpg'],isPublished:true,ownerUserId:b};
+const card={name:'Synthetic venue',address:'Synthetic address',sports:['Футбол'],priceText:'1000',priceSource:'https://example.test/tariff',priceNote:'Old tariff',priceValidThrough:'2027-01-31',photos:['https://example.test/venue.jpg'],isPublished:true,ownerUserId:b};
 const entries=[{type:'venue',id,city:'spb',card},{type:'venue',id:id+'-khb',city:'khb',card}];
 const find=async()=> (await api.list(b,{subjectType:'venue',city:'spb',limit:100})).items.find(v=>v.id===id);
 const event={subjectType:'venue',subjectId:id,eventType:'view',target:'card'};
@@ -21,7 +21,7 @@ try{
  assert.equal((await seedRussianPlaces(pool,entries)).wouldCreate,2);assert.equal(await find(),undefined);
  assert.equal((await seedRussianPlaces(pool,entries,{apply:true})).created,2);
  assert.equal((await seedRussianPlaces(pool,entries,{apply:true})).preserved,2);
- assert.equal((await find()).priceText,'1000');assert.equal('ownerUserId' in await find(),false);
+ assert.equal((await find()).priceText,'1000');assert.equal((await find()).priceSource,'https://example.test/tariff');assert.equal('ownerUserId' in await find(),false);
  assert.equal((await api.list(b,{subjectType:'venue',city:'khb'})).items.some(v=>v.id===id),false);
  assert.equal((await crm.record(b,event)).counted,true);
  assert.equal((await business.register('fixture',{subjectType:'venue',subjectId:id,label:card.name,ownerUserId:a,confirmedListing:true})).bound,true);
@@ -50,7 +50,7 @@ try{
  await assert.rejects(admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,photos:['/catalog-photos/asset-'+'0'.repeat(64)+'.webp']}}),{code:'ADMIN_INVALID_INPUT'});
  await admin.mutate('fixture',{subjectType:'venue',subjectId:id,city:'spb',operation:'save',revision:2,card:{...card,priceText:'1200',description:'Synthetic detailed venue',photos:[photo.path,'/catalog-photos/venue/two.webp']}});
  assert.equal((await assets.publicRead(photo.id)).length,photo.bytes);
- assert.equal((await find()).priceText,'1200');assert.equal((await find()).description,'Synthetic detailed venue');assert.equal((await find()).photos.length,2);
+ assert.equal((await find()).priceText,'1200');assert.equal((await find()).priceSource,undefined);assert.equal((await find()).priceValidThrough,undefined);assert.equal((await find()).description,'Synthetic detailed venue');assert.equal((await find()).photos.length,2);
  await business.mutate('fixture',{subjectType:'venue',subjectId:id,operation:'pause',reason:'Synthetic pause',requestId:randomUUID()});
  await assert.rejects(assets.publicRead(photo.id),{code:'MEDIA_NOT_FOUND'});
  assert.equal(await find(),undefined);
@@ -85,7 +85,7 @@ try{
  await assert.rejects(ownPhotos.preview(b,'venue',ownId,ownPhoto.id),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(assets.publicRead(ownPhoto.id),{code:'MEDIA_NOT_FOUND'});
  const published=await self.save(a,{...edit,changes:{...edit.changes,photos:[ownPhoto.path]}});assert.equal(published.published,true);
- assert.equal(published.card.description,'Partner supplied description');
+ assert.equal(published.card.description,'Partner supplied description');assert.equal(published.card.priceSource,undefined);assert.equal(published.card.priceValidThrough,undefined);
  await assert.rejects(self.save(a,edit),{code:'SOCIAL_PARTNER_STALE'});
  const detachedPhoto=await self.save(a,{subjectType:'venue',subjectId:ownId,revision:published.revision,published:true,changes:{photos:[]}});
  const observed=(await pool.query("SELECT detached_at FROM sb78.partner_media_detachments WHERE kind='image' AND asset_id=$1",[ownPhoto.id])).rows[0];assert.ok(observed?.detached_at instanceof Date);
