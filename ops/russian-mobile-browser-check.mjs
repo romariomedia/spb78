@@ -803,6 +803,10 @@ try{
    await cityMap.locator('.stage-map-pin').first().waitFor();
    assert.ok(await cityMap.locator('.stage-map-canvas').evaluate(el=>el.getBoundingClientRect().height>=300));
    await check('city-map-training-filter');
+   await cityMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
+   await cityMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
+   assert.ok(await cityMap.locator('.stage-map-pin').first().isVisible());
+   await cityMap.getByRole('button',{name:'Отключить внешнюю карту',exact:true}).click();
    await cityMap.locator('.stage-map-results').getByRole('button',{name:/Вечерний баскетбол/}).click();
    await trainingDetail.getByText('Вечерний баскетбол',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();

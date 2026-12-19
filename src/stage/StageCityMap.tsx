@@ -1,5 +1,5 @@
 import {useEffect,useMemo,useState} from 'react';
-import {CalendarDays,ChevronRight,Compass,Dumbbell,HeartPulse,MapPin,RefreshCw,Snowflake,Ticket,Users} from 'lucide-react';
+import {CalendarDays,ChevronRight,Compass,Dumbbell,HeartPulse,RefreshCw,Snowflake,Ticket,Users} from 'lucide-react';
 import {MapContainer,TileLayer,Marker,Popup,ScaleControl,useMap} from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
