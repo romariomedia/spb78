@@ -483,3 +483,5 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-profile .stage-profile-logout{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;background:#b4233b;color:#fff;border:1px solid #d85868;border-radius:13px;font-size:14px;font-weight:800;line-height:1.25;}
 .stage-profile-logout svg{flex:none;}
 @media(max-width:360px){.stage-wizard-banner{padding:14px;gap:8px;}.stage-training-wizard .stage-wizard-fields{padding:11px;}.stage-wizard-nav button{font-size:13px;}.stage-wizard-banner p{font-size:12px;}}
+.stage-wizard-fields .stage-training-selected{gap:7px;padding:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;}
+.stage-wizard-fields .stage-training-selected button{min-height:44px;font-size:12px;}

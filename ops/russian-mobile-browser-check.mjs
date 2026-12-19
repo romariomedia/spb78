@@ -760,6 +760,13 @@ try{
     await page.getByRole('button',{name:'Назад в город'}).click();
    }
 
+   await nav.getByRole('button',{name:'Главная',exact:true}).click();
+   await page.locator('.sb-elite-hero-actions').getByRole('button',{name:/Создать\s*тренировку/}).click();
+   await wizard.getByText('Шаг 1 из 5',{exact:true}).waitFor();
+   assert.equal(await wizard.getByLabel('Название',{exact:true}).inputValue(),'');
+   page.once('dialog',d=>void d.accept());
+   await wizard.getByRole('button',{name:'Отмена',exact:true}).click();
+   await wizard.waitFor({state:'hidden'});
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
