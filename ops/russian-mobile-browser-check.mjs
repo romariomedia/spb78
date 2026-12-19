@@ -534,6 +534,8 @@ try{
    await page.locator('.stage-places').getByRole('button',{name:'Закрыть площадки'}).click();
    assert.equal(await page.getByLabel('Название',{exact:true}).inputValue(),'Сохранить черновик');
    page.once('dialog',d=>void d.accept());
+   await page.getByRole('button',{name:'Отмена',exact:true}).click();
+   await page.getByRole('dialog',{name:'Создать тренировку'}).waitFor({state:'hidden'});
    await nav.getByRole('button',{name:'Город',exact:true}).click();
    await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
    await page.locator('[data-guide="city"].is-expanded').waitFor();
@@ -597,7 +599,12 @@ try{
    await page.getByLabel('Описание',{exact:true}).fill('Контрольный сценарий');
    await page.getByLabel('Дата',{exact:true}).fill(new Date(Date.now()+86400000).toISOString().slice(0,10));
    await page.getByLabel('Время по городу тренировки',{exact:true}).fill('15:00');
-   await page.getByLabel(/Условия аренды или посещения/).check();
+   const rental=page.getByLabel(/Условия аренды или посещения/);
+   await rental.check();
+   await page.getByLabel('Время по городу тренировки',{exact:true}).fill('15:30');
+   assert.equal(await rental.isChecked(),false);
+   await page.getByLabel('Время по городу тренировки',{exact:true}).fill('15:00');
+   await rental.check();
    await check('training-selected-venue');
    await page.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
