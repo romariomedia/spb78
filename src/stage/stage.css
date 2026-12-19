@@ -509,7 +509,7 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-training-sport-head[data-sport=leisure]{--sport-tone:#ffc5a2;--sport-bg:#5a3e34;--sport-end:#2f2422;}
 .stage-training-sport-copy{display:grid;gap:4px;min-width:0;flex:1;overflow-wrap:anywhere;}
 .stage-training-sport-label{font-size:11px;line-height:1.35;font-weight:850;letter-spacing:.045em;text-transform:uppercase;color:var(--sport-tone);}
-.stage-training-title{font-size:22px;line-height:1.15;font-weight:900;font-style:italic;letter-spacing:-.025em;color:#f7fafb;overflow-wrap:anywhere;}
+.stage-training-title{font-family:'SB Exo 2',Arial,sans-serif;font-size:22px;line-height:1.15;font-weight:900;font-style:italic;letter-spacing:-.025em;color:#f7fafb;overflow-wrap:anywhere;}
 .stage-training-source{font-size:10px;font-weight:700;line-height:1.4;color:#d9e1e6;}
 .stage-training-source[data-official=yes]{color:var(--sport-tone);}
 .stage-training-sport-icon{display:grid;place-items:center;flex:none;width:58px;height:58px;border:1px solid var(--sport-tone);border-radius:17px;background:rgba(7,12,17,.32);color:var(--sport-tone);transform:rotate(-5deg);}

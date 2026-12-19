@@ -24,7 +24,7 @@ function SportGlyph({kind}:{kind:string}){
 }
 
 export function TrainingSportHeader({sport,title,official,preview=false}:{sport:string;title:string;official?:boolean;preview?:boolean}){
- const kind=Object.prototype.hasOwnProperty.call(sportKeys,sport)?sportKeys[sport]:'other';
+ const kind=(Object.prototype.hasOwnProperty.call(sportKeys,sport)?sportKeys[sport]:undefined)??'other';
  return <span className="stage-training-sport-head" data-sport={kind}>
   <span className="stage-training-sport-copy">
    <span className="stage-training-sport-label">{sport||'Тренировка'}</span>
@@ -53,7 +53,7 @@ function removeCityPrefix(address:string,city:string){
 }
 
 export function TrainingFacts({training:t,full=false}:{training:Training;full?:boolean}){
- const city=CITIES[t.cityId].name;
+ const city=CITIES[t.cityId==='khb'?'khb':'spb'].name;
  const address=removeCityPrefix(t.address,city);
  const place=clean(t.venueName)||(!same(t.locationName,city)&&!same(t.locationName,address)&&!same(t.locationName,t.address)?clean(t.locationName):'');
  const secondary=address&&!same(address,place)?address:'';
