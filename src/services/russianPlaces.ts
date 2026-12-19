@@ -6,11 +6,12 @@ import {validVenueCoordinates} from '../../shared/venue-location.js';
 import {createRussianSessionTransport,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 export type PlaceEventType='view'|'click'|'lead';
 export type PlaceEventTarget='card'|'profile'|'website'|'phone'|'booking'|'training'|'directions';
+type PublicMassageListing=MassageListing&{coordinates?:{lat:number;lng:number}};
 export interface PlaceCatalogSource{
  scopeKey:string;
  readPartnerVideo?:(type:'venue'|'massage',id:string,asset:string,signal?:AbortSignal)=>Promise<Blob>;
  loadVenues:(city:CityId,signal?:AbortSignal)=>Promise<SportVenue[]>;
- loadMassage:(city:CityId,signal?:AbortSignal)=>Promise<MassageListing[]>;
+ loadMassage:(city:CityId,signal?:AbortSignal)=>Promise<PublicMassageListing[]>;
  track:(type:'venue'|'massage',id:string,event:PlaceEventType,target:PlaceEventTarget)=>Promise<void>;
 }
 type Cursor={type:'venue'|'massage';city:CityId;promoted:boolean;id:string};
@@ -54,14 +55,14 @@ function venue(v:unknown):SportVenue{
  ratingSource:url(r.ratingSource)||undefined,priceSource:url(r.priceSource)||undefined,priceNote:str(r.priceNote,500)||undefined,priceValidThrough:str(r.priceValidThrough,10)||undefined,
  coordinates:validVenueCoordinates(p)?p as {lat:number;lng:number}:undefined,rating:numeric(r.rating,5),reviews:numeric(r.reviews,Number.MAX_SAFE_INTEGER,true),photos:catalogPhotos(r.photos),amenities:strings(r.amenities,80,20),isVerified:r.isVerified===true,isPublished:true,isPromoted:r.isPromoted,catalogAuthoritative:true,partnerVideoIds:videos(r.partnerVideoIds)};
 }
-function massage(v:unknown):MassageListing{
+function massage(v:unknown):PublicMassageListing{
  const r=base(v),providerType=r.providerType;
  if(providerType!=='salon'&&providerType!=='private'||!Array.isArray(r.media)||r.media.length>8)throw invalid();
  const media:MassageListing['media']=r.media.map(x=>{const m=obj(x);if(m.type!=='image'&&m.type!=='video')throw invalid();return {type:m.type,url:m.type==='image'?catalogPhoto(m.url):url(str(m.url,1800,true))};});
  const research=r.research==null?undefined:obj(r.research);
  const rating=research?numeric(research.rating,5):undefined,reviewCount=research?numeric(research.reviewCount,Number.MAX_SAFE_INTEGER,true):undefined;
  if(research&&(rating===undefined||reviewCount===undefined||!/^\d{4}-\d{2}-\d{2}$/.test(str(research.checkedAt,10))))throw invalid();
- return {id:r.id,providerType,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,partnerVideoIds:videos(r.partnerVideoIds),isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl)}:undefined};
+ return {id:r.id,providerType,coordinates:providerType==='salon'&&validVenueCoordinates(r.coordinates)?r.coordinates as {lat:number;lng:number}:undefined,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,partnerVideoIds:videos(r.partnerVideoIds),isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl)}:undefined};
 }
 /** A new instance per authenticated login. No Firebase, persistent cache,
  * bundled-card fallback or stage key. The caller must replace it on logout. */
@@ -114,3 +115,4 @@ export function createRussianPlaceClient({uid,sessionId,session,request}:{uid:st
   }
  };
 }
+

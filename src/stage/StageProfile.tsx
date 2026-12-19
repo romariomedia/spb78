@@ -1,7 +1,8 @@
+import {StageLegal} from './StageLegal';
 import {StageGuide} from './StageGuide';
 import {StageAscent} from './StageAscent';
 import {useEffect,useRef,useState} from 'react';
-import {Camera,Save,Palette,LogOut,ShieldCheck,BriefcaseBusiness,ClipboardList,ChevronRight} from 'lucide-react';
+import {Camera,Save,Palette,LogOut,BriefcaseBusiness,ClipboardList,ChevronRight} from 'lucide-react';
 import {EliteProfileNav,EliteProfileSummary,ElitePassportIdentity,EliteProfileQuickLinks,type ProfileSummaryData,type ProfileSection} from '../components/EliteProfile';
 import {DistrictSelect} from '../components/DistrictSelect';
 import {CITIES} from '../../shared/cities.js';
@@ -58,6 +59,6 @@ export function StageProfile({modules,isPremium,onSportId,onEconomy,onBusiness,o
  {dirty&&edit.cityId!==profile.cityId&&<p>Новый город появится после сохранения.</p>}
  {error&&<p className="stage-save-error">{error}</p>}</fieldset></div>
  <div className="sb-elite-card stage-profile-photos"><h3>Фотографии</h3><p className="sb-elite-muted text-xs">JPEG, PNG или WebP до 10 МБ. Фото профиля и портфолио сохраняются отдельно.</p>{!photo&&<p role="status">Настройки фотографий не загружены. Обновите профиль перед загрузкой.</p>}<div className="stage-photo-row"><img src={avatar||fallback} className="w-20 h-20 rounded-2xl object-cover" alt={profile.name}/><button className="stage-photo-action sb-profile-outline" disabled={busy||!photo} onClick={()=>avatarInput.current?.click()}><Camera size={17}/> Обновить аватар</button></div>{photo&&<StagePortfolio modules={modules} ids={photo.portfolioAssetIds} editable busy={busy} onAdd={()=>portfolioInput.current?.click()} onRemove={removePhoto}/>}</div><StageProfileConsent modules={modules}/><button className="sb-profile-outline" onClick={onTheme}><Palette size={18}/> Тема оформления</button></>}
- {section==='legal'&&<div className="sb-elite-card p-4 space-y-3"><ShieldCheck size={24}/><h3>Правовая информация</h3><p>Настройки распространения персональных данных доступны ниже. Полный перенос правового раздела и проверка документов для новой инфраструктуры ещё не завершены.</p><StageProfileConsent modules={modules}/></div>}
+ {section==='legal'&&<StageLegal modules={modules}/>}
  <div className="stage-profile-utilities"><button disabled={busy} className="stage-profile-feature stage-profile-partner" onClick={onBusiness}><span className="stage-profile-feature-icon"><BriefcaseBusiness size={26} aria-hidden/></span><span><strong>Кабинет партнёра</strong><small>Управление карточками и размещениями</small></span><ChevronRight size={20} aria-hidden/></button><button disabled={busy} className="stage-profile-feature stage-profile-bookings" onClick={onBookings}><span className="stage-profile-feature-icon"><ClipboardList size={25} aria-hidden/></span><span><strong>Мои заявки к тренерам</strong><small>Записи и статусы обращений</small></span><ChevronRight size={20} aria-hidden/></button><button disabled={busy} onClick={()=>{if(!dirty||window.confirm('Обновить профиль и отказаться от несохранённых изменений?'))void act(load);}}>Обновить</button><button className="stage-profile-logout" disabled={busy} onClick={onLogout}><LogOut size={20}/><span>Выйти</span></button></div></section>;
 }

@@ -1,7 +1,7 @@
 import {createPortal} from 'react-dom';
 import {StageGuide} from './StageGuide';
 import {StageTrainerCatalog} from './StageTrainerCatalog';
-import {useEffect,useMemo,useState} from 'react';
+import {lazy,Suspense,useEffect,useMemo,useState} from 'react';
 import {StageCityArchive} from './StageCityArchive';
 import {StageCityDirectory} from './StageCityDirectory';
 import {CityHubView} from '../components/CityHubView';
@@ -12,9 +12,10 @@ import type {SportVenue} from '../lib/venues';
 import type {RussianModules} from '../services/russianModules';
 import type {CityId} from '../../shared/cities.js';
 const emptyVenues=()=>[];
+const StageCityMap=lazy(()=>import('./StageCityMap'));
 const spbCategories:readonly CityCategory[]=['places','trainers','recovery','leisure','rinks','events'];
 const khbCategories:readonly CityCategory[]=['places','trainers','leisure','rinks'];
-export function StageCity({modules,uid,onBookings,onCreateTraining,initialCategory,initialId}:{modules:RussianModules;uid:string;onBookings:()=>void;onCreateTraining:(v:SportVenue)=>void;initialCategory?:'places'|'events';initialId?:string}){
+export function StageCity({modules,uid,onBookings,onCreateTraining,onOpenTraining,initialCategory,initialId}:{modules:RussianModules;uid:string;onBookings:()=>void;onCreateTraining:(v:SportVenue)=>void;onOpenTraining:(id:string)=>void;initialCategory?:'places'|'events';initialId?:string}){
  const [archive,setArchive]=useState(false);
  const [city,setCity]=useState<CityId|null>(null),[selected,setSelected]=useState<{category:CityCategory;id?:string}|null>(initialCategory?{category:initialCategory,id:initialId}:null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{const c=new AbortController();setCity(null);setArchive(false);setError('');modules.social.profile(c.signal).then(p=>{if(!c.signal.aborted){setCity(p.cityId);if(p.cityId!=='spb'&&initialCategory==='events'&&!initialId)setSelected(null);}}).catch(()=>{if(!c.signal.aborted)setError('Не удалось определить город аккаунта.');});return()=>c.abort();},[modules,revision]);
@@ -37,6 +38,6 @@ export function StageCity({modules,uid,onBookings,onCreateTraining,initialCatego
  return <section className="stage-city-root">
  {!selected&&!archive&&<StageGuide id="city"/>}
  {city==='spb'&&!selected&&!archive&&<button onClick={()=>setArchive(true)}>Архив моих встреч и чатов</button>}
- {archive&&city==='spb'?<StageCityArchive key={modules.scopeKey} modules={modules} onClose={()=>setArchive(false)}/>:selected&&(selected.category==='leisure'||selected.category==='rinks'||selected.category==='events')?<StageCityDirectory key={modules.scopeKey+':'+city+':'+selected.category+':'+(selected.id??'')} modules={modules} city={selected.category==='events'?'spb':city} kind={selected.category==='leisure'?'destination':selected.category==='rinks'?'rink':'event'} initialId={selected.id} onClose={()=>setSelected(null)}/>:selected?.category==='trainers'?<StageTrainerCatalog key={modules.scopeKey} modules={modules} uid={uid} onBack={()=>setSelected(null)} onBookings={onBookings}/>:selected?.category==='recovery'?<><button onClick={()=>setSelected(null)}>Назад в город</button><MassageSectionView key={modules.scopeKey+':'+city} city={city} initialItemId={selected.id} catalogSource={modules.places}/></>:selected?.category==='places'?null:<CityHubView key={modules.scopeKey+':'+city} city={city} leisureEnabled={true} authoritative mapEnabled requireTileConsent enabledCategories={city==='spb'?spbCategories:khbCategories} onOpen={(category,id)=>setSelected({category,id})} loadIndex={source.loadIndex} loadVenues={source.loadVenues} cachedVenues={emptyVenues}/>}
+ {archive&&city==='spb'?<StageCityArchive key={modules.scopeKey} modules={modules} onClose={()=>setArchive(false)}/>:selected&&(selected.category==='leisure'||selected.category==='rinks'||selected.category==='events')?<StageCityDirectory key={modules.scopeKey+':'+city+':'+selected.category+':'+(selected.id??'')} modules={modules} city={selected.category==='events'?'spb':city} kind={selected.category==='leisure'?'destination':selected.category==='rinks'?'rink':'event'} initialId={selected.id} onClose={()=>setSelected(null)}/>:selected?.category==='trainers'?<StageTrainerCatalog key={modules.scopeKey} modules={modules} uid={uid} onBack={()=>setSelected(null)} onBookings={onBookings}/>:selected?.category==='recovery'?<><button onClick={()=>setSelected(null)}>Назад в город</button><MassageSectionView key={modules.scopeKey+':'+city} city={city} initialItemId={selected.id} catalogSource={modules.places}/></>:selected?.category==='places'?null:<CityHubView key={modules.scopeKey+':'+city} city={city} leisureEnabled={true} authoritative mapEnabled requireTileConsent enabledCategories={city==='spb'?spbCategories:khbCategories} onOpen={(category,id)=>setSelected({category,id})} loadIndex={source.loadIndex} loadVenues={source.loadVenues} cachedVenues={emptyVenues} renderMap={query=><Suspense fallback={<p role="status">Загрузка карты…</p>}><StageCityMap modules={modules} city={city} query={query} categories={city==='spb'?spbCategories:khbCategories} onOpen={(category,id)=>setSelected({category,id})} onOpenTraining={onOpenTraining}/></Suspense>}/>}
  {selected?.category==='places'&&createPortal(<div className="stage-places" role="dialog" aria-modal="true" aria-label="Спортивные площадки"><PlacesSectionView key={modules.scopeKey+':'+city} isOpen city={city} eliteMode mapEnabled requireTileConsent initialVenueId={selected.id} catalogSource={modules.places} onClose={()=>setSelected(null)} onCreateTraining={onCreateTraining}/></div>,document.body)}</section>;
 }

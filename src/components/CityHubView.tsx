@@ -1,5 +1,5 @@
 import { CITIES,inCity,type CityId } from '../../shared/cities.js';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronRight, Compass, Dumbbell, HeartPulse, Map, MapPin, Search, Snowflake, Ticket, Users, X } from 'lucide-react';
 import { CITY_CATEGORIES, citySearchResults, isCityCategoryAvailable, matchesCityQuery, normalizeCityQuery, venueCityEntry, type CityCategory } from '../lib/cityCatalog';
 import type { CityIndex } from '../services/citySearch';
@@ -7,9 +7,9 @@ import type { SportVenue } from '../lib/venues';
 
 const VenuesMap=lazy(()=>import('./VenuesMap'));
 const icons={places:Dumbbell,trainers:Users,recovery:HeartPulse,leisure:Compass,rinks:Snowflake,events:Ticket};
-export type CityHubViewProps={city?:CityId;leisureEnabled:boolean;onOpen:(category:CityCategory,id?:string)=>void;loadIndex:(leisureEnabled:boolean,signal?:AbortSignal)=>Promise<CityIndex>;loadVenues:()=>Promise<SportVenue[]>;cachedVenues:()=>SportVenue[];authoritative?:boolean;mapEnabled?:boolean;requireTileConsent?:boolean;enabledCategories?:readonly CityCategory[]};
+export type CityHubViewProps={city?:CityId;leisureEnabled:boolean;onOpen:(category:CityCategory,id?:string)=>void;loadIndex:(leisureEnabled:boolean,signal?:AbortSignal)=>Promise<CityIndex>;loadVenues:()=>Promise<SportVenue[]>;cachedVenues:()=>SportVenue[];authoritative?:boolean;mapEnabled?:boolean;requireTileConsent?:boolean;enabledCategories?:readonly CityCategory[];renderMap?:(query:string)=>ReactNode};
 
-export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenues,cachedVenues,authoritative=false,mapEnabled=true,requireTileConsent=false,enabledCategories}:CityHubViewProps){
+export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenues,cachedVenues,authoritative=false,mapEnabled=true,requireTileConsent=false,enabledCategories,renderMap}:CityHubViewProps){
  const [view,setView]=useState<'catalog'|'map'>('catalog');
  const [query,setQuery]=useState('');
  const [filter,setFilter]=useState<CityCategory|'all'>('all');
@@ -31,10 +31,10 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
    return ()=>{active=false;controller.abort();window.clearTimeout(timeout);setLoading(false);};
  },[searchActive,view,leisureEnabled,index,revision,loadIndex,city]);
  useEffect(()=>{
-   if(view!=='map')return;let active=true;setMapError(false);setMapLoading(true);
+   if(view!=='map'||renderMap)return;let active=true;setMapError(false);setMapLoading(true);
    loadVenues().then(items=>{if(active)setVenues(items);}).catch(()=>{if(active)setMapError(true);}).finally(()=>{if(active)setMapLoading(false);});
    return()=>{active=false;};
- },[view,revision,loadVenues,city]);
+ },[view,revision,loadVenues,city,renderMap]);
  const categoryMatches=available.filter(c=>matchesCityQuery(`${c.title} ${c.description} ${c.keywords}`,query));
  const results=useMemo(()=>index?citySearchResults(index.entries,query,filter).filter(r=>available.some(c=>c.id===r.category)&&(authoritative||inCity({address:r.subtitle},city))).slice(0,48):[],[index,query,filter,leisureEnabled,city,authoritative]);
  const mapped=useMemo(()=>venues.filter(v=>{if(!authoritative&&!inCity(v,city))return false;const r=venueCityEntry(v);return matchesCityQuery(`${r.title} ${r.subtitle} ${r.keywords}`,query);}),[venues,query,city,authoritative]);
@@ -46,13 +46,13 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
      <div className="sb-city-hero-copy"><span><MapPin size={15}/> {CITIES[city].name}</span><h2 className="sb-elite-heading">ГОРОД<span>.</span></h2><p>Спорт, движение и новые места.</p></div>
    </div>
    {city==='khb'&&<div className="sb-elite-card p-4"><strong>Хабаровск · новый город</strong><p className="sb-elite-muted text-sm">Тренировки, знакомства, бег и велосипед доступны. Местный каталог пополняется. Новые места публикуем после проверки информации.</p></div>}
-   <div className="sb-city-search" role="search"><Search aria-hidden/><input type="search" aria-label="Поиск по спортивному городу" placeholder="Найти площадку, тренера или место" value={query} onChange={e=>setQuery(e.target.value)} maxLength={100}/>{query&&<button type="button" aria-label="Очистить поиск" onClick={()=>setQuery('')}><X size={18}/></button>}</div>
+   <div className="sb-city-search" role="search"><Search aria-hidden/><input type="search" aria-label="Поиск по спортивному городу" placeholder={view==='map'&&renderMap?'Найти тренировку или место':'Найти площадку, тренера или место'} value={query} onChange={e=>setQuery(e.target.value)} maxLength={100}/>{query&&<button type="button" aria-label="Очистить поиск" onClick={()=>setQuery('')}><X size={18}/></button>}</div>
    <div className="sb-elite-segments sb-city-segments" aria-label="Вид каталога"><button type="button" aria-pressed={view==='catalog'} onClick={()=>setView('catalog')}><Compass size={17}/> Каталог</button><button type="button" disabled={!mapEnabled} aria-pressed={view==='map'} onClick={()=>setView('map')}><Map size={17}/> Карта</button></div>
-   {view==='map'?<section className="sb-city-map" aria-label="Карта спортивного города">
+   {view==='map'?(renderMap?renderMap(query):<section className="sb-city-map" aria-label="Карта спортивного города">
      <div className="sb-elite-card sb-city-map-note"><MapPin size={20}/><div><strong>Спортивные площадки на карте</strong><p>Показываем только имеющиеся адресные координаты. Тренеры, услуги, отдых и события доступны в каталоге.</p></div></div>
      {mapLoading&&<p role="status" className="sb-elite-muted text-sm">Обновляем площадки…</p>}{mapError&&<div role="alert" className="sb-elite-card p-3 text-sm">Не удалось обновить карту. <button type="button" className="underline" onClick={retry}>Повторить</button></div>}
      {mapped.length?<Suspense fallback={<p role="status" className="sb-elite-card p-4">Загружаем карту…</p>}><VenuesMap city={city} requireTileConsent={requireTileConsent} venues={mapped} onSelect={v=>onOpen('places',v.id)}/></Suspense>:<div className="sb-elite-card sb-city-empty"><MapPin size={30}/><strong>Площадки не найдены</strong><p>Уточните название или адрес.</p></div>}
-   </section>:<>
+   </section>):<>
      <div className="sb-city-chips" aria-label="Категории города">{(searchActive?[{id:'all' as const,title:'Все'},...available]:available).map(c=>{const id=c.id;return <button type="button" key={id} aria-pressed={searchActive?filter===id:undefined} onClick={()=>searchActive?setFilter(id):id!=='all'&&onOpen(id)}>{id!=='all'&&(()=>{const Icon=icons[id];return <Icon size={15}/>})()}{c.title}</button>;})}</div>
      {searchActive?<section className="sb-city-results" aria-label="Результаты поиска">
        <div className="sb-elite-section-head"><h2>Результаты поиска</h2>{loading&&<span role="status" className="sb-elite-muted text-xs">Загрузка…</span>}</div>
@@ -70,3 +70,4 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
    </>}
  </section>;
 }
+

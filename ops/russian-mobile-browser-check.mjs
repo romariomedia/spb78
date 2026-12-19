@@ -160,7 +160,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions,.stage-home-stories,.sb-elite-shortcuts,.stage-home-events,.stage-home-events-toggle,.stage-home-events-panel:not([hidden]),.stage-home-events-period,.stage-home-events-sports,.stage-activity-dock,.stage-ascent,.stage-ascent-map,.stage-ascent-next,.stage-ascent-road,.stage-ascent-road-level,.stage-ascent-cycle,.stage-profile-utilities,.stage-profile-feature';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions,.stage-home-stories,.sb-elite-shortcuts,.stage-home-events,.stage-home-events-toggle,.stage-home-events-panel:not([hidden]),.stage-home-events-period,.stage-home-events-sports,.stage-activity-dock,.stage-ascent,.stage-ascent-map,.stage-ascent-next,.stage-ascent-road,.stage-ascent-road-level,.stage-ascent-cycle,.stage-profile-utilities,.stage-profile-feature,.stage-premium-root,.stage-premium-hero,.stage-premium-perks,.stage-premium-plans,.stage-reward-grid,.stage-legal,.stage-legal-group,.stage-city-map,.stage-map-filters';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -241,6 +241,12 @@ try{
    await check('profile');
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
+   await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
+   await page.getByText('Публикации и истории',{exact:true}).waitFor();
+   assert.equal(await page.locator('.stage-reward-grid article').count(),5);
+   const artUrl=await page.locator('.stage-reward-photo').first().evaluate(el=>getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1]);
+   assert.ok(artUrl);assert.equal((await context.request.get(new URL(artUrl,origin).href)).status(),200);
+   await check('premium-performance');
    const emptyBox=page.locator('.sb-box-tiers article').filter({hasText:'BOX 01'});
    assert.equal(await emptyBox.getByRole('button',{name:'Нет наград',exact:true}).isEnabled(),false);
    await page.getByText('НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ',{exact:true}).waitFor();
@@ -311,6 +317,13 @@ try{
    await page.getByText(newGift.title,{exact:true}).waitFor();
    await page.emulateMedia({reducedMotion:'no-preference'});
    await page.getByRole('button',{name:'К профилю',exact:true}).click();
+   await page.getByRole('button',{name:'Право',exact:true}).click();
+   await page.locator('.stage-legal-doc').first().waitFor();
+   assert.equal(await page.locator('.stage-legal-group').first().locator('.stage-legal-doc').count(),8);
+   await page.getByText('Политика обработки персональных данных',{exact:true}).click();
+   await page.locator('.stage-legal-text').first().getByText('1. Оператор и область действия',{exact:true}).waitFor();
+   await page.getByText('Политика обработки персональных данных',{exact:true}).click();
+   await check('legal-documents');
    await page.getByRole('button',{name:'Настройки',exact:true}).click();
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await check('profile-edit');
@@ -780,6 +793,18 @@ try{
    assert.equal(await trainingCards.count(),2);
    await page.getByRole('button',{name:'Все',exact:true}).click();
    assert.equal(await trainingCards.count(),5);
+   await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.getByRole('button',{name:'Карта',exact:true}).click();
+   const cityMap=page.locator('.stage-city-map');
+   await cityMap.getByRole('button',{name:/Тренировки 3/}).click();
+   await cityMap.getByText('На карте: 3 из 3',{exact:true}).waitFor();
+   await page.getByRole('searchbox',{name:'Поиск по спортивному городу'}).fill('Вечерний баскетбол');
+   await cityMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   await cityMap.locator('.stage-map-pin').first().waitFor();
+   assert.ok(await cityMap.locator('.stage-map-canvas').evaluate(el=>el.getBoundingClientRect().height>=300));
+   await check('city-map-training-filter');
+   await cityMap.locator('.stage-map-results').getByRole('button',{name:/Вечерний баскетбол/}).click();
+   await trainingDetail.getByText('Вечерний баскетбол',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
    await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
    await picker.getByRole('button',{name:'Сохранить город'}).click();
@@ -791,6 +816,15 @@ try{
    }
    const loadedCover=async()=>page.waitForFunction(()=>{const img=document.querySelector('.sb-catalog-gallery img');return img instanceof HTMLImageElement&&img.complete&&img.naturalWidth>0;});
    await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.getByRole('button',{name:'Карта',exact:true}).click();
+   await cityMap.getByRole('button',{name:/Катки 1/}).click();
+   await cityMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   await cityMap.locator('.stage-map-results').getByText('Каток · СК «Лидер»',{exact:true}).waitFor();
+   await cityMap.getByRole('button',{name:/Отдых 1/}).click();
+   await cityMap.locator('.stage-map-results').getByText('ГЛК «Хехцир»',{exact:true}).waitFor();
+   await cityMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   await check('city-map-khb');
+   await page.getByRole('button',{name:'Каталог',exact:true}).click();
    await page.locator('.sb-city-banner[data-category=places]').click();
    await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
    await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();
