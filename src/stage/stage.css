@@ -485,3 +485,81 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 @media(max-width:360px){.stage-wizard-banner{padding:14px;gap:8px;}.stage-training-wizard .stage-wizard-fields{padding:11px;}.stage-wizard-nav button{font-size:13px;}.stage-wizard-banner p{font-size:12px;}}
 .stage-wizard-fields .stage-training-selected{gap:7px;padding:10px 0 0;border:0;border-top:1px solid var(--line);border-radius:0;}
 .stage-wizard-fields .stage-training-selected button{min-height:44px;font-size:12px;}
+
+/* Training cards: sport-coded identity, one-column facts and consistent actions.
+   Fixed sport colours describe categories, while interactive controls use the active theme. */
+.stage-training-list,.stage-training-detail{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;}
+.stage-training-list:empty{display:none;}
+.stage-training-card,.stage-training-detail-summary{min-width:0;border:1px solid var(--line);border-radius:17px;background:var(--bg);overflow:hidden;}
+.stage-training-card .stage-training-card-button{display:block;width:100%;min-width:0;max-width:100%;text-align:left;padding:0;border:0;border-radius:0;background:transparent;color:var(--sb-elite-ink);white-space:normal;transform:none;}
+.stage-training-card:focus-within{outline:2px solid var(--accent);outline-offset:2px;}
+.stage-training-sport-head{--sport-tone:#c2d0e0;--sport-bg:#273545;--sport-end:#131c29;display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;padding:14px 15px;border-bottom:1px solid var(--sport-bg);background:linear-gradient(112deg,var(--sport-bg),var(--sport-end) 82%);color:#f7fafb;position:relative;overflow:hidden;}
+.stage-training-sport-head[data-sport=football]{--sport-tone:#98f1ab;--sport-bg:#244b36;--sport-end:#13291f;}
+.stage-training-sport-head[data-sport=basketball]{--sport-tone:#ffc080;--sport-bg:#603b25;--sport-end:#301c17;}
+.stage-training-sport-head[data-sport=tennis]{--sport-tone:#e5f693;--sport-bg:#3e4c24;--sport-end:#252d16;}
+.stage-training-sport-head[data-sport=volleyball]{--sport-tone:#96caff;--sport-bg:#28486d;--sport-end:#152640;}
+.stage-training-sport-head[data-sport=padel]{--sport-tone:#92e9dd;--sport-bg:#23504c;--sport-end:#112c2a;}
+.stage-training-sport-head[data-sport=table-tennis]{--sport-tone:#ffabab;--sport-bg:#60313c;--sport-end:#331d29;}
+.stage-training-sport-head[data-sport=hockey]{--sport-tone:#b5edff;--sport-bg:#2b4959;--sport-end:#172936;}
+.stage-training-sport-head[data-sport=run]{--sport-tone:#8ae6ff;--sport-bg:#204e5a;--sport-end:#112b36;}
+.stage-training-sport-head[data-sport=fitness]{--sport-tone:#d9b8ff;--sport-bg:#4a3568;--sport-end:#261c3b;}
+.stage-training-sport-head[data-sport=workout]{--sport-tone:#ffd98b;--sport-bg:#574529;--sport-end:#2c2418;}
+.stage-training-sport-head[data-sport=bike]{--sport-tone:#a5c9ff;--sport-bg:#35446c;--sport-end:#202a45;}
+.stage-training-sport-head[data-sport=hike]{--sport-tone:#d7e89d;--sport-bg:#414d30;--sport-end:#242c20;}
+.stage-training-sport-head[data-sport=leisure]{--sport-tone:#ffc5a2;--sport-bg:#5a3e34;--sport-end:#2f2422;}
+.stage-training-sport-copy{display:grid;gap:4px;min-width:0;flex:1;overflow-wrap:anywhere;}
+.stage-training-sport-label{font-size:11px;line-height:1.35;font-weight:850;letter-spacing:.045em;text-transform:uppercase;color:var(--sport-tone);}
+.stage-training-title{font-size:22px;line-height:1.15;font-weight:900;font-style:italic;letter-spacing:-.025em;color:#f7fafb;overflow-wrap:anywhere;}
+.stage-training-source{font-size:10px;font-weight:700;line-height:1.4;color:#d9e1e6;}
+.stage-training-source[data-official=yes]{color:var(--sport-tone);}
+.stage-training-sport-icon{display:grid;place-items:center;flex:none;width:58px;height:58px;border:1px solid var(--sport-tone);border-radius:17px;background:rgba(7,12,17,.32);color:var(--sport-tone);transform:rotate(-5deg);}
+.stage-training-sport-icon>svg{transform:rotate(5deg);flex:none;}
+.stage-training-card-body{display:grid;gap:11px;padding:12px 14px;min-width:0;}
+.stage-training-facts{display:grid;gap:9px;min-width:0;}
+.stage-training-fact{display:flex;align-items:flex-start;gap:9px;min-width:0;}
+.stage-training-fact>svg{flex:none;color:var(--accent);margin-top:1px;}
+.stage-training-fact-copy{display:grid;gap:2px;min-width:0;flex:1;overflow-wrap:anywhere;}
+.stage-training-fact-main{font-size:13px;font-weight:800;line-height:1.4;color:var(--sb-elite-ink);}
+.stage-training-time{display:flex;align-items:baseline;gap:5px 9px;flex-wrap:wrap;}
+.stage-training-time-hour{color:var(--accent);font-weight:850;white-space:nowrap;}
+.stage-training-fact-note,.stage-training-address{font-size:12px;line-height:1.45;color:var(--sb-elite-muted);}
+.stage-training-card .stage-training-address{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.stage-training-facts-full .stage-training-address{display:block;white-space:normal;overflow-wrap:anywhere;}
+.stage-training-capacity{display:grid;gap:7px;min-width:0;padding-top:10px;border-top:1px solid var(--line);}
+.stage-training-capacity-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px 8px;font-size:11px;line-height:1.4;color:var(--sb-elite-muted);}
+.stage-training-count{display:flex;gap:6px;align-items:center;min-width:0;}
+.stage-training-count>svg{color:var(--accent);flex:none;}
+.stage-training-count strong{color:var(--sb-elite-ink);font-size:13px;font-weight:850;}
+.stage-training-free{font-size:11px;}
+.stage-training-progress{width:100%;height:4px;appearance:none;-webkit-appearance:none;border:0;background:var(--line);border-radius:6px;overflow:hidden;display:block;}
+.stage-training-progress::-webkit-progress-bar{background:var(--line);border-radius:6px;}
+.stage-training-progress::-webkit-progress-value{background:var(--accent);border-radius:6px;}
+.stage-training-progress::-moz-progress-bar{background:var(--accent);border-radius:6px;}
+.stage-training-status{justify-self:start;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:7px;border:1px solid var(--line);font-size:11px;font-weight:750;line-height:1.35;color:var(--sb-elite-muted);}
+.stage-training-status[data-status=member],.stage-training-status[data-status=open]{color:var(--accent);border-color:var(--accent);}
+.stage-training-status[data-status=cancelled]{color:#ffabab;border-color:#a34b59;}
+.stage-training-card-body{position:relative;}
+.stage-training-open{display:flex;position:absolute;bottom:12px;right:14px;align-items:center;gap:3px;font-size:11px;font-weight:750;color:var(--sb-elite-muted);}
+.stage-training-card .stage-training-status{max-width:calc(100% - 94px);}
+.stage-training-detail .stage-training-sport-head{padding:18px 15px;}
+.stage-training-detail .stage-training-title{font-size:26px;}
+.stage-training-detail .stage-training-card-body{padding:16px;gap:15px;}
+.stage-training-detail .stage-training-fact-main{font-size:14px;}
+.stage-training-detail .stage-training-fact-note,.stage-training-detail .stage-training-address{font-size:13px;}
+.stage-training-description{padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--bg);display:grid;gap:10px;min-width:0;}
+.stage-training-description h3{font-size:16px;font-weight:850;}
+.stage-training-description p{font-size:14px;color:var(--sb-elite-muted);line-height:1.6;}
+.stage-training-detail-tags{display:flex;flex-wrap:wrap;gap:6px;}
+.stage-training-detail-tags>span{font-size:11px;font-weight:750;padding:5px 9px;border-radius:8px;background:var(--surface);color:var(--sb-elite-ink);border:1px solid var(--line);}
+.stage-training-back,.stage-training-detail>button,.stage-training-actions>button{display:flex;align-items:center;justify-content:center;gap:7px;min-width:0;min-height:44px;padding:10px 8px;border-radius:12px;font-size:13px;font-weight:800;line-height:1.25;white-space:normal;}
+.stage-training-detail .stage-training-back{justify-self:start;justify-content:flex-start;background:transparent;}
+.stage-training-detail button>svg{flex:none;}
+.stage-training-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;}
+.stage-training-actions>button:only-child{grid-column:1/-1;}
+.stage-training-detail .stage-training-primary{background:var(--accent);color:#101509;border-color:var(--accent);}
+.stage-training-detail .stage-training-danger{background:transparent;color:#ffabab;border-color:#a34b59;}
+.stage-training-detail .stage-training-chat{background:var(--bg);color:var(--accent);border-color:var(--accent);justify-content:flex-start;padding:12px;}
+.stage-training-chat span{flex:1;text-align:left;}
+.stage-training-card-button:active,.stage-training-actions button:active,.stage-training-detail>button:active{transform:none;}
+@media(max-width:360px){.stage-training-sport-head{padding:12px;gap:9px;}.stage-training-sport-icon{width:48px;height:48px;border-radius:13px;}.stage-training-sport-icon>svg{width:30px;height:30px;}.stage-training-title{font-size:20px;}.stage-training-card-body{padding:11px;gap:9px;}.stage-training-open{right:11px;bottom:11px;}.stage-training-detail .stage-training-title{font-size:23px;}}
+@media(prefers-reduced-motion:reduce){.stage-training-card-button,.stage-training-actions button,.stage-training-detail>button{animation:none!important;transition:none!important;}}

@@ -40,7 +40,7 @@ try{
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
   const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
-  let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};let savedTraining=null;
+  let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};let savedTraining=null;let trainingRows=[];
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
@@ -139,8 +139,9 @@ try{
      data={chatId:directId,message:directMessages[0]};break;
     }
     case '/notifications/list':data={notifications:[]};break;
-    case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
-    case '/trainings/create':{const t=body().training;if(curatedEnabled){const venue=curated.venues.find(x=>x.id==='sb78-khb-iskra');assert.equal(t.venueId,venue.id);assert.equal(t.venueName,venue.card.name);assert.equal(t.address,venue.card.address);assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,venue.card.coordinates.lat);assert.equal(t.lng,venue.card.coordinates.lng);savedTraining={...t,id:'training_fixture_2',createdBy:uid,cityId:'khb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Хабаровск'};data={training:savedTraining};break;}assert.equal(t.venueId,'test_venue');assert.equal(t.venueName,'Тестовый стадион');assert.equal(t.address,'Тестовый адрес');assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,59.94);assert.equal(t.lng,30.31);assert.equal(t.title,'Контрольная тренировка');savedTraining={...t,id:'training_fixture_1',createdBy:uid,cityId:'spb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};data={training:savedTraining};break;}
+    case '/trainings/home':data={trainings:[]};break;
+    case '/trainings/list':{const {cityId,history,trainingId}=body();data={trainings:trainingRows.filter(t=>t.cityId===cityId&&(trainingId?t.id===trainingId:history?t.status!=='active'&&t.participantIds.includes(uid):t.status==='active'))};break;}
+    case '/trainings/create':{const t=body().training;if(curatedEnabled){const venue=curated.venues.find(x=>x.id==='sb78-khb-iskra');assert.equal(t.venueId,venue.id);assert.equal(t.venueName,venue.card.name);assert.equal(t.address,venue.card.address);assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,venue.card.coordinates.lat);assert.equal(t.lng,venue.card.coordinates.lng);savedTraining={...t,id:'training_fixture_2',createdBy:uid,cityId:'khb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Хабаровск'};trainingRows.push(savedTraining);data={training:savedTraining};break;}assert.equal(t.venueId,'test_venue');assert.equal(t.venueName,'Тестовый стадион');assert.equal(t.address,'Тестовый адрес');assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,59.94);assert.equal(t.lng,30.31);assert.equal(t.title,'Контрольная тренировка');savedTraining={...t,id:'training_fixture_1',createdBy:uid,cityId:'spb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};trainingRows.push(savedTraining);data={training:savedTraining};break;}
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
@@ -159,7 +160,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions,.stage-training-wizard,.stage-wizard-fields,.stage-wizard-footer,.stage-wizard-preview,.stage-city-meetings,.stage-training-list,.stage-training-card,.stage-training-card-button,.stage-training-sport-head,.stage-training-detail,.stage-training-facts,.stage-training-capacity,.stage-training-actions';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{
@@ -659,6 +660,47 @@ try{
    await publishTraining.click();
    await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
    assert.ok(savedTraining);
+   const trainingDetail=page.locator('.stage-training-detail');
+   const trainingCards=page.locator('.stage-training-card');
+   await trainingDetail.getByText('Контрольная тренировка',{exact:true}).waitFor();
+   assert.equal(await trainingDetail.locator('.stage-training-sport-head').getAttribute('data-sport'),'football');
+   await trainingDetail.getByText('Тестовый стадион',{exact:true}).waitFor();
+   await trainingDetail.getByText('Вы организатор',{exact:true}).waitFor();
+   await trainingDetail.getByText('9 свободных мест',{exact:true}).waitFor();
+   await trainingDetail.getByText('15:30',{exact:true}).waitFor();
+   assert.ok(await trainingDetail.getByRole('button',{name:'Редактировать',exact:true}).isEnabled());
+   assert.ok(await trainingDetail.getByRole('button',{name:'Завершить',exact:true}).isDisabled());
+   await check('training-card-detail');
+   const sampleAddress='Санкт-Петербург, пос. Парголово, дорога в Каменку, 12, спортивный комплекс, вход со стороны центральной аллеи';
+   trainingRows.push(
+    {...savedTraining,id:'training_fixture_basket',createdBy:otherId,title:'Вечерний баскетбол',sport:'Баскетбол',venueName:'Спортивный комплекс',venueId:'',address:sampleAddress,participantIds:[otherId],participantsMax:8},
+    {...savedTraining,id:'training_fixture_tennis',createdBy:null,isOfficial:true,title:'Теннис: открытая тренировка для всех уровней подготовки',sport:'Теннис',venueName:'',venueId:'',address:sampleAddress,participantIds:[otherId,uid],participantsMax:2},
+    {...savedTraining,id:'training_fixture_history',createdBy:uid,title:'Завершённая пробежка',sport:'Бег',venueName:'',venueId:'',address:'Санкт-Петербург, парк',status:'completed',isCompleted:true,participantIds:[uid]},
+    {...savedTraining,id:'training_fixture_cancel',createdBy:uid,title:'Отменённая велопрогулка',sport:'Велопрогулка',venueName:'',venueId:'',address:'Санкт-Петербург, парк',status:'cancelled',participantIds:[uid]}
+   );
+   await trainingDetail.getByRole('button',{name:'К тренировкам',exact:true}).click();
+   await page.locator('.stage-activity-refresh').click();
+   await page.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).waitFor();
+   assert.equal(await trainingCards.count(),5);
+   const cardDesign=await trainingCards.evaluateAll(cards=>cards.map(card=>{const head=card.querySelector('.stage-training-sport-head');return {kind:head.dataset.sport,background:getComputedStyle(head).backgroundImage,glyph:!!head.querySelector('svg'),height:card.getBoundingClientRect().height};}));
+   assert.equal(new Set(cardDesign.map(c=>c.background)).size,5);
+   assert.ok(cardDesign.every(c=>c.glyph&&c.height<380),JSON.stringify(cardDesign));
+   const basketball=trainingCards.filter({hasText:'Вечерний баскетбол'});
+   assert.ok(!(await basketball.innerText()).includes('Санкт-Петербург, пос.'));
+   assert.equal(await basketball.locator('.stage-training-address').evaluate(el=>getComputedStyle(el).webkitLineClamp),'2');
+   await basketball.getByText('7 свободных мест',{exact:true}).waitFor();
+   await trainingCards.filter({hasText:'Завершённая пробежка'}).getByText('Завершена',{exact:true}).waitFor();
+   await trainingCards.filter({hasText:'Отменённая велопрогулка'}).getByText('Отменена',{exact:true}).waitFor();
+   await check('training-card-list');
+   await page.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).click();
+   await trainingDetail.getByText('пос. Парголово, дорога в Каменку, 12, спортивный комплекс, вход со стороны центральной аллеи',{exact:true}).waitFor();
+   assert.ok(await trainingDetail.getByRole('button',{name:'Записаться',exact:true}).isEnabled());
+   await check('training-card-guest');
+   await trainingDetail.getByRole('button',{name:'К тренировкам',exact:true}).click();
+   await page.getByRole('button',{name:'Завершённые',exact:true}).click();
+   assert.equal(await trainingCards.count(),2);
+   await page.getByRole('button',{name:'Все',exact:true}).click();
+   assert.equal(await trainingCards.count(),5);
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
    await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
    await picker.getByRole('button',{name:'Сохранить город'}).click();
@@ -730,6 +772,9 @@ try{
    await publishTraining.click();
    await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
    assert.equal(savedTraining.venueId,'sb78-khb-iskra');
+   await trainingDetail.getByText('Тренировка в Искре',{exact:true}).waitFor();
+   await trainingDetail.getByText('Хабаровск',{exact:true}).waitFor();
+   await check('training-card-khb');
    await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).click();
    await picker.getByRole('button',{name:'Санкт-Петербург',exact:true}).click();
    await picker.getByRole('button',{name:'Сохранить город'}).click();
