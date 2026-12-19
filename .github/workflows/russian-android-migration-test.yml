@@ -64,8 +64,25 @@ jobs:
           test ! -f android/app/google-services.json
           npx --no-install cap sync android
           cmp dist-russian-stage/index.html android/app/src/main/assets/public/index.html
+      - name: Prepare optional permanent migration signing key
+        env:
+          MIGRATION_KEY_B64: ${{ secrets.SB78_MIGRATION_KEYSTORE_B64 }}
+          MIGRATION_PASSWORD: ${{ secrets.SB78_MIGRATION_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$MIGRATION_KEY_B64" ] && [ -z "$MIGRATION_PASSWORD" ]; then
+            echo "::warning::Temporary debug signature: this package cannot replace independently signed test APKs."
+            exit 0
+          fi
+          test -n "$MIGRATION_KEY_B64" && test -n "$MIGRATION_PASSWORD"
+          umask 077
+          printf '%s' "$MIGRATION_KEY_B64" | base64 --decode > "$RUNNER_TEMP/sb78-migration.p12"
+          keytool -list -keystore "$RUNNER_TEMP/sb78-migration.p12" -storepass:env MIGRATION_PASSWORD -alias sb78-migration >/dev/null
+          echo "SB78_MIGRATION_KEYSTORE_PATH=$RUNNER_TEMP/sb78-migration.p12" >> "$GITHUB_ENV"
       - name: Assemble separately signed test package
         working-directory: android
+        env:
+          SB78_MIGRATION_KEYSTORE_PASSWORD: ${{ secrets.SB78_MIGRATION_KEYSTORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testMigrationTestUnitTest assembleMigrationTest
@@ -88,3 +105,6 @@ jobs:
           path: internal-apk/*.apk
           retention-days: 7
           if-no-files-found: error
+      - name: Remove temporary migration signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sb78-migration.p12"

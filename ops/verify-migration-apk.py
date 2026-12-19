@@ -1,6 +1,7 @@
 """Fail closed on accidental legacy packaging. Only for the offline variant."""
 import hashlib
 import json
+import os
 import pathlib
 import re
 import sys
@@ -38,5 +39,9 @@ with zipfile.ZipFile(apk) as z:
     index = z.read("assets/public/index.html").decode()
     connect = "'none'" if mode == 'offline' else 'https://device-test.sportbuddy78.pro'
     require(f'name="sb78-build-scope" content="migration-android-{mode}"' in index and f'connect-src {connect};' in index, 'Missing test marker or CSP')
+    revision = os.environ.get('GITHUB_SHA', '')
+    if re.fullmatch(r'[0-9a-f]{40}', revision):
+        require(any(revision[:7].encode() in z.read(n) for n in names if n.startswith('assets/public/assets/') and n.endswith('.js')), 'Missing visible build revision')
     require(not any(n.startswith("assets/public/") and n.endswith(".js.map") for n in names), "Source maps packaged")
 print("Isolated test APK: identity, security flags and bundled asset bytes verified")
+

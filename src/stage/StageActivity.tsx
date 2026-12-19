@@ -9,7 +9,7 @@ import {RussianClientError} from '../services/russianSessionTransport';
 import {useStageVisibleRefresh} from './useStageVisibleRefresh';
 import {StageCityReport} from './StageCityReport';
 import {useEffect,useRef,useState} from 'react';
-import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle} from 'lucide-react';
+import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle,RefreshCw} from 'lucide-react';
 import {EliteActivityScope,EliteActivityEmpty} from '../components/EliteActivityFilters';
 import type {ActivityScope,ActivitySource} from '../lib/eliteActivity';
 import type {RussianAccount} from '../services/russianAuth';
@@ -85,7 +85,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  return <section className="panel"><header className="sb-activity-header"><div className="sb-activity-kicker">SPORTBUDDY<span>78</span> / PERFORMANCE</div><h1 className="sb-elite-heading">АКТИВНОСТЬ</h1><p>Тренируйся. Двигайся вперёд.</p></header>
  {!form&&!current&&<StageGuide id="activity"/>}
  {!form&&error&&<p role="alert">{error}</p>}{refreshFailed&&<p role="status" className="muted">Автоматическое обновление временно недоступно. Показаны последние подтверждённые данные.</p>}{notice&&<p role="status">{notice}</p>}
- <div className="actions"><button disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>begin()}><CalendarPlus size={18}/> Создать тренировку</button><button disabled={busy} onClick={()=>void act(load)}>Обновить</button></div>
+ <div className="stage-activity-actions"><button className="stage-activity-create sb-elite-action" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>begin()}><CalendarPlus size={22}/><span>Создать тренировку</span><ChevronRight size={18}/></button><button className="stage-activity-refresh" aria-label="Обновить" disabled={busy} onClick={()=>void act(load)}><RefreshCw size={20}/></button></div>
  {form?<Modal portal fullScreenOnMobile variant="elite" isOpen title={form==='create'?'Создать тренировку':'Редактировать тренировку'} subtitle="Выберите место, время и участников" onClose={()=>{if(!busy&&!createKey.current&&!placePicker&&window.confirm('Закрыть форму без сохранения изменений?'))setForm(null);}}><div className="stage-training-editor">{error&&<p role="alert">{error}</p>}{form==='create'&&<StageGuide id="createTraining"/>}<fieldset disabled={busy||!!createKey.current}>
  <div className="stage-training-location">
  <button type="button" className="stage-venue-select" onClick={()=>setPlacePicker(true)}><MapPin size={22}/><span><strong>{draft.venueId?'Заменить площадку':'Выбрать площадку из каталога'}</strong><small>Площадки и клубы · {CITIES[city].name}</small></span><ChevronRight size={18}/></button>

@@ -1,13 +1,14 @@
 import {stageImage} from '../stage/deviceTestImage';
 import {PartnerCatalogVideo} from './PartnerCatalogVideo';
 import {CatalogPhotoGallery} from './CatalogPhotoGallery';
+import {CatalogContacts,CatalogDescription} from './CatalogPresentation';
 import { CITIES, inCity, type CityId } from '../../shared/cities.js';
 import { VENUE_NETWORKS, venueNetworkGroups } from '../lib/venueNetworks';
 import { useBackLayer } from '../hooks/useMobileNavigation';
 import React, { lazy, Suspense, useEffect, useMemo, useState, useRef, useDeferredValue } from 'react';
 import {
   ArrowLeft, Building2, CheckCircle2, ChevronRight, Clock3, ExternalLink,
-  List, Map as MapIcon, MapPin, Phone, Search, ShieldCheck, Star, Trophy, X
+  List, Map as MapIcon, MapPin, Search, ShieldCheck, Star, X
 } from 'lucide-react';
 import {
   VENUE_SPORT_FILTERS, SportVenue, venueMapUrl, venueScore
@@ -75,19 +76,19 @@ const VenueHero: React.FC<{ venue: SportVenue; compact?: boolean }> = ({ venue, 
   const editorialPhoto = image === cover.url && !!image;
   const illustration = !!image && /\/editorial-[a-z0-9-]+\.webp$/.test(image);
   return (
-    <div className={`relative overflow-hidden bg-gradient-to-br from-emerald-500/20 via-slate-900 to-slate-950 ${compact ? 'h-40 sm:h-48' : 'h-64'}`}>
+    <div className={`sb-venue-hero relative overflow-hidden bg-gradient-to-br from-emerald-500/20 via-slate-900 to-slate-950 ${compact ? 'h-40 sm:h-48' : 'h-64'}`}>
       {image ? (
         <img src={stageImage(image)} alt={illustration?'Тематическая иллюстрация вида спорта':`${venue.name}: фото объекта`} className="h-full w-full object-cover"
           loading={compact ? 'lazy' : 'eager'} decoding="async" referrerPolicy="no-referrer"
           onError={() => setFailed(previous => [...previous, image])} />
       ) : (
-        <div className="flex h-full items-center justify-center gap-4 px-6 text-slate-400">
+        <div className="sb-venue-no-photo flex h-full items-center justify-center gap-4 px-6 text-slate-400">
           <Building2 className="h-10 w-10 shrink-0 text-emerald-300/50" />
           <div><p className="text-xs font-bold text-slate-200">{venue.name}</p>
             <p className="mt-1 text-[11px]">Фото площадки уточняется</p></div>
         </div>
       )}
-      {image && <span className="absolute left-3 top-3 rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1 text-[9px] font-bold text-white backdrop-blur-md">{illustration?'Иллюстрация SB78':'Фото объекта'}</span>}
+      {image && <span className="sb-catalog-gallery-illustration absolute left-3 top-3 rounded-full border border-white/20 bg-slate-950/70 px-2.5 py-1 text-[9px] font-bold text-white backdrop-blur-md">{illustration?'Иллюстрация SB78':'Фото объекта'}</span>}
       {editorialPhoto && !compact && (
         <a href={cover.sourceUrl} target="_blank" rel="noreferrer"
           className="absolute bottom-3 right-3 z-10 max-w-[80%] rounded-xl bg-slate-950/80 px-3 py-2 text-[10px] text-slate-200 backdrop-blur-md">
@@ -103,9 +104,9 @@ const VenueHero: React.FC<{ venue: SportVenue; compact?: boolean }> = ({ venue, 
 const VenuePriceInfo: React.FC<{ venue: SportVenue; compact?: boolean }> = ({ venue, compact = false }) => {
   const price = venuePrice(venue);
   return (
-    <div className={compact ? 'mt-3 rounded-xl border border-emerald-500/15 bg-emerald-500/5 px-3 py-2.5' : 'mt-1'}>
+    <div className={compact ? 'sb-catalog-price-compact mt-3 rounded-xl border border-emerald-500/15 bg-emerald-500/5 px-3 py-2.5' : 'sb-catalog-price-value mt-1'}>
       <p className="text-sm font-black text-emerald-300">{price.text}</p>
-      <p className="mt-1 text-[11px] leading-relaxed text-slate-400">{price.condition}</p>
+      <p className="sb-catalog-price-condition mt-1 text-[11px] leading-relaxed text-slate-400">{price.condition}</p>
       {!compact && price.sourceUrl && <>
         <p className="mt-2 text-xs leading-relaxed text-slate-400">{price.note} Итоговую цену и условия подтвердите перед посещением.</p>
         <a href={price.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
@@ -214,150 +215,48 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
       </div>
 
       {selected ? (
-        <div className="mx-auto max-w-3xl pb-28">
+        <div className="sb-venue-detail mx-auto max-w-3xl pb-28">
           <VenueGallery venue={selected} localOnly={catalogSource.scopeKey.startsWith('supabase:')} />
-          {isOpen&&<PartnerCatalogVideo key={selected.id} source={catalogSource} type="venue" subjectId={selected.id} ids={selected.partnerVideoIds}/> }
-
-          <div className="px-4 -mt-3 relative z-10 space-y-4">
-            <section className="rounded-3xl border border-slate-800 bg-slate-900 p-4 shadow-2xl">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="text-xl font-black">{selected.name}</h3>{selected.isPromoted&&<span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-400/10 px-2 py-1 text-[9px] font-black text-fuchsia-200">🚀 В приоритете</span>}</div>
-                  <p className="mt-1 text-xs text-slate-400 flex gap-1.5 items-start">
-                    <MapPin className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    {selected.address}
-                  </p>
-                </div>
-                {selected.rating && (
-                  <div className="shrink-0 rounded-2xl bg-amber-500/10 border border-amber-500/30 px-2.5 py-2 text-center">
-                    <p className="font-black text-amber-300 flex items-center gap-1"><Star className="w-3.5 h-3.5 fill-current" />{selected.rating.toFixed(1)}</p>
-                    {selected.reviews ? <p className="text-[9px] text-slate-500">{selected.reviews} {selected.ratingSource?'оценок':'отзывов'}</p> : null}
-                  </div>
-                )}
+          <div className="sb-venue-detail-stack px-4 space-y-4">
+            <section className="sb-catalog-identity rounded-3xl border border-slate-800 bg-slate-900 p-4">
+              <div className="sb-catalog-name-row">
+                <h3 className="sb-elite-heading">{selected.name}</h3>
+                {selected.rating!=null&&<div className="sb-catalog-rating" aria-label={'Рейтинг '+selected.rating}>
+                  <strong><Star size={16} fill="currentColor"/>{selected.rating.toFixed(1)}</strong>
+                  {selected.reviews? <small>{selected.reviews} оценок</small>:null}
+                  {selected.ratingSource&&<a href={selected.ratingSource} target="_blank" rel="noopener noreferrer">Источник</a>}
+                </div>}
               </div>
-
-              {selected.ratingSource&&<a href={selected.ratingSource} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400">Источник рейтинга <ExternalLink size={12}/></a>}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                {selected.sports.map(item => (
-                  <span key={item} className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-800 border border-slate-700 text-slate-200">
-                    {sportEmoji(item)} {item}
-                  </span>
-                ))}
-              </div>
-
-              <div className={`mt-4 rounded-2xl border p-3 ${STATUS_COPY[selected.status].className}`}>
-                <p className="text-xs font-black flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4" /> {selected.isVerified ? 'Проверено SportBuddy' : STATUS_COPY[selected.status].label}
-                </p>
-                <p className="mt-1 text-[11px] leading-relaxed opacity-90">
-                  {selected.isVerified
-                    ? 'Площадка напрямую подтвердила карточку SportBuddy. Цена и свободное время всё равно согласовываются с владельцем.'
-                    : STATUS_COPY[selected.status].description}
-                </p>
-              </div>
+              <p className="sb-catalog-meta"><MapPin size={17}/><span>{selected.address}</span></p>
+              <div className="sb-catalog-chips">{selected.sports.map(item=><span key={item}>{item}</span>)}</div>
+              {selected.isPromoted&&<span className="sb-catalog-selection">В приоритете</span>}
+              <CatalogContacts phone={selected.phone} mapUrl={venueMapUrl(selected)} website={selected.website} onContact={target=>void track('venue',selected.id,'click',target)}/>
             </section>
 
-            <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-                <p className="text-[10px] uppercase text-slate-500 font-bold">Цена</p>
-                <VenuePriceInfo venue={selected} />
-              </div>
-              <div className="rounded-2xl border border-slate-800 bg-slate-900 p-3">
-                <p className="text-[10px] uppercase text-slate-500 font-bold">Часы работы</p>
-                <p className="mt-1 text-sm font-black text-white">{selected.hours || 'Уточнить'}</p>
-              </div>
+            <section className="sb-catalog-facts rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <div><h4 className="sb-catalog-fact-label">Стоимость аренды</h4><VenuePriceInfo venue={selected}/></div>
+              <div><h4 className="sb-catalog-fact-label"><Clock3 size={15}/> Часы работы</h4><strong>{selected.hours||'Уточнить у площадки'}</strong></div>
             </section>
-
-            <section className="rounded-3xl border border-slate-800 bg-slate-900 p-4 space-y-2">
-              <h4 className="text-sm font-black">Связаться с площадкой</h4>
-              <p className="text-[11px] text-slate-400">
-                {selected.sports.includes('Фитнес-зал') ? 'SportBuddy помогает найти компанию в зал. Абонемент или гостевой визит каждый участник оформляет в клубе самостоятельно.' : 'SportBuddy пока не бронирует время. Сначала самостоятельно подтвердите аренду у площадки.'}
-              </p>
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                {selected.phone ? (
-                  <a
-                    href={`tel:${selected.phone.replace(/[^+\d]/g, '')}`}
-                    onClick={()=>void track('venue',selected.id,'click','phone')}
-                    className="min-h-12 rounded-2xl bg-emerald-500 text-slate-950 font-black text-xs py-3 flex items-center justify-center gap-1.5 active:scale-95"
-                  >
-                    <Phone className="w-4 h-4 shrink-0" /> <span className="min-w-0">Позвонить</span>
-                  </a>
-                ) : (
-                  <button disabled className="rounded-2xl bg-slate-800 text-slate-500 font-black text-xs py-3">Телефон уточняется</button>
-                )}
-                <a
-                  href={venueMapUrl(selected)}
-                  onClick={()=>void track('venue',selected.id,'click','directions')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="min-h-12 rounded-2xl bg-slate-800 border border-slate-700 text-white font-black text-xs py-3 flex items-center justify-center gap-1.5 active:scale-95"
-                >
-                  <MapPin className="w-4 h-4" /> На карте
-                </a>
-              </div>
-              {selected.phone&&<p className="text-sm break-words text-slate-300">{selected.phone}</p>}
-              {selected.website && (
-                <a
-                  href={selected.website}
-                  onClick={()=>void track('venue',selected.id,'click','website')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full rounded-2xl bg-slate-950 border border-slate-800 text-slate-300 font-bold text-xs py-3 flex items-center justify-center gap-1.5"
-                >
-                  <ExternalLink className="w-4 h-4" /> Сайт площадки
-                </a>
-              )}
-            </section>
-
-            {!!selected.amenities?.length && (
-              <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5">
-                <p className="text-[10px] uppercase tracking-wide font-black text-slate-500 mb-2">Удобства</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {selected.amenities.map(item => (
-                    <span key={item} className="rounded-xl border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-[10px] font-bold text-slate-300">
-                      {item}
-                    </span>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {selected.checkedAt && <p className="text-[10px] text-slate-500">Адрес сверён с официальным сайтом: {selected.checkedAt.split('-').reverse().join('.')}. Перед визитом проверьте режим работы.</p>}
-            {(selected.description||selected.note) && (
-              <section className="rounded-2xl border border-slate-800 bg-slate-900 p-3.5 text-sm text-slate-300 leading-relaxed"><h4 className="font-black text-white mb-2">О площадке</h4><p className="whitespace-pre-wrap break-words">{selected.description||selected.note}</p>{selected.description&&selected.note&&<p className="mt-2 text-xs text-slate-400 whitespace-pre-wrap">{selected.note}</p>}
-              </section>
-            )}
-
-            <section className="rounded-3xl border border-emerald-500/30 bg-emerald-500/10 p-4 mb-24">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0">
-                  <Trophy className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-black text-emerald-200">Организуйте тренировку здесь</h4>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
-                    {selected.sports.includes('Фитнес-зал') ? 'Выберите время и найдите партнёра для занятий. Уточните у клуба условия совместного посещения и место встречи.' : 'Сначала договоритесь с площадкой о времени. SportBuddy не бронирует аренду автоматически.'}
-                  </p>
-                </div>
-              </div>
+            {selected.description&&<CatalogDescription title="О площадке" description={selected.description}/>}
+            {!!selected.amenities?.length&&<section className="sb-catalog-amenities rounded-2xl border border-slate-800 bg-slate-900 p-4"><h4>Удобства</h4><div className="sb-catalog-chips">{selected.amenities.map(item=><span key={item}><CheckCircle2 size={14}/>{item}</span>)}</div></section>}
+            {isOpen&&<PartnerCatalogVideo key={selected.id} source={catalogSource} type="venue" subjectId={selected.id} ids={selected.partnerVideoIds}/>}
+            <section className="sb-catalog-before rounded-2xl border border-slate-800 bg-slate-900 p-4">
+              <h4><ShieldCheck size={18}/>{selected.isVerified?'Проверено SportBuddy':STATUS_COPY[selected.status].label}</h4>
+              <p>{selected.isVerified?'Карточка подтверждена владельцем. Стоимость и свободное время согласуйте с клубом.':STATUS_COPY[selected.status].description}</p>
+              {selected.note&&<p>{selected.note}</p>}
+              {selected.checkedAt&&<small>Адрес сверён: {selected.checkedAt.split('-').reverse().join('.')}</small>}
+              <p>SportBuddy не бронирует аренду автоматически. Согласуйте условия посещения до создания тренировки.</p>
             </section>
           </div>
-
-          <div className="fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950/95 backdrop-blur-xl p-3 [padding-bottom:max(0.75rem,env(safe-area-inset-bottom))]">
+          <div className="sb-venue-footer fixed bottom-0 inset-x-0 z-40 border-t border-slate-800 bg-slate-950/95 p-3">
             <div className="mx-auto max-w-3xl">
-              <button
-                type="button"
-                disabled={selected.status === 'restricted'}
-                onClick={() => {
-                  triggerHapticImpact('medium');
-                  void track('venue',selected.id,'click','training');
-                  void track('venue',selected.id,'lead','training');
-                  onCreateTraining(selected);
-                }}
-                className="w-full min-h-14 rounded-2xl bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-500 text-slate-950 font-black text-sm px-4 flex items-center justify-center gap-2 active:scale-[0.99] shadow-[0_0_24px_rgba(16,185,129,0.25)]"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                {selected.status === 'restricted' ? 'Сначала уточните аренду' : selectionMode ? 'Выбрать эту площадку' : 'Создать тренировку здесь'}
+              <button type="button" disabled={selected.status==='restricted'} onClick={()=>{
+                triggerHapticImpact('medium');
+                void track('venue',selected.id,'click','training');
+                void track('venue',selected.id,'lead','training');
+                onCreateTraining(selected);
+              }} className="sb-catalog-main-action w-full min-h-14 rounded-2xl bg-emerald-500 text-slate-950 font-black flex items-center justify-center gap-2">
+                <CheckCircle2 size={19}/><span>{selected.status==='restricted'?'Сначала уточните аренду':selectionMode?'Выбрать эту площадку':'Создать тренировку здесь'}</span>
               </button>
             </div>
           </div>
@@ -461,14 +360,14 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
                 key={venue.id}
                 type="button"
                 onClick={() => { triggerHapticImpact('light'); openVenue(venue); }}
-                className="w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 text-left active:scale-[0.995] transition shadow-xl touch-manipulation"
+                className="sb-venue-list-card w-full overflow-hidden rounded-3xl border border-slate-800 bg-slate-900 text-left touch-manipulation"
               >
                 {!network && <VenueHero venue={venue} compact />}
-                <div className="p-4">
+                <div className="sb-venue-list-body p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5 min-w-0">
-                        <h3 className="font-black text-sm truncate">{venue.name}</h3>
+                        <h3 className="sb-venue-list-name font-black text-sm">{venue.name}</h3>
                         {venue.isPromoted&&<span className="shrink-0 rounded-lg border border-fuchsia-400/30 bg-fuchsia-400/10 px-1.5 py-0.5 text-[8px] font-black text-fuchsia-200">🚀</span>}
                         {venue.isVerified && (
                           <span className="shrink-0 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-[8px] font-black text-emerald-300">
@@ -476,7 +375,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
                           </span>
                         )}
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-400 truncate">{venue.address}</p>
+                      <p className="mt-1 text-[11px] text-slate-400">{venue.address}</p>
                     </div>
                     <ChevronRight className="w-4 h-4 text-slate-600 shrink-0 mt-1" />
                   </div>

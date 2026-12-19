@@ -592,6 +592,10 @@ try{
    await page.getByText('В этом разделе пока нет опубликованных мест.').waitFor();
    await page.getByRole('button',{name:'Назад в город'}).click();
    await nav.getByRole('button',{name:'Активность',exact:true}).click();
+   const activityCreate=page.locator('.stage-activity-create');
+   assert.ok(await activityCreate.isEnabled());
+   assert.ok(await activityCreate.evaluate(el=>{const r=el.getBoundingClientRect(),style=getComputedStyle(el);return r.height>=48&&style.display==='flex'&&style.backgroundColor!=='rgba(0, 0, 0, 0)'&&style.backgroundColor!==getComputedStyle(el.parentElement.querySelector('.stage-activity-refresh')).backgroundColor;}));
+   await check('activity-primary');
    await page.getByRole('button',{name:'Создать тренировку',exact:true}).click();
    await page.getByLabel('Название',{exact:true}).fill('Контрольная тренировка');
    await page.getByRole('button',{name:/Выбрать площадку из каталога/}).click();
@@ -628,7 +632,16 @@ try{
    await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
    await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();
    await places.getByText('Половина манежа от 9 000 ₽ / час',{exact:true}).waitFor();
+   const checkContacts=async(root)=>{
+    const call=root.getByRole('link',{name:'Позвонить',exact:true}),map=root.getByRole('link',{name:'На карте',exact:true}),site=root.getByRole('link',{name:'Официальный сайт',exact:true});
+    await call.waitFor();await map.waitFor();await site.waitFor();
+    assert.match(await call.getAttribute('href'),/^tel:\+?\d+$/);assert.match(await map.getAttribute('href'),/^https:\/\/yandex\.ru\/maps/);assert.match(await site.getAttribute('href'),/^https:\/\//);
+    const sizes=await root.locator('.sb-catalog-contact').evaluateAll(els=>els.map(el=>{const r=el.getBoundingClientRect(),c=getComputedStyle(el);return {h:r.height,w:r.width,display:c.display,bg:c.backgroundColor};}));
+    assert.ok(sizes.length===3&&sizes.every(v=>v.h>=44&&v.w>=100&&v.display==='flex'&&v.bg!=='rgba(0, 0, 0, 0)'),JSON.stringify(sizes));
+    assert.ok(await root.locator('.sb-catalog-story').evaluate(el=>el.querySelector('.sb-catalog-lead')?.getBoundingClientRect().height>0));
+   };
    await loadedCover();
+   await checkContacts(places);
    await check('curated-khb-venue');
    await places.getByRole('button',{name:'Назад',exact:true}).click();
    await places.getByRole('button',{name:'Закрыть площадки'}).click();
@@ -639,6 +652,7 @@ try{
    assert.equal(await page.getByRole('link',{name:'Позвонить',exact:true}).getAttribute('href'),'tel:+74212940420');
    await page.getByText('Взрослые 400 ₽/ч · дети 200 ₽/ч · прокат 200 ₽/ч',{exact:true}).waitFor();
    await loadedCover();
+   await checkContacts(page.locator('.stage-directory'));
    await check('curated-khb-rink');
    await page.getByRole('button',{name:'К каталогу'}).click();
    await page.getByRole('button',{name:'Назад в город'}).click();
@@ -647,6 +661,7 @@ try{
    await page.getByRole('button',{name:'О месте',exact:true}).click();
    await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
    await loadedCover();
+   await checkContacts(page.locator('.stage-directory'));
    await check('curated-khb-leisure');
    await page.getByRole('button',{name:'К каталогу'}).click();
    await page.getByRole('button',{name:'Назад в город'}).click();
@@ -668,6 +683,28 @@ try{
    await form.getByRole('button',{name:'Сохранить',exact:true}).click();
    await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
    assert.equal(savedTraining.venueId,'sb78-khb-iskra');
+   await page.getByRole('button',{name:'Сменить город, сейчас Хабаровск'}).click();
+   await picker.getByRole('button',{name:'Санкт-Петербург',exact:true}).click();
+   await picker.getByRole('button',{name:'Сохранить город'}).click();
+   await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).waitFor();
+   await nav.getByRole('button',{name:'Город',exact:true}).click();
+   await page.locator('.sb-city-banner[data-category=places]').click();
+   for(const name of ['Energy Arena','PARI PADEL Arsenal']){
+    await places.getByText(name,{exact:true}).first().click();
+    await loadedCover();await checkContacts(places);
+    await check(name==='Energy Arena'?'curated-spb-energy':'curated-spb-padel');
+    await places.getByRole('button',{name:'Назад',exact:true}).click();
+   }
+   await places.getByRole('button',{name:'Закрыть площадки'}).click();
+   for(const [category,name,shot] of [['leisure','Охта Парк','curated-spb-ohta'],['rinks','Каток · Новая Голландия','curated-spb-rink']]){
+    await page.locator('.sb-city-banner[data-category='+category+']').click();
+    await page.getByText(name,{exact:true}).first().waitFor();
+    await page.getByRole('button',{name:'О месте',exact:true}).click();
+    await loadedCover();await checkContacts(page.locator('.stage-directory'));await check(shot);
+    await page.getByRole('button',{name:'К каталогу'}).click();
+    await page.getByRole('button',{name:'Назад в город'}).click();
+   }
+
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}
