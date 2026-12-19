@@ -3,11 +3,11 @@ import {useEffect,useRef,useState} from 'react';
 import {useReducedMotion} from 'framer-motion';
 import {Award,ChevronRight,ShieldCheck,Trophy,Volume2,VolumeX} from 'lucide-react';
 import {RewardArtwork} from './EliteProfile';
+import {rewardCategoryArtwork} from '../lib/rewardArtwork';
 import {BOX_CEREMONY,createBoxCeremonySound,type BoxCeremonySound} from '../lib/boxCeremonyAudio';
 import type {RewardItem,PromoCode} from '../lib/types';
 import './BoxVictory.css';
 
-const art=(item:RewardItem)=>item.category==='ticket'?'tickets':item.category==='gear'?'gear':item.category==='premium'?'premium':item.category==='certificate'?'certificate':'discount';
 const category=(item:RewardItem)=>({ticket:'Спортивный билет',gear:'Экипировка',premium:'Дни Premium',coupon:'Партнёрская скидка',certificate:'Сертификат'}[item.category]);
 
 function CeremonialBox({opening}:{opening:boolean}){
@@ -62,7 +62,7 @@ export function BoxVictory({item,workouts,promo}:{item:RewardItem;workouts:numbe
   <div className="sb-victory-stage" aria-hidden="true">
    <div className="sb-victory-stadium"/><div className="sb-victory-track"/><div className="sb-victory-rays"/><div className="sb-cinema-arena-lights"/><div className="sb-cinema-vignette"/>
    <div className="sb-victory-brand"><img src="/elite/s78-original.png" alt=""/><span>SPORTBUDDY<span>78</span></span></div>
-   {revealed?<div className="sb-victory-reveal"><Trophy size={30}/><RewardArtwork kind={art(item)} branded={item.category==='gear'}/><strong>НАГРАДА ЗАСЛУЖЕНА</strong><small className="sb-victory-art-note">Иллюстрация категории</small></div>:phase===0?<div className="sb-victory-milestone"><Award size={38}/><strong>{workouts}</strong><span>ПОДТВЕРЖДЁННЫХ ТРЕНИРОВОК</span><b>РУБЕЖ ПРОЙДЕН</b></div>:<div className={'sb-victory-podium'+(phase===2?' is-opening':'')}><CeremonialBox opening={phase===2}/><strong>BOX {tier}</strong><span>{phase===1?'ТВОЯ РАБОТА. ТВОЙ РЕЗУЛЬТАТ.':'ЗАСЛУЖЕННАЯ НАГРАДА'}</span></div>}
+   {revealed?<div className="sb-victory-reveal"><Trophy size={30}/><RewardArtwork kind={rewardCategoryArtwork(item.category)}/><strong>НАГРАДА ЗАСЛУЖЕНА</strong><small className="sb-victory-art-note">Иллюстрация категории</small></div>:phase===0?<div className="sb-victory-milestone"><Award size={38}/><strong>{workouts}</strong><span>ПОДТВЕРЖДЁННЫХ ТРЕНИРОВОК</span><b>РУБЕЖ ПРОЙДЕН</b></div>:<div className={'sb-victory-podium'+(phase===2?' is-opening':'')}><CeremonialBox opening={phase===2}/><strong>BOX {tier}</strong><span>{phase===1?'ТВОЯ РАБОТА. ТВОЙ РЕЗУЛЬТАТ.':'ЗАСЛУЖЕННАЯ НАГРАДА'}</span></div>}
    <div className="sb-victory-brand-bottom">КЛУБНАЯ ПРОГРАММА PREMIUM</div>
   </div>
   {!revealed&&<div className="sb-victory-controls"><p role="status">Награда подтверждена сервером. Идёт церемония открытия.</p><div className="sb-cinema-controls"><button className="sb-profile-outline" type="button" aria-pressed={sound==='on'||sound==='starting'} disabled={sound==='unavailable'} onClick={()=>void toggleSound()}>{sound==='on'||sound==='starting'?<Volume2 size={17}/>:<VolumeX size={17}/>}<span>{sound==='on'||sound==='starting'?'Выключить звук':sound==='unavailable'?'Звук недоступен':'Включить звук'}</span></button><button className="sb-profile-outline" type="button" onClick={skip}>Пропустить анимацию <ChevronRight size={17}/></button></div></div>}

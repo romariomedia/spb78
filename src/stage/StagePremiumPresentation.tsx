@@ -1,10 +1,11 @@
 import {ArrowLeft,RefreshCw,Gift,Camera,ShieldCheck,CalendarCheck,Check,Ticket,Tag,Star} from 'lucide-react';
 import type {RussianModules} from '../services/russianModules';
 import rewards from './premium-rewards.webp';
+import {rewardArtworkStyle,type RewardArtworkKind} from '../lib/rewardArtwork';
 type Premium=Awaited<ReturnType<RussianModules['economy']['snapshot']>>['premium'];
 const money=(n:number)=>n.toLocaleString('ru-RU')+' ₽';
-export function PremiumArtwork({kind}:{kind:'tickets'|'premium'|'gear'|'discount'|'certificate'|'box'}){
- return <div className={'stage-reward-photo stage-reward-'+kind} style={{backgroundImage:`url(${rewards})`}} role="img" aria-label="Иллюстрация формата награды"/>;
+export function PremiumArtwork({kind}:{kind:RewardArtworkKind}){
+ return <div className={'stage-reward-photo stage-reward-'+kind} style={rewardArtworkStyle(kind)??{backgroundImage:`url(${rewards})`}} role="img" aria-label="Иллюстрация формата награды"/>;
 }
 export function PremiumToolbar({busy,onBack,onBusiness,onRefresh}:{busy:boolean;onBack:()=>void;onBusiness:()=>void;onRefresh:()=>void}){
  return <div className="stage-premium-toolbar"><button disabled={busy} onClick={onBack}><ArrowLeft size={18}/> К профилю</button><button disabled={busy} onClick={onBusiness}>Кабинет партнёра</button><button disabled={busy} onClick={onRefresh} aria-label="Обновить" title="Обновить"><RefreshCw size={18}/></button></div>;

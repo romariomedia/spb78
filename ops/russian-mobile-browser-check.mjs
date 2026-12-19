@@ -244,8 +244,21 @@ try{
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
    assert.equal(await page.locator('.stage-reward-grid article').count(),5);
-   const artUrl=await page.locator('.stage-reward-photo').first().evaluate(el=>getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1]);
-   assert.ok(artUrl);assert.equal((await context.request.get(new URL(artUrl,origin).href)).status(),200);
+   const rewardArtUrls=new Map();
+   for(const kind of ['tickets','premium','gear','discount','certificate']){
+    const artwork=page.locator('.stage-reward-grid .stage-reward-'+kind);
+    const art=await artwork.evaluate(el=>({url:getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1],size:getComputedStyle(el).backgroundSize}));
+    assert.ok(art.url,kind+' artwork missing');assert.equal(art.size,'cover');
+    const url=new URL(art.url,origin);
+    assert.equal(url.origin,new URL(origin).origin,'Reward photo must be local');
+    const response=await context.request.get(url.href);
+    assert.equal(response.status(),200);
+    assert.match(response.headers()['content-type']||'',/^image\/webp/);
+    const dimensions=await artwork.evaluate(async(el,src)=>{const img=new Image();img.src=src;await img.decode();return [img.naturalWidth,img.naturalHeight];},url.href);
+    assert.deepEqual(dimensions,[384,384]);
+    rewardArtUrls.set(kind,url.href);
+   }
+   assert.equal(new Set(rewardArtUrls.values()).size,5,'Each category needs its own photo');
    await check('premium-performance');
    const emptyBox=page.locator('.sb-box-tiers article').filter({hasText:'BOX 01'});
    assert.equal(await emptyBox.getByRole('button',{name:'Нет наград',exact:true}).isEnabled(),false);
@@ -305,6 +318,8 @@ try{
     assert.equal(await ceremony.getByRole('button',{name:'Включить звук',exact:true}).count(),0);
    }
    await ceremony.getByText(newGift.title,{exact:true}).waitFor();
+   const revealPhoto=await ceremony.locator('.sb-reward-art-discount').evaluate(el=>getComputedStyle(el).backgroundImage.match(/url\("?([^")]+)"?\)/)?.[1]);
+   assert.ok(revealPhoto);assert.equal(new URL(revealPhoto,origin).href,rewardArtUrls.get('discount'));
    await ceremony.getByText('Ваша выгода · 50% скидки',{exact:true}).waitFor();
    await ceremony.getByText(newGift.benefit.summary,{exact:true}).waitFor();
    assert.equal(boxRequests,1);

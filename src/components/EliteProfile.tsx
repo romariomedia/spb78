@@ -7,6 +7,7 @@ import { PROFILE_LEVEL_BANDS, profileActivityProgress, cycleRewards } from '../l
 import type { MedalProgress } from '../lib/medals';
 import { TrainerLevelBadge } from './TrainerLevelBadge';
 import { isBetaActive } from '../lib/release';
+import {rewardArtworkStyle,type RewardArtworkKind} from '../lib/rewardArtwork';
 
 export type ProfileSection='overview'|'edit'|'tariff'|'legal'|'passport';
 const value=(v:number|undefined|null)=>typeof v==='number'&&Number.isFinite(v)?Math.max(0,Math.floor(v)).toLocaleString('ru-RU'):'—';
@@ -42,11 +43,11 @@ export function EliteProfileQuickLinks({onProgress,onPremium,onBox,boxEnabled=tr
 export function PremiumBrand({beta,active,days}:{beta:boolean;active:boolean;days:number}){
  return <section className="sb-elite-card sb-premium-brand"><span className="sb-premium-kicker">СПОРТ · СООБЩЕСТВО · ВОЗМОЖНОСТИ</span><h2 className="sb-elite-heading">SPORTBUDDY<span>78</span><small>PREMIUM</small></h2><div className="sb-premium-status"><span>{beta?'Открытый сезон':active?'Premium активен':'Бесплатный тариф'}</span>{active&&days>0&&<strong>{days} дней</strong>}</div><p>{beta?'Premium бесплатно до 31 декабря 2026 включительно. Без оплаты и автоматических списаний.':active?'Ваши Premium-возможности доступны.':'Больше возможностей для спортивного сообщества.'}</p></section>;
 }
-export function RewardArtwork({kind,branded=false}:{kind:'box'|'tickets'|'premium'|'gear'|'discount'|'certificate';branded?:boolean}){
- return <div className={'sb-reward-art sb-reward-art-'+kind} role="img" aria-label="Иллюстрация примера награды">{branded&&(kind==='box'||kind==='gear')&&<img src="/elite/s78-original.png" alt="Оригинальная эмблема S78"/>}</div>;
+export function RewardArtwork({kind,branded=false}:{kind:RewardArtworkKind;branded?:boolean}){
+ return <div className={'sb-reward-art sb-reward-art-'+kind} style={rewardArtworkStyle(kind)} role="img" aria-label="Иллюстрация примера награды">{branded&&kind==='box'&&<img src="/elite/s78-original.png" alt="Оригинальная эмблема S78"/>}</div>;
 }
 export function BoxExamples(){
  return <section className="sb-box-examples"><div><h3 className="sb-elite-heading">НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ</h3><p>Цель BOX — ценить вашу активность. Только согласованные подарки, понятные условия и скидки, которыми могут воспользоваться действующие клиенты, а не только новички. Ниже — примеры форматов, не подтверждённые предложения партнёров.</p></div><div className="sb-box-example-grid">
- {([{kind:'tickets',label:'Спортивные билеты'},{kind:'premium',label:'Дни Premium',note:'Подарочные дни подписки'},{kind:'gear',label:'Экипировка'},{kind:'discount',label:'Партнёрские скидки',note:'Не только на первый заказ'},{kind:'certificate',label:'Сертификаты',note:'Пример формата'}] as const).map(item=><article key={item.kind}><RewardArtwork kind={item.kind} branded={item.kind==='gear'}/><strong>{item.label}</strong>{'note' in item&&<small>{item.note}</small>}</article>)}
+ {([{kind:'tickets',label:'Спортивные билеты'},{kind:'premium',label:'Дни Premium',note:'Подарочные дни подписки'},{kind:'gear',label:'Экипировка'},{kind:'discount',label:'Партнёрские скидки',note:'Не только на первый заказ'},{kind:'certificate',label:'Сертификаты',note:'Пример формата'}] as const).map(item=><article key={item.kind}><RewardArtwork kind={item.kind}/><strong>{item.label}</strong>{'note' in item&&<small>{item.note}</small>}</article>)}
  </div></section>;
 }
