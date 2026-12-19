@@ -423,12 +423,12 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const card=obj(input.card);
    if(typeof card.isPublished!=='boolean'||!['venue','massage','destination','rink'].includes(input.subjectType)||input.city!=='spb'&&input.city!=='khb')throw invalid();
    if(input.subjectType==='massage'&&card.providerType==='private'&&card.isPublished&&input.confirmedPublicConsent!==true)throw Error('Подтвердите согласие специалиста на публикацию.');
-   const next=placeRow(await admin('/places/mutate',{subjectType:input.subjectType,subjectId:id(input.subjectId),city:input.city,revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER),operation:'save',card,...(input.confirmedPublicConsent===true?{confirmedPublicConsent:true}:{})},signal));
-   if(next.subjectType!==input.subjectType||next.subjectId!==input.subjectId||next.city!==input.city||next.revision!==input.revision+1||(!['destination','rink'].includes(input.subjectType)&&next.archived)||next.published!==card.isPublished)throw invalid();
+   const next=placeRow(await admin('/places/mutate',{subjectType:input.subjectType,subjectId:id(input.subjectId),city:input.city,revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER),operation:['destination','rink'].includes(input.subjectType)?'save_details':'save',card,...(input.confirmedPublicConsent===true?{confirmedPublicConsent:true}:{})},signal));
+   if(next.subjectType!==input.subjectType||next.subjectId!==input.subjectId||next.city!==input.city||next.revision!==input.revision+1||next.archived||next.published!==card.isPublished)throw invalid();
    return next;
   },
   async archivePlace(place:AdminPlace,signal?:AbortSignal){
-   const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
+   const next=placeRow(await admin('/places/mutate',{subjectType:place.subjectType,subjectId:id(place.subjectId),city:place.city,revision:integer(place.revision,1,Number.MAX_SAFE_INTEGER),operation:'archive'},signal));
    if(next.subjectType!==place.subjectType||next.subjectId!==place.subjectId||!next.archived||next.published||next.revision!==place.revision+1)throw invalid();return next;
   },
   async systemDiagnostics(signal?:AbortSignal){

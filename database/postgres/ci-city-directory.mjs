@@ -120,11 +120,39 @@ try{
  assert.equal(khb.rating,4.8);assert.equal(khb.priceSource,'https://example.test/price');
  assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===newKhab.card.id));
  await assert.rejects(seedRussianCityDirectory(pool,[{...newKhab,city:'spb'}]),{code:'CITY_DIRECTORY_INVALID'});
+ const editorialId='editorial-khb-'+suffix,meetingId='editorial-spb-'+suffix;
+ const draftInput={subjectType:'rink',subjectId:editorialId,city:'khb',revision:0,operation:'save_details',card:{name:'Synthetic new rink',region:'khb',photos:[],isPublished:false}};
+ await assert.rejects(admin.mutate('not-admin',draftInput),{code:'ADMIN_ACCESS_DENIED'});
+ const leisureDraft=await admin.mutate('fixture',draftInput);assert.equal(leisureDraft.published,false);assert.equal(leisureDraft.revision,1);
+ assert.ok(!(await service.list(uid,{kind:'rink',city:'khb'})).items.some(x=>x.id===editorialId));
+ await assert.rejects(admin.mutate('fixture',{...draftInput,revision:1,card:{...draftInput.card,isPublished:true}}),{code:'ADMIN_INVALID_INPUT'});
+ const photo=await assets.upload('fixture',await sharp({create:{width:640,height:400,channels:3,background:'#537a33'}}).png().toBuffer(),'image/png');
+ const details={...draftInput.card,address:'Synthetic address',description:'Synthetic published detail',format:'Indoor rink',pace:'Easy',plan:'Check schedule',access:'Confirm opening',source:'https://example.test/official',website:'https://example.test/schedule',phone:'+7 (4212) 00-00-00',checkedAt:'2026-12-19',photos:[photo.path],priceText:'500 ₽',priceSource:'https://example.test/rates',priceCheckedAt:'2026-12-19',rating:4.9,reviews:100,ratingSource:'https://example.test/reviews',isPublished:true};
+ await assert.rejects(admin.mutate('fixture',{...draftInput,revision:1,card:{...details,region:'spb'}}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.mutate('fixture',{...draftInput,revision:1,card:{...details,priceSource:''}}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.mutate('fixture',{...draftInput,revision:1,card:{...details,photos:['/catalog-photos/asset-'+'0'.repeat(64)+'.webp']}}),{code:'ADMIN_INVALID_INPUT'});
+ const publish=await admin.mutate('fixture',{...draftInput,revision:1,card:details});assert.equal(publish.published,true);assert.equal(publish.card.photo,photo.path);
+ assert.equal((await service.list(uid,{kind:'rink',city:'khb'})).items.find(x=>x.id===editorialId).priceText,'500 ₽');
+ assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===editorialId));
+ assert.equal((await assets.publicRead(photo.id)).length,photo.bytes);
+ await assert.rejects(admin.mutate('fixture',{...draftInput,revision:1,card:details}),{code:'ADMIN_PLACE_STALE'});
+ const archived=await admin.mutate('fixture',{...draftInput,revision:2,operation:'archive'});assert.equal(archived.archived,true);
+ await assert.rejects(assets.publicRead(photo.id),{code:'MEDIA_NOT_FOUND'});
+ const restored=await admin.mutate('fixture',{...draftInput,revision:3,card:{...details,priceText:'600 ₽'}});assert.equal(restored.archived,false);assert.equal(restored.card.priceText,'600 ₽');
+ const spbInput={...draftInput,subjectId:meetingId,city:'spb',card:{...details,region:'spb',photos:['/leisure/editorial-city-ice.webp']}};
+ await admin.mutate('fixture',spbInput);
+ const meeting=await meetings.create(uid,{kind:'rink',catalogId:meetingId,requestId:randomUUID(),date:'2026-12-22',time:'19:00',capacity:8,title:'Synthetic skating group',meetingPoint:'Synthetic meeting point',transport:'Public transport',costs:'500 ₽'});
+ assert.equal(meeting.meeting.catalogId,meetingId);
+ await assert.rejects(admin.mutate('fixture',{...spbInput,revision:1,operation:'archive'}),{code:'ADMIN_PLACE_HAS_MEETINGS'});
+ await assert.rejects(admin.mutate('fixture',{...spbInput,revision:1,card:{...spbInput.card,isPublished:false}}),{code:'ADMIN_PLACE_HAS_MEETINGS'});
+ await assert.rejects(admin.mutate('fixture',{...spbInput,revision:1,card:{...spbInput.card,address:'Different address'}}),{code:'ADMIN_PLACE_HAS_MEETINGS'});
+ const metadata=await admin.mutate('fixture',{...spbInput,revision:1,card:{...spbInput.card,description:'Updated verified contact description'}});assert.equal(metadata.revision,2);
+ assert.equal((await meetings.list(uid,{kind:'rink',catalogId:meetingId})).meetings[0].id,meeting.meeting.id);
  await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=$1",[newKhab.card.id]);
  await pool.query("UPDATE sb78.users SET status='suspended' WHERE id=$1",[uid]);await assert.rejects(service.list(uid,{kind:'rink'}),{code:'SOCIAL_ACCESS_DENIED'});
  console.log('City directory dry run, replay, archive protection, event cutoff and access passed');
 }finally{
  // CI cleanup using supported runtime UPDATE; catalogue intentionally denies DELETE.
- await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId,'khb-'+suffix]]).catch(()=>{});
+ await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId,'khb-'+suffix,'editorial-khb-'+suffix,'editorial-spb-'+suffix]]).catch(()=>{});
  for(const u of [uid,other,optout])await pool.query('DELETE FROM sb78.users WHERE id=$1',[u]).catch(()=>{});await pool.end();
 }

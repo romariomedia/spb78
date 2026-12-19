@@ -109,7 +109,7 @@ const VenuePriceInfo: React.FC<{ venue: SportVenue; compact?: boolean }> = ({ ve
       {!compact && price.sourceUrl && <>
         <p className="mt-2 text-xs leading-relaxed text-slate-400">{price.note} Итоговую цену и условия подтвердите перед посещением.</p>
         <a href={price.sourceUrl} target="_blank" rel="noreferrer" className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
-          Тариф на сайте площадки <ExternalLink className="h-3 w-3" />
+          Источник тарифа <ExternalLink className="h-3 w-3" />
         </a>
         <p className="mt-1 text-[10px] text-slate-500">Проверено {price.checkedAt?.split('-').reverse().join('.')}</p>
       </>}
@@ -236,7 +236,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
                 )}
               </div>
 
-              {selected.ratingSource&&<a href={selected.ratingSource} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400">Рейтинг: Яндекс Карты <ExternalLink size={12}/></a>}
+              {selected.ratingSource&&<a href={selected.ratingSource} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-[11px] text-slate-400">Источник рейтинга <ExternalLink size={12}/></a>}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {selected.sports.map(item => (
                   <span key={item} className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-800 border border-slate-700 text-slate-200">

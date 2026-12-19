@@ -140,7 +140,7 @@ try{
     }
     case '/notifications/list':data={notifications:[]};break;
     case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
-    case '/trainings/create':{const t=body().training;assert.equal(t.venueId,'test_venue');assert.equal(t.venueName,'Тестовый стадион');assert.equal(t.address,'Тестовый адрес');assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,59.94);assert.equal(t.lng,30.31);assert.equal(t.title,'Контрольная тренировка');savedTraining={...t,id:'training_fixture_1',createdBy:uid,cityId:'spb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};data={training:savedTraining};break;}
+    case '/trainings/create':{const t=body().training;if(curatedEnabled){const venue=curated.venues.find(x=>x.id==='sb78-khb-iskra');assert.equal(t.venueId,venue.id);assert.equal(t.venueName,venue.card.name);assert.equal(t.address,venue.card.address);assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,venue.card.coordinates.lat);assert.equal(t.lng,venue.card.coordinates.lng);savedTraining={...t,id:'training_fixture_2',createdBy:uid,cityId:'khb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Хабаровск'};data={training:savedTraining};break;}assert.equal(t.venueId,'test_venue');assert.equal(t.venueName,'Тестовый стадион');assert.equal(t.address,'Тестовый адрес');assert.equal(t.sport,'Футбол');assert.equal(t.venueRentalConfirmed,true);assert.equal(t.lat,59.94);assert.equal(t.lng,30.31);assert.equal(t.title,'Контрольная тренировка');savedTraining={...t,id:'training_fixture_1',createdBy:uid,cityId:'spb',status:'active',participantIds:[uid],isCompleted:false,isOfficial:false,locationName:'Санкт-Петербург'};data={training:savedTraining};break;}
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
@@ -648,6 +648,26 @@ try{
    await page.getByRole('link',{name:'Позвонить',exact:true}).waitFor();
    await loadedCover();
    await check('curated-khb-leisure');
+   await page.getByRole('button',{name:'К каталогу'}).click();
+   await page.getByRole('button',{name:'Назад в город'}).click();
+   await page.locator('.sb-city-banner[data-category=places]').click();
+   await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
+   await places.getByRole('button',{name:/Создать тренировку здесь/}).click();
+   const form=page;
+   await form.getByLabel('Название',{exact:true}).waitFor();
+   assert.equal(await form.getByLabel('Адрес',{exact:true}).inputValue(),curated.venues.find(x=>x.id==='sb78-khb-iskra').card.address);
+   assert.equal(await form.getByLabel('Вид спорта',{exact:true}).inputValue(),'Футбол');
+   await form.getByLabel('Название',{exact:true}).fill('Тренировка в Искре');
+   await form.getByLabel('Описание',{exact:true}).fill('Контрольный сценарий каталога');
+   await form.getByLabel('Дата',{exact:true}).fill(new Date(Date.now()+86400000).toISOString().slice(0,10));
+   await form.getByLabel('Время по городу тренировки',{exact:true}).fill('15:00');
+   const confirmation=form.getByLabel(/Условия аренды или посещения/);
+   assert.equal(await confirmation.isChecked(),false);
+   await confirmation.check();
+   await check('curated-khb-create-training');
+   await form.getByRole('button',{name:'Сохранить',exact:true}).click();
+   await page.getByText('Тренировка сохранена сервером.',{exact:true}).waitFor();
+   assert.equal(savedTraining.venueId,'sb78-khb-iskra');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}

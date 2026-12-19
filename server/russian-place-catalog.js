@@ -1,4 +1,5 @@
 import {catalogPhotos} from '../shared/catalog-photos.js';
+import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 import {randomUUID} from 'node:crypto';
 import {sanitizeMassage} from './massage.js';
 import {validVenueCoordinates} from '../shared/venue-location.js';
@@ -84,6 +85,52 @@ async function verifyUploadedPhotos(db,photos){
  const ids=[...new Set(photos.map(p=>/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(p)?.[1]).filter(Boolean))];
  if(ids.length&&(await db.query('SELECT id FROM sb78.catalog_photo_assets WHERE id=ANY($1::varchar[])',[ids])).rowCount!==ids.length)throw fail('ADMIN_INVALID_INPUT');
 }
+const leisureType=type=>type==='destination'||type==='rink';
+const dateKey=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+function normalizeAdminLeisure(type,id,city,input){
+ if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.isPublished!=='boolean'||!cities.includes(city)||!['spb','lo','karelia','khb'].includes(input.region)||(input.region==='khb')!==(city==='khb'))throw fail('ADMIN_INVALID_INPUT');
+ let photos,card;
+ try{
+  photos=catalogPhotos(input.photos);
+  if(!Array.isArray(input.photos)||photos.some(p=>!p.startsWith('/')))throw Error('Local photos only');
+  if(input.rating!=null&&(typeof input.rating!=='number'||!Number.isFinite(input.rating)||input.rating<0||input.rating>5))throw Error('Invalid rating');
+  if(input.reviews!=null&&(!Number.isSafeInteger(input.reviews)||input.reviews<0||input.rating==null))throw Error('Invalid review count');
+  // Uploaded catalog assets are valid gallery paths but are not legacy seed covers.
+  card=normalizeCityDirectoryCard(type,{...input,id,category:type,photo:'',photos},{draft:!input.isPublished});
+  card.photo=photos[0]??'';
+  if(card.title.length<2||card.phone&&(!/^\+?[0-9 ()-]{6,80}$/.test(card.phone)||card.phone.replace(/\D/g,'').length<7||card.phone.replace(/\D/g,'').length>15))throw Error('Invalid contact');
+  if(card.checkedAt&&!dateKey(card.checkedAt)||card.priceCheckedAt&&!dateKey(card.priceCheckedAt))throw Error('Invalid date');
+  if(input.isPublished&&(!card.address||!card.checkedAt||!photos.length||!card.phone&&!card.website||card.rating!=null&&!card.ratingSource||card.priceText&&(!card.priceSource||!card.priceCheckedAt)))throw Error('Publication evidence required');
+ }catch{throw fail('ADMIN_INVALID_INPUT');}
+ return card;
+}
+async function mutateAdminLeisure(db,{email,type,id,city,revision,operation,input}){
+ // Serialize new IDs and edits. The catalogue row lock also excludes meeting creation (FOR SHARE).
+ await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',['city-place:'+type+':'+id]);
+ const {rows:[old]}=await db.query('SELECT * FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 FOR UPDATE',[type,id]);
+ if((old?.revision??0)!==revision)throw fail('ADMIN_PLACE_STALE',409);
+ if(old&&city!==old.city)throw fail('ADMIN_INVALID_INPUT');
+ let card,published,archived;
+ if(operation==='archive'){
+  if(!old)throw fail('ADMIN_PLACE_NOT_FOUND',404);
+  card=old.card;published=false;archived=true;
+ }else{
+  card=normalizeAdminLeisure(type,id,city,input.card);published=input.card.isPublished;archived=false;
+  await verifyUploadedPhotos(db,card.photos);
+ }
+ // Until archived leisure history has independent access, never hide or relocate a place that has meetings,
+ // including past meetings. Users must retain their existing chat and historical context.
+ if(old&&(old.published&&!published||operation==='archive'||card.title!==old.card.title||card.address!==old.card.address||card.region!==old.card.region)){
+  if((await db.query('SELECT 1 FROM sb78.city_meetings WHERE kind=$1 AND catalog_id=$2 LIMIT 1',[type,id])).rowCount)throw fail('ADMIN_PLACE_HAS_MEETINGS',409);
+ }
+ const returning=" RETURNING kind AS subject_type,id AS subject_id,city,card || jsonb_build_object('name',card->>'title') AS card,published,archived,revision";
+ const result=old
+  ?await db.query('UPDATE sb78.city_public_catalog SET card=$3::jsonb,published=$4,archived=$5,revision=revision+1,updated_at=now() WHERE kind=$1 AND id=$2'+returning,[type,id,JSON.stringify(card),published,archived])
+  :await db.query('INSERT INTO sb78.city_public_catalog(kind,id,city,card,published) VALUES($1,$2,$3,$4::jsonb,$5) ON CONFLICT DO NOTHING'+returning,[type,id,city,JSON.stringify(card),published]);
+ const next=result.rows[0];if(!next)throw fail('ADMIN_PLACE_STALE',409);
+ await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb,$7::jsonb)',[randomUUID(),email,'place.'+operation,type,id,JSON.stringify(old?{revision:old.revision,published:old.published,archived:old.archived}:null),JSON.stringify({revision:next.revision,published:next.published,archived:next.archived,photoCount:next.card.photos?.length??0})]);
+ return next;
+}
 export function createRussianPlaceAdmin({pool,requireAdmin}={}){
  async function auth(token){const s=await requireAdmin(token);if(s?.authorized!==true||!s.email)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  return Object.freeze({
@@ -99,7 +146,8 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
   },
   async mutate(token,input={}){
    const email=await auth(token),{subjectType:type,subjectId:id,city,revision,operation}=input;
-   if(![...types,'destination','rink'].includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','archive'].includes(operation))throw fail('ADMIN_INVALID_INPUT');
+   if(![...types,'destination','rink'].includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<0||!['save','archive','save_details'].includes(operation)||operation==='save_details'&&!leisureType(type))throw fail('ADMIN_INVALID_INPUT');
+   if(leisureType(type)&&operation!=='save')return tx(pool,db=>mutateAdminLeisure(db,{email,type,id,city,revision,operation,input}));
    if(type==='destination'||type==='rink')return tx(pool,async db=>{
     const {rows:[old]}=await db.query('SELECT * FROM sb78.city_public_catalog WHERE kind=$1 AND id=$2 FOR UPDATE',[type,id]);
     if(!old)throw fail('ADMIN_PLACE_NOT_FOUND',404);

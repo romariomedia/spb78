@@ -13,3 +13,9 @@ SB_RUSSIAN_CATALOG_IMPORT_STAGE=yes node --env-file=/etc/sportbuddy78/auth-stage
 ```
 
 The operator commands are deliberately opt-in. The existing create-only seed helpers preserve existing drafts, revisions, owners, archived cards and partner state. Venue and directory groups are separate transactions; safe to rerun if interrupted. No old events, notifications, user records, partner entitlements, or production switch. No migration needed: existing tables already allow KHB. KHB leisure and rink browsing is enabled, but meetings remain disabled in KHB until their time-zone, notifications and moderation flow is explicitly migrated and tested. Confirm actual mobile card navigation after stage deployment; do not promise a reservation through SportBuddy.
+
+## Catalogue editorial workflow
+
+In private administration, choose city and category. Venues, leisure destinations and rinks can be created as drafts. For leisure/rinks, publishing requires an address, description, activity format, pace, practical guidance, access information, HTTPS official source, checked date, a local cover, and phone or website. A displayed price needs its source and checked date; a displayed external rating requires a source. The photo editor supports an uploaded gallery and cover order. Keep explicit illustration credit for generated artwork. Do not copy externally hosted photos without rights.
+
+Edits use optimistic revisions and are audited. Archive is reversible, with explicit confirmation on restore. Existing leisure/rink meetings and chats depend on a visible catalogue row: archive, unpublish and changes to name, address or region are blocked whenever any meeting references the place, including historical meetings. Other fields can be updated. The legacy content-only operation remains compatible. KHB leisure meeting creation remains unavailable; browsing and sports training creation are separate flows.

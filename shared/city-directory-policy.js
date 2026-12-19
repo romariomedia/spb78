@@ -6,7 +6,7 @@ const text=(v,max,required=false)=>{if(v==null&&!required)return '';if(typeof v!
 const url=(v,required=false)=>{const s=text(v,1800,required);if(!s)return '';try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}throw invalid();};
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
 const localPhoto=v=>{const s=text(v,1800);if(!s)return '';if(newEventPoster(s))return s;if(/^\/leisure\/[a-z0-9-]+\.(webp|svg|jpg|png)$/.test(s)||/^\/event-(posters|covers)\/[a-z0-9/_-]+\.(webp|jpg|png)$/.test(s))return s;return url(s);};
-export function normalizeCityDirectoryCard(kind,v){
+export function normalizeCityDirectoryCard(kind,v,{draft=false}={}){
  if(!CITY_DIRECTORY_KINDS.includes(kind)||!v||typeof v!=='object'||Array.isArray(v)||!idOk(v.id))throw invalid();
  const id=v.id;
  if(kind==='event'){
@@ -21,5 +21,5 @@ export function normalizeCityDirectoryCard(kind,v){
  }
  if(v.category!==kind||!['spb','lo','karelia','khb'].includes(v.region))throw invalid();
  const rink=kind==='rink';
- return {id,kind,title:text(v.name,160,true),address:text(v.address,300),description:text(v.description,3000,true),searchText:text(v.format,100,true)+' '+text(v.region,20,true),photo:localPhoto(v.photo),photos:catalogPhotos(v.photos,v.photo||''),source:url(v.source,true),region:v.region,format:text(v.format,100,true),pace:text(v.pace,100,true),plan:text(v.plan,2000,true),access:text(v.access,2000,true),photoCredit:text(v.photoCredit,300),checkedAt:text(v.checkedAt,40),phone:text(v.phone,80),website:url(v.website),hours:text(v.hours,300),priceText:text(v.priceText,500),priceCheckedAt:text(v.priceCheckedAt,40),priceSource:url(v.priceSource),rating:typeof v.rating==='number'&&Number.isFinite(v.rating)&&v.rating>=0&&v.rating<=5?v.rating:undefined,reviews:Number.isSafeInteger(v.reviews)&&v.reviews>=0?v.reviews:undefined,ratingSource:url(v.ratingSource),seasonStatus:rink&&['open','closed','upcoming','unknown'].includes(v.seasonStatus)?v.seasonStatus:'unknown'};
+ return {id,kind,title:text(v.name,160,true),address:text(v.address,300),description:text(v.description,3000,!draft),searchText:text(v.format,100,!draft)+' '+text(v.region,20,true),photo:localPhoto(v.photo),photos:catalogPhotos(v.photos,v.photo||''),source:url(v.source,!draft),region:v.region,format:text(v.format,100,!draft),pace:text(v.pace,100,!draft),plan:text(v.plan,2000,!draft),access:text(v.access,2000,!draft),photoCredit:text(v.photoCredit,300),checkedAt:text(v.checkedAt,40),phone:text(v.phone,80),website:url(v.website),hours:text(v.hours,300),priceText:text(v.priceText,500),priceCheckedAt:text(v.priceCheckedAt,40),priceSource:url(v.priceSource),rating:typeof v.rating==='number'&&Number.isFinite(v.rating)&&v.rating>=0&&v.rating<=5?v.rating:undefined,reviews:Number.isSafeInteger(v.reviews)&&v.reviews>=0?v.reviews:undefined,ratingSource:url(v.ratingSource),seasonStatus:rink&&['open','closed','upcoming','unknown'].includes(v.seasonStatus)?v.seasonStatus:'unknown'};
 }

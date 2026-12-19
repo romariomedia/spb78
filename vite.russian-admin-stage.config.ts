@@ -9,7 +9,7 @@ const out=resolve(root,'dist-russian-admin-stage');
 export default defineConfig({
  root:resolve(root,'admin-stage-ui'),publicDir:false,
  plugins:[react(),tailwindcss(),{name:'sb78-admin-static',async closeBundle(){
-  for(const name of ['fonts/exo2-italic-cyrillic.woff2','fonts/exo2-italic-latin.woff2','fonts/manrope-cyrillic.woff2','fonts/manrope-latin.woff2','fonts/Exo2-OFL.txt','fonts/Manrope-OFL.txt','elite/s78-original.png','elite/box-reward-examples.webp']){
+  for(const name of ['fonts/exo2-italic-cyrillic.woff2','fonts/exo2-italic-latin.woff2','fonts/manrope-cyrillic.woff2','fonts/manrope-latin.woff2','fonts/Exo2-OFL.txt','fonts/Manrope-OFL.txt','elite/s78-original.png','elite/box-reward-examples.webp','venues/editorial-energy.webp','venues/editorial-padel.webp','venues/editorial-iskra.webp','leisure/editorial-city-ice.webp','leisure/editorial-indoor-ice.webp','leisure/editorial-ski.webp']){
    const target=resolve(out,name);await mkdir(dirname(target),{recursive:true});await copyFile(resolve(root,'public',name),target);
   }
  }},{name:'sb78-admin-isolation',generateBundle(_options,bundle){
