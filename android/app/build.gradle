@@ -56,7 +56,7 @@ android {
             migrationTest {
                 initWith debug
                 applicationIdSuffix '.migrationtest'
-                versionNameSuffix '-migration-test-' + (System.getenv('GITHUB_SHA') ?: 'local').take(7)
+                versionNameSuffix ('-migration-test-' + (System.getenv('GITHUB_SHA') ?: 'local').take(7))
                 matchingFallbacks = ['debug']
                 debuggable false
                 signingConfig (hasMigrationSigning ? signingConfigs.sb78Migration : signingConfigs.debug)

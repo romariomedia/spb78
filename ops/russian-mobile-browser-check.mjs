@@ -144,6 +144,7 @@ try{
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
     case '/trainings/inbox':data={groups:[],hasMore:false};break;
     case '/city/meetings/inbox':case '/city/meetings/archive':data={meetings:[],hasMore:false};break;
+    case '/city/meetings/list':data={meetings:[],canAttend:false};break;
     case '/business/event':data={ok:true};break;
     case '/places/list':data={authoritative:true,items:curatedEnabled&&body().subjectType==='venue'?curated.venues.filter(x=>x.city===body().city).map(x=>({...x.card,id:x.id,isPromoted:false})):body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
     case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:curatedEnabled?curated.directory.filter(x=>x.city===input.city&&x.kind===input.kind).map(x=>normalizeCityDirectoryCard(x.kind,x.card)):[],nextCursor:null};break;}
@@ -158,7 +159,7 @@ try{
    await page.evaluate(async()=>{await document.fonts.ready;});
    const geometry=await page.evaluate(()=>{
     const vw=document.documentElement.clientWidth;
-    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result';
+    const selectors='.stage-content,.stage-profile-editor,.stage-profile-photos,.stage-portfolio,.stage-consent,.stage-consent-option,.sb-chat-search,.sb-chat-empty,.stage-profile .sb-profile-nav,.stage-guide,.stage-guide-copy,.sb-box-tiers,.sb-box-examples,.sb-box-victory,.sb-victory-result,.sb-venue-detail,.sb-venue-detail-stack,.sb-catalog-identity,.sb-catalog-contact-grid,.sb-directory-detail,.sb-directory-grid,.stage-activity-actions';
     const overflow=[...document.querySelectorAll(selectors)].filter(el=>el.getBoundingClientRect().right>vw+2||el.getBoundingClientRect().left< -2||el.scrollWidth>el.clientWidth+3).map(el=>({
      cls:el.className,client:el.clientWidth,scroll:el.scrollWidth,
      children:[...el.querySelectorAll('*')].filter(n=>{

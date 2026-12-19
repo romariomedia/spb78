@@ -423,3 +423,8 @@ html:has(.stage-app){scroll-padding-top:calc(90px + env(safe-area-inset-top,0px)
 .stage-content .sb-city-banner,.stage-directory .sb-directory-list-card,.stage-places .sb-venue-detail{animation:none;}
 @media(min-width:640px){.stage-directory .sb-directory-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.stage-places .sb-catalog-gallery,.stage-directory .sb-catalog-gallery{height:360px;min-height:360px;}}
 @media(prefers-reduced-motion:reduce){.stage-places *,.stage-directory *,.stage-activity-actions *{animation:none!important;transition:none!important;scroll-behavior:auto!important;}}
+/* Three organizer choices are visible instead of a clipped last button. */
+.stage-activity-panel .sb-activity-chips{display:flex;flex-wrap:wrap;overflow:visible;gap:6px;padding:2px 0;}
+.stage-activity-panel .sb-activity-chips>button{flex:1 1 90px;white-space:normal;line-height:1.25;padding:7px;min-width:0;}
+.stage-activity-panel .sb-activity-segments{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;}
+.stage-activity-panel .sb-activity-segments button{min-width:0;white-space:normal;overflow-wrap:normal;}

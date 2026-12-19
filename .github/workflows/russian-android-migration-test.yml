@@ -92,7 +92,7 @@ jobs:
           APK=android/app/build/outputs/apk/migrationTest/app-migrationTest.apk
           TOOLS="$ANDROID_HOME/build-tools/36.0.0"
           test -s "$APK"
-          "$TOOLS/apksigner" verify --verbose "$APK"
+          "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
           "$TOOLS/aapt" dump badging "$APK" | grep -m1 "^package: name='ru.sportbuddy.mobile.migrationtest'"
           "$TOOLS/aapt" dump xmltree "$APK" AndroidManifest.xml > "$RUNNER_TEMP/sb78-manifest.txt"
           python3 ops/verify-migration-apk.py "$APK" "$RUNNER_TEMP/sb78-manifest.txt" dist-russian-stage "$SB78_MIGRATION_ANDROID_NETWORK"
