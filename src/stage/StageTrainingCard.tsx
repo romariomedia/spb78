@@ -19,7 +19,7 @@ function SportGlyph({kind}:{kind:string}){
  kind==='volleyball'?<><circle cx="16" cy="16" r="13"/><path d="M16 16C11 12 11 7 15 3m1 13c6-1 10 2 12 7m-12-7c-1 6-5 9-11 9M6 8c0 6 4 11 8 13m7-17c-3 4-2 9 2 13M19 28c3-4 3-8 1-12"/></>:
  kind==='table-tennis'?<><path d="M5 24 11 18M5 24c-2 2-1 5 1 5 1 0 2-1 3-2l6-6"/><path d="M11 18C4 10 13 1 21 5c8 4 9 14 2 17-3 1-7 0-8-1Z"/><circle cx="27" cy="4" r="2"/></>:
  kind==='hockey'?<><path d="M6 3h4l12 20 7-1v6H19L6 3Z"/><ellipse cx="9" cy="26.5" rx="5" ry="2.5"/></>:
- <><ellipse cx="19" cy="12" rx="8" ry="11" transform="rotate(40 19 12)"/><path d="m12 20-8 9-2-2 8-9M15 7l7 6m-10-2 7 6m0-14 7 6m-5-3-7 9m11-6-7 9"/></>{/* Padel and table tennis share the racket family. */}
+ <><ellipse cx="19" cy="12" rx="8" ry="11" transform="rotate(40 19 12)"/><path d="m12 20-8 9-2-2 8-9M15 7l7 6m-10-2 7 6m0-14 7 6m-5-3-7 9m11-6-7 9"/></>}
  </svg>;
 }
 
