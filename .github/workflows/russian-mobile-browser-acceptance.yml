@@ -11,6 +11,9 @@ on:
       - 'shared/**'
       - 'package*.json'
       - 'vite.russian-stage.config.ts'
+      - 'vite.russian-admin-stage.config.ts'
+      - 'src/admin-stage/**'
+      - 'ops/russian-admin-catalog-browser-check.mjs'
       - 'ops/russian-mobile-browser-check.mjs'
       - '.github/workflows/russian-mobile-browser-acceptance.yml'
   workflow_dispatch:
@@ -36,6 +39,7 @@ jobs:
           node-version: '22'
       - run: npm ci
       - run: node node_modules/vite/bin/vite.js build --config vite.russian-stage.config.ts
+      - run: node node_modules/vite/bin/vite.js build --config vite.russian-admin-stage.config.ts
       - name: Install isolated browser test dependency
         run: |
           npm install --prefix "$RUNNER_TEMP/sb78-browser" --no-save --ignore-scripts --no-audit playwright@1.56.1
@@ -46,9 +50,13 @@ jobs:
         run: |
           node node_modules/vite/bin/vite.js preview --config vite.russian-stage.config.ts --host 127.0.0.1 --port 4173 --strictPort > "$RUNNER_TEMP/sb78-preview.log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          node node_modules/vite/bin/vite.js preview --config vite.russian-admin-stage.config.ts --host 127.0.0.1 --port 4174 --strictPort > "$RUNNER_TEMP/sb78-admin-preview.log" 2>&1 &
+          admin_server=$!
+          trap 'kill "$server" "$admin_server" 2>/dev/null || true' EXIT
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4173/ >/dev/null && break; sleep 1; done
           node ops/russian-mobile-browser-check.mjs
+          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:4174/ >/dev/null && break; sleep 1; done
+          node ops/russian-admin-catalog-browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
