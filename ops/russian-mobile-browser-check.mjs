@@ -188,7 +188,8 @@ try{
    await stories.getByRole('button',{name:'Истории: Александр Александрович'}).waitFor();
    assert.equal(await stories.count(),1);
    assert.ok(await stories.evaluate(el=>!!(el.compareDocumentPosition(document.querySelector('.sb-elite-hero'))&Node.DOCUMENT_POSITION_FOLLOWING)));
-   assert.ok(await stories.evaluate(el=>el.getBoundingClientRect().height<=175&&el.querySelector('.sb-story-row').scrollWidth>el.querySelector('.sb-story-row').clientWidth));
+   const storyLayout=await stories.evaluate(el=>({height:el.getBoundingClientRect().height,scroll:el.querySelector('.sb-story-row').scrollWidth,width:el.querySelector('.sb-story-row').clientWidth}));
+   assert.ok(storyLayout.height<=175&&storyLayout.scroll>storyLayout.width,'Stories rail: '+JSON.stringify(storyLayout));
    assert.ok(await stories.getByRole('button',{name:'Твоя история',exact:true}).evaluate(el=>{const a=el.getBoundingClientRect(),b=el.querySelector('.sb-story-ring').getBoundingClientRect(),label=el.querySelector(':scope>span');return b.left>=a.left&&b.right<=a.right&&label.scrollHeight<=label.clientHeight+1;}));
    await check('home-stories');
    await stories.getByRole('button',{name:'Твоя история',exact:true}).click();
@@ -614,7 +615,7 @@ try{
    assert.equal(await events.locator('.stage-home-events-panel').isVisible(),false);
    await toggle.click();
    await events.getByRole('button',{name:'Вся спортивная афиша',exact:true}).click();
-   await nav.getByRole('button',{name:'Город',exact:true}).waitFor();
+   await page.locator('.stage-city-root').waitFor();
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await page.getByRole('button',{name:'Места города',exact:true}).waitFor();
    await page.getByRole('button',{name:/Начать пробежку/}).first().click();
