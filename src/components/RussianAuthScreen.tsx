@@ -64,8 +64,8 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
         </section>
    {guest?<section className="sb-entry-form space-y-3">
     <p className="sb-entry-eyebrow">Знакомство с сервисом</p>
-    <div className="flex flex-wrap gap-2">{categories.map(({title,icon:Icon},i)=>
-     <button key={title} type="button" className="sb-entry-secondary" aria-pressed={category===i} onClick={()=>setCategory(i)}><Icon size={16}/>{title}</button>)}</div>
+    <div className="sb-guest-categories">{categories.map(({title,icon:Icon},i)=>
+     <button key={title} type="button" className="sb-entry-secondary" aria-pressed={category===i} onClick={()=>setCategory(i)}><Icon size={17}/><span>{title}</span></button>)}</div>
     <div aria-live="polite" className="space-y-3">
      <img className="w-full rounded-xl aspect-video object-cover" alt="" src={'/elite/'+current.image+'.webp'}/>
      <h2>{current.title}</h2><p>{current.text}</p>
@@ -75,7 +75,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
     <div className="sb-entry-form-heading">
      <div><p className="sb-entry-eyebrow">{mode==='login'?'Вход в аккаунт':mode==='register'?'Регистрация':'Проверка почты'}</p>
       <h2>{mode==='login'?'С возвращением':mode==='register'?'Создай аккаунт':'Введи код'}</h2>
-      <p>{mode==='login'?'Продолжай с того места, где остановился.':mode==='register'?'Заполни данные и подтверди почту.':'Проверь входящие и папку «Спам».'}</p>
+      <p>{mode==='login'?'Продолжай с того места, где остановился.':mode==='register'?'Заполни данные и подтверди почту.':'Если письма нет во входящих, проверь «Спам».'}</p>
      </div><span className="sb-entry-form-icon"><Activity size={23}/></span>
     </div>
     {isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">30 дней Premium новым участникам. При первой регистрации доступны три BOX за 7, 14 и 28 подтверждённых тренировок.</div>}
@@ -91,7 +91,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
      <div className="sb-login-field"><Lock size={17}/><input aria-label="Пароль" placeholder="Пароль" className={field} type={visible?'text':'password'} autoComplete={mode==='register'?'new-password':'current-password'} required value={password} onChange={e=>setPassword(e.target.value)}/>
       <button type="button" aria-label={visible?'Скрыть пароль':'Показать пароль'} onClick={()=>setVisible(!visible)}>{visible?<EyeOff size={17}/>:<Eye size={17}/>}</button>
      </div>
-    </>:<label className="block text-xs">Код из письма на {email}<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>}
+    </>:<label className="sb-otp-field">Код из письма на <strong>{email}</strong><input required className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>}
  {mode==='register'&&<><label className="block text-xs">Имя<input className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
     <label className="block text-xs">Пол<select className={field} value={gender} onChange={e=>setGender(e.target.value as RussianRegistration['gender'])}><option value="male">Мужской</option><option value="female">Женский</option></select></label>
     <label className="block text-xs">Город<select className={field} value={city} onChange={e=>setCity(e.target.value as RussianRegistration['city'])}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select></label>

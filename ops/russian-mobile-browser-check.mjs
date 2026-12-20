@@ -220,7 +220,12 @@ try{
     }),120);
     const ico=await page.request.get(origin+'/favicon.ico');
     assert.equal((await ico.body()).subarray(0,6).toString('hex'),'000001000300');
+   }
+   {
     await page.getByRole('button',{name:'Без аккаунта'}).click();
+    assert.ok(await page.locator('.sb-guest-categories button span').evaluateAll(nodes=>nodes.length===3&&nodes.every(n=>n.getBoundingClientRect().height<=parseFloat(getComputedStyle(n).lineHeight)+1&&n.scrollWidth<=n.parentElement.clientWidth)));
+    await page.getByRole('button',{name:'Восстановление',exact:true}).click();
+    await page.getByRole('heading',{name:'Восстановление',exact:true}).waitFor();
     await page.getByRole('button',{name:'Афиша'}).click();
     await page.getByRole('button',{name:'Места города'}).click();
     await page.getByRole('heading',{name:'Места города'}).waitFor();

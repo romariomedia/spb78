@@ -829,3 +829,12 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-exit>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .sb-exit button{min-height:48px;font-size:14px;font-weight:800;padding:8px 4px;overflow-wrap:anywhere}
 .sb-exit button:last-child{background:#b4233b;color:white;border:1px solid #d54559}
+
+.sb-guest-categories{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sb-guest-categories button.sb-entry-secondary{min-width:0;padding:10px 4px;line-height:1.35;gap:6px;overflow-wrap:normal}
+.sb-guest-categories button:last-child{grid-column:1/-1}
+.sb-guest-categories button[aria-pressed=true]{background:color-mix(in srgb,var(--accent) 8%,var(--surface))}
+.stage-app .sb-entry-form .sb-entry-primary{display:flex;width:100%;min-height:48px;font-size:15px}
+.sb-otp-field{display:block;color:var(--sb-elite-muted);font-size:14px;line-height:1.5}
+.sb-otp-field strong{display:block;color:var(--sb-elite-ink);overflow-wrap:anywhere}
+.stage-app .sb-entry-form .sb-otp-field input:not([type=checkbox]){width:100%;min-width:0;text-align:center;letter-spacing:.18em;font-size:20px;font-variant-numeric:tabular-nums;margin:10px 0 0}
