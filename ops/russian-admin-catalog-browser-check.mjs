@@ -107,7 +107,7 @@ try{
  await ambassadors.getByLabel('Внутренняя причина решения').fill('Контрольная предварительная проверка');
  await ambassadors.getByRole('button',{name:'Предварительно подтвердить'}).click();
  await ambassadors.getByText('Предварительное решение сохранено.',{exact:true}).waitFor();assert.equal(reviewed,1);
- await ambassadors.getByLabel('Статус',{exact:true}).selectOption('prechecked');
+ await ambassadors.getByLabel('Статус заявки',{exact:true}).selectOption('prechecked');
  await ambassadors.getByText('Тестовый амбассадор',{exact:true}).waitFor();
  await ambassadors.getByRole('button',{name:'Тестовый журнал комиссий'}).click();
  await ambassadors.getByText('Условных расчётов пока нет.',{exact:true}).waitFor();

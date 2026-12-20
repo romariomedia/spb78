@@ -9,6 +9,14 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Only the dedicated private VPN invitation route, never the public host.
+                 Verification/public installation attribution requires the final deployment. -->
+            <intent-filter android:autoVerify="false">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="device-test.sportbuddy78.pro" android:path="/invite"/>
+            </intent-filter>
         </activity>
     </application>
 </manifest>

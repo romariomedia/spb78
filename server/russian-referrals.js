@@ -61,7 +61,7 @@ export function createRussianReferralService({pool,now=Date.now}={}){
   const {rows:[year]}=await pool.query('SELECT days FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
   const {rows:[application]}=await pool.query('SELECT review_state AS status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
   const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
-  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),payoutsAvailable:false};
+  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),linkMode:'private',payoutsAvailable:false};
  }
  async function issueCode(uid){
   await user(pool,uid);

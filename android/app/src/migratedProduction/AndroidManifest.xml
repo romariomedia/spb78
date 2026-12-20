@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Prepared overlay for the future explicitly migrated production build type.
+     Not used by the existing legacy release or isolated migrationTest APK. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity android:name="ru.sportbuddy.mobile.MainActivity">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <category android:name="android.intent.category.BROWSABLE"/>
+                <data android:scheme="https" android:host="sportbuddy78.pro" android:path="/invite"/>
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

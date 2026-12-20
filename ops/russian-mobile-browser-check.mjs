@@ -55,7 +55,9 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
-    case '/auth/login':data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;
+    case '/auth/register':{const b=body();assert.equal(b.referralCode,'SB78R-0123456789ABCDEFABCD');assert.equal(b.email,'fixture@example.test');data={status:'confirmation_required',intentId:'12345678-1234-1234-1234-123456789012'};break;}
+    case '/auth/confirm':{const b=body();assert.equal(b.intentId,'12345678-1234-1234-1234-123456789012');assert.equal(b.otp,'123456');data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;}
+    case '/auth/login':assert.equal(body().referralCode,undefined);data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;
     case '/auth/me':data={uid,name:profile.name,city:profile.cityId==='khb'?'Хабаровск':'Санкт-Петербург'};break;
     case '/profile/me':data={profile};break;
     case '/profile/update':profile={...profile,...body().updates};data={profile};break;
@@ -71,7 +73,7 @@ try{
     case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
-    case '/referrals/state':data=referralEnabled?{enabled:true,code:'SB78R-0123456789ABCDEFABCD',total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'none',terms:{revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},payoutsAvailable:false}:{enabled:false};break;
+    case '/referrals/state':data=referralEnabled?{enabled:true,code:'SB78R-0123456789ABCDEFABCD',total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'none',terms:{revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},linkMode:'private',payoutsAvailable:false}:{enabled:false};break;
     case '/sport-id/state':data=sportState;break;
     case '/sport-id/claim':{
      assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;
@@ -180,12 +182,23 @@ try{
    assert.ok(geometry.scroll<=geometry.viewport+2&&geometry.body<=geometry.viewport+2&&!geometry.overflow.length,label+' overflow: '+JSON.stringify(geometry));
   };
   try{
-   await page.goto(origin);
+   const viaInvite=width===320||width===768;
+   await page.goto(viaInvite?origin+'/invite?ref=SB78R-0123456789ABCDEFABCD':origin);
+   if(viaInvite){
+    await page.getByLabel('Код приглашения (необязательно)').waitFor();
+    assert.equal(await page.getByLabel('Код приглашения (необязательно)').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(new URL(page.url()).search,'');await check('invite-registration-prefill');
+    if(width===768)await page.getByRole('button',{name:'Войти по паролю',exact:true}).click();
+   }
    await page.locator('input[type=email]').fill('fixture@example.test');
    await page.locator('input[type=password]').fill('Fixture123456');
    await check('login');
    const automaticMedal=page.waitForResponse(r=>new URL(r.url()).pathname==='/stage-api/sport-id/claim'&&r.ok());
-   await page.getByRole('button',{name:'Войти',exact:true}).click();
+   if(width===320){
+    await page.getByLabel('Имя',{exact:true}).fill('Иван Спортсмен');
+    await page.getByLabel('Мне исполнилось 18 лет').check();await page.getByLabel('Принимаю условия использования').check();await page.getByLabel('Согласен на обработку персональных данных').check();
+    await page.getByRole('button',{name:'Получить код',exact:true}).click();
+    await page.getByLabel(/Код из письма на/).fill('123456');await page.getByRole('button',{name:'Подтвердить',exact:true}).click();
+   }else await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
    if(desktop){
@@ -199,7 +212,7 @@ try{
     await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();await check('web-profile');
     referralEnabled=true;
     await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
-    const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);await check('web-referral-progress');
+    const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await webReferral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');await webReferral.getByRole('button',{name:'Показать QR-код'}).click();await webReferral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('web-referral-qr');await webReferral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('web-referral-progress');
     const plans=page.locator('.stage-premium-plans');
     await plans.getByText('790 ₽',{exact:true}).waitFor();
     // Simulate an administrator changing tariffs on the server, no rebuilt web or APK assets.
@@ -281,7 +294,7 @@ try{
    referralEnabled=true;
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
-   const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');await check('referral-progress');
+   const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByRole('button',{name:'Поделиться приглашением'}).count(),0);await referral.getByRole('button',{name:'Показать QR-код'}).click();await referral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('referral-qr');await referral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('referral-progress');
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
    assert.equal(await page.locator('.stage-reward-grid article').count(),5);

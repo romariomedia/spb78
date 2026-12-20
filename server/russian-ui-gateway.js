@@ -1,3 +1,4 @@
+import {resolve} from 'node:path';
 import express from 'express';
 import {timingSafeEqual} from 'node:crypto';
 import {DEVICE_WEBVIEW_ORIGIN,DEVICE_TEST_PROXY_PORT,devicePublicImagePath} from '../shared/russian-device-test.js';
@@ -99,6 +100,8 @@ export function createRussianUiGateway({stageKey,dist,fetchImpl=fetch,deviceProx
   }catch(e){if(!res.headersSent&&!res.destroyed)res.status(e?.status===413?413:503).json({error:e?.status===413?'MEDIA_TOO_LARGE':'STAGE_UI_UNAVAILABLE'});}
   finally{clearTimeout(timer);res.removeListener('close',abort);if(binary)uploading=false;}
  });
+ // Closed local stage only: exact invitation path uses the same isolated entry.
+ if(dist)app.get(/^\/invite$/,(req,res)=>res.sendFile(resolve(dist,'index.html')));
  if(dist)app.use(express.static(dist,{index:'index.html',dotfiles:'deny',redirect:false,fallthrough:false,cacheControl:false}));
  app.use((_req,res)=>res.status(404).json({error:'NOT_FOUND'}));
  return app;

@@ -23,6 +23,8 @@ for flag in ("allowBackup", "usesCleartextTraffic", "debuggable"):
     require(len(rows) == 1 and re.search(r"\(type 0x12\)0x0$", rows[0]), "Unsafe manifest flag: " + flag)
 require("android:networkSecurityConfig" in manifest, "Missing network security config")
 require("/vk-callback" not in manifest, "Legacy callback in test manifest")
+require("device-test.sportbuddy78.pro" in manifest and "/invite" in manifest, "Private invite intent missing")
+require('"sportbuddy78.pro"' not in manifest, "Public invite domain in test manifest")
 with zipfile.ZipFile(apk) as z:
     cfg = json.loads(z.read("assets/capacitor.config.json"))
     require(cfg.get("appId") == "ru.sportbuddy.mobile.migrationtest", "Wrong Capacitor identity")
