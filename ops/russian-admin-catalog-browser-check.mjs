@@ -13,6 +13,8 @@ try{
  const page=await browser.newPage({viewport:{width:900,height:850}});page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  let record=null,mutations=0,uploaded=0;
+ let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
+ const referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
   if(u.origin!==origin){await route.abort();return;}
@@ -24,6 +26,12 @@ try{
   else{
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
+   else if(endpoint==='/referrals/settings')data={settings:referralSettings,total:12,qualified:10,years:1,applications:1,payoutsAvailable:false};
+   else if(endpoint==='/referrals/applications'){const b=req.postDataJSON();data={items:application.status===b.status?[application]:[],nextCursor:null,payoutsAvailable:false};}
+   else if(endpoint==='/referrals/review'){const b=req.postDataJSON();assert.equal(b.userId,application.userId);assert.equal(b.revision,1);assert.equal(b.decision,'prechecked');assert.equal(b.reason,'Контрольная предварительная проверка');application={...application,status:'prechecked',revision:2,reviewedAt:new Date().toISOString()};reviewed++;data={userId:application.userId,status:application.status,revision:application.revision,payoutsAvailable:false};}
+   else if(endpoint==='/referrals/simulations'&&req.method()==='GET')data={simulation:true,payoutsAvailable:false,items:simulation?[simulation]:[]};
+   else if(endpoint==='/referrals/simulations'){const b=req.postDataJSON();assert.equal(b.segment,'b2c');assert.equal(b.grossKopecks,79000);assert.equal(b.confirmedSimulation,true);const createdAt=new Date();simulation={id:b.id,segment:b.segment,grossKopecks:b.grossKopecks,rateBps:2500,termsRevision:1,commissionMonths:12,refundedKopecks:0,commissionKopecks:19750,createdAt:createdAt.toISOString(),holdUntil:new Date(createdAt.getTime()+30*86400000).toISOString(),windowUntil:new Date(createdAt.getTime()+365*86400000).toISOString(),holdComplete:false,simulation:true,payable:false};data=simulation;}
+   else if(endpoint==='/referrals/simulation-refund'){const b=req.postDataJSON();assert.equal(b.simulationId,simulation.id);assert.equal(b.amountKopecks,39000);assert.equal(b.confirmedSimulation,true);simulation={...simulation,refundedKopecks:39000,commissionKopecks:10000};refunded++;data=simulation;}
    else if(endpoint==='/places/list'){
     const b=req.postDataJSON();
     data={items:record&&record.subject_type===b.subjectType&&record.city===b.city?[record]:[],nextCursor:null};
@@ -90,6 +98,29 @@ try{
  await button('Сохранить').click();
  await page.getByText('Карточка сохранена.',{exact:true}).waitFor();
  assert.equal(mutations,4);assert.equal(record.published,true);assert.equal(record.archived,false);
+ await button('Закрыть').click();
+ await button('Приглашения').click();
+ await button('Заявки и тестовый журнал').click();
+ const ambassadors=page.getByRole('region',{name:'Амбассадоры'});
+ await ambassadors.getByText('Тестовый амбассадор',{exact:true}).waitFor();
+ await ambassadors.getByRole('button',{name:'Рассмотреть заявку'}).click();
+ await ambassadors.getByLabel('Внутренняя причина решения').fill('Контрольная предварительная проверка');
+ await ambassadors.getByRole('button',{name:'Предварительно подтвердить'}).click();
+ await ambassadors.getByText('Предварительное решение сохранено.',{exact:true}).waitFor();assert.equal(reviewed,1);
+ await ambassadors.getByLabel('Статус',{exact:true}).selectOption('prechecked');
+ await ambassadors.getByText('Тестовый амбассадор',{exact:true}).waitFor();
+ await ambassadors.getByRole('button',{name:'Тестовый журнал комиссий'}).click();
+ await ambassadors.getByText('Условных расчётов пока нет.',{exact:true}).waitFor();
+ await ambassadors.getByRole('button',{name:'Смоделировать комиссию'}).click();
+ await ambassadors.getByText('Тестовый расчёт добавлен.',{exact:true}).waitFor();assert.equal(simulation.commissionKopecks,19750);
+ await ambassadors.getByRole('button',{name:'Смоделировать возврат'}).click();
+ await ambassadors.getByLabel('Сумма условного возврата, ₽').fill('390');
+ await ambassadors.getByRole('button',{name:'Учесть возврат'}).click();
+ await ambassadors.getByText('Условный возврат учтён.',{exact:true}).waitFor();assert.equal(refunded,1);assert.equal(simulation.commissionKopecks,10000);
+ await page.setViewportSize({width:360,height:800});await ambassadors.scrollIntoViewIfNeeded();
+ assert.ok(await ambassadors.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Ambassador panel overflows narrow screen');
+ await page.screenshot({path:join(out,'admin-ambassador-simulation-360.png'),fullPage:true});
  assert.deepEqual(errors,[]);
+ console.log('PASS ambassador preliminary review and non-payable simulation/refund on narrow admin UI');
  console.log('PASS admin catalogue draft, required publication fields, gallery upload and preview, published price/rating, archive, restore');
 }catch(e){console.error('Admin catalogue browser check failed:',e);throw e;}finally{await browser.close();}
