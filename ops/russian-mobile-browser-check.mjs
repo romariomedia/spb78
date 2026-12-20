@@ -194,7 +194,7 @@ try{
     assert.equal(await page.evaluate(async()=>{
      const img=new Image();img.src=document.querySelector('link[rel=icon][type="image/png"]').href;
      await img.decode();return img.naturalWidth;
-    }),96);
+    }),120);
     const ico=await page.request.get(origin+'/favicon.ico');
     assert.equal((await ico.body()).subarray(0,6).toString('hex'),'000001000300');
     await page.getByRole('button',{name:'Без аккаунта'}).click();
