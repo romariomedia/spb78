@@ -20,13 +20,15 @@ const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience
 const browser=await chromium.launch({headless:true});
 let failures=0;
 try{
- for(const width of [320,360,412]){
-  const context=await browser.newContext({viewport:{width,height:800},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
+ for(const width of [320,360,412,768,1440]){
+  const desktop=width>=768;
+  const context=await browser.newContext({viewport:{width,height:desktop?900:800},isMobile:!desktop,hasTouch:!desktop,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
   const page=await context.newPage();page.setDefaultTimeout(12000);
   await page.addInitScript(()=>{const Native=window.AudioContext;window.__sb78AudioContexts=[];
    if(Native)window.AudioContext=class extends Native{constructor(...args){super(...args);window.__sb78AudioContexts.push(this);}};
   });
   const sportState=structuredClone(sport);let medalRequests=0;
+  let premiumState=structuredClone(premium);
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false;
@@ -42,7 +44,7 @@ try{
   let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};let savedTraining=null;let trainingRows=[];
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>errors.push(e.stack||e.message));
   await page.route('**/*',async route=>{
    const req=route.request(),u=new URL(req.url());
    if(u.origin!==origin){await route.abort();return;}
@@ -75,7 +77,7 @@ try{
      if(rewardGiven){sportState.progress.lastClaimDayKey=day;sportState.progress.cycleDays++;sportState.progress.totals.gold++;sportState.medals++;}
      data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
     }
-    case '/premium/state':data=premium;break;
+    case '/premium/state':data=premiumState;break;
     case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
@@ -183,6 +185,38 @@ try{
    await page.getByRole('button',{name:'Войти',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
+   if(desktop){
+    // Separate responsive web smoke, using the same actual built app and API fixtures.
+    await check('web-home');
+    await nav.getByRole('button',{name:'Люди',exact:true}).click();
+    await page.getByText('Нет доступных анкет',{exact:true}).waitFor();await check('web-people');
+    await nav.getByRole('button',{name:'Активность',exact:true}).click();
+    await page.getByText('Нет тренировок',{exact:true}).waitFor();await check('web-activity');
+    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
+    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();await check('web-profile');
+    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
+    const plans=page.locator('.stage-premium-plans');
+    await plans.getByText('790 ₽',{exact:true}).waitFor();
+    // Simulate an administrator changing tariffs on the server, no rebuilt web or APK assets.
+    premiumState={...premiumState,pricingRevision:2,plans:[{...premiumState.plans[0],rubles:850,amount:'850.00'},{...premiumState.plans[1],rubles:6400,amount:'6400.00'}]};
+    await page.getByRole('button',{name:'Обновить',exact:true}).click();
+    await plans.getByText('850 ₽',{exact:true}).waitFor();
+    await plans.getByText(new Intl.NumberFormat('ru-RU').format(6400)+' ₽',{exact:true}).waitFor();
+    assert.equal(await plans.getByText('790 ₽',{exact:true}).count(),0);
+    await check('web-premium');
+    curatedEnabled=true;
+    await nav.getByRole('button',{name:'Город',exact:true}).click();
+    await page.getByRole('button',{name:'Карта',exact:true}).click();
+    const webMap=page.locator('.stage-city-map');
+    await webMap.getByRole('button',{name:/Катки 1/}).click();
+    await webMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+    await webMap.locator('.stage-map-pin').first().waitFor();await check('web-city-map');
+    await nav.getByRole('button',{name:'Главная',exact:true}).click();
+    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
+    console.log('PASS web viewport '+width+' — login, navigation, responsive sections, dynamic server pricing, city map lifecycle');
+    continue;
+   }
    const stories=page.getByRole('region',{name:'Истории сообщества'});
    await stories.getByRole('button',{name:'Твоя история',exact:true}).waitFor();
    await stories.getByRole('button',{name:'Истории: Александр Александрович'}).waitFor();
@@ -822,7 +856,14 @@ try{
    await cityMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
    assert.ok(await cityMap.locator('.stage-map-pin').first().isVisible());
    await cityMap.getByRole('button',{name:'Отключить внешнюю карту',exact:true}).click();
-   await cityMap.locator('.stage-map-results').getByRole('button',{name:/Вечерний баскетбол/}).click();
+   // Refit repeatedly, then open a marker immediately after the final filter update.
+   const citySearch=page.getByRole('searchbox',{name:'Поиск по спортивному городу'});
+   for(let repeat=0;repeat<2;repeat++){
+    await citySearch.fill('');await cityMap.getByText('На карте: 3 из 3',{exact:true}).waitFor();
+    await citySearch.fill('Вечерний баскетбол');await cityMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   }
+   await cityMap.locator('.stage-map-pin').first().click();
+   await cityMap.getByRole('button',{name:'Открыть карточку',exact:true}).click();
    await trainingDetail.getByText('Вечерний баскетбол',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Сменить город, сейчас Санкт-Петербург'}).click();
    await picker.getByRole('button',{name:'Хабаровск',exact:true}).click();
@@ -844,6 +885,7 @@ try{
    await cityMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
    await check('city-map-khb');
    await page.getByRole('button',{name:'Каталог',exact:true}).click();
+   assert.deepEqual(errors,[],'Map filter, tile failure, route exit and city switch must not cause browser errors');
    await page.locator('.sb-city-banner[data-category=places]').click();
    await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
    await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();
