@@ -197,7 +197,9 @@ try{
     await page.getByText('Нет тренировок',{exact:true}).waitFor();await check('web-activity');
     await nav.getByRole('button',{name:'Профиль',exact:true}).click();
     await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();await check('web-profile');
+    referralEnabled=true;
     await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
+    const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);await check('web-referral-progress');
     const plans=page.locator('.stage-premium-plans');
     await plans.getByText('790 ₽',{exact:true}).waitFor();
     // Simulate an administrator changing tariffs on the server, no rebuilt web or APK assets.
@@ -892,7 +894,7 @@ try{
    await page.getByRole('button',{name:'Каталог',exact:true}).click();
    assert.deepEqual(errors,[],'Map filter, tile failure, route exit and city switch must not cause browser errors');
    await page.locator('.sb-city-banner[data-category=recovery]').click();
-   await page.getByText('Нет объявлений по вашему запросу.',{exact:true}).waitFor();
+   await page.getByText('Здесь появятся услуги массажа',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Назад в город'}).click();
    await page.locator('.sb-city-banner[data-category=events]').click();
    await page.getByText('Тестовая афиша Хабаровска',{exact:true}).first().waitFor();
