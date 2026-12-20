@@ -5,7 +5,7 @@ import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
 export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
-export type BoxState={boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
+export type BoxState={boxClockOffsetMs?:number;boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
 const invalid=()=>Error('Некорректный ответ сервера.');
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
 const text=(v:unknown,max=600):string=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw invalid();return v;};
@@ -42,7 +42,7 @@ const errors:Record<string,string>={
  SOCIAL_BOX_OUT_OF_STOCK:'Награды закончились. Право на BOX сохраняется.',
  SOCIAL_BOX_FULFILLMENT_CONFLICT:'Статус награды изменился. Обновите список наград.',
  SOCIAL_BOX_PROGRESS_REQUIRED:'Недостаточно подтверждённых тренировок.',
- SOCIAL_PREMIUM_REQUIRED:'Требуется активный Premium.'
+ SOCIAL_PREMIUM_REQUIRED:'Для BOX нужен стартовый или оплаченный Premium.'
 };
 const message=(e:unknown)=>e instanceof RussianClientError&&Object.prototype.hasOwnProperty.call(errors,e.code)?errors[e.code]!:e instanceof Error?e.message:'Не удалось выполнить операцию.';
 export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
@@ -64,7 +64,9 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
   const raw=r.availableBoxTiers;
   if(raw!==undefined&&(!Array.isArray(raw)||raw.length>3||raw.some(x=>typeof x!=='number'||!tiers.includes(x))||new Set(raw).size!==raw.length))throw invalid();
   const boxEligibleUntil=optionalDate(r.boxEligibleUntil===undefined?r.boxPaidUntil:r.boxEligibleUntil),boxWelcomeUntil=optionalDate(r.boxWelcomeUntil),count=integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER);
-  return {...inventory(r),boxEligibleUntil,boxWelcomeUntil,totalWorkouts:boxEligibleUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
+  const asOf=optionalDate(r.boxAsOf);
+  if(asOf&&[boxEligibleUntil,boxWelcomeUntil].some(end=>end&&Date.parse(end)<=Date.parse(asOf)))throw invalid();
+  return {...inventory(r),boxClockOffsetMs:asOf?Date.parse(asOf)-Date.now():undefined,boxEligibleUntil,boxWelcomeUntil,totalWorkouts:boxEligibleUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
  }
  async function loadCodes(signal?:AbortSignal):Promise<PromoCode[]>{
   const r=await get('/rewards/promos',signal);

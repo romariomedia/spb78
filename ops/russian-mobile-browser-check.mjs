@@ -34,7 +34,7 @@ try{
   let curatedEnabled=false,referralEnabled=false;
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
-  let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
+  let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
   const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
   const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
@@ -83,7 +83,7 @@ try{
      data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
     }
     case '/premium/state':data=premiumState;break;
-    case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
+    case '/rewards/state':data={boxAsOf:trialTransition&&trialReads++>0?'2027-01-15T00:00:02.000Z':'2027-01-15T00:00:00.000Z',boxEligibleUntil:until,boxWelcomeUntil:trialTransition&&trialReads===1?'2027-01-15T00:00:01.500Z':null,claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
      assert.ok(['received','reported'].includes(input.action));if(input.action==='reported')assert.equal(input.reason,'terms_mismatch');
@@ -254,7 +254,7 @@ try{
     await page.getByText('Нет тренировок',{exact:true}).waitFor();await check('web-activity');
     await nav.getByRole('button',{name:'Профиль',exact:true}).click();
     await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();await check('web-profile');
-    referralEnabled=true;
+    referralEnabled=true;trialTransition=width===360;
     await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
     const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();await webReferral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await webReferral.getByText(/Для нового приглашения.*минимум 3 разных фотографий/).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await webReferral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');await webReferral.getByRole('button',{name:'Показать QR-код'}).click();await webReferral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('web-referral-qr');await webReferral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('web-referral-progress');
     const plans=page.locator('.stage-premium-plans');
@@ -346,6 +346,14 @@ try{
    referralEnabled=true;
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
+   if(trialTransition){
+    const hero=page.locator('.sb-box-hero');
+    await hero.getByText('Стартовый Premium',{exact:true}).waitFor();
+    await hero.getByText('Оплаченный Premium',{exact:true}).waitFor();
+    await page.getByText('Тренировки для BOX · 14',{exact:true}).waitFor();
+    assert.equal(trialReads,2);assert.equal(boxRequests,0);
+    trialTransition=false;
+   }
    const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();await referral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await referral.getByText(/Для нового приглашения.*минимум 3 разных фотографий/).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByRole('button',{name:'Поделиться приглашением'}).count(),0);await referral.getByRole('button',{name:'Показать QR-код'}).click();await referral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('referral-qr');await referral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('referral-progress');
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();

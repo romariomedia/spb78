@@ -22,21 +22,29 @@ export function StageEconomy({modules,onBack,onBusiness,rewardIntent,onBusyChang
  async function load(s:AbortSignal){const [d,p]=await Promise.all([modules.economy.snapshot(s),modules.economy.loadCodes(s)]);if(!s.aborted){setData(d);setPromos(p);}}
  useEffect(()=>{void act(load);},[modules]);
  const p=data?.premium,b=data?.box;
- // Re-read the server when a qualifying period ends, including after app resume.
+ // A prepaid renewal can outlast the welcome label. Refresh at both
+ // boundaries, relative to the server snapshot, without dropping earned credits.
  useEffect(()=>{
   if(!b?.boxEligibleUntil)return;
+  const end=Date.parse(b.boxEligibleUntil);
+  const transition=b.boxWelcomeUntil?Math.min(end,Date.parse(b.boxWelcomeUntil)):end;
   let timer:number;
   const refresh=()=>{
    window.clearTimeout(timer);
-   const delay=Date.parse(b.boxEligibleUntil!)-Date.now();
-   if(delay>0){timer=window.setTimeout(refresh,Math.min(delay+50,2147483647));return;}
-   setData(old=>old?.box===b?{...old,box:{...b,boxEligibleUntil:undefined,totalWorkouts:0}}:old);
-   void act(load);
+   const now=Date.now()+(b.boxClockOffsetMs??0);
+   if(transition>now){
+    timer=window.setTimeout(refresh,Math.min(transition-now+50,2147483647));
+    return;
+   }
+   if(busy||document.hidden)return;
+   setData(old=>old?.box===b?{...old,box:{...b,boxWelcomeUntil:undefined,
+    ...(now>=end?{boxEligibleUntil:undefined,totalWorkouts:0}:{})}}:old);
+   if(b.boxClockOffsetMs!==undefined||now<end)void act(load);
   };
-  if(Date.parse(b.boxEligibleUntil)>Date.now())refresh();
+  refresh();
   document.addEventListener('visibilitychange',refresh);
   return()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',refresh);};
- },[b]);
+ },[b,busy]);
  const focused=useRef<string|null>(null);
  useEffect(()=>{onBusyChange?.(busy);return()=>onBusyChange?.(false);},[busy,onBusyChange]);
  useEffect(()=>{if(!rewardIntent||!b||busy||focused.current===rewardIntent.eventId)return;focused.current=rewardIntent.eventId;const owned=b.rewardItems.some(r=>r.id===rewardIntent.id);if(!owned){setNotice('Награда не найдена в вашем аккаунте.');return;}const target=document.getElementById('box-reward-'+rewardIntent.id);if(target instanceof HTMLDetailsElement){target.open=true;target.scrollIntoView({block:'start'});}

@@ -85,3 +85,12 @@ test('welcome eligibility is independent of paid and gift days',async()=>{
  assert.equal(s.box.boxWelcomeUntil,until);
  assert.equal(s.box.boxEligibleUntil,until);
 });
+
+test('BOX uses server time and rejects an already expired server grant',async()=>{
+ const asOf='2034-01-01T00:00:00.000Z',end='2034-01-01T00:00:01.000Z';
+ const getBox=expiry=>fixture({'/rewards/state':()=>json({...box,boxAsOf:asOf,boxEligibleUntil:expiry})}).client.box();
+ const before=Date.now(),state=await getBox(end);
+ assert.ok(state.boxClockOffsetMs>=Date.parse(asOf)-Date.now());
+ assert.ok(state.boxClockOffsetMs<=Date.parse(asOf)-before);
+ await assert.rejects(getBox(asOf));
+});

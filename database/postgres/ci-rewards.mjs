@@ -451,7 +451,9 @@ try{
   const tierIndex=[7,14,28].indexOf(n);
   if(tierIndex<0)continue;
   await admin.addStock('fixture',{...stock,id:randomUUID(),tier:n,title:'Welcome Premium '+n});
-  await rewards.open(fresh,{tierIndex});
+  const attempts=await Promise.allSettled([rewards.open(fresh,{tierIndex}),rewards.open(fresh,{tierIndex})]);
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  assert.equal(attempts.find(r=>r.status==='rejected')?.reason.code,'SOCIAL_BOX_ALREADY_CLAIMED');
   await assert.rejects(rewards.open(fresh,{tierIndex}),{code:'SOCIAL_BOX_ALREADY_CLAIMED'});
  }
  await pool.query("UPDATE sb78.users SET premium_until=$2 WHERE id=$1",[fresh,new Date(start+37*day)]);
@@ -462,7 +464,15 @@ try{
  assert.equal(expired.totalWorkouts,0);
  assert.equal(expired.boxEligibleUntil,null);
  assert.equal(expired.rewardItems.length,3);
- assert.equal((await rewards.state(renewal)).totalWorkouts,1);
+ const continued=await rewards.state(renewal);
+ assert.equal(continued.totalWorkouts,1);
+ assert.equal(continued.boxWelcomeUntil,null);
+ assert.equal(continued.boxAsOf,new Date(clock).toISOString());
+ assert.equal(continued.boxPaidUntil,new Date(start+60*day).toISOString());
+ await credit(renewal,clock+3600000,clock);
+ clock+=3600000;
+ assert.equal((await rewards.state(renewal)).totalWorkouts,2);
+ console.log('Welcome BOX concurrent claims and transition into paid Premium passed');
  await admin.setEnabled('fixture',{enabled:false});
  console.log('Welcome BOX: all three tiers, aliases, replay, expiry, gifts and uninterrupted renewal passed');
  }

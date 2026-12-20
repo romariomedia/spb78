@@ -200,7 +200,7 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
-   return {...await inventory(pool,uid),...await boxProgress(pool,uid,u,at,testPayments),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   return {...await inventory(pool,uid),...await boxProgress(pool,uid,u,at,testPayments),boxAsOf:new Date(at).toISOString(),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
