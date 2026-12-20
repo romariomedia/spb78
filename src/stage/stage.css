@@ -791,3 +791,20 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .stage-level-info strong{color:var(--accent)}
 .stage-level-actions{display:grid;grid-template-columns:46px 1fr 46px;gap:8px;margin-top:14px}
 .stage-level-actions button:nth-child(2){background:var(--accent);color:#080d0a;font-weight:800}
+
+.stage-header .sb-tour-open{min-height:36px;font-size:12px;padding:6px 11px;border-color:var(--line);background:var(--surface);color:var(--accent)}
+.sb-tour{display:grid;gap:14px;min-width:0;touch-action:pan-y;overflow-wrap:anywhere}
+.sb-tour-steps{display:flex;gap:4px}
+.sb-tour-steps i{flex:1;height:3px;border-radius:4px;background:var(--line)}
+.sb-tour-steps i[data-filled=true]{background:var(--accent)}
+.sb-tour>img{width:100%;aspect-ratio:2.85;object-fit:cover;border-radius:14px;background:#121b25}
+.sb-tour small{font-weight:850;font-size:11px;text-transform:uppercase;letter-spacing:.13em;color:var(--accent)}
+.sb-tour h2{font:italic 900 clamp(21px,5vw,26px)/1.08 'SB Exo 2',sans-serif;letter-spacing:-.03em;margin:5px 0 9px}
+.sb-tour p{font-size:14px;line-height:1.55;margin-top:8px}
+.sb-tour-dock,.sb-tour-controls{display:grid;align-items:stretch;width:100%;gap:7px;grid-template-columns:1fr .85fr 1.15fr}
+.sb-tour-dock button{padding:9px 3px;min-width:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px;font-size:clamp(10px,2.9vw,13px);line-height:1.18;font-weight:750}
+.sb-tour-dock button:nth-child(2){color:#0a1108;background:#c5ff38;border-radius:22px;font:italic 900 17px 'SB Exo 2',sans-serif}
+.sb-tour-controls{grid-template-columns:46px 1fr minmax(110px,48%);align-items:center}
+.sb-tour-controls span{font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
+.sb-tour-controls button,.sb-tour-link{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;font-weight:800;font-size:13px}
+.sb-tour-link{color:var(--accent)}

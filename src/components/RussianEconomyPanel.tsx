@@ -24,6 +24,6 @@ function EconomyView({user,source,onUpdateUser,onOpenModal}:Props){
  return <div className="space-y-4">
   <PromoSection user={viewUser} onUpdateUser={updated} loadCodes={source.loadCodes} redeem={source.redeem} serverAccess={access}/>
   <section className="sb-elite-card p-4 space-y-2"><h3 className="font-bold">Тарифы Premium</h3><p>30 дней — {p.monthlyRub.toLocaleString('ru-RU')} ₽</p><p>365 дней — {p.yearlyRub.toLocaleString('ru-RU')} ₽</p><p className="sb-box-note">{p.beta?'До 1 января 2027 года Premium бесплатно.':'Оплата в новой версии пока недоступна.'}</p><button className="sb-profile-outline" onClick={refresh}>Обновить статус</button></section>
-  <div id="profile-box"><RewardsSection user={viewUser} boxEnabled={b.boxEnabled&&!!b.boxPaidUntil} availableBoxTiers={b.availableBoxTiers} serverAccess={access} openReward={source.openReward} onUpdateUser={updated} onOpenModal={(title,subtitle,content)=>{if(mounted.current)onOpenModal(title,subtitle,content);}}/></div>
+  <div id="profile-box"><RewardsSection user={viewUser} boxEnabled={b.boxEnabled&&!!b.boxEligibleUntil} availableBoxTiers={b.availableBoxTiers} serverAccess={access} openReward={source.openReward} onUpdateUser={updated} onOpenModal={(title,subtitle,content)=>{if(mounted.current)onOpenModal(title,subtitle,content);}}/></div>
  </div>;
 }

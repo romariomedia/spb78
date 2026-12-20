@@ -77,3 +77,11 @@ test('gift Premium stays active but cannot open BOX or reuse a legacy count',asy
   assert.ok(f.calls.every(([,method])=>method==='GET'));
  }
 });
+
+test('welcome eligibility is independent of paid and gift days',async()=>{
+ const f=fixture({'/rewards/state':()=>json({...box,boxPaidUntil:null,boxWelcomeUntil:until,boxEligibleUntil:until,totalWorkouts:28})});
+ const s=await f.client.snapshot();
+ assert.equal(s.box.totalWorkouts,28);
+ assert.equal(s.box.boxWelcomeUntil,until);
+ assert.equal(s.box.boxEligibleUntil,until);
+});

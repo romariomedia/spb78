@@ -77,7 +77,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
       <p>{mode==='login'?'Продолжай с того места, где остановился.':mode==='register'?'Заполни данные и подтверди почту.':'Проверь входящие и папку «Спам».'}</p>
      </div><span className="sb-entry-form-icon"><Activity size={23}/></span>
     </div>
-    {isBetaActive()&&<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>}
+    {isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">30 дней Premium новым участникам. При первой регистрации доступны три BOX за 7, 14 и 28 подтверждённых тренировок.</div>}
     {mode!=='confirm'&&<div className="sb-entry-mode-switch">
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='register'} onClick={()=>switchMode('register')}>Создать аккаунт</button>
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='login'} onClick={()=>switchMode('login')}>Войти</button>

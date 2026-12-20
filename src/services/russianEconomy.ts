@@ -5,7 +5,7 @@ import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
 export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
-export type BoxState={boxPaidUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
+export type BoxState={boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
 const invalid=()=>Error('Некорректный ответ сервера.');
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
 const text=(v:unknown,max=600):string=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw invalid();return v;};
@@ -63,8 +63,8 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
   const r=await get('/rewards/state',signal);
   const raw=r.availableBoxTiers;
   if(raw!==undefined&&(!Array.isArray(raw)||raw.length>3||raw.some(x=>typeof x!=='number'||!tiers.includes(x))||new Set(raw).size!==raw.length))throw invalid();
-  const boxPaidUntil=optionalDate(r.boxPaidUntil),count=integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER);
-  return {...inventory(r),boxPaidUntil,totalWorkouts:boxPaidUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
+  const boxEligibleUntil=optionalDate(r.boxEligibleUntil===undefined?r.boxPaidUntil:r.boxEligibleUntil),boxWelcomeUntil=optionalDate(r.boxWelcomeUntil),count=integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER);
+  return {...inventory(r),boxEligibleUntil,boxWelcomeUntil,totalWorkouts:boxEligibleUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
  }
  async function loadCodes(signal?:AbortSignal):Promise<PromoCode[]>{
   const r=await get('/rewards/promos',signal);
@@ -113,7 +113,7 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    try{
     const tier=tiers[tierIndex];if(!Number.isInteger(tierIndex)||!tier)throw invalid();
     const b=await box(signal);
-    if(!b.boxEnabled||!b.boxPaidUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
     const r=await post('/rewards/box',{tierIndex},signal),inv=inventory(r),wonItem=reward(r.reward);
     if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
     const promo=r.promo==null?undefined:parsePromo(r.promo,uid);
@@ -137,7 +137,7 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    try{
     await checkUser(user);const tier=tiers[tierIndex];
     if(!Number.isInteger(tierIndex)||!tier)throw invalid();
-    const b=await box();if(!b.boxEnabled||!b.boxPaidUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    const b=await box();if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
     const r=await post('/rewards/box',{tierIndex}),inv=inventory(r),wonItem=reward(r.reward);
     if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
     const promo=r.promo==null?undefined:parsePromo(r.promo,uid);

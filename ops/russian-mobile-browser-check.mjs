@@ -218,6 +218,33 @@ try{
    }else await page.getByRole('button',{name:'Войти по e-mail',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
+   const tourDialog=page.getByRole('dialog',{name:'Обзор SportBuddy78'});
+   await tourDialog.getByText('Твой пульт на старте').waitFor();
+   await tourDialog.locator('img').evaluate(img=>img.decode());
+   await check('welcome-dock');
+   if(width===320||width===1440){
+    for(let i=1;i<=5;i++){
+     await tourDialog.getByRole('button',{name:'Далее',exact:true}).click();
+     await tourDialog.locator('img').evaluate(img=>img.decode());
+    }
+    await tourDialog.getByText('Три цели на первые 30 дней').waitFor();
+    await check('welcome-box');
+    await tourDialog.getByRole('button',{name:'Готово'}).click();
+   }else await tourDialog.getByRole('button',{name:'Закрыть'}).click();
+   await tourDialog.waitFor({state:'hidden'});
+   if(width===360||width===412||width===768){
+    await page.getByRole('button',{name:'Обзор SportBuddy78'}).click();
+    const tool=width===360?'RUN':width===412?'Создать тренировку':'Моя история';
+    await tourDialog.getByRole('button',{name:tool,exact:true}).click();
+    const opened=page.getByRole('dialog',{name:tool==='RUN'?'SB78 RUN / BIKE':tool,exact:true});
+    await opened.waitFor();
+    if(width===412)page.once('dialog',d=>void d.accept());
+    await opened.getByRole('button',{name:'Закрыть',exact:true}).click();
+    await opened.waitFor({state:'hidden'});
+    await nav.getByRole('button',{name:'Главная',exact:true}).click();
+    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+    assert.equal(await tourDialog.count(),0);
+   }
    if(desktop){
     // Separate responsive web smoke, using the same actual built app and API fixtures.
     await check('web-home');
