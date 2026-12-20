@@ -31,7 +31,7 @@ try{
   let premiumState=structuredClone(premium);
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
-  let curatedEnabled=false;
+  let curatedEnabled=false,referralEnabled=false;
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
@@ -71,7 +71,7 @@ try{
     case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
-    case '/referrals/state':data={enabled:false};break;
+    case '/referrals/state':data=referralEnabled?{enabled:true,code:'SB78R-0123456789ABCDEFABCD',total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'none',terms:{revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},payoutsAvailable:false}:{enabled:false};break;
     case '/sport-id/state':data=sportState;break;
     case '/sport-id/claim':{
      assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;
@@ -276,8 +276,10 @@ try{
    assert.ok(await page.locator('.stage-profile-partner').isEnabled());
    assert.ok(await page.locator('.stage-profile-bookings').isEnabled());
    await check('profile');
+   referralEnabled=true;
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
+   const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');await check('referral-progress');
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
    assert.equal(await page.locator('.stage-reward-grid article').count(),5);

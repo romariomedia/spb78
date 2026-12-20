@@ -23,6 +23,8 @@ export class RussianClientError extends Error{
    SOCIAL_MATCH_PROFILE_REQUIRED:'Для знакомства необходимо заполнить спортивный профиль и выполнить условия поиска.',
    SOCIAL_PREMIUM_REQUIRED:'Эта возможность доступна с Premium.',
    SOCIAL_ACCESS_DENIED:'Анкета или действие больше недоступны. Обновите список.',
+   REFERRAL_DISABLED:'Программа приглашений сейчас отключена.',
+   REFERRAL_THRESHOLD_REQUIRED:'Порог подтверждённых приглашений ещё не достигнут.',
    DEVICE_TEST_BUSY:'Тестовый сервер занят. Повторите немного позже.'
   };
   super(Object.prototype.hasOwnProperty.call(media,code)?media[code]:status===401?'Войдите в аккаунт заново.':status===429?'Слишком много запросов. Повторите немного позже.':status===403?'Доступ к операции ограничен.':'Не удалось выполнить запрос.');
