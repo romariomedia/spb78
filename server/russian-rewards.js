@@ -1,3 +1,4 @@
+import {boxPolicy,boxBudget,unitCost,validBoxPolicy} from './russian-box-policy.js';
 import {createTrainingIntegrityAdmin} from './russian-training-integrity.js';
 import {insertBoxNotice,scheduleBoxNotices,listBoxNotices,readBoxNotice} from './russian-box-notifications.js';
 import {randomUUID,randomBytes} from 'node:crypto';
@@ -42,12 +43,14 @@ async function user(db,uid,lock=false){
 // Only the one-time registration grant and settled subscriptions count.
 // Neither a client profile flag nor other free days can bridge a gap.
 async function boxProgress(db,uid,u,at,testPayments){
- const empty={boxPaidUntil:null,boxEligibleUntil:null,boxWelcomeUntil:null,totalWorkouts:0};
+ const current=await boxPolicy(db,at);
+ const empty={boxGoals:current.goals,boxTrialDays:current.trialDays,boxPaidUntil:null,boxEligibleUntil:null,boxWelcomeUntil:null,totalWorkouts:0};
  if(u.raw_profile?.isDemo===true||at<BETA_END||!u.premium_until||new Date(u.premium_until).getTime()<=at)return empty;
  const {rows:[r]}=await db.query(`
   WITH RECURSIVE welcome AS (
-   SELECT min(l.created_at) AS starts, min(l.created_at)+interval '720 hours' AS ends
+   SELECT min(l.created_at) AS starts, min(l.created_at+plan.trial_days*interval '24 hours') AS ends
    FROM sb78.billing_ledger l JOIN sb78.users u ON u.id=l.owner_user_id AND u.created_at=l.created_at
+   CROSS JOIN LATERAL (SELECT trial_days FROM sb78.box_policy WHERE effective_at<=l.created_at ORDER BY effective_at DESC,revision DESC LIMIT 1) plan
    WHERE l.owner_user_id=$1 AND l.event_type='welcome_box_30d' AND l.id LIKE 'welcome-box:v1:%'
      AND l.amount_rub=0 AND l.created_at<=$2
   ), grants AS (
@@ -72,7 +75,8 @@ async function boxProgress(db,uid,u,at,testPayments){
   ), periods AS (
    SELECT unnest(range_agg(tstzrange(starts,ends,'[)'))) AS span FROM paid WHERE ends>starts
   )
-  SELECT least(upper(span),$4::timestamptz) AS expires,
+  SELECT coalesce((SELECT starts FROM welcome WHERE ends>lower(span) AND starts<=lower(span)),lower(span)) AS period_start,
+    least(upper(span),$4::timestamptz) AS expires,
     (SELECT ends FROM welcome WHERE ends>$2) AS welcome_end,
     (SELECT count(DISTINCT c.training_id)::int FROM sb78.training_credits c
      JOIN sb78.trainings t ON t.id=c.training_id
@@ -82,11 +86,12 @@ async function boxProgress(db,uid,u,at,testPayments){
  `,[uid,new Date(at),new Date(BETA_END),u.premium_until,testPayments]);
  if(!r)return empty;
  const until=r.expires.toISOString();
- return {boxEligibleUntil:until,boxWelcomeUntil:r.welcome_end?.toISOString()??null,
+ const plan=await boxPolicy(db,r.period_start);
+ return {boxGoals:plan.goals,boxTrialDays:plan.trialDays,boxEligibleUntil:until,boxWelcomeUntil:r.welcome_end?.toISOString()??null,
   boxPaidUntil:r.welcome_end?null:until,totalWorkouts:r.total};
 }
 async function config(db,lock=false){
- const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR SHARE':''));
+ const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR UPDATE':''));
  if(!r)throw fail('SOCIAL_NOT_CONFIGURED',503);return r.box_enabled;
 }
 const reasons=['partner_refused','cannot_contact','terms_mismatch','other'],fulfillmentStatuses=['awaiting','needs_help','received'];
@@ -199,7 +204,8 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
   async state(uid){
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
-   const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
+   const budget=enabled?await boxBudget(pool,at):null;
+   const {rows}=budget?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' AND ('+unitCost+') <= $2 ORDER BY s.tier',[new Date(at),budget.remainingKopecks]):{rows:[]};
    return {...await inventory(pool,uid),...await boxProgress(pool,uid,u,at,testPayments),boxAsOf:new Date(at).toISOString(),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
@@ -238,9 +244,10 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
     const old=await inventory(db,uid);
     if(old.claimedBoxTiers.includes(tier))throw fail('SOCIAL_BOX_ALREADY_CLAIMED',409);
     const workouts=progress.totalWorkouts;
-    if(!Number.isSafeInteger(workouts)||workouts<tier)throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
+    if(!Number.isSafeInteger(workouts)||workouts<progress.boxGoals[tierIndex])throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
     // Row locks serialize claims; SKIP LOCKED avoids double allocating a physical reward.
-    const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND '+available+' ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier,new Date(now())]);
+    const budget=await boxBudget(db,at);
+    const {rows:[s]}=await db.query('SELECT s.*, '+unitCost+' AS award_cost FROM sb78.box_stock s WHERE s.tier=$1 AND '+available+' AND ('+unitCost+') <= $3 ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier,new Date(at),budget.remainingKopecks]);
     if(!s)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     // The control row exists before linked stock can be issued. Hold a shared row
     // lock through commit, so a pause and an award cannot pass each other.
@@ -256,6 +263,9 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
     if(!(await db.query('SELECT s.id FROM sb78.box_stock s WHERE s.id=$1 AND '+available,[s.id,new Date(now())])).rowCount)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     at=now();
     if(at>=Date.parse(progress.boxEligibleUntil))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
+    const finalBudget=await boxBudget(db,at);
+    if(!Number.isInteger(s.award_cost)||s.award_cost>finalBudget.remainingKopecks)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
+    await db.query('INSERT INTO sb78.box_reservations(stock_id,policy_revision,kopecks) VALUES($1,$2,$3)',[s.id,finalBudget.revision,s.award_cost]);
     let promo=null;
     if(s.category==='premium'){
      const code=codeFor('BOX');
@@ -327,7 +337,21 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
   async state(token){
    await authorize(token);
    const {rows}=await pool.query('SELECT s.tier,count(*)::int AS total,count(*) FILTER(WHERE '+available.replaceAll('$2','$1')+')::int AS available FROM sb78.box_stock s GROUP BY s.tier ORDER BY s.tier',[new Date(now())]);
-   return {enabled:await config(pool),launchAt:new Date(BETA_END).toISOString(),stock:tiers.map(tier=>{const r=rows.find(x=>x.tier===tier);return {tier,total:r?.total??0,available:r?.available??0};})};
+   return {policy:await boxBudget(pool,now()),enabled:await config(pool),launchAt:new Date(BETA_END).toISOString(),stock:tiers.map(tier=>{const r=rows.find(x=>x.tier===tier);return {tier,total:r?.total??0,available:r?.available??0};})};
+  },
+  async savePolicy(token,input){
+   const email=await authorize(token);
+   if(!validBoxPolicy(input)||input.confirmed!==true)throw fail('ADMIN_INVALID_INPUT');
+   return tx(pool,async db=>{
+    await config(db,true);
+    const at=now(),previous=await boxPolicy(db,at);
+    if(input.revision!==previous.revision)throw fail('ADMIN_REWARD_CONFLICT',409);
+    await db.query('INSERT INTO sb78.box_policy(revision,effective_at,trial_days,first_goal,second_goal,third_goal,monthly_kopecks) VALUES($1,$2,$3,$4,$5,$6,$7)',
+     [previous.revision+1,new Date(at),input.trialDays,...input.goals,input.monthlyKopecks]);
+    const policy=await boxBudget(db,at);
+    await audit(db,email,'box.policy','main',{previous,policy});
+    return {policy};
+   });
   },
   async setEnabled(token,{enabled}={}){const email=await authorize(token);if(typeof enabled!=='boolean')throw fail('ADMIN_INVALID_INPUT');return tx(pool,async db=>{await db.query("UPDATE sb78.reward_settings SET box_enabled=$1 WHERE id='main'",[enabled]);await audit(db,email,'box.settings','main',{enabled});return {enabled};});},
   async listFulfillment(token,{status='needs_help',cursor=null,searchCode=null,partnerOwnerId=null}={}){

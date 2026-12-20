@@ -84,6 +84,7 @@ export function createRussianFinanceAdmin({pool,requireAdmin,now=Date.now}={}){
    if(!uuid(id)||!Number.isSafeInteger(revision)||revision<0||revision>=2147483647||!['platform','partner','unknown'].includes(funding)||reason.length<5||reason.length>300||confirmed!==true||
     (funding==='unknown'?costKopecks!==null:!Number.isSafeInteger(costKopecks)||costKopecks<0||costKopecks>100000000||funding==='partner'&&costKopecks!==0))throw fail('ADMIN_INVALID_INPUT');
    return tx(pool,async db=>{
+    await db.query("SELECT id FROM sb78.reward_settings WHERE id='main' FOR SHARE");
     const {rows:[s]}=await db.query("SELECT category FROM sb78.box_stock WHERE id=$1 FOR UPDATE",[id]);
     if(!s||s.category==='premium')throw fail('ADMIN_INVALID_INPUT',404);
     const {rows:[old]}=await db.query('SELECT * FROM sb78.box_cost_events WHERE stock_id=$1 ORDER BY revision DESC LIMIT 1',[id]);

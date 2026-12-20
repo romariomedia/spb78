@@ -129,6 +129,7 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/rewards/partner-quality/update',async(req,res)=>res.json(await rewards.setPartnerControl(tokenFrom(req),req.body)));
   app.post('/rewards/analytics',async(req,res)=>res.json(await rewards.analytics(tokenFrom(req),req.body)));
   app.get('/rewards/state',async(req,res)=>res.json(await rewards.state(tokenFrom(req))));
+  app.post('/rewards/policy',async(req,res)=>res.json(await rewards.savePolicy(tokenFrom(req),req.body)));
   app.post('/rewards/settings',async(req,res)=>res.json(await rewards.setEnabled(tokenFrom(req),req.body)));
   app.post('/rewards/fulfillment/list',async(req,res)=>res.json(await rewards.listFulfillment(tokenFrom(req),req.body)));
   app.post('/rewards/fulfillment/update',async(req,res)=>res.json(await rewards.updateFulfillment(tokenFrom(req),req.body)));

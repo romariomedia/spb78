@@ -1,3 +1,4 @@
+import {boxPolicy} from './russian-box-policy.js';
 import {randomUUID,createHmac,timingSafeEqual} from 'node:crypto';
 import {USER_LEGAL_VERSION} from '../shared/legal-version.js';
 import {isUsablePersonName,normalizePersonName} from '../shared/identity-policy.js';
@@ -38,8 +39,8 @@ export function welcomeMailbox(verifiedEmail){
  if(domain==='ya.ru'||domain==='yandex.ru')return base.replaceAll('.','-')+'@yandex.ru';
  return base+'@'+domain;
 }
-function initialProfile({id,name,gender,city,now}){
- const date=new Date(now).toISOString(),trial=new Date(now+30*DAY).toISOString();
+function initialProfile({id,name,gender,city,now,trialDays}){
+ const date=new Date(now).toISOString(),trial=new Date(now+trialDays*DAY).toISOString();
  return {
   id,name,gender,genderSet:true,adultConfirmed:true,districtId:'',locationName:CITIES[city].name,cityId:city,
   avatar:'',bio:'',sports:[],hasRealPhoto:false,photoPortfolio:[],isVerified:false,hasUsedGeolocation:false,
@@ -112,7 +113,9 @@ export function createFreshRegistrationService({pool,auth,secret,referrals,now=D
     }
     const clash=await client.query('SELECT 1 FROM sb78.users WHERE id=$1 OR email_normalized=$2 LIMIT 1',[providerId,email]);
     if(clash.rows.length)throw err('FRESH_ACCOUNT_CONFLICT',409);
-    const profile=initialProfile({id:providerId,name:intent.display_name,gender:intent.gender,city:intent.city_id,now:now()});
+    await client.query("SELECT id FROM sb78.reward_settings WHERE id='main' FOR SHARE");
+    const registered=now(),policy=await boxPolicy(client,registered);
+    const profile=initialProfile({id:providerId,name:intent.display_name,gender:intent.gender,city:intent.city_id,now:registered,trialDays:policy.trialDays});
     await client.query(`INSERT INTO sb78.users(id,email_normalized,display_name,gender,location_name,
       subscription_plan,premium_until,created_at,raw_profile) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`,
       [providerId,email,profile.name,profile.gender,profile.locationName,profile.subscriptionPlan,profile.premiumUntil,profile.registeredAt,JSON.stringify(profile)]);

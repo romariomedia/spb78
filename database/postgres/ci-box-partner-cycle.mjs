@@ -136,6 +136,9 @@ try{
  sameBoxCost(initial,beforeIssue);
  assert.equal(beforeIssue.box.externalIssued,initial.box.externalIssued);
  await ok(admin('/rewards/settings',{enabled:true}));
+ assert.ok(!(await ok(user('/rewards/state'))).availableBoxTiers.includes(7));
+ const currentPolicy=(await ok(admin('/rewards/state'))).policy;
+ await ok(admin('/rewards/policy',{revision:currentPolicy.revision,trialDays:30,goals:[7,14,28],monthlyKopecks:45000,confirmed:true}));
  assert.ok((await ok(user('/rewards/state'))).availableBoxTiers.includes(7));
  const attempts=await Promise.all([user('/rewards/box',{tierIndex:0,uid:other.uid}),user('/rewards/box',{tierIndex:0})]);
  assert.equal(attempts.filter(x=>x.status===200).length,1);
