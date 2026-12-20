@@ -109,7 +109,7 @@ export function createRussianReferralService({pool,now=Date.now}={}){
  async function apply(uid){
   await user(pool,uid);
   if(!(await config(pool)).enabled)throw fail('REFERRAL_DISABLED',409);
-  const inserted=await pool.query("INSERT INTO sb78.ambassador_applications(user_id,status,submitted_at) SELECT $1,'pending',$2 FROM sb78.referral_year_grants WHERE user_id=$1 ON CONFLICT(user_id) DO NOTHING",[uid,new Date(now())]);
+  const inserted=await pool.query("INSERT INTO sb78.ambassador_applications(user_id,status,submitted_at) SELECT user_id,'pending',$2::timestamptz FROM sb78.referral_year_grants WHERE user_id=$1 ON CONFLICT(user_id) DO NOTHING",[uid,new Date(now())]);
   if(!inserted.rowCount&&!(await pool.query('SELECT 1 FROM sb78.ambassador_applications WHERE user_id=$1',[uid])).rowCount)throw fail('REFERRAL_THRESHOLD_REQUIRED',409);
   return state(uid);
  }
