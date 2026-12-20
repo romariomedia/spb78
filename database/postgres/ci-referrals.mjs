@@ -102,10 +102,15 @@ try{
 
  await profile(late.id,[digest(late.id+'a'),digest(late.id+'b')]);await activity(late.id,3);now=start+15*DAY;assert.equal(await referrals.qualify(late.id),false);assert.equal((await referrals.state(late.id)).incomingStatus,'expired');
  const stats=await admin.dashboard('admin');assert.equal(stats.qualified,10);assert.equal(stats.years,1);assert.equal(stats.applications,1);
- const changed=await admin.update('admin',{...stats.settings,b2cBps:2600});assert.equal(changed.settings.b2cBps,2600);
+ await assert.rejects(admin.update('admin',{...stats.settings,b2cBps:10001}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.update('admin',{...stats.settings,windowDays:3,qualificationDays:4}),{code:'ADMIN_INVALID_INPUT'});
+ const changed=await admin.update('admin',{...stats.settings,b2cBps:2625,minPortfolio:3,qualificationDays:4});assert.equal(changed.settings.b2cBps,2625);
+ await assert.rejects(admin.update('admin',{...stats.settings,b2cBps:2500}),{code:'ADMIN_REFERRAL_STALE'});
+ const beforeChange=await referrals.state(late.id);assert.equal(beforeChange.terms.minPortfolio,3);assert.equal(beforeChange.incoming.minPortfolio,2);assert.equal(beforeChange.incoming.qualificationDays,3);assert.equal(beforeChange.incoming.revision,stats.settings.revision);assert.equal(beforeChange.incomingStatus,'expired');
+ const nextInvited=await make(code),nextState=await referrals.state(nextInvited.id);assert.equal(nextState.incoming.minPortfolio,3);assert.equal(nextState.incoming.qualificationDays,4);assert.equal(nextState.incoming.revision,changed.settings.revision);assert.equal(nextState.incomingStatus,'pending');
  assert.equal((await admin.simulations('admin')).items.find(x=>x.id===a.id).rateBps,2500);
  const oldTerms=(await pool.query('SELECT terms FROM sb78.referral_attributions WHERE invitee_user_id=$1',[members[0].id])).rows[0].terms;assert.equal(oldTerms.b2cBps,2500);
- assert.equal((await admin.update('admin',{...changed.settings,b2cBps:2500,enabled:false})).settings.enabled,false);
+ assert.equal((await admin.update('admin',{...changed.settings,b2cBps:2500,minPortfolio:2,qualificationDays:3,enabled:false})).settings.enabled,false);
  console.log('Referral qualification: confirmed registration, profile/photo/activity proof, duplicate rejection, 9/10 threshold, concurrent one-year grant, cap, application review, immutable B2B attribution, synthetic isolated commission/refunds and private ACL verified.');
 }finally{
  await pool.query("UPDATE sb78.referral_settings SET enabled=false WHERE id='main'");await pool.end();

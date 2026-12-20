@@ -1,3 +1,4 @@
+import {REFERRAL_SETTING_BOUNDS,validReferralSettings} from '../shared/referral-settings.js';
 import {createRussianAmbassadorSimulations} from './russian-ambassador-simulations.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {REFERRAL_DAY,normalizeReferralCode,referralProfileReady,remainingReferralBonus,yearReferralTopUp,referralPremiumUntil} from '../shared/referral-policy.js';
@@ -60,8 +61,8 @@ export function createRussianReferralService({pool,now=Date.now}={}){
   const {rows:[stat]}=await pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE qualified_at IS NOT NULL)::int AS qualified,COALESCE(sum(inviter_days),0)::int AS days FROM sb78.referral_attributions WHERE inviter_user_id=$1",[uid]);
   const {rows:[year]}=await pool.query('SELECT days FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
   const {rows:[application]}=await pool.query('SELECT review_state AS status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
-  const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
-  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),linkMode:'private',payoutsAvailable:false};
+  const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at,terms FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
+  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),incoming:incoming?{revision:incoming.terms.revision,bonusDays:incoming.terms.bonusDays,minPortfolio:incoming.terms.minPortfolio,qualificationDays:incoming.terms.qualificationDays,expiresAt:new Date(incoming.expires_at).toISOString()}:null,linkMode:'private',payoutsAvailable:false};
  }
  async function issueCode(uid){
   await user(pool,uid);
@@ -120,7 +121,7 @@ export function createRussianReferralService({pool,now=Date.now}={}){
 /** Non-monetary test settings and application queue, only on the separate admin stage. */
 export function createRussianReferralAdmin({pool,requireAdmin,now=Date.now}={}){
  const simulations=createRussianAmbassadorSimulations({pool,now});
- const bounds={bonusDays:[1,30],inviterCapDays:[1,365],qualificationDays:[2,30],windowDays:[3,90],minPortfolio:[2,5],milestoneCount:[1,1000],milestoneDays:[1,730],b2cBps:[0,10000],b2bBps:[0,10000],commissionMonths:[1,120]};
+ const bounds=REFERRAL_SETTING_BOUNDS;
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||typeof s.email!=='string'||!s.email||s.email.length>320)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  const snapshot=s=>({enabled:s.enabled,...termsFrom(s)});
  async function dashboard(db){const settings=snapshot(await config(db));
@@ -163,7 +164,7 @@ export function createRussianReferralAdmin({pool,requireAdmin,now=Date.now}={}){
   async simulateRefund(token,input){await authorize(token);return simulations.refund(input);},
   async update(token,input){
    const email=await authorize(token),keys=Object.keys(bounds);
-   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['enabled','revision',...keys].includes(k))||typeof input.enabled!=='boolean'||!Number.isSafeInteger(input.revision)||input.revision<1||keys.some(k=>!Number.isSafeInteger(input[k])||input[k]<bounds[k][0]||input[k]>bounds[k][1])||input.windowDays<input.qualificationDays)throw fail('ADMIN_INVALID_INPUT');
+   if(!validReferralSettings(input))throw fail('ADMIN_INVALID_INPUT');
    return tx(pool,async db=>{
     // Same lock as qualification, so a disable cannot interleave with settlement.
     await db.query("SELECT pg_advisory_xact_lock(hashtext('sb78:referral-qualification:v1'))");

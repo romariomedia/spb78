@@ -29,7 +29,8 @@ const routes=Object.freeze({
   ['partners_feed','GET','/partners/feed'],['business','GET','/business/state'],
   ['business_crm','POST','/business/dashboard'],['business_legal','GET','/business/legal-profile'],
   ['partner_cards','GET','/business/cards'],['partner_ads','GET','/business/ad-requests'],
-  ['partner_box_analytics','POST','/rewards/partner-analytics']
+  ['partner_box_analytics','POST','/rewards/partner-analytics'],
+  ['referrals_state','GET','/referrals/state'],['referrals_code','POST','/referrals/code'],['referrals_recheck','POST','/referrals/recheck'],['referrals_apply','POST','/referrals/apply']
  ],
  admin:[
   ['admin_session','GET','/auth/session'],['verification','POST','/verification/list'],
@@ -42,7 +43,8 @@ const routes=Object.freeze({
   ['business_crm','POST','/business/crm'],['premium','GET','/premium/prices'],
   ['rewards','GET','/rewards/state'],['box_stock','POST','/rewards/stock/list'],
   ['box_fulfillment','POST','/rewards/fulfillment/list'],['box_partner_quality','POST','/rewards/partner-quality/list'],
-  ['training_integrity','POST','/rewards/integrity/list'],['finance','POST','/finance/dashboard']
+  ['training_integrity','POST','/rewards/integrity/list'],['finance','POST','/finance/dashboard'],
+  ['referrals_settings','GET','/referrals/settings'],['referrals_applications','POST','/referrals/applications'],['referrals_simulations','GET','/referrals/simulations']
  ]
 });
 const keyValid=k=>typeof k==='string'&&/^[a-f0-9]{64}$/.test(k);
@@ -81,6 +83,8 @@ export async function collectStageReadiness({userStageKey,adminStageKey,fetchImp
  for(const service of Object.keys(services)){
   healthy[service]=await probe(service,'health','GET','/health','health');
  }
+ // Referral POST probes intentionally carry only {} and no bearer. A
+ // mounted route must deny anonymous access before invoking any service.
  // Do not probe a service that failed identity/health. In particular do not
  // make feature requests against an unexpected process occupying a port.
  for(const scope of ['user','admin']){

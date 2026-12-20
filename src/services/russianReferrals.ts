@@ -1,3 +1,4 @@
+import {validReferralTerms} from '../../shared/referral-settings.js';
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {object,boolean,count,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 const codePattern=/^SB78R-[A-F0-9]{20}$/;
@@ -10,8 +11,11 @@ function parse(value:unknown){
  const linkMode:'private'|'public'|'none'=r.linkMode==='private'||r.linkMode==='public'?r.linkMode:'none';
  const t=object(r.terms),terms={revision:count(t.revision),bonusDays:count(t.bonusDays),inviterCapDays:count(t.inviterCapDays),qualificationDays:count(t.qualificationDays),windowDays:count(t.windowDays),minPortfolio:count(t.minPortfolio),milestoneCount:count(t.milestoneCount),milestoneDays:count(t.milestoneDays),b2cBps:count(t.b2cBps),b2bBps:count(t.b2bBps),commissionMonths:count(t.commissionMonths)};
  const total=count(r.total),qualified=count(r.qualified),yearGranted=boolean(r.yearGranted),canApply=boolean(r.canApply);
- if(qualified>total||canApply!==yearGranted||terms.milestoneCount<1||terms.minPortfolio<2||terms.minPortfolio>5||terms.b2cBps>10000||terms.b2bBps>10000||terms.windowDays<terms.qualificationDays)throw invalidSocial();
- return {enabled:true as const,code:r.code as string|null,total,qualified,yearGranted,canApply,earnedDays:count(r.earnedDays),applicationStatus:r.applicationStatus as null|'pending'|'prechecked'|'declined',incomingStatus:r.incomingStatus as 'none'|'pending'|'qualified'|'expired',terms,linkMode,payoutsAvailable:false as const};
+ if(qualified>total||canApply!==yearGranted||!validReferralTerms(terms))throw invalidSocial();
+ const parseIncoming=(value:unknown)=>{const a=object(value);const revision=count(a.revision),bonusDays=count(a.bonusDays),minPortfolio=count(a.minPortfolio),qualificationDays=count(a.qualificationDays),expiresAt=a.expiresAt;if(revision<1||bonusDays<1||bonusDays>30||minPortfolio<2||minPortfolio>5||qualificationDays<2||qualificationDays>30||typeof expiresAt!=='string'||!Number.isFinite(Date.parse(expiresAt))||new Date(expiresAt).toISOString()!==expiresAt)throw invalidSocial();return {revision,bonusDays,minPortfolio,qualificationDays,expiresAt};};
+ const incoming=r.incoming===undefined||r.incoming===null?null:parseIncoming(r.incoming);
+ if(r.incoming!==undefined&&(r.incomingStatus==='none')!==(incoming===null))throw invalidSocial();
+ return {enabled:true as const,code:r.code as string|null,total,qualified,yearGranted,canApply,earnedDays:count(r.earnedDays),applicationStatus:r.applicationStatus as null|'pending'|'prechecked'|'declined',incomingStatus:r.incomingStatus as 'none'|'pending'|'qualified'|'expired',terms,incoming,linkMode,payoutsAvailable:false as const};
 }
 export function createRussianReferralClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);

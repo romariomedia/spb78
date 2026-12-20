@@ -20,7 +20,7 @@ function localRequest(port,url,init){
   req.on('error',bad);req.end(init.body);
  });
 }
-async function fixture(t,{omitRewards=false}={}){
+async function fixture(t,{omitRewards=false,omitReferrals=false}={}){
  const calls=[],ports={};
  const protectedService=new Proxy({},{
   get(_target,method){return async()=>{calls.push(String(method));throw Error('UNEXPECTED_PROTECTED_SERVICE_CALL');};}
@@ -37,8 +37,8 @@ async function fixture(t,{omitRewards=false}={}){
  const servers=[
   [3011,createRussianStageApp({pool,allowedEmail:'synthetic@example.test',stageKey:userStageKey,
    ...serviceOptions('auth registration social images videos stories matches friends directChats trainings cityDirectory cityMeetings places sportId trainer trainerCatalog trainerBookings runs premium feedPartners business businessCrm businessLegal partnerCards partnerAds'),
-   ...(!omitRewards?{rewards:protectedService}:{})})],
-  [3012,createRussianAdminStageApp({stageKey:adminStageKey,...serviceOptions('auth verification moderation complaints analytics storageMonitoring systemDiagnostics partners partnerAds campaignImages campaignVideos places events business businessCrm premium finance'),...(!omitRewards?{rewards:protectedService}:{})})],
+   ...(!omitRewards?{rewards:protectedService}:{}),...(!omitReferrals?{referrals:protectedService}:{})})],
+  [3012,createRussianAdminStageApp({stageKey:adminStageKey,...serviceOptions('auth verification moderation complaints analytics storageMonitoring systemDiagnostics partners partnerAds campaignImages campaignVideos places events business businessCrm premium finance'),...(!omitRewards?{rewards:protectedService}:{}),...(!omitReferrals?{referrals:protectedService}:{})})],
   [3013,createRussianUiGateway({stageKey:userStageKey,fetchImpl:async()=>{calls.push('user_gateway_forward');throw Error('UNEXPECTED_UPSTREAM');}})],
   [3014,createRussianAdminUiGateway({stageKey:adminStageKey,fetchImpl:async()=>{calls.push('admin_gateway_forward');throw Error('UNEXPECTED_UPSTREAM');}})]
  ];
@@ -53,7 +53,7 @@ test('real stage APIs/gateways reject anonymous access on all required routes, w
  const result=await collectStageReadiness({...keys,fetchImpl:f.fetchImpl});
  assert.deepEqual(result.results.filter(x=>x.outcome!=='pass'),[]);
  assert.equal(result.routeChecksPassed,true);assert.equal(result.releaseReady,false);
- assert.equal(result.passed,result.total);assert.ok(result.total>=100);
+ assert.equal(result.passed,result.total);assert.equal(result.total,150);
  assert.deepEqual(f.calls,[]);
  assert.ok(!JSON.stringify(result).includes(userStageKey));
  assert.ok(!JSON.stringify(result).includes(adminStageKey));
@@ -65,6 +65,21 @@ test('healthy services and allowlisted UI are insufficient when BOX handlers wer
  assert.equal(result.results.find(x=>x.service==='user_api'&&x.check==='box').outcome,'not_mounted');
  assert.equal(result.results.find(x=>x.service==='user_ui'&&x.check==='box').outcome,'pass');
  assert.equal(result.results.find(x=>x.service==='admin_api'&&x.check==='box_stock').outcome,'not_mounted');
+ assert.deepEqual(f.calls,[]);
+});
+test('referral state can be mounted while registration-code actions and admin referrals are missing',async t=>{
+ const f=await fixture(t,{omitReferrals:true});
+ const r=await collectStageReadiness({...keys,fetchImpl:f.fetchImpl});
+ assert.equal(r.routeChecksPassed,false);
+ assert.equal(r.results.find(x=>x.service==='user_api'&&x.check==='referrals_state').outcome,'pass');
+ for(const check of ['referrals_code','referrals_recheck','referrals_apply']){
+  assert.equal(r.results.find(x=>x.service==='user_api'&&x.check===check).outcome,'not_mounted');
+  assert.equal(r.results.find(x=>x.service==='user_ui'&&x.check===check).outcome,'pass');
+ }
+ for(const check of ['referrals_settings','referrals_applications','referrals_simulations']){
+  assert.equal(r.results.find(x=>x.service==='admin_api'&&x.check===check).outcome,'not_mounted');
+  assert.equal(r.results.find(x=>x.service==='admin_ui'&&x.check===check).outcome,'pass');
+ }
  assert.deepEqual(f.calls,[]);
 });
 test('bad identity stops that service probe and secrets are never included in the report',async()=>{

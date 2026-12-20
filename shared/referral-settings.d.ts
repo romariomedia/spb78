@@ -1,0 +1,11 @@
+export type ReferralSettingKey='bonusDays'|'inviterCapDays'|'qualificationDays'|'windowDays'|'minPortfolio'|'milestoneCount'|'milestoneDays'|'b2cBps'|'b2bBps'|'commissionMonths';
+export type ReferralTerms=Record<ReferralSettingKey,number>&{revision:number};
+export type ReferralSettingsValue=ReferralTerms&{enabled:boolean};
+export type ReferralSettingsDraft={enabled:boolean;revision:number;values:Record<ReferralSettingKey,string>};
+export const REFERRAL_SETTING_BOUNDS:Readonly<Record<ReferralSettingKey,readonly [number,number]>>;
+export function validReferralTerms(v:unknown):v is ReferralTerms;
+export function validReferralSettings(v:unknown):v is ReferralSettingsValue;
+export function formatReferralRate(bps:number):string;
+export function parseReferralRate(value:unknown):number|null;
+export function referralSettingsDraft(settings:ReferralSettingsValue):ReferralSettingsDraft;
+export function parseReferralSettingsDraft(draft:ReferralSettingsDraft):{settings:ReferralSettingsValue|null;errors:Partial<Record<ReferralSettingKey,string>>};

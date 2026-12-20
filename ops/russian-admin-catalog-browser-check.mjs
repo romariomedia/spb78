@@ -14,7 +14,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  let record=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
- const referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
+ let referralWrites=0,referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
   if(u.origin!==origin){await route.abort();return;}
@@ -26,7 +26,10 @@ try{
   else{
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
-   else if(endpoint==='/referrals/settings')data={settings:referralSettings,total:12,qualified:10,years:1,applications:1,payoutsAvailable:false};
+   else if(endpoint==='/referrals/settings'){
+    if(req.method()==='POST'){const v=req.postDataJSON();assert.equal(v.revision,referralSettings.revision);assert.equal(v.b2cBps,2625);assert.equal(v.b2bBps,3005);assert.equal(v.qualificationDays,3);referralSettings={...v,revision:v.revision+1};referralWrites++;}
+    data={settings:referralSettings,total:12,qualified:10,years:1,applications:1,payoutsAvailable:false};
+   }
    else if(endpoint==='/referrals/applications'){const b=req.postDataJSON();data={items:application.status===b.status?[application]:[],nextCursor:null,payoutsAvailable:false};}
    else if(endpoint==='/referrals/review'){const b=req.postDataJSON();assert.equal(b.userId,application.userId);assert.equal(b.revision,1);assert.equal(b.decision,'prechecked');assert.equal(b.reason,'Контрольная предварительная проверка');application={...application,status:'prechecked',revision:2,reviewedAt:new Date().toISOString()};reviewed++;data={userId:application.userId,status:application.status,revision:application.revision,payoutsAvailable:false};}
    else if(endpoint==='/referrals/simulations'&&req.method()==='GET')data={simulation:true,payoutsAvailable:false,items:simulation?[simulation]:[]};
@@ -120,7 +123,20 @@ try{
  await page.setViewportSize({width:360,height:800});await ambassadors.scrollIntoViewIfNeeded();
  assert.ok(await ambassadors.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Ambassador panel overflows narrow screen');
  await page.screenshot({path:join(out,'admin-ambassador-simulation-360.png'),fullPage:true});
+ const editor=page.getByRole('region',{name:'Реферальные настройки'}),rate=editor.getByLabel('Комиссия за Premium пользователей, %',{exact:true}),businessRate=editor.getByLabel('Комиссия за подписки бизнеса, %',{exact:true}),save=editor.getByRole('button',{name:'Сохранить изменения',exact:true});
+ assert.equal(await rate.inputValue(),'25');assert.equal(await businessRate.inputValue(),'30');
+ await rate.fill('');assert.equal(await save.isEnabled(),false);assert.equal(await rate.getAttribute('aria-invalid'),'true');
+ await rate.fill('100,01');assert.equal(await save.isEnabled(),false);
+ await rate.fill('26,25');await businessRate.fill('30.05');await editor.getByLabel('Окно квалификации, дней',{exact:true}).fill('2');assert.equal(await save.isEnabled(),false);assert.equal(referralWrites,0);
+ await editor.getByLabel('Окно квалификации, дней',{exact:true}).fill('14');assert.equal(await save.isEnabled(),true);
+ await editor.getByText('После сохранения',{exact:true}).waitFor();await save.click();await editor.getByText('Настройки сохранены.',{exact:true}).waitFor();
+ assert.equal(referralWrites,1);assert.equal(referralSettings.b2cBps,2625);assert.equal(referralSettings.b2bBps,3005);assert.equal(await rate.inputValue(),'26,25');assert.equal(await businessRate.inputValue(),'30,05');assert.equal(await save.isEnabled(),false);
+ assert.ok(await editor.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Referral editor overflows narrow screen');
+ await editor.getByRole('button',{name:'Обновить',exact:true}).click();await editor.getByText(/Действующие условия · редакция 2/).waitFor();
+ assert.equal(await rate.inputValue(),'26,25');assert.equal(simulation.rateBps,2500);
+ await page.screenshot({path:join(out,'admin-referral-settings-360.png'),fullPage:true});
  assert.deepEqual(errors,[]);
+ console.log('PASS referral settings exact percent, client validation, versioned save and immutable synthetic case on narrow admin UI');
  console.log('PASS ambassador preliminary review and non-payable simulation/refund on narrow admin UI');
  console.log('PASS admin catalogue draft, required publication fields, gallery upload and preview, published price/rating, archive, restore');
 }catch(e){console.error('Admin catalogue browser check failed:',e);throw e;}finally{await browser.close();}
