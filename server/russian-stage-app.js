@@ -1,5 +1,6 @@
 import express from 'express';
 import {timingSafeEqual,createHash} from 'node:crypto';
+import {createProductionAccountPolicy} from './russian-production-policy.js';
 import {resolveRussianIdentity} from './russian-auth.js';
 import {RUSSIAN_MEDIA_LIMITS} from './russian-media.js';
 import {IMAGE_MAX_BYTES} from './russian-images.js';
@@ -12,19 +13,19 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|STORY_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+|REFERRAL_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|STORY_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+|PRODUCTION_[A-Z_]+|REFERRAL_[A-Z_]+)$/;
 
-/** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
- * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals,stageKey,allowedEmail,now=Date.now}={}){
- if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
+/** Existing private stage; deliberately never accepts production mode or keys. */
+export function createRussianStageApp(options={}){
+ if(!options.pool||!options.auth||!options.registration||options.productionCandidate!==undefined||options.productionKey!==undefined)throw Error('STAGE_CONFIG_REQUIRED');
+ const {stageKey,allowedEmail,now=Date.now}=options;
+ if(typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
- const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
  // Stage-only global budget; protect credentials separately. Never reuse this single-operator limiter in production.
  let windowStart=now(),attempts=0,credentialAttempts=0;
  const credentialPaths=new Set(['/auth/login','/auth/register','/auth/confirm']);
- app.use((req,res,next)=>{
+ const guard=(req,res,next)=>{
   res.set({'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
   const supplied=Buffer.from(req.get('x-sb78-stage-key')||'','utf8');
   if(supplied.length!==key.length||!timingSafeEqual(supplied,key))return res.status(404).json({error:'NOT_FOUND'});
@@ -32,10 +33,25 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   if(now()-windowStart>=60000){windowStart=now();attempts=0;credentialAttempts=0;}
   if(++attempts>120||(req.method==='POST'&&credentialPaths.has(req.path)&&++credentialAttempts>12)){res.set('Retry-After',String(Math.max(1,Math.ceil((60000-(now()-windowStart))/1000))));return res.status(429).json({error:'STAGE_RATE_LIMITED'});}
   next();
- });
- const allowEmail=email=>{if(normalizeEmail(email)!==mailbox)throw stageError('STAGE_EMAIL_NOT_ALLOWED',403);};
- const verify=async token=>{const identity=await auth.verifyUserToken(token);allowEmail(identity.email);return identity;};
- const account=async token=>resolveRussianIdentity(pool,await verify(token));
+ };
+ const allowEmail=email=>{if(normalizeEmail(email)!==mailbox)throw stageError('STAGE_EMAIL_NOT_ALLOWED',403);return normalizeEmail(email);};
+
+ return createRussianAccountApp(options,{production:false,guard,allowEmail,credential:()=>{},health:{status:'ok',stage:'russian-auth',production:false}});
+}
+/** Build a guarded production candidate, not an executable public service.
+ * Test payment handlers and stage keys are explicitly incompatible. */
+export function createRussianProductionApi(options={}){
+ if(options.productionCandidate!==true||!options.pool||!options.auth||!options.registration||options.stageKey!==undefined||options.allowedEmail!==undefined||options.payments!==undefined||options.businessPayments!==undefined)throw Error('PRODUCTION_CANDIDATE_CONFIG_REQUIRED');
+ return createRussianAccountApp(options,createProductionAccountPolicy({productionKey:options.productionKey,now:options.now}));
+}
+function createRussianAccountApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals},policy){
+ const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
+ app.use(policy.guard);
+ const allowEmail=policy.allowEmail;
+ const verify=async token=>{const identity=await auth.verifyUserToken(token);allowEmail(identity.email);if(policy.production){if(identity.provider!=='supabase'||typeof identity.providerUserId!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(identity.providerUserId))throw stageError('LOCAL_AUTH_INVALID_IDENTITY',401);policy.verified(identity);}return identity;};
+ const resolveAccount=identity=>resolveRussianIdentity(pool,identity,{requireUnsuspended:policy.production});
+ const account=async token=>resolveAccount(await verify(token));
+ const verifyCreatedAccount=async(identity,result)=>{if(policy.production&&(await resolveAccount(identity)).uid!==result.uid)throw stageError('LOCAL_AUTH_INVALID_IDENTITY',401);};
  if(runs){
   // Authenticate before accepting the larger GPS payload; all other JSON routes retain 16 KiB.
   app.post('/run/personal',async(req,res,next)=>{res.locals.runUid=(await account(tokenFrom(req))).uid;next();},express.json({limit:'2mb',strict:true,inflate:false}),async(req,res)=>res.json(await runs.action(res.locals.runUid,req.body)));
@@ -122,30 +138,33 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  app.get('/health',async(req,res)=>{
   await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
   await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
-  res.json({status:'ok',stage:'russian-auth',production:false});
+  res.json(policy.health);
  });
  app.post('/auth/register',async(req,res)=>{
-  allowEmail(req.body?.email);
+  const email=allowEmail(req.body?.email);policy.credential(req,email);
   res.status(202).json(await registration.begin(req.body));
  });
  app.post('/auth/confirm',async(req,res)=>{
-  const {email,otp,tokenHash,intentId}=req.body||{};allowEmail(email);
+  const {email,otp,tokenHash,intentId}=req.body||{};const normalized=allowEmail(email);policy.credential(req,normalized);
+  if(policy.production&&(Object.hasOwn(req.body||{},'tokenHash')||typeof otp!=='string'||!/^\d{6,10}$/.test(otp)))throw stageError('PRODUCTION_OTP_ONLY',400);
   if((typeof otp==='string')===(typeof tokenHash==='string'))throw stageError('STAGE_CONFIRMATION_REQUIRED',400);
   await registration.checkPendingIntent({intentId,email});
   // TokenHash is an operator-only bridge for the default self-hosted template.
   // The actual production UX will use an OTP template, not a public gateway.
   const session=typeof otp==='string'?await auth.verifyEmailOtp(email,otp):await auth.verifyEmailTokenHash(tokenHash);
-  await verify(session.accessToken);
+  const verified=await verify(session.accessToken);if(policy.production&&normalizeEmail(verified.email)!==normalized)throw stageError('LOCAL_AUTH_INVALID_IDENTITY',401);
   const result=await registration.complete({intentId,accessToken:session.accessToken});
+  await verifyCreatedAccount(verified,result);
   res.json({...session,uid:result.uid});
  });
  app.post('/auth/login',async(req,res)=>{
-  const {email,password,intentId}=req.body||{};allowEmail(email);
+  const {email,password,intentId}=req.body||{};const normalized=allowEmail(email);policy.credential(req,normalized);
   const session=await auth.signIn(email,password);
-  const identity=await verify(session.accessToken);
+  const identity=await verify(session.accessToken);if(policy.production&&normalizeEmail(identity.email)!==normalized)throw stageError('LOCAL_AUTH_INVALID_IDENTITY',401);
   // A confirmation succeeded but profile creation may have been interrupted.
   // An explicit intent is necessary to recover; no linking by email alone.
-  const result=intentId?await registration.complete({intentId,accessToken:session.accessToken}):await resolveRussianIdentity(pool,identity);
+  const result=intentId?await registration.complete({intentId,accessToken:session.accessToken}):await resolveAccount(identity);
+  if(intentId)await verifyCreatedAccount(identity,result);
   res.json({...session,uid:result.uid});
  });
  app.post('/auth/refresh',async(req,res)=>{
@@ -282,7 +301,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.post('/images/profile',async(req,res)=>{const uid=await owner(req),result=await images.setProfile(uid,req.body);await afterReferral(uid);res.json(result);});
   app.get('/images/read/:id',async(req,res)=>{const file=await images.read(await owner(req),req.params.id);res.type(file.mimeType).send(file.bytes);});
  }
- if(media){
+ if(media&&!policy.production){
   // Private, operator-only test path. Never expose through nginx or PM2.
   const binary=express.raw({type:'*/*',limit:RUSSIAN_MEDIA_LIMITS.video});
   const owner=async req=>(await account(tokenFrom(req))).uid;
@@ -301,6 +320,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   if(res.headersSent)return next(error);
   if(error?.type==='entity.too.large')return res.status(413).json({error:req.path==='/run/personal'?'RUN_BODY_LIMIT':'MEDIA_TOO_LARGE'});
   if(error?.type==='entity.parse.failed')return res.status(400).json({error:'STAGE_INVALID_JSON'});
+  if(error?.code==='PRODUCTION_RATE_LIMITED'&&Number.isSafeInteger(error.retryAfter))res.set('Retry-After',String(error.retryAfter));
   const known=allowedErrors.test(error?.code||'')&&[400,401,403,404,409,410,413,415,422,428,429,503].includes(error.status);
   res.status(known?error.status:503).json({error:known?error.code:'STAGE_UNAVAILABLE'});
  });

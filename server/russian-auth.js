@@ -132,12 +132,12 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
 /** Only an explicit server-created mapping can establish a SportBuddy ID.
  * In particular, an email match must never link an existing Firebase identity.
  */
-export async function resolveRussianIdentity(db,identity){
+export async function resolveRussianIdentity(db,identity,{requireUnsuspended=false}={}){
  if(identity?.provider!=='supabase'||!uuid.test(identity?.providerUserId||''))throw failure('LOCAL_AUTH_INVALID_IDENTITY',401);
  const result=await db.query(
   `SELECT u.id, u.status FROM sb78.user_identities i
    JOIN sb78.users u ON u.id=i.user_id
-   WHERE i.provider=$1 AND i.provider_user_id=$2 LIMIT 2`,
+   WHERE i.provider=$1 AND i.provider_user_id=$2${requireUnsuspended?" AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb":""} LIMIT 2`,
   ['supabase',identity.providerUserId]);
  if(result.rows.length!==1||result.rows[0].status!=='active')throw failure('LOCAL_AUTH_ACCOUNT_NOT_LINKED',403);
  return {uid:result.rows[0].id};
