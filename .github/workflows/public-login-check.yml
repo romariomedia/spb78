@@ -1,0 +1,35 @@
+name: Public client login smoke
+on:
+  push:
+    branches: [migration/russian-supabase-1]
+    paths:
+      - 'src/**'
+      - 'shared/**'
+      - 'stage-ui/**'
+      - 'vite.russian-stage.config.ts'
+      - 'ops/public-login-check.mjs'
+      - '.github/workflows/public-login-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-login:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run build:migrated
+      - name: Install isolated browser test dependency
+        run: |
+          npm install --prefix "$RUNNER_TEMP/sb78-browser" --no-save --ignore-scripts --no-audit playwright@1.56.1
+          "$RUNNER_TEMP/sb78-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - run: node ops/public-login-check.mjs
+        env:
+          SB78_PLAYWRIGHT_DIR: ${{ runner.temp }}/sb78-browser
