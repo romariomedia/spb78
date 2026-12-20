@@ -20,7 +20,7 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
  const [mapLoading,setMapLoading]=useState(false);
  const [mapError,setMapError]=useState(false);
  const searchActive=normalizeCityQuery(query).length>=2;
- const available=CITY_CATEGORIES.filter(c=>(!enabledCategories||enabledCategories.includes(c.id))&&isCityCategoryAvailable(c.id,leisureEnabled)&&(city==='spb'||['places','trainers','events'].includes(c.id)||authoritative&&['leisure','rinks'].includes(c.id)));
+ const available=CITY_CATEGORIES.filter(c=>(!enabledCategories||enabledCategories.includes(c.id))&&isCityCategoryAvailable(c.id,leisureEnabled)&&(city==='spb'||['places','trainers','events'].includes(c.id)||authoritative&&['leisure','rinks','recovery'].includes(c.id)));
  useEffect(()=>{setIndex(null);setFilter('all');},[leisureEnabled,city]);
  useEffect(()=>{if(!searchActive)setFilter('all');},[searchActive]);
  useEffect(()=>{

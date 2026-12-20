@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 // Discovery only: the catalogue is authoritative; never send imported history.
 const eligible=`SELECT u.id AS user_id,u.raw_profile,c.starts_at
  FROM sb78.city_public_catalog c JOIN sb78.users u ON u.raw_profile->>'cityId'=c.city
- WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND c.published AND NOT c.archived
+ WHERE c.kind='event' AND c.id=$1 AND c.published AND NOT c.archived
  AND c.starts_at>$2::timestamptz AND c.starts_at<=$2::timestamptz+interval '30 days'
  AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
  AND jsonb_typeof(u.raw_profile->'sports')='array'

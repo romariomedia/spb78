@@ -58,7 +58,7 @@ function reportRow(v:unknown):ReportRow{
  const source=r.source??'direct';if(source!=='direct'&&source!=='city'&&source!=='training'&&source!=='meeting')throw invalid();
  return {id:hex64(r.id),source,reporterId:r.reporterId===null?null:id(r.reporterId,128),targetUserId:r.targetUserId===null?null:id(r.targetUserId,128),reason,status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),createdAt:date(r.createdAt),updatedAt:date(r.updatedAt)};
 }
-export type AdminCityEvent={id:string;revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
+export type AdminCityEvent={id:string;city:'spb'|'khb';revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
 export type AdminCityEventOperation='save'|'publish'|'content'|'reschedule'|'cancel';
 export type AdminPlaceType='venue'|'massage'|'destination'|'rink';
 export type AdminPlaceCity='spb'|'khb';
@@ -116,7 +116,7 @@ function parseFinanceCost(v:unknown){
 export class RussianAdminError extends Error{
  constructor(readonly status:number,readonly code:string){super(code==='ADMIN_REPORT_RESPONSE_PENDING'?'Дождитесь объяснения второй стороны или истечения 24 часов с момента жалобы.':status===401?'Сессия администратора завершена.':status===409?'Данные изменились или операция недоступна.':status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить операцию администратора.');}
 }
-function adminCityEvent(v:unknown):AdminCityEvent{const r=obj(v),card=obj(r.card),eventId=id(r.id),published=bool(r.published),archived=bool(r.archived);if(card.id!==eventId||card.kind!=='event'||published&&archived)throw invalid();return {id:eventId,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),published,archived,card};}
+function adminCityEvent(v:unknown):AdminCityEvent{const r=obj(v),card=obj(r.card),eventId=id(r.id),published=bool(r.published),archived=bool(r.archived);const city=r.city??'spb';if(city!=='spb'&&city!=='khb'||card.id!==eventId||card.kind!=='event'||published&&archived)throw invalid();return {id:eventId,city,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),published,archived,card};}
 function premiumPrices(v:unknown){const r=obj(v);return {monthlyRub:integer(r.monthlyRub,1,100000),yearlyRub:integer(r.yearlyRub,1,100000),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER)};}
 function businessConfig(v:unknown){
  const r=obj(v);if(!Array.isArray(r.plans)||r.plans.length!==3)throw invalid();
@@ -401,14 +401,14 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const nextCursor=r.nextCursor===null?null:id(r.nextCursor);if(nextCursor&&nextCursor===after||new Set(items.map(x=>x.id)).size!==items.length)throw invalid();
    return {items,nextCursor};
   },
-  async cityEvents(input:{status:'all'|'draft'|'published'|'archived';after:string|null},signal?:AbortSignal){
+  async cityEvents(input:{city?:'spb'|'khb';status:'all'|'draft'|'published'|'archived';after:string|null},signal?:AbortSignal){
    const r=await admin('/events/list',input,signal);if(!Array.isArray(r.items)||r.items.length>30)throw invalid();
    const items=r.items.map(adminCityEvent),nextCursor=r.nextCursor===null?null:id(r.nextCursor);
-   if(new Set(items.map(x=>x.id)).size!==items.length||nextCursor&&nextCursor!==items.at(-1)?.id)throw invalid();return {items,nextCursor};
+   if(items.some(x=>x.city!==(input.city??'spb'))||new Set(items.map(x=>x.id)).size!==items.length||nextCursor&&nextCursor!==items.at(-1)?.id)throw invalid();return {items,nextCursor};
   },
-  async mutateCityEvent(input:{id:string;revision:number;operation:AdminCityEventOperation;card?:Record<string,unknown>;notify?:boolean;officialSourceUrl?:string;checkedAt?:string},signal?:AbortSignal){
+  async mutateCityEvent(input:{city?:'spb'|'khb';id:string;revision:number;operation:AdminCityEventOperation;card?:Record<string,unknown>;notify?:boolean;officialSourceUrl?:string;checkedAt?:string},signal?:AbortSignal){
    const next=adminCityEvent(await admin('/events/mutate',{...input,id:id(input.id),revision:integer(input.revision,0,Number.MAX_SAFE_INTEGER)},signal));
-   if(next.id!==input.id||next.revision!==input.revision+1||next.published!==(input.operation==='publish'||input.operation==='reschedule'||input.operation==='content')||next.archived!==(input.operation==='cancel'))throw invalid();return next;
+   if(next.city!==(input.city??'spb')||next.id!==input.id||next.revision!==input.revision+1||next.published!==(input.operation==='publish'||input.operation==='reschedule'||input.operation==='content')||next.archived!==(input.operation==='cancel'))throw invalid();return next;
   },
   async places(input:{subjectType:AdminPlaceType;city:AdminPlaceCity;status:AdminPlaceStatus;search:string;after:string|null},signal?:AbortSignal){
    const r=await admin('/places/list',{...input,limit:20},signal);

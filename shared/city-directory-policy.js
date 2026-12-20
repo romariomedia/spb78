@@ -1,3 +1,4 @@
+import {CITIES} from './cities.js';
 import {validVenueCoordinates} from './venue-location.js';
 import {newEventPoster} from './new-event-poster.js';
 import {catalogPhotos} from './catalog-photos.js';
@@ -7,14 +8,14 @@ const text=(v,max,required=false)=>{if(v==null&&!required)return '';if(typeof v!
 const url=(v,required=false)=>{const s=text(v,1800,required);if(!s)return '';try{const u=new URL(s);if(u.protocol==='https:'&&!u.username&&!u.password)return u.href;}catch{}throw invalid();};
 const idOk=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(v);
 const localPhoto=v=>{const s=text(v,1800);if(!s)return '';if(newEventPoster(s))return s;if(/^\/leisure\/[a-z0-9-]+\.(webp|svg|jpg|png)$/.test(s)||/^\/event-(posters|covers)\/[a-z0-9/_-]+\.(webp|jpg|png)$/.test(s))return s;return url(s);};
-export function normalizeCityDirectoryCard(kind,v,{draft=false}={}){
+export function normalizeCityDirectoryCard(kind,v,{draft=false,city='spb'}={}){
  if(!CITY_DIRECTORY_KINDS.includes(kind)||!v||typeof v!=='object'||Array.isArray(v)||!idOk(v.id))throw invalid();
  const id=v.id,coordinates=validVenueCoordinates(v.coordinates)?{lat:v.coordinates.lat,lng:v.coordinates.lng}:undefined;
  if(kind==='event'){
   if(!['Хоккей','Футбол','Баскетбол','Волейбол','Медиафутбол','Медиабаскетбол'].includes(v.sport)||v.category!=='spectator'||v.audienceMode!=='spectator')throw invalid();
   const startsAt=v.startsAt;if(!Number.isSafeInteger(startsAt)||startsAt<=0||startsAt>4102444800000)throw invalid();
   const dateKey=text(v.dateKey,10,true),time=text(v.time,5,true);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||Date.parse(dateKey+'T'+time+':00+03:00')!==startsAt)throw invalid();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||!Object.hasOwn(CITIES,city)||Date.parse(dateKey+'T'+time+':00'+CITIES[city].offset)!==startsAt)throw invalid();
   const source=url(v.officialSourceUrl,true),media=v.isMediaLeague===true;
   // Ticket links require a positive editorial confirmation; media leagues use organizer only.
   const ticketUrl=!media&&v.ticketVerified===true?url(v.ticketUrl,true):'';

@@ -32,6 +32,8 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false;
+  const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
+  const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
   let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0;
   const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
   const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
@@ -150,7 +152,7 @@ try{
     case '/city/meetings/list':data={meetings:[],canAttend:false};break;
     case '/business/event':data={ok:true};break;
     case '/places/list':data={authoritative:true,items:curatedEnabled&&body().subjectType==='venue'?curated.venues.filter(x=>x.city===body().city).map(x=>({...x.card,id:x.id,isPromoted:false})):body().city==='spb'&&body().subjectType==='venue'?[{id:'test_venue',name:'Тестовый стадион',address:'Тестовый адрес',sports:['Футбол'],isPublished:true,isPromoted:false,status:'curated',coordinates:{lat:59.94,lng:30.31}}]:[],nextCursor:null};break;
-    case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:curatedEnabled?curated.directory.filter(x=>x.city===input.city&&x.kind===input.kind).map(x=>normalizeCityDirectoryCard(x.kind,x.card)):[],nextCursor:null};break;}
+    case '/city/catalog':{const input=body();matchCatalogLoads.push(input.kind);data={authoritative:true,kind:input.kind,city:input.city,items:curatedEnabled?[...curated.directory,...(input.city==='khb'&&input.kind==='event'?[{city:'khb',kind:'event',card:khbEvent}]:[])].filter(x=>x.city===input.city&&x.kind===input.kind&&(!input.eventId||x.card.id===input.eventId)).map(x=>normalizeCityDirectoryCard(x.kind,x.card,{city:x.city})):[],nextCursor:null};break;}
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':data={videoEnabled:true,stories:Array.from({length:5},(_,i)=>({id:String(i+1).repeat(64),authorId:'12345678-1234-1234-1234-1234567890'+String(31+i),authorName:['Александр Александрович','Мария','Иван','Софья','Дмитрий'][i],avatarAssetId:null,mediaAssetId:asset,mediaType:'image',caption:'',createdAt:Date.now()-60000,expiresAt:Date.now()-60000+86400000})).map(x=>({...x,expiresAt:x.createdAt+86400000}))};break;
     default:unknown.push(path);await route.fulfill({status:404,json:{error:'NOT_FOUND'}});return;
@@ -886,6 +888,17 @@ try{
    await check('city-map-khb');
    await page.getByRole('button',{name:'Каталог',exact:true}).click();
    assert.deepEqual(errors,[],'Map filter, tile failure, route exit and city switch must not cause browser errors');
+   await page.locator('.sb-city-banner[data-category=recovery]').click();
+   await page.getByText('Нет объявлений по вашему запросу.',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Назад в город'}).click();
+   await page.locator('.sb-city-banner[data-category=events]').click();
+   await page.getByText('Тестовая афиша Хабаровска',{exact:true}).first().waitFor();
+   await page.getByText(/19:00 ХБК/).first().waitFor();
+   await page.getByRole('button',{name:'Подробнее / Иду'}).first().click();
+   await page.getByText('О событии',{exact:true}).waitFor();
+   await check('khb-event-local-time');
+   await page.getByRole('button',{name:'К каталогу'}).click();
+   await page.getByRole('button',{name:'Назад в город'}).click();
    await page.locator('.sb-city-banner[data-category=places]').click();
    await places.getByText('Футбольный манеж «Искра»',{exact:true}).first().click();
    await places.getByText('Иллюстрация SB78',{exact:true}).waitFor();

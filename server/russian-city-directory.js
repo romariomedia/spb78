@@ -14,8 +14,8 @@ export function createRussianCityDirectory({pool,now=Date.now}={}){
   if(!CITY_DIRECTORY_KINDS.includes(kind)||!cities.includes(city)||!Number.isInteger(limit)||limit<1||limit>100||cursor!==null&&!idOk(cursor))throw fail('CITY_DIRECTORY_INVALID');
   const at=now();
   if(eventId!==undefined){
-   if(kind!=='event'||city!=='spb'||cursor!==null||!idOk(eventId))throw fail('CITY_DIRECTORY_INVALID');
-   const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city='spb' AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND ((c.card->>'eventStatus'='cancelled' AND m.status='cancelled') OR (c.card->>'eventStatus'='completed' AND m.starts_at+interval '6 hours'<=$2)))))))`,[eventId,new Date(at),new Date(at+30*86400000),uid]);
+   if(kind!=='event'||cursor!==null||!idOk(eventId))throw fail('CITY_DIRECTORY_INVALID');
+   const {rows}=await pool.query(`SELECT c.id,c.card,c.archived FROM sb78.city_public_catalog c WHERE c.kind='event' AND c.id=$1 AND c.city=$5 AND ((c.published AND NOT c.archived AND c.starts_at>$2 AND c.starts_at<=$3) OR (EXISTS(SELECT 1 FROM sb78.city_meetings m JOIN sb78.city_meeting_members x ON x.meeting_id=m.id AND x.user_id=$4 AND x.joined WHERE m.kind='event' AND m.catalog_id=c.id AND ((c.published AND NOT c.archived) OR (c.archived AND ((c.card->>'eventStatus'='cancelled' AND m.status='cancelled') OR (c.card->>'eventStatus'='completed' AND m.starts_at+interval '6 hours'<=$2)))))))`,[eventId,new Date(at),new Date(at+30*86400000),uid,city]);
    return {kind,city,authoritative:true,items:rows.map(r=>({...r.card,id:r.id,eventStatus:r.archived?r.card.eventStatus:'published'})),nextCursor:null};
   }
   // Keep the existing opaque ID cursor and public order, but expose a
@@ -31,8 +31,8 @@ export async function seedRussianCityDirectory(pool,entries,{apply=false,now=Dat
  if(!Array.isArray(entries)||entries.length>2000)throw fail('CITY_DIRECTORY_INVALID');
  const ids=new Set(),validated=entries.map(e=>{
   const {kind,city,card}=e;
-  if(!cities.includes(city)||kind==='event'&&city!=='spb'||kind!=='event'&&((city==='khb')!==(card?.region==='khb')))throw fail('CITY_DIRECTORY_INVALID');
-  const clean=normalizeCityDirectoryCard(kind,card),key=kind+':'+clean.id;
+  if(!cities.includes(city)||kind!=='event'&&((city==='khb')!==(card?.region==='khb')))throw fail('CITY_DIRECTORY_INVALID');
+  const clean=normalizeCityDirectoryCard(kind,card,{city}),key=kind+':'+clean.id;
   if(kind==='event'&&clean.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
   if(ids.has(key))throw fail('CITY_DIRECTORY_INVALID');ids.add(key);
   return {kind,city,card:clean,published:card.isPublished!==false&&card.status!=='draft'&&card.status!=='cancelled'&&card.status!=='archived'&&(kind!=='event'||card.status==='published')};
@@ -74,14 +74,14 @@ export async function patchRussianLeisureContent(pool,input,{apply=false}={}){
 // Operator-only reviewed event changes. Catalogue lock precedes meeting lock,
 // matching attendee/chat operations. No delete, no recreation of fan groups.
 export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now(),adminEmail=null}={}){
- const {id,revision,operation,card,officialSourceUrl,checkedAt}=input??{};
- if(!idOk(id)||!Number.isSafeInteger(revision)||revision<1||!['reschedule','cancel'].includes(operation)||Object.keys(input??{}).some(k=>!['id','revision','operation','card','officialSourceUrl','checkedAt'].includes(k)))throw fail('CITY_DIRECTORY_INVALID');
+ const {id,revision,operation,card,officialSourceUrl,checkedAt,city}=input??{};
+ if(!idOk(id)||!Number.isSafeInteger(revision)||revision<1||!['reschedule','cancel'].includes(operation)||Object.keys(input??{}).some(k=>!['id','revision','operation','card','officialSourceUrl','checkedAt','city'].includes(k)))throw fail('CITY_DIRECTORY_INVALID');
  if(typeof officialSourceUrl!=='string'||officialSourceUrl.length>1800||typeof checkedAt!=='string'||!checkedAt.trim()||checkedAt.length>40)throw fail('CITY_DIRECTORY_INVALID');
  let source;try{const u=new URL(officialSourceUrl);if(u.protocol!=='https:'||u.username||u.password)throw Error('Invalid source');source=u.href;}catch{throw fail('CITY_DIRECTORY_INVALID');}
  const db=await pool.connect();try{
   await db.query('BEGIN');
-  const {rows:[old]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind='event' AND city='spb' AND id=$1 FOR UPDATE",[id]);
-  if(!old)throw fail('CITY_DIRECTORY_NOT_FOUND',404);
+  const {rows:[old]}=await db.query("SELECT * FROM sb78.city_public_catalog WHERE kind='event' AND id=$1 FOR UPDATE",[id]);
+  if(!old||city!==undefined&&city!==old.city)throw fail('CITY_DIRECTORY_NOT_FOUND',404);
   if(old.revision!==revision)throw fail('CITY_DIRECTORY_STALE',409);
   if(!old.published||old.archived||Date.parse(old.starts_at)<=now)throw fail('CITY_DIRECTORY_CLOSED',409);
   const cancel=operation==='cancel';
@@ -89,7 +89,7 @@ export async function patchRussianCityEvent(pool,input,{apply=false,now=Date.now
   if(cancel&&card!==undefined)throw fail('CITY_DIRECTORY_INVALID');
   if(!cancel){
    if(!card||card.id!==id||card.status!=='published'||card.coverUrl&&!newEventPoster(card.coverUrl))throw fail('CITY_DIRECTORY_INVALID');
-   next=normalizeCityDirectoryCard('event',{...card,officialSourceUrl:source,checkedAt});
+   next=normalizeCityDirectoryCard('event',{...card,officialSourceUrl:source,checkedAt},{city:old.city});
    if(adminEmail)await assertAdminEventPoster(db,next.photo,old.card.photo);
    else if(next.photo.startsWith('/catalog-photos/asset-'))throw fail('CITY_DIRECTORY_INVALID');
    if(next.startsAt<=now||next.sport!==old.card.sport||next.league!==old.card.league||next.title!==old.card.title||next.isMediaLeague!==old.card.isMediaLeague)throw fail('CITY_DIRECTORY_INVALID');

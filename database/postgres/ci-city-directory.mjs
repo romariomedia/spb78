@@ -12,7 +12,7 @@ import {seedRussianCityDirectory,createRussianCityDirectory,patchRussianLeisureC
 import {LEISURE_CATALOG} from '../../shared/leisure-destinations.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),uid=randomUUID(),suffix=randomUUID(),now=Date.parse('2026-12-15T00:00:00Z'),id='fixture-'+suffix,expired='expired-'+suffix,fresh='fresh-'+suffix,hidden='hidden-'+suffix;
-const adminEventId='admin-event-'+suffix;
+const adminEventId='admin-event-'+suffix,khbEventId='khb-event-'+suffix;
 const other=randomUUID(),optout=randomUUID(),pushId='push-fixture-'+suffix,mutedId='muted-fixture-'+suffix;
 const event=(id,date)=>({id,title:'Synthetic event',description:'Fixture only',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Fixture',address:'Fixture address',officialSourceUrl:'https://example.test/fixture',ticketUrl:'https://example.test/tickets',ticketVerified:true,dateKey:date,time:'19:00',startsAt:Date.parse(date+'T19:00:00+03:00'),status:'published'});
 const entries=[{kind:'rink',city:'spb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id}},{kind:'event',city:'spb',card:event(expired,'2026-12-13')},{kind:'event',city:'spb',card:event(fresh,'2026-12-20')},{kind:'event',city:'spb',card:{...event(hidden,'2026-12-21'),status:'draft'}}];
@@ -111,6 +111,31 @@ try{
  await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=$1",[id]);
  await seedRussianCityDirectory(pool,entries,{now,apply:true});assert.ok(!(await service.list(uid,{kind:'rink',city:'spb'})).items.some(x=>x.id===id));
  assert.equal((await service.list(uid,{kind:'event',city:'khb'})).items.length,0);
+ // City-specific administration, local time, public visibility, recommendations and fan groups.
+ const khbCard={...event(khbEventId,'2026-12-26'),startsAt:Date.parse('2026-12-26T19:00:00+10:00'),checkedAt:'2026-12-15',coverUrl:replacement.path};
+ await assert.rejects(eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:0,operation:'save',card:{...khbCard,startsAt:Date.parse('2026-12-26T19:00:00+03:00')}}),{code:'ADMIN_INVALID_INPUT'});
+ await pool.query("UPDATE sb78.users SET raw_profile=$2::jsonb WHERE id=$1",[other,JSON.stringify({cityId:'khb',sports:['Хоккей'],notificationSettings:{events:true}})]);
+ const khbDraft=await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:0,operation:'save',card:khbCard});
+ assert.equal(khbDraft.city,'khb');assert.equal(khbDraft.published,false);
+ assert.ok((await eventAdmin.list('fixture',{city:'khb'})).items.some(x=>x.id===khbEventId));
+ assert.ok(!(await eventAdmin.list('fixture',{city:'spb'})).items.some(x=>x.id===khbEventId));
+ await assert.rejects(eventAdmin.mutate('fixture',{city:'spb',id:khbEventId,revision:1,operation:'publish',notify:false}),{code:'ADMIN_EVENT_CLOSED'});
+ await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:1,operation:'publish',notify:true});
+ assert.equal((await service.list(other,{kind:'event',city:'khb',eventId:khbEventId})).items[0].startsAt,khbCard.startsAt);
+ assert.equal((await service.list(other,{kind:'event',city:'spb',eventId:khbEventId})).items.length,0);
+ assert.ok((await service.list(other,{kind:'event',city:'khb'})).items.some(x=>x.id===khbEventId));
+ const khbNotifications=await pool.query('SELECT recipient_user_id FROM sb78.push_outbox WHERE event_catalog_id=$1 AND kind=\'event_new\'',[khbEventId]);
+ assert.deepEqual(khbNotifications.rows.map(x=>x.recipient_user_id),[other]);
+ const {meeting:khbFan}=await meetings.attend(other,{catalogId:khbEventId,joined:true});
+ await meetings.send(other,{meetingId:khbFan.id,requestId:randomUUID(),text:'Khabarovsk fixture'});
+ assert.equal((await meetings.inbox(other)).meetings.find(x=>x.id===khbFan.id).city,'khb');
+ const khbMoved={...khbCard,dateKey:'2026-12-27',startsAt:Date.parse('2026-12-27T19:00:00+10:00')};
+ await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:2,operation:'reschedule',card:khbMoved,officialSourceUrl:khbCard.officialSourceUrl,checkedAt:khbCard.checkedAt});
+ assert.equal((await meetings.list(other,{kind:'event',catalogId:khbEventId})).meetings[0].startsAt,khbMoved.startsAt);
+ await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:3,operation:'cancel',officialSourceUrl:khbCard.officialSourceUrl,checkedAt:khbCard.checkedAt});
+ assert.equal((await meetings.archive(other)).meetings.find(x=>x.id===khbFan.id).city,'khb');
+ assert.equal((await meetings.history(other,{meetingId:khbFan.id})).messages[0].text,'Khabarovsk fixture');
+ assert.equal((await service.list(uid,{kind:'event',city:'khb',eventId:khbEventId})).items.length,0);
  await assert.rejects(seedRussianCityDirectory(pool,[{kind:'event',city:'spb',card:{...event('bad','2026-12-20'),officialSourceUrl:'javascript:alert(1)'}}],{now}));
  const newKhab={kind:'rink',city:'khb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id:'khb-'+suffix,region:'khb',rating:4.8,reviews:100,ratingSource:'https://example.test/rating',priceText:'500 ₽',priceSource:'https://example.test/price'}};
  assert.equal((await seedRussianCityDirectory(pool,[newKhab])).wouldCreate,1);
@@ -153,6 +178,6 @@ try{
  console.log('City directory dry run, replay, archive protection, event cutoff and access passed');
 }finally{
  // CI cleanup using supported runtime UPDATE; catalogue intentionally denies DELETE.
- await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId,'khb-'+suffix,'editorial-khb-'+suffix,'editorial-spb-'+suffix]]).catch(()=>{});
+ await pool.query("UPDATE sb78.city_public_catalog SET published=false,archived=true WHERE id=ANY($1::varchar[])",[[id,expired,fresh,hidden,pushId,mutedId,adminEventId,khbEventId,'khb-'+suffix,'editorial-khb-'+suffix,'editorial-spb-'+suffix]]).catch(()=>{});
  for(const u of [uid,other,optout])await pool.query('DELETE FROM sb78.users WHERE id=$1',[u]).catch(()=>{});await pool.end();
 }
