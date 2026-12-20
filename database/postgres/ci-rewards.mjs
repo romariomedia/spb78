@@ -423,6 +423,7 @@ try{
  clock+=day;
  await credit(gap,clock);
  assert.equal((await rewards.state(gap)).totalWorkouts,1);
+ {
  // Registration -> confirmed training -> all three prizes, with no paid order.
  const start=clock,mail='welcome-'+randomUUID();
  async function register(email){
@@ -464,5 +465,6 @@ try{
  assert.equal((await rewards.state(renewal)).totalWorkouts,1);
  await admin.setEnabled('fixture',{enabled:false});
  console.log('Welcome BOX: all three tiers, aliases, replay, expiry, gifts and uninterrupted renewal passed');
+ }
  console.log('Rewards launch, expiry, private review history, stale stock exclusion, renewal, ownership, cohort privacy and confirmed benefit integration passed');
 }finally{await pool.end();}
