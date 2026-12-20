@@ -83,7 +83,7 @@ try{
      data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
     }
     case '/premium/state':data=premiumState;break;
-    case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
+    case '/rewards/state':data={claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
      assert.ok(['received','reported'].includes(input.action));if(input.action==='reported')assert.equal(input.reason,'terms_mismatch');
@@ -302,6 +302,14 @@ try{
    await page.locator('.stage-ascent-map').screenshot({path:join(out,width+'-profile-ascent-map.png')});
    await page.getByRole('button',{name:'Все 30 уровней',exact:true}).click();
    assert.equal(await page.locator('.stage-ascent-road-level').count(),30);
+   await page.locator('.stage-ascent-road-level').filter({has:page.getByText('Уровень 6',{exact:true})}).click();
+   const goal=page.getByRole('dialog',{name:'Любитель · Уровень 6'});
+   await goal.getByText(/Осталось 3 мед/).waitFor();
+   await goal.getByRole('button',{name:'Закрыть'}).click();
+   await page.getByRole('button',{name:'Вершина, уровень 30'}).click();
+   await page.getByText('Медалей за вход для уровня · 203').waitFor();
+   await check('profile-level-goal');
+   await page.getByRole('dialog').getByRole('button',{name:'Закрыть'}).click();
    await check('profile-ascent-road');
    await page.getByRole('button',{name:'Свернуть маршрут',exact:true}).click();
    await page.locator('.stage-profile-partner').scrollIntoViewIfNeeded();

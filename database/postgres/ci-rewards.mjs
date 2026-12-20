@@ -7,20 +7,29 @@ import {BETA_END} from '../../shared/access-policy.js';
 import {createRussianTrainingService} from '../../server/russian-trainings.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID();
-let clock=BETA_END-1;
+const day=86400000,checkpoint=BETA_END+30*day;
+let clock=checkpoint-1;
+async function paid(uid,start,processed=start){
+ const id=randomUUID().replaceAll('-','').repeat(2);
+ await pool.query(`INSERT INTO sb78.premium_payment_intents
+  (id,owner_user_id,plan,days,amount_rub,currency,pricing_revision,provider_payment_id,state,created_at,processed_at,premium_until)
+  VALUES($1,$2,'monthly',30,790,'RUB',1,$3,'fulfilled',$4,$4,$5)`,
+  [id,uid,randomUUID(),new Date(processed),new Date(start+30*day)]);
+}
 const sportId={rewards:async()=>({rewards:[]}),redeem:async()=>{throw Error('Unexpected medal code');}};
 const rewards=createRussianRewards({pool,sportId,now:()=>clock});
 const admin=createRussianRewardsAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
 const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',description:'Synthetic inventory only',location:'Online',premiumDays:5,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
 const promo={requestId:randomUUID(),userId:a,days:7,title:'Synthetic partner promo'};
 try{
- for(const [id,n] of [[a,0],[b,0],[c,99]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(BETA_END+30*86400000),JSON.stringify({totalWorkouts:n})]);
+ for(const [id,n] of [[a,0],[b,0],[c,99]])await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic rewards user','active',$2,$3::jsonb)",[id,new Date(checkpoint+30*86400000),JSON.stringify({totalWorkouts:n})]);
  // Drive the real training lifecycle, not synthetic profile counters.
- // The 28 pre-launch training days survive the exact Moscow launch boundary.
+ // Two adjacent paid periods. The second payment is made early.
+ for(const uid of [a,b]){await paid(uid,BETA_END);await paid(uid,checkpoint,checkpoint-day);}
  let trainClock;
  const trainingService=createRussianTrainingService({pool,now:()=>trainClock});
  for(let i=0;i<28;i++){
-  trainClock=BETA_END-(28-i)*86400000+12*3600000;
+  trainClock=checkpoint-(28-i)*86400000+12*3600000;
   const training={title:'Synthetic BOX journey',sport:'football',participantsMax:2,lat:59.9386,lng:30.3141,dateKey:new Date(trainClock+3*3600000).toISOString().slice(0,10),time:'13:00'};
   const {training:{id:trainingId}}=await trainingService.create(a,{training,requestId:randomUUID()});
   if(i<7)await trainingService.membership(b,{trainingId,joined:true});
@@ -69,16 +78,16 @@ try{
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedExistingCustomers:false}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,confirmedTerms:false}),{code:'ADMIN_INVALID_INPUT'});
  const ticketReview={benefitSummary:'One reserved event ticket, no extra charge',evidenceReference:'Fixture agreement 01',discountKind:null,discountValue:null};
- let ticket={review:ticketReview,id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(BETA_END+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
+ let ticket={review:ticketReview,id:randomUUID(),tier:28,category:'ticket',title:'Synthetic sports ticket',description:'Reserved for one winner, no first-order requirement',location:'Fixture venue',provider:'Synthetic partner',redemptionInstructions:'Present internal claim code to fixture office',validUntil:new Date(checkpoint+2*86400000).toISOString(),confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
  await assert.rejects(admin.addStock('fixture',{...ticket,review:undefined}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,review:{...ticketReview,evidenceReference:''}}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:''}),{code:'ADMIN_INVALID_INPUT'});
- await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(BETA_END).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(checkpoint).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,redemptionInstructions:''}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,partnerOwnerId:c}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,partnerOwnerId:randomUUID(),confirmedPartnerOwner:true}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...stock,partnerOwnerId:c,confirmedPartnerOwner:true}),{code:'ADMIN_INVALID_INPUT'});
- const short={...ticket,id:randomUUID(),tier:14,validUntil:new Date(BETA_END+60000).toISOString()};
+ const short={...ticket,id:randomUUID(),tier:14,validUntil:new Date(checkpoint+60000).toISOString()};
  assert.equal((await admin.addStock('fixture',short)).created,true);
  assert.equal((await admin.addStock('fixture',ticket)).created,true);
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:'Different partner'}),{code:'ADMIN_REWARD_CONFLICT'});
@@ -114,14 +123,16 @@ try{
  assert.equal((await rewards.promos(a)).promos.length,1);
  assert.equal((await rewards.promos(b)).promos.length,0);
  await admin.setEnabled('fixture',{enabled:true});
+ clock=BETA_END-1;
+ assert.equal((await rewards.state(a)).totalWorkouts,0);
  await assert.rejects(rewards.open(a,{tierIndex:0}),{code:'SOCIAL_BOX_NOT_AVAILABLE'});
  await assert.rejects(rewards.redeem(a,{code:p.code}),{code:'SOCIAL_REWARD_NOT_AVAILABLE'});
- clock=BETA_END;
+ clock=checkpoint;
  // Premium expires at its exact timestamp, rather than at the next midnight.
  await pool.query('UPDATE sb78.users SET premium_until=$2 WHERE id=$1',[b,new Date(clock)]);
  assert.equal((await rewards.state(b)).premium,false);
  await assert.rejects(rewards.open(b,{tierIndex:0}),{code:'SOCIAL_PREMIUM_REQUIRED'});
- await pool.query('UPDATE sb78.users SET premium_until=$2 WHERE id=$1',[b,new Date(BETA_END+30*86400000)]);
+ await pool.query('UPDATE sb78.users SET premium_until=$2 WHERE id=$1',[b,new Date(checkpoint+30*86400000)]);
  // A stale/imported profile count cannot cancel genuine verified credit.
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile || '{\"totalWorkouts\":0}'::jsonb WHERE id=$1",[a]);
  assert.equal((await rewards.state(a)).totalWorkouts,28);
@@ -133,7 +144,12 @@ try{
  await assert.rejects(rewards.redeem(b,{code:p.code}),{code:'SOCIAL_REWARD_NOT_FOUND'});
  const redeem=await Promise.allSettled([rewards.redeem(a,{code:p.code}),rewards.redeem(a,{code:p.code})]);
  assert.equal(redeem.filter(x=>x.status==='fulfilled').length,1);
- assert.equal(redeem.find(x=>x.status==='fulfilled').value.premiumUntil,new Date(BETA_END+37*86400000).toISOString());
+ assert.equal(redeem.find(x=>x.status==='fulfilled').value.premiumUntil,new Date(checkpoint+37*86400000).toISOString());
+ // A gift unlocks general Premium but cannot authorize a BOX.
+ assert.equal((await rewards.state(c)).premium,true);
+ assert.equal((await rewards.state(c)).boxPaidUntil,null);
+ await assert.rejects(rewards.open(c,{tierIndex:0}),{code:'SOCIAL_PREMIUM_REQUIRED'});
+ await paid(c,checkpoint);
  await assert.rejects(rewards.open(c,{tierIndex:0}),{code:'SOCIAL_BOX_PROGRESS_REQUIRED'});
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[7,14,28]);
  const pair=await Promise.allSettled([rewards.open(a,{tierIndex:0}),rewards.open(b,{tierIndex:0})]);
@@ -158,7 +174,7 @@ try{
  assert.ok(used.rows[0].consumed_at);
  assert.deepEqual((await admin.state('fixture')).stock.find(x=>x.tier===7),{tier:7,total:1,available:0});
  await assert.rejects(rewards.open(loser,{tierIndex:0}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
- clock=BETA_END+60000;
+ clock=checkpoint+60000;
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[28]);
  assert.deepEqual((await admin.state('fixture')).stock.find(x=>x.tier===14),{tier:14,total:2,available:0});
  await assert.rejects(rewards.open(a,{tierIndex:1}),{code:'SOCIAL_BOX_OUT_OF_STOCK'});
@@ -183,7 +199,7 @@ try{
  assert.ok(!(await rewards.state(a)).claimedBoxTiers.includes(28));
  await assert.rejects(admin.setPartnerControl('fixture',{...pause,paused:false}),{code:'ADMIN_REWARD_CONFLICT'});
  // Missing owner never turns previously attributed inventory into ordinary stock.
- await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at,quality_verified_at,provider,redemption_instructions,redeem_until,partner_attributed) VALUES($1,14,'coupon','Orphaned fixture','Fixture','Fixture',$2,$3,$3,'Fixture','Fixture',$4,true)",[randomUUID(),'ORPHAN-'+randomUUID(),new Date(clock),new Date(BETA_END+2*86400000)]);
+ await pool.query("INSERT INTO sb78.box_stock(id,tier,category,title,description,location,claim_code,created_at,quality_verified_at,provider,redemption_instructions,redeem_until,partner_attributed) VALUES($1,14,'coupon','Orphaned fixture','Fixture','Fixture',$2,$3,$3,'Fixture','Fixture',$4,true)",[randomUUID(),'ORPHAN-'+randomUUID(),new Date(clock),new Date(checkpoint+2*86400000)]);
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[]);
  const resume={...pause,paused:false,revision:1,reason:'Synthetic conditions rechecked'};
  assert.equal((await admin.setPartnerControl('fixture',resume)).changed,true);
@@ -222,7 +238,7 @@ try{
  const read=await rewards.readNotification(a,{notificationId:assigned.id});assert.deepEqual(await rewards.readNotification(a,{notificationId:assigned.id}),read);
  const {rows:[reminder]}=await pool.query("SELECT q.* FROM sb78.push_outbox q JOIN sb78.box_notifications n ON n.id=q.box_notification_id WHERE n.stock_id=$1 AND n.kind='expiring'",[gift.reward.id]);
  assert.ok(reminder);assert.equal(await boxPushRecipient(pool,reminder,clock),null);
- clock=BETA_END+86400000;
+ clock=checkpoint+86400000;
  assert.ok((await rewards.notifications(a)).some(n=>n.rewardId===gift.reward.id&&n.rewardKind==='expiring'));
  assert.equal((await boxPushRecipient(pool,reminder,clock)).stock_id,gift.reward.id);
  assert.equal(await boxPushRecipient(pool,{...reminder,recipient_user_id:b},clock),null);
@@ -245,7 +261,7 @@ try{
  assert.equal((await admin.listFulfillment('fixture',{status:'needs_help',partnerOwnerId:b})).items.length,0);
  // Pausing after a complaint does not change or revoke previously issued rewards.
  assert.equal((await admin.setPartnerControl('fixture',{...pause,revision:2})).changed,true);
- const otherStock={...short,id:randomUUID(),validUntil:new Date(BETA_END+2*86400000).toISOString(),partnerOwnerId:b,confirmedPartnerOwner:true};
+ const otherStock={...short,id:randomUUID(),validUntil:new Date(checkpoint+2*86400000).toISOString(),partnerOwnerId:b,confirmedPartnerOwner:true};
  await admin.addStock('fixture',otherStock);
  assert.deepEqual((await rewards.state(a)).availableBoxTiers,[14]);
  const heldStock={...otherStock,id:randomUUID(),partnerOwnerId:c};await admin.addStock('fixture',heldStock);
@@ -341,6 +357,7 @@ try{
  const discount={benefitSummary:'50 percent off a reserved sports lesson; existing customers eligible',evidenceReference:'Synthetic CRM agreement 47',discountKind:'percent',discountValue:50};
  const coupon={...ticket,id:reviewId,replaceId:null,tier:7,category:'coupon',title:'Synthetic 50 percent offer',review:discount,validUntil:new Date(clock+40*86400000).toISOString()};
  await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic review user','active',$2,'{}')",[reviewUser,new Date(clock+50*86400000)]);
+ await paid(reviewUser,clock-8*day);
  for(let i=1;i<=7;i++){const creditedAt=new Date(clock-i*86400000);await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[reviewUser,creditedAt,randomUUID()]);}
  await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:101}}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:null}}),{code:'ADMIN_INVALID_INPUT'});
@@ -377,5 +394,20 @@ try{
  await assert.rejects(pool.query('DELETE FROM sb78.box_stock_reviews WHERE stock_id=$1',[reviewId]),{code:'42501'});
  assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.box_stock_reviews WHERE stock_id=$1',[reviewId])).rows[0].n,2);
  await admin.setEnabled('fixture',{enabled:false});
+ // Exercise expiration with a gift still active, then a late renewal.
+ const gap=randomUUID();
+ await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Gap fixture','active',$2,'{}')",[gap,new Date(clock+40*day)]);
+ await paid(gap,clock-30*day);
+ for(let n=7;n>=1;n--)await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[gap,new Date(clock-n*day),randomUUID()]);
+ clock--;
+ assert.equal((await rewards.state(gap)).totalWorkouts,7);
+ clock++;
+ assert.equal((await rewards.state(gap)).premium,true);
+ assert.equal((await rewards.state(gap)).totalWorkouts,0);
+ clock++;
+ await paid(gap,clock);
+ assert.equal((await rewards.state(gap)).totalWorkouts,0);
+ await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[gap,new Date(clock),randomUUID()]);
+ assert.equal((await rewards.state(gap)).totalWorkouts,1);
  console.log('Rewards launch, expiry, private review history, stale stock exclusion, renewal, ownership, cohort privacy and confirmed benefit integration passed');
 }finally{await pool.end();}

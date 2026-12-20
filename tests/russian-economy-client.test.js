@@ -5,7 +5,7 @@ const out=await build({entryPoints:['src/services/russianEconomy.ts'],bundle:tru
 const {createRussianEconomyClient}=await import('data:text/javascript;base64,'+Buffer.from(out.outputFiles[0].text).toString('base64'));
 const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z',code='SB-0123456789ABCDEF',user={id:'a',subscriptionPlan:'free',totalWorkouts:999};
 const premium={active:true,betaFree:false,subscriptionPlan:'premium',premiumUntil:until,effectiveUntil:until,betaEndsAt:launch,checkoutAvailable:false,pricingRevision:1,plans:[{plan:'monthly',days:30,rubles:790,amount:'790.00',currency:'RUB'},{plan:'yearly',days:365,rubles:5900,amount:'5900.00',currency:'RUB'}]};
-const box={claimedBoxTiers:[],rewardItems:[],totalWorkouts:7,boxEnabled:true,premium:true,launchAt:launch};
+const box={claimedBoxTiers:[],rewardItems:[],totalWorkouts:7,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch};
 const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers:{'content-type':'application/json'}});
 function fixture(overrides={}){
  let current={uid:'a',sessionId:'one',accessToken:'token'};const calls=[];

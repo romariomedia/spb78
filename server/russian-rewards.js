@@ -39,11 +39,30 @@ async function user(db,uid,lock=false){
  if(u?.status!=='active'||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
  return u;
 }
-// The immutable credit ledger, not the migration/profile aggregate, is the
-// authority for BOX. Count a training once even for historical duplicates.
-async function confirmedWorkouts(db,uid,at){
- const {rows:[r]}=await db.query('SELECT count(DISTINCT training_id)::int AS total FROM sb78.training_credits WHERE user_id=$1 AND credited_at<=$2',[uid,new Date(at)]);
- return r.total;
+// General Premium also includes medals, promos and grants. Only settled
+// subscription periods qualify for BOX. range_agg joins touching [start,end)
+// periods, but even a one-millisecond gap starts a new counter.
+async function paidBoxProgress(db,uid,u,at){
+ const empty={boxPaidUntil:null,totalWorkouts:0};
+ if(at<BETA_END||!u.premium_until||new Date(u.premium_until).getTime()<=at)return empty;
+ const {rows:[r]}=await db.query(`
+  WITH paid AS (
+   SELECT greatest($3::timestamptz,processed_at,premium_until-days*interval '24 hours') AS starts,
+          premium_until AS ends
+   FROM sb78.premium_payment_intents i
+   WHERE owner_user_id=$1 AND state='fulfilled' AND processed_at IS NOT NULL AND processed_at<=$2
+     AND premium_until IS NOT NULL AND provider_payment_id IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM sb78.billing_ledger l WHERE l.payment_id=i.provider_payment_id
+       AND l.owner_user_id=i.owner_user_id AND l.event_type IN ('premium_test_refund_review','premium_refund_review'))
+  ), periods AS (
+   SELECT unnest(range_agg(tstzrange(starts,ends,'[)'))) AS span FROM paid WHERE ends>starts
+  )
+  SELECT least(upper(span),$4::timestamptz) AS expires,
+    (SELECT count(DISTINCT training_id)::int FROM sb78.training_credits
+     WHERE user_id=$1 AND credited_at>=lower(span) AND credited_at<=$2) AS total
+  FROM periods WHERE span @> $2::timestamptz
+ `,[uid,new Date(at),new Date(BETA_END),u.premium_until]);
+ return r?{boxPaidUntil:r.expires.toISOString(),totalWorkouts:r.total}:empty;
 }
 async function config(db,lock=false){
  const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR SHARE':''));
@@ -160,7 +179,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
-   return {...await inventory(pool,uid),totalWorkouts:await confirmedWorkouts(pool,uid,at),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   return {...await inventory(pool,uid),...await paidBoxProgress(pool,uid,u,at),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
@@ -186,16 +205,18 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
   },
   async open(uid,{tierIndex}={}){
    if(!Number.isInteger(tierIndex)||!tiers[tierIndex])throw fail('SOCIAL_INVALID_INPUT');
-   const tier=tiers[tierIndex],at=now();
-   if(at<BETA_END)throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
+   const tier=tiers[tierIndex];
+   if(now()<BETA_END)throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
    return tx(pool,async db=>{
     const u=await user(db,uid,true);
     if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(!await config(db,true))throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
-    if(!hasPremiumAccess({premiumUntil:u.premium_until},at))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
+    let at=now();
+    const progress=await paidBoxProgress(db,uid,u,at);
+    if(!progress.boxPaidUntil)throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     const old=await inventory(db,uid);
     if(old.claimedBoxTiers.includes(tier))throw fail('SOCIAL_BOX_ALREADY_CLAIMED',409);
-    const workouts=await confirmedWorkouts(db,uid,at);
+    const workouts=progress.totalWorkouts;
     if(!Number.isSafeInteger(workouts)||workouts<tier)throw fail('SOCIAL_BOX_PROGRESS_REQUIRED',409);
     // Row locks serialize claims; SKIP LOCKED avoids double allocating a physical reward.
     const {rows:[s]}=await db.query('SELECT s.* FROM sb78.box_stock s WHERE s.tier=$1 AND '+available+' ORDER BY random() LIMIT 1 FOR UPDATE OF s SKIP LOCKED',[tier,new Date(now())]);
@@ -212,6 +233,8 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     }
     // Time and status can change while waiting for locks. Fail closed before consuming stock.
     if(!(await db.query('SELECT s.id FROM sb78.box_stock s WHERE s.id=$1 AND '+available,[s.id,new Date(now())])).rowCount)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
+    at=now();
+    if(at>=Date.parse(progress.boxPaidUntil))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     let promo=null;
     if(s.category==='premium'){
      const code=codeFor('BOX');
