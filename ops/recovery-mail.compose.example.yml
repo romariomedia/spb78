@@ -1,0 +1,23 @@
+# Merge with the existing Supabase override after checking the project network.
+services:
+  auth:
+    environment:
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: http://sb78-recovery-mail:8080/recovery.html
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "SportBuddy78 — восстановление пароля"
+    depends_on:
+      sb78-recovery-mail:
+        condition: service_started
+  sb78-recovery-mail:
+    image: "${SB78_CADDY_IMAGE:?Pin the approved Caddy image before deployment}"
+    command: ["caddy", "file-server", "--listen", ":8080", "--root", "/templates"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - type: bind
+        source: ./volumes/sb78-mail/recovery.html
+        target: /templates/recovery.html
+        read_only: true
+        bind:
+          create_host_path: false
