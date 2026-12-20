@@ -1,3 +1,4 @@
+import {createRussianAmbassadorSimulations} from './russian-ambassador-simulations.js';
 import {randomBytes,randomUUID} from 'node:crypto';
 import {REFERRAL_DAY,normalizeReferralCode,referralProfileReady,remainingReferralBonus,yearReferralTopUp,referralPremiumUntil} from '../shared/referral-policy.js';
 
@@ -58,7 +59,7 @@ export function createRussianReferralService({pool,now=Date.now}={}){
   const {rows:[r]}=await pool.query('SELECT code FROM sb78.referral_codes WHERE user_id=$1',[uid]);
   const {rows:[stat]}=await pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE qualified_at IS NOT NULL)::int AS qualified,COALESCE(sum(inviter_days),0)::int AS days FROM sb78.referral_attributions WHERE inviter_user_id=$1",[uid]);
   const {rows:[year]}=await pool.query('SELECT days FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
-  const {rows:[application]}=await pool.query('SELECT status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
+  const {rows:[application]}=await pool.query('SELECT review_state AS status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
   const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
   return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),payoutsAvailable:false};
  }
@@ -117,7 +118,8 @@ export function createRussianReferralService({pool,now=Date.now}={}){
 }
 
 /** Non-monetary test settings and application queue, only on the separate admin stage. */
-export function createRussianReferralAdmin({pool,requireAdmin}={}){
+export function createRussianReferralAdmin({pool,requireAdmin,now=Date.now}={}){
+ const simulations=createRussianAmbassadorSimulations({pool,now});
  const bounds={bonusDays:[1,30],inviterCapDays:[1,365],qualificationDays:[2,30],windowDays:[3,90],minPortfolio:[2,5],milestoneCount:[1,1000],milestoneDays:[1,730],b2cBps:[0,10000],b2bBps:[0,10000],commissionMonths:[1,120]};
  async function authorize(token){const s=await requireAdmin(token);if(s?.authorized!==true||typeof s.email!=='string'||!s.email||s.email.length>320)throw fail('ADMIN_ACCESS_DENIED',403);return s.email;}
  const snapshot=s=>({enabled:s.enabled,...termsFrom(s)});
@@ -129,6 +131,36 @@ export function createRussianReferralAdmin({pool,requireAdmin}={}){
  }
  return Object.freeze({
   async dashboard(token){await authorize(token);return dashboard(pool);},
+  async applications(token,input={}){
+   await authorize(token);
+   if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['status','after'].includes(k))||!['pending','prechecked','declined'].includes(input.status)||input.after!=null&&(typeof input.after!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.after)))throw fail('ADMIN_INVALID_INPUT');
+   const {rows}=await pool.query("SELECT a.user_id,u.display_name,u.status AS account_status,u.raw_profile->'isSuspended' AS suspended,a.submitted_at,a.review_state,a.review_revision,a.reviewed_at,y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions r JOIN sb78.users i ON i.id=r.invitee_user_id WHERE r.inviter_user_id=a.user_id AND r.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb) AS qualified,(SELECT count(*)::int FROM sb78.referral_business_attributions b WHERE b.inviter_user_id=a.user_id AND b.owner_user_id IS NOT NULL) AS business_count FROM sb78.ambassador_applications a JOIN sb78.users u ON u.id=a.user_id JOIN sb78.referral_year_grants y ON y.user_id=a.user_id WHERE a.review_state=$1 AND ($2::varchar IS NULL OR a.user_id>$2::varchar) ORDER BY a.user_id LIMIT 51",[input.status,input.after??null]);
+   const items=rows.slice(0,50).map(r=>({userId:r.user_id,name:r.display_name??'',accountActive:r.account_status==='active'&&r.suspended!==true,status:r.review_state,revision:r.review_revision,submittedAt:new Date(r.submitted_at).toISOString(),reviewedAt:r.reviewed_at?new Date(r.reviewed_at).toISOString():null,qualified:r.qualified,required:r.milestone_count,businesses:r.business_count}));
+   return {items,nextCursor:rows.length>50?items.at(-1).userId:null,payoutsAvailable:false};
+  },
+  async review(token,input){
+   const email=await authorize(token);
+   if(!input||Array.isArray(input)||typeof input!=='object'||Object.keys(input).some(k=>!['userId','revision','decision','reason'].includes(k))||typeof input.userId!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.userId)||!Number.isSafeInteger(input.revision)||input.revision<1||!['prechecked','declined','pending'].includes(input.decision)||typeof input.reason!=='string'||input.reason.trim().length<5||input.reason.trim().length>300)throw fail('ADMIN_INVALID_INPUT');
+   return tx(pool,async db=>{
+    await db.query("SELECT pg_advisory_xact_lock(hashtext('sb78:referral-qualification:v1'))");
+    const {rows:[a]}=await db.query('SELECT review_state,review_revision FROM sb78.ambassador_applications WHERE user_id=$1 FOR UPDATE',[input.userId]);
+    if(!a)throw fail('ADMIN_REFERRAL_APPLICATION_NOT_FOUND',404);
+    if(a.review_revision!==input.revision)throw fail('ADMIN_REFERRAL_STALE',409);
+    if(a.review_state===input.decision)throw fail('ADMIN_INVALID_INPUT');
+    if(input.decision==='prechecked'){
+     const u=await readUser(db,input.userId);
+     const {rows:[r]}=await db.query("SELECT y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions a JOIN sb78.users i ON i.id=a.invitee_user_id WHERE a.inviter_user_id=y.user_id AND a.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb) AS qualified FROM sb78.referral_year_grants y WHERE y.user_id=$1",[input.userId]);
+     if(!active(u)||!r||r.qualified<r.milestone_count)throw fail('ADMIN_REFERRAL_APPLICATION_INELIGIBLE',409);
+    }
+    const at=new Date(now()),next=a.review_revision+1;
+    await db.query('UPDATE sb78.ambassador_applications SET review_state=$2,review_revision=$3,reviewed_at=$4 WHERE user_id=$1',[input.userId,input.decision,next,at]);
+    await db.query("INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,before_snapshot,after_snapshot) VALUES($1,$2,'ambassador.preliminary_review','ambassadorApplication',$3,$4::jsonb,$5::jsonb)",[randomUUID(),email,input.userId,JSON.stringify({status:a.review_state,revision:a.review_revision}),JSON.stringify({status:input.decision,revision:next,reason:input.reason.trim(),moneyEnabled:false})]);
+    return {userId:input.userId,status:input.decision,revision:next,payoutsAvailable:false};
+   });
+  },
+  async simulations(token){await authorize(token);return simulations.list();},
+  async simulate(token,input){await authorize(token);return simulations.create(input);},
+  async simulateRefund(token,input){await authorize(token);return simulations.refund(input);},
   async update(token,input){
    const email=await authorize(token),keys=Object.keys(bounds);
    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['enabled','revision',...keys].includes(k))||typeof input.enabled!=='boolean'||!Number.isSafeInteger(input.revision)||input.revision<1||keys.some(k=>!Number.isSafeInteger(input[k])||input[k]<bounds[k][0]||input[k]>bounds[k][1])||input.windowDays<input.qualificationDays)throw fail('ADMIN_INVALID_INPUT');

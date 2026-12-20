@@ -1,9 +1,10 @@
+import {RussianAdminAmbassadorPanel} from './RussianAdminAmbassadorPanel';
 import {useEffect,useRef,useState} from 'react';
 import type {ReferralSettings,RussianAdminClient} from '../services/russianAdmin';
 const fields=[['bonusDays','Бонус, дней',1,30],['inviterCapDays','Лимит дней за 30 дней',1,365],['qualificationDays','Дней с медалью за вход',2,30],['windowDays','Окно квалификации, дней',3,90],['minPortfolio','Минимум фото',2,5],['milestoneCount','Приглашений для годового бонуса',1,1000],['milestoneDays','Целевое число дней Premium',1,730],['b2cBps','B2C, сотые доли процента',0,10000],['b2bBps','B2B, сотые доли процента',0,10000],['commissionMonths','Срок комиссии, месяцев',1,120]] as const;
 type Dashboard=Awaited<ReturnType<RussianAdminClient['referralDashboard']>>;
 export function RussianAdminReferralPanel({source,onExpired,onGuardChange}:{source:RussianAdminClient;onExpired:()=>void;onGuardChange:(v:boolean)=>void}){
- const [data,setData]=useState<Dashboard|null>(null),[draft,setDraft]=useState<ReferralSettings|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [data,setData]=useState<Dashboard|null>(null),[draft,setDraft]=useState<ReferralSettings|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[ambassadors,setAmbassadors]=useState(false);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  const dirty=!!draft&&!!data&&JSON.stringify(draft)!==JSON.stringify(data.settings);
  useEffect(()=>{onGuardChange(dirty||busy);return()=>onGuardChange(false);},[dirty,busy,onGuardChange]);
@@ -15,5 +16,5 @@ export function RussianAdminReferralPanel({source,onExpired,onGuardChange}:{sour
  <p>Проценты: B2C {draft.b2cBps/100}%, B2B {draft.b2bBps/100}%. Новые условия сохраняются для последующих регистраций. Выданные бонусы не пересчитываются.</p></fieldset>
  <button className="sb-elite-action" disabled={busy||!dirty} onClick={()=>{if(window.confirm('Сохранить новую редакцию условий для последующих приглашений?'))void act(true);}}>Сохранить изменения</button></>}
  <button className="sb-profile-outline" disabled={busy} onClick={()=>{if(!dirty||window.confirm('Сбросить несохранённые изменения?'))void act(false);}}>Обновить</button>
- {busy&&<p role="status">Загрузка…</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>;
+ {data&&<div><button className="sb-profile-outline" disabled={busy} onClick={()=>setAmbassadors(v=>!v)}>{ambassadors?'Скрыть заявки и тестовый журнал':'Заявки и тестовый журнал'}</button>{ambassadors&&<RussianAdminAmbassadorPanel source={source} onExpired={onExpired}/>}</div>}{busy&&<p role="status">Загрузка…</p>}{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}</section>;
 }

@@ -46,7 +46,7 @@ const pool=createRussianPostgresPool();
 try{
  const auth=createRussianAuthClient();
  const referrals=process.env.SB_RUSSIAN_REFERRAL_STAGE_ENABLED==='yes'?createRussianReferralService({pool}):undefined;
- if(referrals)await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");
+ if(referrals){await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");await pool.query('SELECT review_state FROM sb78.ambassador_applications LIMIT 0');}
  const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET,referrals});
  const imageEnabled=process.env.SB_RUSSIAN_IMAGES_STAGE_ENABLED==='yes';
  const videoEnabled=process.env.SB_RUSSIAN_VIDEOS_STAGE_ENABLED==='yes';

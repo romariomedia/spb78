@@ -44,7 +44,7 @@ try{
   evidence=createRussianSportEvidence({pool,media:createRussianMediaService({pool,storage}),requireAdmin:auth.requireAdmin});
  }
  const referrals=process.env.SB_RUSSIAN_REFERRAL_STAGE_ENABLED==='yes'?createRussianReferralAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
- if(referrals)await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");
+ if(referrals){await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");await pool.query('SELECT review_state FROM sb78.ambassador_applications LIMIT 0');await pool.query('SELECT id FROM sb78.ambassador_commission_simulations LIMIT 0');}
  const premium=process.env.SB_RUSSIAN_PREMIUM_STAGE_ENABLED==='yes'?createRussianPremiumAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(premium)await pool.query("SELECT 1 FROM sb78.premium_settings WHERE id='main'");
  const rewards=process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'?createRussianRewardsAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;

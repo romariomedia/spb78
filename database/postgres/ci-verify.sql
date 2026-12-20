@@ -24,8 +24,8 @@ BEGIN
       OR EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='users') THEN
     RAISE EXCEPTION 'Migration changed an unrelated schema';
   END IF;
-  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>93 THEN
-    RAISE EXCEPTION 'Unexpected private table count (expected 93)';
+  IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>96 THEN
+    RAISE EXCEPTION 'Unexpected private table count (expected 96)';
   END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','INSERT') OR NOT has_column_privilege('sb78_runtime','sb78.training_checkin_challenges','consumed_at','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_checkin_challenges','user_id','UPDATE') OR has_table_privilege('sb78_runtime','sb78.training_checkin_challenges','DELETE,TRUNCATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_checkin_challenges(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected check-in challenge privileges'; END IF;
   IF NOT has_table_privilege('sb78_runtime','sb78.training_integrity_signals','SELECT') OR NOT has_column_privilege('sb78_runtime','sb78.training_integrity_signals','kind','INSERT') OR NOT has_column_privilege('sb78_runtime','sb78.training_integrity_signals','outcome','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_integrity_signals','user_id','UPDATE') OR has_column_privilege('sb78_runtime','sb78.training_integrity_signals','outcome','INSERT') OR has_table_privilege('sb78_runtime','sb78.training_integrity_signals','DELETE') OR has_table_privilege('sb78_runtime','sb78.training_integrity_signals','TRUNCATE') OR NOT has_function_privilege('sb78_runtime','sb78.purge_expired_training_integrity(integer)','EXECUTE') THEN RAISE EXCEPTION 'Unexpected training integrity privileges'; END IF;

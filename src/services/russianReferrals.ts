@@ -4,12 +4,12 @@ const codePattern=/^SB78R-[A-F0-9]{20}$/;
 function parse(value:unknown){
  const r=object(value); if(r.enabled===false)return {enabled:false as const};
  if(r.enabled!==true||r.payoutsAvailable!==false||r.code!==null&&(typeof r.code!=='string'||!codePattern.test(r.code)))throw invalidSocial();
- if(r.applicationStatus!==null&&r.applicationStatus!=='pending')throw invalidSocial();
+ if(r.applicationStatus!==null&&r.applicationStatus!=='pending'&&r.applicationStatus!=='prechecked'&&r.applicationStatus!=='declined')throw invalidSocial();
  if(r.incomingStatus!=='none'&&r.incomingStatus!=='pending'&&r.incomingStatus!=='qualified'&&r.incomingStatus!=='expired')throw invalidSocial();
  const t=object(r.terms),terms={revision:count(t.revision),bonusDays:count(t.bonusDays),inviterCapDays:count(t.inviterCapDays),qualificationDays:count(t.qualificationDays),windowDays:count(t.windowDays),minPortfolio:count(t.minPortfolio),milestoneCount:count(t.milestoneCount),milestoneDays:count(t.milestoneDays),b2cBps:count(t.b2cBps),b2bBps:count(t.b2bBps),commissionMonths:count(t.commissionMonths)};
  const total=count(r.total),qualified=count(r.qualified),yearGranted=boolean(r.yearGranted),canApply=boolean(r.canApply);
  if(qualified>total||canApply!==yearGranted||terms.milestoneCount<1||terms.minPortfolio<2||terms.minPortfolio>5||terms.b2cBps>10000||terms.b2bBps>10000||terms.windowDays<terms.qualificationDays)throw invalidSocial();
- return {enabled:true as const,code:r.code as string|null,total,qualified,yearGranted,canApply,earnedDays:count(r.earnedDays),applicationStatus:r.applicationStatus as null|'pending',incomingStatus:r.incomingStatus as 'none'|'pending'|'qualified'|'expired',terms,payoutsAvailable:false as const};
+ return {enabled:true as const,code:r.code as string|null,total,qualified,yearGranted,canApply,earnedDays:count(r.earnedDays),applicationStatus:r.applicationStatus as null|'pending'|'prechecked'|'declined',incomingStatus:r.incomingStatus as 'none'|'pending'|'qualified'|'expired',terms,payoutsAvailable:false as const};
 }
 export function createRussianReferralClient(options:RussianClientOptions){
  const {uid,sessionId}=options,api=createRussianSessionTransport(options);

@@ -22,7 +22,7 @@ export function StageReferralPanel({source}:{source:RussianReferralClient}){
   {state.incomingStatus==='pending'&&<p>Ваше приглашение ожидает выполнения условий.</p>}{state.incomingStatus==='qualified'&&<p>Ваше приглашение подтверждено.</p>}{state.incomingStatus==='expired'&&<p>Срок выполнения условий приглашения истёк.</p>}
   <button disabled={busy} onClick={()=>void act(source.recheck)}>Обновить прогресс</button>
   <div className="border-t border-slate-500/30 pt-3 space-y-2"><h4>Стать амбассадором SB78</h4><p>Планируемые условия: {t.b2cBps/100}% от Premium участников и {t.b2bBps/100}% от подписок бизнеса в течение {t.commissionMonths} месяцев. Только прямые оплаченные подключения после одобрения и активации программы.</p>
-  {state.applicationStatus==='pending'?<p role="status">Заявка на рассмотрении.</p>:<button disabled={busy||!state.canApply} onClick={()=>void act(source.apply)}>Подать заявку</button>}
+  {state.applicationStatus==='pending'?<p role="status">Заявка на рассмотрении.</p>:state.applicationStatus==='prechecked'?<p role="status">Предварительная проверка пройдена. Для активации потребуется отдельное юридическое оформление.</p>:state.applicationStatus==='declined'?<p role="status">Заявка не прошла предварительную проверку. Обратитесь в поддержку.</p>:<button disabled={busy||!state.canApply} onClick={()=>void act(source.apply)}>Подать заявку</button>}
   <p className="text-sm opacity-80">Денежные начисления и выплаты пока недоступны. На тестовом стенде не приглашайте реальных пользователей.</p></div>
   {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  </section>;

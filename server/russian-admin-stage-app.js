@@ -147,6 +147,11 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
  if(referrals){
   app.get('/referrals/settings',async(req,res)=>res.json(await referrals.dashboard(tokenFrom(req))));
   app.post('/referrals/settings',async(req,res)=>res.json(await referrals.update(tokenFrom(req),req.body)));
+  app.post('/referrals/applications',async(req,res)=>res.json(await referrals.applications(tokenFrom(req),req.body)));
+  app.post('/referrals/review',async(req,res)=>res.json(await referrals.review(tokenFrom(req),req.body)));
+  app.get('/referrals/simulations',async(req,res)=>res.json(await referrals.simulations(tokenFrom(req))));
+  app.post('/referrals/simulations',async(req,res)=>res.json(await referrals.simulate(tokenFrom(req),req.body)));
+  app.post('/referrals/simulation-refund',async(req,res)=>res.json(await referrals.simulateRefund(tokenFrom(req),req.body)));
  }
  if(premium){
   app.get('/premium/prices',async(req,res)=>res.json(await premium.prices(tokenFrom(req))));
