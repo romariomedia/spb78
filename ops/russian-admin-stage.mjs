@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianReferralAdmin} from '../server/russian-referrals.js';
 import {createRussianCampaignMediaHistory} from '../server/russian-campaign-retirement-history.js';
 import {createRussianCampaignVideos} from '../server/russian-campaign-videos.js';
 import {verifyRussianVideoTools} from '../server/russian-videos.js';
@@ -42,6 +43,8 @@ try{
   const storage=createRussianStorageClient();await storage.verifyPrivateBucket();
   evidence=createRussianSportEvidence({pool,media:createRussianMediaService({pool,storage}),requireAdmin:auth.requireAdmin});
  }
+ const referrals=process.env.SB_RUSSIAN_REFERRAL_STAGE_ENABLED==='yes'?createRussianReferralAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ if(referrals)await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");
  const premium=process.env.SB_RUSSIAN_PREMIUM_STAGE_ENABLED==='yes'?createRussianPremiumAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(premium)await pool.query("SELECT 1 FROM sb78.premium_settings WHERE id='main'");
  const rewards=process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'?createRussianRewardsAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
@@ -79,7 +82,7 @@ try{
  const storageMonitoring=process.env.SB_RUSSIAN_STORAGE_MONITORING_STAGE_ENABLED==='yes'?createRussianStorageMonitoring({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(storageMonitoring)await pool.query('SELECT 1 FROM sb78.maintenance_status LIMIT 1');
  const systemDiagnostics=process.env.SB_RUSSIAN_SYSTEM_DIAGNOSTICS_STAGE_ENABLED==='yes'?createRussianSystemDiagnostics({pool,requireAdmin:auth.requireAdmin,userStageKey:process.env.SB_STAGE_OPERATOR_KEY,adminStageKey:stageKey}):undefined;
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

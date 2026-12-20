@@ -71,6 +71,7 @@ try{
     case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
+    case '/referrals/state':data={enabled:false};break;
     case '/sport-id/state':data=sportState;break;
     case '/sport-id/claim':{
      assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;

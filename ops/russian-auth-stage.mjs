@@ -23,6 +23,7 @@ import {createRussianCityMeetings} from '../server/russian-city-meetings.js';
 import {createRussianCityDirectory} from '../server/russian-city-directory.js';
 import {createRussianPartnerAdRequests} from '../server/russian-partner-ad-requests.js';
 import {createRussianPartnerVideos} from '../server/russian-partner-videos.js';
+import {createRussianReferralService} from '../server/russian-referrals.js';
 import {createRussianStageApp} from '../server/russian-stage-app.js';
 import {createRussianSocialService} from '../server/russian-social.js';
 import {createRussianVideoService,verifyRussianVideoTools} from '../server/russian-videos.js';
@@ -44,7 +45,9 @@ if(process.env.SB_RUSSIAN_STAGE_ENABLED!=='yes')throw Error('STAGE_EXPLICIT_ENAB
 const pool=createRussianPostgresPool();
 try{
  const auth=createRussianAuthClient();
- const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET});
+ const referrals=process.env.SB_RUSSIAN_REFERRAL_STAGE_ENABLED==='yes'?createRussianReferralService({pool}):undefined;
+ if(referrals)await pool.query("SELECT revision FROM sb78.referral_settings WHERE id='main'");
+ const registration=createFreshRegistrationService({pool,auth,secret:process.env.SB_REGISTRATION_INTENT_SECRET,referrals});
  const imageEnabled=process.env.SB_RUSSIAN_IMAGES_STAGE_ENABLED==='yes';
  const videoEnabled=process.env.SB_RUSSIAN_VIDEOS_STAGE_ENABLED==='yes';
  const social=process.env.SB_RUSSIAN_SOCIAL_STAGE_ENABLED==='yes'?createRussianSocialService({pool,allowImages:imageEnabled,allowVideos:videoEnabled}):undefined;
@@ -164,7 +167,7 @@ try{
  if(partnerVideoEnabled&&(!partnerCards||!media||!videoEnabled))throw Error('PARTNER_VIDEOS_REQUIRE_PRIVATE_MEDIA_AND_VIDEO');
  if(partnerVideoPublication&&!partnerVideoEnabled)throw Error('PARTNER_VIDEO_PUBLICATION_REQUIRES_VIDEO_DRAFTS');
  const partnerVideos=partnerVideoEnabled?createRussianPartnerVideos({pool,media,allowPublication:partnerVideoPublication}):undefined;
- const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

@@ -1,10 +1,10 @@
 # SB78: referral and ambassador release design (proposal, 2026-12-20)
-Status: **draft for owner approval**, not an activated tariff, public offer, payment or implementation. No production payout authority.
+Status: **owner-approved product direction; closed-stage referral implementation**. Migration 080 defaults to disabled; not an activated tariff, public offer or production payout authority.
 
 ## Product
 - One existing account, one direct invite attribution, no multilevel compensation or recruiting fees. Link, QR and redeemable code at registration; support web-to-app handoff without third-party fingerprinting.
-- Ordinary invite: verified email, completed profile, activity on 3 distinct days in 14 days; exclude duplicate accounts, self-referrals, confirmed fraud. On qualification, suggested +7 Premium days to both parties; ordinary inviter cap 28 days/30 days. All 2026 credits become usable no earlier than Moscow 2027-01-01. Award once per eligible account. Existing activity grants remain separate; no automatic BOX stock/claim bypass.
-- Suggested milestone: at 10 qualified direct new users, one-time referral top-up to 365 total Premium days (not duplicating the first 7-day awards) and eligibility to apply for Ambassador. Alternative owner decision: 10 for access, 25 for year. Threshold and days versioned on server.
+- Ordinary invite: verified email, completed profile, at least two distinct owned live portfolio images and server daily medal claims on 3 distinct days in 14 days; exclude duplicate accounts, self-referrals, confirmed fraud. On qualification, suggested +7 Premium days to both parties; ordinary inviter cap 28 days/30 days. All 2026 credits become usable no earlier than Moscow 2027-01-01. Award once per eligible account. Existing activity grants remain separate; no automatic BOX stock/claim bypass.
+- Approved milestone: at 10 qualified direct new users, one-time referral top-up to 365 total Premium days (not duplicating the first 7-day awards) and eligibility to apply for Ambassador. Threshold and days versioned on server.
 - Application is not approval; adult individual with approved legal category (NPD allowed only for actual advertising/information services after legal review, not acting as an agent; IP/other allowed as legally appropriate). Require independent direct promotion, no representing SB78 in contracts, no collecting customer money. Separate contract/offer revision, verified INN, contact and payout details, statutory status checks; restrict and redact all nonpublic legal/finance data.
 
 ## Commercial proposal
@@ -36,3 +36,6 @@ Selected proposals are +5 percentage points vs 20% HIGH Fitness and 25% Deskus, 
 - FNS status check and receipt controls: https://www.nalog.gov.ru/rn24/news/activities_fts/14660482/
 - 38-FZ art. 18.1 internet advertising requirements: https://www.consultant.ru/document/Cons_doc_LAW_58968/2c4537e4796f6ff8b2736ed1b0d4fef08e14458e/
 Owner's current tax regime and own contractual authority, paid-promotions marking and advertising duties should be checked by qualified accountant/legal advisor.
+
+## Implementation boundary (2026-12-20)
+Migration 080 stores versioned terms, direct attribution, unique exact-photo hashes and one-time annual grants. The stage API verifies confirmed fresh registration, authentic daily medal claims and account-owned private images; exact image hashes are only a fraud signal, not proof of identity. The default is disabled; the user-facing module is additionally gated by SB_RUSSIAN_REFERRAL_STAGE_ENABLED. Pending ambassador applications cannot receive money. Admin settings with revision checks and audit are implemented in the separate admin stage; moderation/review of applications, legal verification, business attribution, payment commission accounting, refunds and payouts are separate release gates. Public link/QR and web-to-native handoff require live-domain and device verification.

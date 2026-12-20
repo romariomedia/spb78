@@ -117,6 +117,9 @@ export class RussianAdminError extends Error{
  constructor(readonly status:number,readonly code:string){super(code==='ADMIN_REPORT_RESPONSE_PENDING'?'Дождитесь объяснения второй стороны или истечения 24 часов с момента жалобы.':status===401?'Сессия администратора завершена.':status===409?'Данные изменились или операция недоступна.':status===429?'Слишком много запросов. Повторите позже.':'Не удалось выполнить операцию администратора.');}
 }
 function adminCityEvent(v:unknown):AdminCityEvent{const r=obj(v),card=obj(r.card),eventId=id(r.id),published=bool(r.published),archived=bool(r.archived);const city=r.city??'spb';if(city!=='spb'&&city!=='khb'||card.id!==eventId||card.kind!=='event'||published&&archived)throw invalid();return {id:eventId,city,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),published,archived,card};}
+function referralSettings(v:unknown){const r=obj(v);return {enabled:bool(r.enabled),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),bonusDays:integer(r.bonusDays,1,30),inviterCapDays:integer(r.inviterCapDays,1,365),qualificationDays:integer(r.qualificationDays,2,30),windowDays:integer(r.windowDays,3,90),minPortfolio:integer(r.minPortfolio,2,5),milestoneCount:integer(r.milestoneCount,1,1000),milestoneDays:integer(r.milestoneDays,1,730),b2cBps:integer(r.b2cBps,0,10000),b2bBps:integer(r.b2bBps,0,10000),commissionMonths:integer(r.commissionMonths,1,120)};}
+export type ReferralSettings=ReturnType<typeof referralSettings>;
+function referralDashboard(v:unknown){const r=obj(v);if(r.payoutsAvailable!==false)throw invalid();const settings=referralSettings(r.settings);if(settings.windowDays<settings.qualificationDays)throw invalid();return {settings,total:count(r.total),qualified:count(r.qualified),years:count(r.years),applications:count(r.applications),payoutsAvailable:false as const};}
 function premiumPrices(v:unknown){const r=obj(v);return {monthlyRub:integer(r.monthlyRub,1,100000),yearlyRub:integer(r.yearlyRub,1,100000),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER)};}
 function businessConfig(v:unknown){
  const r=obj(v);if(!Array.isArray(r.plans)||r.plans.length!==3)throw invalid();
@@ -648,6 +651,8 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const expected=operation==='reject'?'rejected':operation==='revoke'?'revoked':'approved';
    if(r.ok!==true||next.id!==row.id||next.status!==expected||uuid(next.requestVersion)===row.requestVersion)throw invalid();return {status:expected};
   },
+  async referralDashboard(signal?:AbortSignal){return referralDashboard(await admin('/referrals/settings',null,signal));},
+  async saveReferralSettings(input:ReferralSettings,signal?:AbortSignal){const body=referralSettings(input);if(body.windowDays<body.qualificationDays)throw invalid();return referralDashboard(await admin('/referrals/settings',body,signal));},
   async premiumPrices(signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',null,signal));},
   async savePremiumPrices(input:{monthlyRub:number;yearlyRub:number;revision:number},signal?:AbortSignal){const body=premiumPrices(input),next=premiumPrices(await admin('/premium/prices',body,signal));if(next.revision!==body.revision+1||next.monthlyRub!==body.monthlyRub||next.yearlyRub!==body.yearlyRub)throw invalid();return next;},
   async grantPremium(input:{userId:string;days:number;reason:string},signal?:AbortSignal){

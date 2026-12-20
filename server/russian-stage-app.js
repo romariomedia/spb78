@@ -12,11 +12,11 @@ const tokenFrom=req=>{
  if(!match)throw stageError('STAGE_AUTH_REQUIRED',401);
  return match[1];
 };
-const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|STORY_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+)$/;
+const allowedErrors=/^(FRESH_[A-Z_]+|LOCAL_AUTH_[A-Z_]+|STAGE_[A-Z_]+|SOCIAL_[A-Z_]+|CITY_DIRECTORY_[A-Z_]+|CITY_MEETING_[A-Z_]+|TRAINING_[A-Z_]+|STORY_[A-Z_]+|MEDIA_[A-Z_]+|RUN_[A-Z_]+|PAYMENT_[A-Z_]+|REFERRAL_[A-Z_]+)$/;
 
 /** Deliberately separate from the live Firebase API. One allowlisted test mailbox,
  * a separate operator secret, no CORS and no reverse proxy. Never mount publicly. */
-export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,stageKey,allowedEmail,now=Date.now}={}){
+export function createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals,stageKey,allowedEmail,now=Date.now}={}){
  if(!pool||!auth||!registration||typeof stageKey!=='string'||!(/^[a-f0-9]{64}$/i.test(stageKey))||
     !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(normalizeEmail(allowedEmail)))throw Error('STAGE_CONFIG_REQUIRED');
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
@@ -43,6 +43,16 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  }
  if(catalogPhotos)app.get('/catalog/photos/:id',async(req,res)=>res.type('image/webp').send(await catalogPhotos.publicRead(req.params.id)));
  app.use(express.json({limit:'16kb',strict:true}));
+ // Isolated and authenticated; the disabled response needs no schema or payment service.
+ app.get('/referrals/state',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid;res.json(referrals?await referrals.state(uid):{enabled:false});});
+ if(referrals){
+  app.post('/referrals/code',async(req,res)=>res.json(await referrals.issueCode((await account(tokenFrom(req))).uid)));
+  app.post('/referrals/recheck',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid;await referrals.qualify(uid);res.json(await referrals.state(uid));});
+  app.post('/referrals/apply',async(req,res)=>res.json(await referrals.apply((await account(tokenFrom(req))).uid)));
+ }
+ // Core mutations are already committed. A referral error must not make a
+ // successful profile/photo/medal action look failed; explicit recheck retries.
+ const afterReferral=async uid=>{if(referrals)try{await referrals.qualify(uid);}catch{console.error('SB78_REFERRAL_QUALIFICATION_RETRY_REQUIRED');}};
  if(cityMeetings)for(const method of ['inbox','archive','list','create','attend','membership','cancel','history','read','send','report'])app.post('/city/meetings/'+method,async(req,res)=>res.json(await cityMeetings[method]((await account(tokenFrom(req))).uid,req.body)));
  if(feedPartners){
   app.get('/partners/feed',async(req,res)=>res.json(await feedPartners.list((await account(tokenFrom(req))).uid)));
@@ -157,7 +167,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
  if(social){
   const subject=async req=>(await account(tokenFrom(req))).uid;
   app.get('/profile/me',async(req,res)=>res.json(await social.profile(await subject(req))));
-  app.post('/profile/update',async(req,res)=>res.json(await social.updateProfile(await subject(req),req.body?.updates)));
+  app.post('/profile/update',async(req,res)=>{const uid=await subject(req),result=await social.updateProfile(uid,req.body?.updates);await afterReferral(uid);res.json(result);});
   app.get('/notifications/settings',async(req,res)=>res.json(await social.notificationSettings(await subject(req))));
   app.post('/notifications/settings',async(req,res)=>res.json(await social.updateNotificationSettings(await subject(req),req.body?.patch)));
   app.post('/profile/consent',async(req,res)=>res.json(await social.consent(await subject(req),req.body)));
@@ -200,7 +210,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   app.post('/sport-id/profile',async(req,res)=>res.json(await sportId.updatePassport((await account(tokenFrom(req))).uid,req.body)));
   app.get('/sport-id/rewards',async(req,res)=>res.json(await sportId.rewards((await account(tokenFrom(req))).uid)));
   app.post('/sport-id/redeem',async(req,res)=>res.json(await sportId.redeem((await account(tokenFrom(req))).uid,req.body)));
-  app.post('/sport-id/claim',async(req,res)=>res.json(await sportId.claim((await account(tokenFrom(req))).uid)));
+  app.post('/sport-id/claim',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid,result=await sportId.claim(uid);await afterReferral(uid);res.json(result);});
  }
  if(matches){
   const subject=async req=>(await account(tokenFrom(req))).uid;
@@ -269,7 +279,7 @@ export function createRussianStageApp({pool,auth,registration,social,media,image
   const owner=async req=>(await account(tokenFrom(req))).uid;
   app.post('/images/upload/:purpose',async(req,res,next)=>{res.locals.imageUid=await owner(req);next();},express.raw({type:['image/jpeg','image/png','image/webp'],limit:IMAGE_MAX_BYTES,inflate:false}),async(req,res)=>res.status(201).json(await images.upload(res.locals.imageUid,req.body,req.get('content-type'),req.params.purpose)));
   app.get('/images/profile',async(req,res)=>res.json(await images.profile(await owner(req))));
-  app.post('/images/profile',async(req,res)=>res.json(await images.setProfile(await owner(req),req.body)));
+  app.post('/images/profile',async(req,res)=>{const uid=await owner(req),result=await images.setProfile(uid,req.body);await afterReferral(uid);res.json(result);});
   app.get('/images/read/:id',async(req,res)=>{const file=await images.read(await owner(req),req.params.id);res.type(file.mimeType).send(file.bytes);});
  }
  if(media){

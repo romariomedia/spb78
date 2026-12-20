@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -143,6 +143,10 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/finance/reviews',async(req,res)=>res.json(await finance.listReviews(tokenFrom(req),req.body)));
   app.post('/finance/costs',async(req,res)=>res.json(await finance.listCosts(tokenFrom(req),req.body)));
   app.post('/finance/costs/record',async(req,res)=>res.json(await finance.recordCost(tokenFrom(req),req.body)));
+ }
+ if(referrals){
+  app.get('/referrals/settings',async(req,res)=>res.json(await referrals.dashboard(tokenFrom(req))));
+  app.post('/referrals/settings',async(req,res)=>res.json(await referrals.update(tokenFrom(req),req.body)));
  }
  if(premium){
   app.get('/premium/prices',async(req,res)=>res.json(await premium.prices(tokenFrom(req))));

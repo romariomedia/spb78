@@ -1,7 +1,7 @@
 import type {RussianClientSession,RussianTransport} from './russianSessionTransport';
 import {USER_LEGAL_VERSION} from '../../shared/legal-version.js';
 import {isUsablePersonName,normalizePersonName} from '../../shared/identity-policy.js';
-export type RussianRegistration={email:string;password:string;name:string;gender:'male'|'female';city:'spb'|'khb';adultConfirmed:boolean;termsAccepted:boolean;personalDataAccepted:boolean};
+export type RussianRegistration={email:string;password:string;name:string;gender:'male'|'female';city:'spb'|'khb';adultConfirmed:boolean;termsAccepted:boolean;personalDataAccepted:boolean;referralCode?:string};
 export type RussianAccount={uid:string;name:string;city:string;sessionId:string};
 type Tokens=RussianClientSession&{refreshToken:string;expiresAt:number};
 type Intent={email:string;intentId:string};
@@ -14,7 +14,7 @@ const emailOf=(v:string)=>{const s=v.trim().toLowerCase();if(s.length>320||!/^[^
 const passwordOf=(v:string,registration=false)=>{if(!v||new TextEncoder().encode(v).length>72||registration&&(v.length<6||!/[a-zA-Zа-яА-ЯёЁ]/.test(v)||!/[0-9]/.test(v)))throw Error('Проверьте пароль.');return v;};
 const uuid=(v:unknown)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(v))throw invalid();return v;};
 export class RussianAuthError extends Error{
- constructor(readonly status:number,readonly code:string){super(status===429?'Слишком много попыток. Повторите позже.':status===401?'Не удалось подтвердить вход.':status===403?'Доступ к аккаунту недоступен.':status===409?'Проверьте подтверждение регистрации.':'Сервис авторизации недоступен.');}
+ constructor(readonly status:number,readonly code:string){super(code==='FRESH_REFERRAL_INVALID'?'Код приглашения недействителен. Проверьте код или удалите его.':code==='FRESH_REFERRAL_DISABLED'?'Приглашения пока недоступны. Удалите код, чтобы зарегистрироваться.':status===429?'Слишком много попыток. Повторите позже.':status===401?'Не удалось подтвердить вход.':status===403?'Доступ к аккаунту недоступен.':status===409?'Проверьте подтверждение регистрации.':'Сервис авторизации недоступен.');}
 }
 /** In-memory login controller. Never reads the legacy account mirror,
  * never persists tokens or passwords, never links accounts by email. */
@@ -83,7 +83,7 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
    const email=emailOf(input.email),name=normalizePersonName(input.name),password=passwordOf(input.password,true);
    if(!isUsablePersonName(name,email)||!['male','female'].includes(input.gender)||!['spb','khb'].includes(input.city)||input.adultConfirmed!==true||input.termsAccepted!==true||input.personalDataAccepted!==true)throw Error('Заполните анкету и подтвердите необходимые согласия.');
    clear();const epoch=generation;
-   const r=await call('/auth/register',{email,password,name,gender:input.gender,city:input.city,adultConfirmed:true,termsAccepted:true,personalDataAccepted:true,legalVersion:USER_LEGAL_VERSION},epoch,undefined,signal);
+   const r=await call('/auth/register',{email,password,name,gender:input.gender,city:input.city,adultConfirmed:true,termsAccepted:true,personalDataAccepted:true,legalVersion:USER_LEGAL_VERSION,...(input.referralCode?.trim()?{referralCode:input.referralCode.trim()}: {})},epoch,undefined,signal);
    if(r.status!=='confirmation_required')throw invalid();
    intent={email,intentId:uuid(r.intentId)};return {confirmationRequired:true as const};
   },

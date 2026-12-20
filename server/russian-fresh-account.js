@@ -47,18 +47,20 @@ function initialProfile({id,name,gender,city,now}){
  * Not exposed by the production API. Intents are short lived; a cleanup job
  * and legal retention review are required before a public rollout.
  */
-export function createFreshRegistrationService({pool,auth,secret,now=Date.now}={}){
+export function createFreshRegistrationService({pool,auth,secret,referrals,now=Date.now}={}){
  if(typeof secret!=='string'||Buffer.byteLength(secret,'utf8')<32)throw err('FRESH_INTENT_SECRET_REQUIRED',503);
  if(!pool||!auth)throw err('FRESH_REGISTRATION_NOT_CONFIGURED',503);
  return Object.freeze({
   async begin(input){
    const form=validate(input);
+   let referralCode=null;
+   if(input?.referralCode!==undefined&&input.referralCode!==''){if(!referrals)throw err('FRESH_REFERRAL_DISABLED',409);referralCode=await referrals.checkCode(input.referralCode);}
    const id=randomUUID(),acceptedAt=new Date(now()).toISOString(),expiresAt=new Date(Date.parse(acceptedAt)+DAY).toISOString();
    // Record explicit consent evidence locally BEFORE sending email/password
    // to the self-hosted Auth service. Never store the password or raw email.
    await pool.query(
-    'INSERT INTO sb78.registration_intents(id,email_digest,display_name,gender,city_id,legal_version,accepted_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
-    [id,digest(secret,form.email),form.name,form.gender,form.city,USER_LEGAL_VERSION,acceptedAt,expiresAt]);
+    referralCode?'INSERT INTO sb78.registration_intents(id,email_digest,display_name,gender,city_id,legal_version,accepted_at,expires_at,referral_code) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)':'INSERT INTO sb78.registration_intents(id,email_digest,display_name,gender,city_id,legal_version,accepted_at,expires_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',
+    [id,digest(secret,form.email),form.name,form.gender,form.city,USER_LEGAL_VERSION,acceptedAt,expiresAt,...(referralCode?[referralCode]:[])]);
    await auth.signUpEmail(form.email,form.password);
    return {status:'confirmation_required',intentId:id};
   },
@@ -113,6 +115,7 @@ export function createFreshRegistrationService({pool,auth,secret,now=Date.now}={
        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
        [providerId,kind,USER_LEGAL_VERSION,intent.accepted_at,'registration','supabase-email',JSON.stringify({intentId,adultConfirmed:true})]);
     }
+    if(referrals&&intent.referral_code)await referrals.attach(client,providerId,intent.referral_code,now());
     await client.query('UPDATE sb78.registration_intents SET consumed_user_id=$1,consumed_at=$2 WHERE id=$3',
      [providerId,new Date(now()).toISOString(),intentId]);
     await client.query('COMMIT');
