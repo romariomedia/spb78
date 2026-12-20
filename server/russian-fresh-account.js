@@ -30,6 +30,14 @@ function digest(secret,email){
 function sameDigest(a,b){
  return /^[a-f0-9]{64}$/i.test(a||'')&&/^[a-f0-9]{64}$/i.test(b||'')&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'));
 }
+// Only for the welcome BOX key. Never rewrite login, consent, or recovery addresses.
+export function welcomeMailbox(verifiedEmail){
+ const [local,domain]=emailOf(verifiedEmail).split('@');
+ const base=local.replace(/\+.*/,'')||local;
+ if(domain==='gmail.com')return (base.replaceAll('.','')||base)+'@gmail.com';
+ if(domain==='ya.ru'||domain==='yandex.ru')return base.replaceAll('.','-')+'@yandex.ru';
+ return base+'@'+domain;
+}
 function initialProfile({id,name,gender,city,now}){
  const date=new Date(now).toISOString(),trial=new Date(now+30*DAY).toISOString();
  return {
@@ -113,7 +121,7 @@ export function createFreshRegistrationService({pool,auth,secret,referrals,now=D
     // Only the first verified registration can create this non-renewable
     // grant. The ledger key survives account deletion (owner becomes NULL).
     // Keep the address out of the billing ledger and collapse plus aliases.
-    const welcomeAddress=email.replace(/\+[^@]*@/,'@');
+    const welcomeAddress=welcomeMailbox(email);
     const grantId='welcome-box:v1:'+createHmac('sha256',secret).update('sb78:welcome-box:v1\0'+welcomeAddress).digest('hex');
     await client.query(`INSERT INTO sb78.billing_ledger
      (id,event_type,owner_user_id,subject_type,amount_rub,created_at)

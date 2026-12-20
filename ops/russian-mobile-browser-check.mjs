@@ -20,7 +20,7 @@ const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience
 const browser=await chromium.launch({headless:true});
 let failures=0;
 try{
- for(const width of [320,360,412,768,1440]){
+ for(const width of [320,360,412,768,1024,1200,1440]){
   const desktop=width>=768;
   const context=await browser.newContext({viewport:{width,height:desktop?900:800},isMobile:!desktop,hasTouch:!desktop,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
   const page=await context.newPage();page.setDefaultTimeout(12000);
@@ -176,10 +176,33 @@ try{
       return r.right>p.right+2||r.left<p.left-2||n.scrollWidth>n.clientWidth+3&&n instanceof HTMLElement&&getComputedStyle(n).overflowX==='visible';
      }).slice(0,16).map(n=>({tag:n.tagName,cls:typeof n.className==='string'?n.className:'svg',text:n.textContent?.trim().slice(0,70),width:Math.round(n.getBoundingClientRect().width),client:n.clientWidth,scroll:n.scrollWidth,wrap:getComputedStyle(n).flexWrap,display:getComputedStyle(n).display}))
     }));
+    const rail=document.querySelector('.stage-bottom-nav')?.getBoundingClientRect();
+    const main=document.querySelector('.stage-content')?.getBoundingClientRect();
+    if(vw>=1200&&main&&rail&&(rail.right>main.left-4||rail.left<0||rail.bottom>innerHeight+1)){
+     throw Error('Navigation overlaps content or viewport '+JSON.stringify({rail,main}));
+    }
     return {viewport:vw,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth,overflow};
    });
+   if(await page.locator('[role="dialog"]:visible,dialog[open]').count()){
+    await page.waitForTimeout(380);
+    await page.screenshot({path:join(out,width+'-'+label+'-visible.png')});
+   }
    await page.screenshot({path:join(out,width+'-'+label+'.png'),fullPage:true});
    assert.ok(geometry.scroll<=geometry.viewport+2&&geometry.body<=geometry.viewport+2&&!geometry.overflow.length,label+' overflow: '+JSON.stringify(geometry));
+  };
+  const confirmExit=page.getByRole('dialog',{name:'Выйти из аккаунта?'});
+  const exitToLogin=async()=>{
+   await nav.getByRole('button',{name:'Профиль',exact:true}).click();
+   await page.locator('.stage-profile-logout').click();
+   await confirmExit.waitFor();
+   await check('exit-confirm');
+   await confirmExit.getByRole('button',{name:'Выйти',exact:true}).click();
+   await page.getByRole('button',{name:'Войти по e-mail',exact:true}).waitFor();
+   assert.equal(await nav.count(),0);
+   assert.equal(await page.locator('input[type=email]').inputValue(),'');
+   assert.equal(await page.locator('input[type=password]').inputValue(),'');
+   await page.waitForFunction(()=>window.scrollY===0);
+   await check('signed-out');
   };
   try{
    const viaInvite=width===320||width===768;
@@ -214,7 +237,7 @@ try{
     await page.getByLabel('Имя',{exact:true}).fill('Иван Спортсмен');
     await page.getByLabel('Мне исполнилось 18 лет').check();await page.getByLabel('Принимаю условия использования').check();await page.getByLabel('Согласен на обработку персональных данных').check();
     await page.getByRole('button',{name:'Получить код',exact:true}).click();
-    await page.getByLabel(/Код из письма на/).fill('123456');await page.getByRole('button',{name:'Подтвердить',exact:true}).click();
+    await page.getByLabel(/Код из письма на/).waitFor();await check('email-confirmation');await page.getByLabel(/Код из письма на/).fill('123456');await page.getByRole('button',{name:'Подтвердить',exact:true}).click();
    }else await page.getByRole('button',{name:'Войти по e-mail',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
@@ -275,6 +298,7 @@ try{
     await webMap.locator('.stage-map-pin').first().waitFor();await check('web-city-map');
     await nav.getByRole('button',{name:'Главная',exact:true}).click();
     await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+    await exitToLogin();
     assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);
     console.log('PASS web viewport '+width+' — login, navigation, responsive sections, dynamic server pricing, city map lifecycle');
     continue;
@@ -539,8 +563,9 @@ try{
    await logout.scrollIntoViewIfNeeded();
    assert.ok(await logout.evaluate(el=>{const style=getComputedStyle(el),icon=el.querySelector('svg').getBoundingClientRect(),label=el.querySelector('span').getBoundingClientRect(),r=el.getBoundingClientRect();return style.display==='flex'&&style.backgroundColor==='rgb(180, 35, 59)'&&r.height>=44&&Math.abs(icon.top+icon.height/2-label.top-label.height/2)<3;}));
    await check('profile-logout');
-   page.once('dialog',d=>void d.dismiss());
    await logout.click();
+   await confirmExit.getByRole('button',{name:'Остаться'}).click();
+   await confirmExit.waitFor({state:'hidden'});
    assert.ok(await logout.isVisible());
    // Simulate server-side verification, not an actual client-side permission change.
    profile={...profile,isVerified:true};
@@ -1077,6 +1102,7 @@ try{
    page.once('dialog',d=>void d.accept());
    await wizard.getByRole('button',{name:'Отмена',exact:true}).click();
    await wizard.waitFor({state:'hidden'});
+   await exitToLogin();
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.equal(medalRequests,1);
    console.log('PASS viewport '+width+' — login, contextual guide dismiss/reopen/persistence, BOX availability and redemption terms, feed, profile, consent grant/revoke, mock avatar upload/read, portfolio validation/upload/read/remove, profile save, feed gate/text/likes/comments/photo/remove, public consent-scoped portfolio, quota rejection, mutual match, friend request/cancel, direct chat response loss/idempotent retry, activity, city, notifications');
   }catch(e){failures++;console.error('FAIL viewport '+width,e.message,'pageErrors',errors,'unknownRoutes',unknown);await page.screenshot({path:join(out,width+'-failure.png'),fullPage:true}).catch(()=>{});}

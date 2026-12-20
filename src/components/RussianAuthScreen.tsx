@@ -18,6 +18,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
  const [mode,setMode]=useState<'login'|'register'|'confirm'>(referralCode?'register':'login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[gender,setGender]=useState<RussianRegistration['gender']>('male'),[city,setCity]=useState<RussianRegistration['city']>('spb'),[adult,setAdult]=useState(false),[terms,setTerms]=useState(false),[personal,setPersonal]=useState(false),[otp,setOtp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [visible,setVisible]=useState(false),[guest,setGuest]=useState(false),[category,setCategory]=useState(0);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
+ useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[]);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[auth]);
  // A warm Android link must not overwrite typed fields or a registration
  // intent already awaiting email confirmation. It is an explicit user choice.

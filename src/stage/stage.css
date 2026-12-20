@@ -808,3 +808,24 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-tour-controls span{font-size:12px;text-align:center;font-variant-numeric:tabular-nums}
 .sb-tour-controls button,.sb-tour-link{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;font-weight:800;font-size:13px}
 .sb-tour-link{color:var(--accent)}
+
+/* Keep the rail clear of the centered 760px content column, including on
+   Activity where the control dock stays fixed at the bottom. */
+@media(min-width:1200px){
+ .stage-app .stage-bottom-shell .stage-bottom-nav.sb-navigation{
+  position:fixed;inset:calc(118px + env(safe-area-inset-top,0px)) auto auto calc(50% - 494px);
+  width:96px;max-width:96px;height:auto;min-height:0;margin:0;padding:0;
+  max-height:calc(100dvh - 144px - env(safe-area-inset-top,0px));overflow:auto;
+  border:1px solid var(--line);border-radius:20px;box-shadow:0 10px 24px #0003;
+ }
+ .stage-app .stage-bottom-shell .stage-bottom-nav>div{display:flex;flex-direction:column;gap:4px;padding:6px;min-height:0}
+ .stage-app .stage-bottom-shell .stage-bottom-nav button{flex:none;align-content:center;min-height:66px;width:100%;padding:6px 2px}
+ .stage-app .stage-bottom-shell .stage-bottom-nav button span{font-size:11px;line-height:1.25}
+ .stage-app .stage-bottom-shell-activity{left:50%;right:auto;width:760px;margin-left:-380px;border:1px solid var(--line);border-radius:20px 20px 0 0;padding-bottom:env(safe-area-inset-bottom,0px)}
+ .stage-app .stage-content.stage-content-has-dock{padding-bottom:80px}
+}
+.sb-exit{display:grid;gap:18px}
+.sb-exit p{line-height:1.55;font-size:14px}
+.sb-exit>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sb-exit button{min-height:48px;font-size:14px;font-weight:800;padding:8px 4px;overflow-wrap:anywhere}
+.sb-exit button:last-child{background:#b4233b;color:white;border:1px solid #d54559}
