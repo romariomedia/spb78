@@ -66,3 +66,14 @@ test('BOX recipient accepts only valid structured gift benefit',async()=>{
  assert.equal((await f.client.box()).rewardItems[0].benefit.discountValue,50);
  await assert.rejects(fixture({'/rewards/state':()=>json({...snapshot,rewardItems:[{...item,benefit:{...item.benefit,discountValue:101}}]})}).client.box());
 });
+
+test('gift Premium stays active but cannot open BOX or reuse a legacy count',async()=>{
+ for(const boxPaidUntil of [null,undefined]){
+  const f=fixture({'/rewards/state':()=>json({...box,boxPaidUntil,totalWorkouts:28})});
+  const snapshot=await f.client.snapshot();
+  assert.equal(snapshot.premium.active,true);
+  assert.equal(snapshot.box.totalWorkouts,0);
+  await assert.rejects(f.client.openOwn(0));
+  assert.ok(f.calls.every(([,method])=>method==='GET'));
+ }
+});

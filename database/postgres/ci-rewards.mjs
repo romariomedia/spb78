@@ -9,15 +9,22 @@ if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID();
 const day=86400000,checkpoint=BETA_END+30*day;
 let clock=checkpoint-1;
-async function paid(uid,start,processed=start){
+async function paid(uid,start,processed=start,giftDays=0){
  const id=randomUUID().replaceAll('-','').repeat(2);
  await pool.query(`INSERT INTO sb78.premium_payment_intents
   (id,owner_user_id,plan,days,amount_rub,currency,pricing_revision,provider_payment_id,state,created_at,processed_at,premium_until)
   VALUES($1,$2,'monthly',30,790,'RUB',1,$3,'fulfilled',$4,$4,$5)`,
-  [id,uid,randomUUID(),new Date(processed),new Date(start+30*day)]);
+  [id,uid,randomUUID(),new Date(processed),new Date(start+(30+giftDays)*day)]);
+}
+async function credit(uid,when,start=when-3600000){
+ const id=randomUUID();
+ await pool.query(`INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,latitude,longitude,gender_filter,source_payload)
+  SELECT $1,$2,title,sport,description,$3,latitude,longitude,gender_filter,source_payload
+  FROM sb78.trainings WHERE owner_user_id=$4 LIMIT 1`,[id,uid,new Date(start),a]);
+ await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[uid,new Date(when),id]);
 }
 const sportId={rewards:async()=>({rewards:[]}),redeem:async()=>{throw Error('Unexpected medal code');}};
-const rewards=createRussianRewards({pool,sportId,now:()=>clock});
+const rewards=createRussianRewards({pool,sportId,testPayments:true,now:()=>clock});
 const admin=createRussianRewardsAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null});
 const stock={id:randomUUID(),tier:7,category:'premium',title:'Synthetic 5 days',description:'Synthetic inventory only',location:'Online',premiumDays:5,confirmedAvailable:true,confirmedExistingCustomers:true,confirmedTerms:true};
 const promo={requestId:randomUUID(),userId:a,days:7,title:'Synthetic partner promo'};
@@ -69,6 +76,8 @@ try{
  assert.deepEqual((await pool.query('SELECT id FROM sb78.training_integrity_signals WHERE id=ANY($1::uuid[])',[[retired,fresh]])).rows,[{id:fresh}]);
  assert.equal((await rewards.state(a)).totalWorkouts,28);
  assert.equal((await rewards.state(b)).totalWorkouts,7);
+ const realOnly=createRussianRewards({pool,sportId,now:()=>clock});
+ assert.equal((await realOnly.state(a)).totalWorkouts,0);
  assert.equal((await rewards.state(c)).totalWorkouts,0);
  assert.equal((await rewards.state(a)).boxEnabled,false);
  await assert.rejects(admin.state('user'),{code:'ADMIN_ACCESS_DENIED'});
@@ -82,7 +91,7 @@ try{
  await assert.rejects(admin.addStock('fixture',{...ticket,review:undefined}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,review:{...ticketReview,evidenceReference:''}}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,provider:''}),{code:'ADMIN_INVALID_INPUT'});
- await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(checkpoint).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
+ await assert.rejects(admin.addStock('fixture',{...ticket,validUntil:new Date(BETA_END).toISOString()}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,redemptionInstructions:''}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,partnerOwnerId:c}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...ticket,partnerOwnerId:randomUUID(),confirmedPartnerOwner:true}),{code:'ADMIN_INVALID_INPUT'});
@@ -358,7 +367,7 @@ try{
  const coupon={...ticket,id:reviewId,replaceId:null,tier:7,category:'coupon',title:'Synthetic 50 percent offer',review:discount,validUntil:new Date(clock+40*86400000).toISOString()};
  await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Synthetic review user','active',$2,'{}')",[reviewUser,new Date(clock+50*86400000)]);
  await paid(reviewUser,clock-8*day);
- for(let i=1;i<=7;i++){const creditedAt=new Date(clock-i*86400000);await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[reviewUser,creditedAt,randomUUID()]);}
+ for(let i=1;i<=7;i++)await credit(reviewUser,clock-i*day);
  await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:101}}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.addStock('fixture',{...coupon,review:{...discount,discountValue:null}}),{code:'ADMIN_INVALID_INPUT'});
  assert.equal((await admin.addStock('fixture',coupon)).created,true);
@@ -398,16 +407,19 @@ try{
  const gap=randomUUID();
  await pool.query("INSERT INTO sb78.users(id,display_name,status,premium_until,raw_profile) VALUES($1,'Gap fixture','active',$2,'{}')",[gap,new Date(clock+40*day)]);
  await paid(gap,clock-30*day);
- for(let n=7;n>=1;n--)await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[gap,new Date(clock-n*day),randomUUID()]);
+ for(let n=7;n>=1;n--)await credit(gap,clock-n*day);
  clock--;
  assert.equal((await rewards.state(gap)).totalWorkouts,7);
  clock++;
  assert.equal((await rewards.state(gap)).premium,true);
  assert.equal((await rewards.state(gap)).totalWorkouts,0);
  clock++;
- await paid(gap,clock);
+ await paid(gap,clock,clock,5); // Existing gift days must not delay a new purchase.
  assert.equal((await rewards.state(gap)).totalWorkouts,0);
- await pool.query("INSERT INTO sb78.training_credits(user_id,credit_day,credited_at,training_id,source) VALUES($1,($2::timestamptz AT TIME ZONE 'Europe/Moscow')::date,$2,$3,'participant-completion')",[gap,new Date(clock),randomUUID()]);
+ await credit(gap,clock,clock-3600000);
+ assert.equal((await rewards.state(gap)).totalWorkouts,0);
+ clock+=day;
+ await credit(gap,clock);
  assert.equal((await rewards.state(gap)).totalWorkouts,1);
  console.log('Rewards launch, expiry, private review history, stale stock exclusion, renewal, ownership, cohort privacy and confirmed benefit integration passed');
 }finally{await pool.end();}

@@ -115,7 +115,7 @@ try{
  if(process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'){
   if(!premium||!sportId)throw Error('REWARDS_REQUIRES_PREMIUM_AND_SPORT_ID');
   await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
-  rewards=createRussianRewards({pool,sportId});
+  rewards=createRussianRewards({pool,sportId,testPayments:process.env.SB_RUSSIAN_PAYMENT_TEST_STAGE_ENABLED==='yes'});
  }
  let payments;
  if(process.env.SB_RUSSIAN_PAYMENT_TEST_STAGE_ENABLED==='yes'){

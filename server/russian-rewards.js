@@ -42,26 +42,36 @@ async function user(db,uid,lock=false){
 // General Premium also includes medals, promos and grants. Only settled
 // subscription periods qualify for BOX. range_agg joins touching [start,end)
 // periods, but even a one-millisecond gap starts a new counter.
-async function paidBoxProgress(db,uid,u,at){
+async function paidBoxProgress(db,uid,u,at,testPayments){
  const empty={boxPaidUntil:null,totalWorkouts:0};
  if(at<BETA_END||!u.premium_until||new Date(u.premium_until).getTime()<=at)return empty;
  const {rows:[r]}=await db.query(`
-  WITH paid AS (
-   SELECT greatest($3::timestamptz,processed_at,premium_until-days*interval '24 hours') AS starts,
-          premium_until AS ends
+  WITH RECURSIVE payments AS (
+   SELECT row_number() OVER (ORDER BY processed_at,id) AS n,
+          greatest($3::timestamptz,processed_at) AS purchased,
+          days*interval '24 hours' AS duration
    FROM sb78.premium_payment_intents i
-   WHERE owner_user_id=$1 AND state='fulfilled' AND processed_at IS NOT NULL AND processed_at<=$2
+   WHERE owner_user_id=$1 AND test_mode=$5 AND state='fulfilled' AND processed_at IS NOT NULL AND processed_at<=$2
      AND premium_until IS NOT NULL AND provider_payment_id IS NOT NULL
      AND NOT EXISTS (SELECT 1 FROM sb78.billing_ledger l WHERE l.payment_id=i.provider_payment_id
        AND l.owner_user_id=i.owner_user_id AND l.event_type IN ('premium_test_refund_review','premium_refund_review'))
+  ), paid(n,starts,ends) AS (
+   -- Spend paid time first. Gifts extend general access after the paid
+   -- period but never postpone a purchase or bridge an unpaid gap.
+   SELECT n,purchased,purchased+duration FROM payments WHERE n=1
+   UNION ALL
+   SELECT p.n,greatest(p.purchased,a.ends),greatest(p.purchased,a.ends)+p.duration
+   FROM paid a JOIN payments p ON p.n=a.n+1
   ), periods AS (
    SELECT unnest(range_agg(tstzrange(starts,ends,'[)'))) AS span FROM paid WHERE ends>starts
   )
   SELECT least(upper(span),$4::timestamptz) AS expires,
-    (SELECT count(DISTINCT training_id)::int FROM sb78.training_credits
-     WHERE user_id=$1 AND credited_at>=lower(span) AND credited_at<=$2) AS total
+    (SELECT count(DISTINCT c.training_id)::int FROM sb78.training_credits c
+     JOIN sb78.trainings t ON t.id=c.training_id
+     WHERE c.user_id=$1 AND t.starts_at>=lower(span) AND t.starts_at<=c.credited_at
+       AND c.credited_at>=lower(span) AND c.credited_at<=$2) AS total
   FROM periods WHERE span @> $2::timestamptz
- `,[uid,new Date(at),new Date(BETA_END),u.premium_until]);
+ `,[uid,new Date(at),new Date(BETA_END),u.premium_until,testPayments]);
  return r?{boxPaidUntil:r.expires.toISOString(),totalWorkouts:r.total}:empty;
 }
 async function config(db,lock=false){
@@ -136,7 +146,7 @@ async function boxAnalytics(db,at,days,owner=null,partner=false){
  // Training-credit behavior is internal admin analytics; no IDs or activity histories are returned.
  return {days,asOf:new Date(at).toISOString(),groups,usageConfirmed:partner&&(total.recipients??0)<10?null:total.used??0,audience:partner?null:{recipients:total.recipients??0,trainedAfterClaim:total.trained??0}};
 }
-export function createRussianRewards({pool,sportId,now=Date.now}={}){
+export function createRussianRewards({pool,sportId,now=Date.now,testPayments=false}={}){
  if(!pool||!sportId)throw fail('SOCIAL_NOT_CONFIGURED',503);
  return Object.freeze({
   async notifications(uid){await user(pool,uid);return listBoxNotices(pool,uid,now());},
@@ -179,7 +189,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
-   return {...await inventory(pool,uid),...await paidBoxProgress(pool,uid,u,at),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   return {...await inventory(pool,uid),...await paidBoxProgress(pool,uid,u,at,testPayments),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
@@ -212,7 +222,7 @@ export function createRussianRewards({pool,sportId,now=Date.now}={}){
     if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(!await config(db,true))throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
     let at=now();
-    const progress=await paidBoxProgress(db,uid,u,at);
+    const progress=await paidBoxProgress(db,uid,u,at,testPayments);
     if(!progress.boxPaidUntil)throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     const old=await inventory(db,uid);
     if(old.claimedBoxTiers.includes(tier))throw fail('SOCIAL_BOX_ALREADY_CLAIMED',409);

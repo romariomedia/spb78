@@ -304,7 +304,7 @@ try{
    assert.equal(await page.locator('.stage-ascent-road-level').count(),30);
    await page.locator('.stage-ascent-road-level').filter({has:page.getByText('Уровень 6',{exact:true})}).click();
    const goal=page.getByRole('dialog',{name:'Любитель · Уровень 6'});
-   await goal.getByText(/Осталось 3 мед/).waitFor();
+   await goal.getByText('У тебя 33 мед. · Осталось 2 мед.',{exact:true}).waitFor();
    await goal.getByRole('button',{name:'Закрыть'}).click();
    await page.getByRole('button',{name:'Вершина, уровень 30'}).click();
    await page.getByText('Медалей за вход для уровня · 203').waitFor();
