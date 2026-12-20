@@ -1,3 +1,5 @@
+import {createFreshRegistrationService} from '../../server/russian-fresh-account.js';
+import {USER_LEGAL_VERSION} from '../../shared/legal-version.js';
 import {boxPushRecipient} from '../../server/russian-box-notifications.js';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
@@ -421,5 +423,46 @@ try{
  clock+=day;
  await credit(gap,clock);
  assert.equal((await rewards.state(gap)).totalWorkouts,1);
+ // Registration -> confirmed training -> all three prizes, with no paid order.
+ const start=clock,mail='welcome-'+randomUUID();
+ async function register(email){
+  const uid=randomUUID(),auth={signUpEmail:async()=>({confirmationRequired:true}),verifyUserToken:async()=>({provider:'supabase',providerUserId:uid,email})};
+  const svc=createFreshRegistrationService({pool,auth,secret:'welcome-ci-012345678901234567890123456789',now:()=>clock});
+  const intent=await svc.begin({email,password:'DemoPassword2026',name:'Иван Спортсмен',gender:'male',city:'khb',adultConfirmed:true,termsAccepted:true,personalDataAccepted:true,legalVersion:USER_LEGAL_VERSION});
+  const input={intentId:intent.intentId,accessToken:'confirmed'};
+  assert.equal((await svc.complete(input)).created,true);
+  assert.equal((await svc.complete(input)).created,false);
+  return uid;
+ }
+ const fresh=await register(mail+'@example.test'),alias=await register(mail+'+again@example.test');
+ assert.equal((await rewards.state(fresh)).boxWelcomeUntil,new Date(start+30*day).toISOString());
+ assert.equal((await rewards.state(alias)).boxEligibleUntil,null);
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[alias,JSON.stringify({totalWorkouts:99,welcomeTrialGrantedAt:new Date(start).toISOString()})]);
+ await admin.setEnabled('fixture',{enabled:true});
+ await assert.rejects(rewards.open(alias,{tierIndex:0}),{code:'SOCIAL_PREMIUM_REQUIRED'});
+ const renewal=await register('renew-'+mail+'@example.test');
+ await paid(renewal,start+30*day,start+day);
+ for(let n=1;n<=28;n++){
+  clock=start+n*day;
+  await credit(fresh,clock);
+  if(n===1)await credit(renewal,clock);
+  if(n===6)await assert.rejects(rewards.open(fresh,{tierIndex:0}),{code:'SOCIAL_BOX_PROGRESS_REQUIRED'});
+  const tierIndex=[7,14,28].indexOf(n);
+  if(tierIndex<0)continue;
+  await admin.addStock('fixture',{...stock,id:randomUUID(),tier:n,title:'Welcome Premium '+n});
+  await rewards.open(fresh,{tierIndex});
+  await assert.rejects(rewards.open(fresh,{tierIndex}),{code:'SOCIAL_BOX_ALREADY_CLAIMED'});
+ }
+ await pool.query("UPDATE sb78.users SET premium_until=$2 WHERE id=$1",[fresh,new Date(start+37*day)]);
+ await pool.query("UPDATE sb78.users SET premium_until=$2 WHERE id=$1",[renewal,new Date(start+60*day)]);
+ clock=start+30*day;
+ const expired=await rewards.state(fresh);
+ assert.equal(expired.premium,true);
+ assert.equal(expired.totalWorkouts,0);
+ assert.equal(expired.boxEligibleUntil,null);
+ assert.equal(expired.rewardItems.length,3);
+ assert.equal((await rewards.state(renewal)).totalWorkouts,1);
+ await admin.setEnabled('fixture',{enabled:false});
+ console.log('Welcome BOX: all three tiers, aliases, replay, expiry, gifts and uninterrupted renewal passed');
  console.log('Rewards launch, expiry, private review history, stale stock exclusion, renewal, ownership, cohort privacy and confirmed benefit integration passed');
 }finally{await pool.end();}

@@ -39,25 +39,32 @@ async function user(db,uid,lock=false){
  if(u?.status!=='active'||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
  return u;
 }
-// General Premium also includes medals, promos and grants. Only settled
-// subscription periods qualify for BOX. range_agg joins touching [start,end)
-// periods, but even a one-millisecond gap starts a new counter.
-async function paidBoxProgress(db,uid,u,at,testPayments){
- const empty={boxPaidUntil:null,totalWorkouts:0};
- if(at<BETA_END||!u.premium_until||new Date(u.premium_until).getTime()<=at)return empty;
+// Only the one-time registration grant and settled subscriptions count.
+// Neither a client profile flag nor other free days can bridge a gap.
+async function boxProgress(db,uid,u,at,testPayments){
+ const empty={boxPaidUntil:null,boxEligibleUntil:null,boxWelcomeUntil:null,totalWorkouts:0};
+ if(u.raw_profile?.isDemo===true||at<BETA_END||!u.premium_until||new Date(u.premium_until).getTime()<=at)return empty;
  const {rows:[r]}=await db.query(`
-  WITH RECURSIVE payments AS (
-   SELECT row_number() OVER (ORDER BY processed_at,id) AS n,
-          greatest($3::timestamptz,processed_at) AS purchased,
-          days*interval '24 hours' AS duration
+  WITH RECURSIVE welcome AS (
+   SELECT min(l.created_at) AS starts, min(l.created_at)+interval '720 hours' AS ends
+   FROM sb78.billing_ledger l JOIN sb78.users u ON u.id=l.owner_user_id AND u.created_at=l.created_at
+   WHERE l.owner_user_id=$1 AND l.event_type='welcome_box_30d' AND l.id LIKE 'welcome-box:v1:%'
+     AND l.amount_rub=0 AND l.created_at<=$2
+  ), grants AS (
+   SELECT 'welcome' AS id,greatest(starts,$3::timestamptz) AS purchased,
+          ends-greatest(starts,$3::timestamptz) AS duration,0 AS priority
+   FROM welcome WHERE ends>$3
+   UNION ALL
+   SELECT i.id,greatest($3::timestamptz,processed_at),days*interval '24 hours',1
    FROM sb78.premium_payment_intents i
    WHERE owner_user_id=$1 AND test_mode=$5 AND state='fulfilled' AND processed_at IS NOT NULL AND processed_at<=$2
      AND premium_until IS NOT NULL AND provider_payment_id IS NOT NULL
      AND NOT EXISTS (SELECT 1 FROM sb78.billing_ledger l WHERE l.payment_id=i.provider_payment_id
        AND l.owner_user_id=i.owner_user_id AND l.event_type IN ('premium_test_refund_review','premium_refund_review'))
+  ), payments AS (
+   SELECT row_number() OVER (ORDER BY purchased,priority,id) AS n,purchased,duration FROM grants
   ), paid(n,starts,ends) AS (
-   -- Spend paid time first. Gifts extend general access after the paid
-   -- period but never postpone a purchase or bridge an unpaid gap.
+   -- A purchase during welcome extends that period. Other gifts are ignored.
    SELECT n,purchased,purchased+duration FROM payments WHERE n=1
    UNION ALL
    SELECT p.n,greatest(p.purchased,a.ends),greatest(p.purchased,a.ends)+p.duration
@@ -66,13 +73,17 @@ async function paidBoxProgress(db,uid,u,at,testPayments){
    SELECT unnest(range_agg(tstzrange(starts,ends,'[)'))) AS span FROM paid WHERE ends>starts
   )
   SELECT least(upper(span),$4::timestamptz) AS expires,
+    (SELECT ends FROM welcome WHERE ends>$2) AS welcome_end,
     (SELECT count(DISTINCT c.training_id)::int FROM sb78.training_credits c
      JOIN sb78.trainings t ON t.id=c.training_id
      WHERE c.user_id=$1 AND t.starts_at>=lower(span) AND t.starts_at<=c.credited_at
        AND c.credited_at>=lower(span) AND c.credited_at<=$2) AS total
   FROM periods WHERE span @> $2::timestamptz
  `,[uid,new Date(at),new Date(BETA_END),u.premium_until,testPayments]);
- return r?{boxPaidUntil:r.expires.toISOString(),totalWorkouts:r.total}:empty;
+ if(!r)return empty;
+ const until=r.expires.toISOString();
+ return {boxEligibleUntil:until,boxWelcomeUntil:r.welcome_end?.toISOString()??null,
+  boxPaidUntil:r.welcome_end?null:until,totalWorkouts:r.total};
 }
 async function config(db,lock=false){
  const {rows:[r]}=await db.query("SELECT box_enabled FROM sb78.reward_settings WHERE id='main'"+(lock?' FOR SHARE':''));
@@ -189,7 +200,7 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
    const u=await user(pool,uid),at=now(),boxEnabled=await config(pool);
    const enabled=boxEnabled&&at>=BETA_END;
    const {rows}=enabled?await pool.query('SELECT DISTINCT s.tier FROM sb78.box_stock s WHERE '+available.replaceAll('$2','$1')+' ORDER BY s.tier',[new Date(at)]):{rows:[]};
-   return {...await inventory(pool,uid),...await paidBoxProgress(pool,uid,u,at,testPayments),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
+   return {...await inventory(pool,uid),...await boxProgress(pool,uid,u,at,testPayments),boxEnabled:enabled,availableBoxTiers:rows.map(r=>r.tier),launchAt:new Date(BETA_END).toISOString(),premium:hasPremiumAccess({premiumUntil:u.premium_until},at)};
   },
   async fulfillment(uid,{id,revision,action,reason=null}={}){
    if(!uuid(id)||!revisionOk(revision)||!['reported','received'].includes(action)||(action==='reported'?!reasons.includes(reason):reason!==null))throw fail('SOCIAL_INVALID_INPUT');
@@ -222,8 +233,8 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
     if(u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(!await config(db,true))throw fail('SOCIAL_BOX_NOT_AVAILABLE',403);
     let at=now();
-    const progress=await paidBoxProgress(db,uid,u,at,testPayments);
-    if(!progress.boxPaidUntil)throw fail('SOCIAL_PREMIUM_REQUIRED',403);
+    const progress=await boxProgress(db,uid,u,at,testPayments);
+    if(!progress.boxEligibleUntil)throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     const old=await inventory(db,uid);
     if(old.claimedBoxTiers.includes(tier))throw fail('SOCIAL_BOX_ALREADY_CLAIMED',409);
     const workouts=progress.totalWorkouts;
@@ -244,7 +255,7 @@ export function createRussianRewards({pool,sportId,now=Date.now,testPayments=fal
     // Time and status can change while waiting for locks. Fail closed before consuming stock.
     if(!(await db.query('SELECT s.id FROM sb78.box_stock s WHERE s.id=$1 AND '+available,[s.id,new Date(now())])).rowCount)throw fail('SOCIAL_BOX_OUT_OF_STOCK',409);
     at=now();
-    if(at>=Date.parse(progress.boxPaidUntil))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
+    if(at>=Date.parse(progress.boxEligibleUntil))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     let promo=null;
     if(s.category==='premium'){
      const code=codeFor('BOX');

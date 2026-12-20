@@ -110,6 +110,15 @@ export function createFreshRegistrationService({pool,auth,secret,referrals,now=D
       [providerId,email,profile.name,profile.gender,profile.locationName,profile.subscriptionPlan,profile.premiumUntil,profile.registeredAt,JSON.stringify(profile)]);
     await client.query('INSERT INTO sb78.user_identities(user_id,provider,provider_user_id,email_normalized) VALUES($1,$2,$3,$4)',
       [providerId,'supabase',providerId,email]);
+    // Only the first verified registration can create this non-renewable
+    // grant. The ledger key survives account deletion (owner becomes NULL).
+    // Keep the address out of the billing ledger and collapse plus aliases.
+    const welcomeAddress=email.replace(/\+[^@]*@/,'@');
+    const grantId='welcome-box:v1:'+createHmac('sha256',secret).update('sb78:welcome-box:v1\0'+welcomeAddress).digest('hex');
+    await client.query(`INSERT INTO sb78.billing_ledger
+     (id,event_type,owner_user_id,subject_type,amount_rub,created_at)
+     VALUES($1,'welcome_box_30d',$2,'premium',0,$3) ON CONFLICT(id) DO NOTHING`,
+     [grantId,providerId,profile.registeredAt]);
     for(const kind of ['terms','personal_data']){
      await client.query(`INSERT INTO sb78.legal_acceptances(user_id,kind,version,accepted_at,source,auth_provider,evidence)
        VALUES($1,$2,$3,$4,$5,$6,$7::jsonb)`,
