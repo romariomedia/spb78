@@ -22,7 +22,7 @@ const randomToken=()=>randomBytes(32).toString('hex');
 const userKey=randomToken(),adminKey=randomToken(),adminEmail='box-cycle-'+randomUUID()+'@example.test',password=randomToken();
 let otp=null;
 const adminAuth=createRussianAdminAuth({pool,email:adminEmail,password,pepper:randomToken(),sendOtp:async m=>{assert.equal(m.email,adminEmail);otp=m.code;},now});
-const rewards=createRussianRewards({pool,now,sportId:{rewards:async()=>({rewards:[]})}});
+const rewards=createRussianRewards({pool,now,testPayments:true,sportId:{rewards:async()=>({rewards:[]})}});
 const rewardsAdmin=createRussianRewardsAdmin({pool,now,requireAdmin:adminAuth.requireAdmin});
 const finance=createRussianFinanceAdmin({pool,now,requireAdmin:adminAuth.requireAdmin});
 const trainings=createRussianTrainingService({pool,now});
@@ -80,6 +80,11 @@ const sameBoxCost=(a,b)=>{assert.equal(a.box.knownCostCount,b.box.knownCostCount
 let admin=null,adminToken=null;
 try{
  const athlete=await account(),partner=await account(),other=await account();
+ // A general premium_until alone must never qualify the athlete for stock.
+ await pool.query(`INSERT INTO sb78.premium_payment_intents
+   (id,owner_user_id,plan,days,amount_rub,currency,pricing_revision,provider_payment_id,state,created_at,processed_at,premium_until)
+   VALUES($1,$2,'monthly',30,790,'RUB',1,$3,'fulfilled',$4,$4,$5)`,
+   [randomToken(),athlete.uid,randomUUID(),new Date(runAt-10*DAY),new Date(runAt+20*DAY)]);
  // Earn progress using the actual training lifecycle, not imported profile counters.
  for(let i=0;i<7;i++){
   clock=runAt-(8-i)*DAY-2*3600000;
