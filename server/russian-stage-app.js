@@ -24,7 +24,7 @@ export function createRussianStageApp(options={}){
  const mailbox=normalizeEmail(allowedEmail),key=Buffer.from(stageKey,'utf8');
  // Stage-only global budget; protect credentials separately. Never reuse this single-operator limiter in production.
  let windowStart=now(),attempts=0,credentialAttempts=0;
- const credentialPaths=new Set(['/auth/login','/auth/register','/auth/confirm']);
+ const credentialPaths=new Set(['/auth/login','/auth/register','/auth/confirm','/auth/recover','/auth/reset']);
  const guard=(req,res,next)=>{
   res.set({'Cache-Control':'no-store','Pragma':'no-cache','X-Content-Type-Options':'nosniff'});
   const supplied=Buffer.from(req.get('x-sb78-stage-key')||'','utf8');
@@ -139,6 +139,25 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
   await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
   res.json(policy.health);
+ });
+ app.post('/auth/recover',(req,res)=>{
+  const email=allowEmail(req.body?.email);policy.credential(req,email);
+  // Neither SMTP latency nor the provider's account-specific response is public.
+  res.status(202).json({accepted:true});
+  void Promise.resolve().then(()=>auth.requestRecovery(email)).catch(()=>{
+   console.warn('[auth] Recovery delivery not confirmed');
+  });
+ });
+ app.post('/auth/reset',async(req,res)=>{
+  const email=allowEmail(req.body?.email);policy.credential(req,email);
+  const {otp,password}=req.body||{};
+  if(typeof otp!=='string'||!/^\d{6,10}$/.test(otp))throw stageError('LOCAL_AUTH_INVALID_OTP',400);
+  await auth.resetPassword(email,otp,password,async identity=>{
+   if(normalizeEmail(identity.email)!==email)throw stageError('LOCAL_AUTH_INVALID_IDENTITY',401);
+   if(policy.production)policy.verified(identity);
+   await resolveAccount(identity);
+  });
+  res.json({changed:true});
  });
  app.post('/auth/register',async(req,res)=>{
   const email=allowEmail(req.body?.email);policy.credential(req,email);

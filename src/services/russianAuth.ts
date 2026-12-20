@@ -136,6 +136,27 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
   getAccount:()=>account,
   subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
   session,
+  async requestRecovery(rawEmail:string,signal?:AbortSignal){
+   if(account)throw changed();
+   const email=emailOf(rawEmail);
+   clear();const epoch=generation;
+   const result=await call('/auth/recover',{email},epoch,undefined,signal);
+   if(result.accepted!==true)throw invalid();
+  },
+  async resetPassword(rawEmail:string,otp:string,rawPassword:string,signal?:AbortSignal){
+   if(account)throw changed();
+   const email=emailOf(rawEmail);
+   if(!/^\d{6,10}$/.test(otp))throw Error('Введите код из письма.');
+   const password=passwordOf(rawPassword,true);
+   const epoch=generation;
+   try{
+    const result=await call('/auth/reset',{email,otp,password},epoch,undefined,signal);
+    if(result.changed!==true)throw invalid();
+   }catch(e){
+    if(e instanceof RussianAuthError&&[400,401,403,422].includes(e.status))throw Error('Не удалось сменить пароль. Проверьте код или запросите новый и выберите другой пароль.');
+    throw e;
+   }
+  },
   async register(input:RussianRegistration,signal?:AbortSignal){
    if(account)throw Error('Сначала выйдите из аккаунта.');
    const email=emailOf(input.email),name=normalizePersonName(input.name),password=passwordOf(input.password,true);

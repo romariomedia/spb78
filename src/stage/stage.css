@@ -845,3 +845,11 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-session-check p{color:#c6cbd1;line-height:1.55}
 .sb-session-check button{min-height:48px;padding:12px;border-radius:14px;background:#c4ff31;color:#080b0f;font-weight:800}
 .sb-session-check button+button{background:#191f27;color:#fff;border:1px solid #36404b}
+
+.sb-entry-auth .sb-forgot-password{display:block;width:100%;margin-top:8px;padding:10px 4px;min-height:44px;font-size:14px;line-height:1.45;font-weight:700;color:#c5ff36;text-align:center;overflow-wrap:anywhere}
+.sb-entry-auth .sb-forgot-password:disabled{color:#afb6bb}
+.sb-entry-auth .sb-recovery h2{overflow-wrap:anywhere;outline:none}
+.sb-entry-auth .sb-recovery fieldset{min-width:0}
+.sb-entry-auth .sb-recovery .sb-entry-form-heading>div{min-width:0}
+.sb-entry-auth .sb-recovery .sb-entry-form-heading{margin-bottom:20px}
+@media(max-width:420px){.sb-entry-auth .sb-recovery .sb-entry-form-icon{display:none}}

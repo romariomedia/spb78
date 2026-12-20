@@ -141,3 +141,32 @@ test('public logout requires the caller token, ignores attempts to select anothe
  const r=await send(port,'/auth/logout',{method:'POST',headers:{...headers,...bearer},body});
  assert.equal(r.status,200);assert.deepEqual(r.json(),{signedOut:true});assert.deepEqual(seen,['fixture']);
 });
+
+test('recovery hides delivery outcomes, throttles sends and checks linked account before reset',async t=>{
+ const {opts,seen}=dependencies();
+ opts.auth.requestRecovery=async address=>{seen.push(address);if(address!==email)throw Error('unknown');};
+ opts.auth.resetPassword=async(address,otp,password,authorize)=>{
+  await authorize({provider:'supabase',providerUserId:uid,email:address});
+  seen.push('changed');
+ };
+ opts.pool.query=async(sql,params)=>({rows:params[1]===uid?[{id:uid,status:'active'}]:[]});
+ const port=await listen(t,createRussianProductionApi({...opts,productionCandidate:true,productionKey:key}));
+ const postAuth=(path,value)=>send(port,'/auth/'+path,{method:'POST',headers:{...internal,'Content-Type':'application/json'},body:payload(value)});
+ for(const address of [email,'unknown@example.test']){
+  const r=await postAuth('recover',{email:address});
+  assert.equal(r.status,202);assert.deepEqual(r.json(),{accepted:true});
+ }
+ assert.equal((await postAuth('recover',{email:email.toUpperCase()})).status,429);
+ assert.equal((await postAuth('reset',{email,tokenHash:'x'.repeat(64)})).status,400);
+ const reset=await postAuth('reset',{email,otp:'123456',password:'Example1'});
+ assert.equal(reset.status,200);assert.deepEqual(reset.json(),{changed:true});
+ assert.deepEqual(seen,[email,'unknown@example.test','changed']);
+});
+test('recovery limits are per recipient and independent of regular login',()=>{
+ let now=0;const b=createProductionBudget({secret:key,now:()=>now});
+ for(let i=0;i<4;i++){b.credential('/auth/recover',email);now+=60000;}
+ assert.throws(()=>b.credential('/auth/recover',email),{status:429});
+ for(let i=0;i<6;i++)b.credential('/auth/reset',email);
+ assert.throws(()=>b.credential('/auth/reset',email),{status:429});
+ b.credential('/auth/login',email);b.credential('/auth/recover','other@example.test');
+});

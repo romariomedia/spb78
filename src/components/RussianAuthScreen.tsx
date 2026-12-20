@@ -1,4 +1,5 @@
 import {Activity,ArrowLeft,Users,Route,Eye,EyeOff,Mail,Lock,MapPin,Calendar,HeartPulse} from 'lucide-react';
+import {PasswordRecovery} from './PasswordRecovery';
 import {EntryBrand} from './EntryBrand';
 import {isBetaActive} from '../../shared/access-policy.js';
 import {LEGAL_DOCUMENTS} from '../lib/legal';
@@ -13,6 +14,7 @@ import {useEffect,useRef,useState} from 'react';
 import type {RussianAuthController,RussianRegistration} from '../services/russianAuth';
 const field='w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm';
 export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuthController;incomingReferral?:string|null}){
+ const [recovering,setRecovering]=useState(false),[changed,setChanged]=useState(false);
  const [referralCode,setReferralCode]=useState(incomingReferral??'');
  const [offeredCode,setOfferedCode]=useState<string|null>(null),seenReferral=useRef(incomingReferral);
  const [mode,setMode]=useState<'login'|'register'|'confirm'>(referralCode?'register':'login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[gender,setGender]=useState<RussianRegistration['gender']>('male'),[city,setCity]=useState<RussianRegistration['city']>('spb'),[adult,setAdult]=useState(false),[terms,setTerms]=useState(false),[personal,setPersonal]=useState(false),[otp,setOtp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
@@ -22,7 +24,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[auth]);
  // A warm Android link must not overwrite typed fields or a registration
  // intent already awaiting email confirmation. It is an explicit user choice.
- useEffect(()=>{if(!incomingReferral||seenReferral.current===incomingReferral)return;seenReferral.current=incomingReferral;setGuest(false);if(lock.current||mode==='confirm'||email||password||name||referralCode){setOfferedCode(incomingReferral);return;}setReferralCode(incomingReferral);setMode('register');},[incomingReferral]);
+ useEffect(()=>{if(!incomingReferral||seenReferral.current===incomingReferral)return;seenReferral.current=incomingReferral;setGuest(false);if(recovering||lock.current||mode==='confirm'||email||password||name||referralCode){setOfferedCode(incomingReferral);return;}setReferralCode(incomingReferral);setMode('register');},[incomingReferral]);
  function useOffer(){if(!offeredCode||busy||mode==='confirm')return;setReferralCode(offeredCode);setOfferedCode(null);setMode('register');setError('');}
  async function submit(){
   const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');
@@ -36,14 +38,14 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
 
  function switchMode(next:'login'|'register'){
   if(mode===next)return;
-  setMode(next);setVisible(false);setPassword('');setError('');setOtp('');
+  setChanged(false);setMode(next);setVisible(false);setPassword('');setError('');setOtp('');
  }
  const current=categories[category] ?? categories[0];
  return <div className="sb-entry-shell sb-entry-auth min-h-[100dvh] pt-safe pb-safe">
   <header className="sb-entry-header">
    <EntryBrand/>
    <button type="button" className="sb-entry-secondary sb-entry-browse" disabled={busy}
-    onClick={()=>{setVisible(false);setPassword('');setOtp('');setGuest(!guest);}}>
+    onClick={()=>{setVisible(false);setPassword('');setOtp('');setGuest(!guest);if(recovering)setRecovering(false);}}>
     <ArrowLeft size={17} aria-hidden="true"/><span>{guest?'К форме':'Без аккаунта'}</span>
    </button>
   </header>
@@ -71,14 +73,15 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
      <h2>{current.title}</h2><p>{current.text}</p>
     </div>
     <button className="sb-entry-primary w-full" type="button" onClick={()=>setGuest(false)}>{mode==='confirm'?'Подтвердить почту':mode==='register'?'Продолжить регистрацию':'Войти'}</button>
-   </section>:<section className="sb-entry-form">
+   </section>:recovering?<PasswordRecovery auth={auth} initialEmail={email} onBack={(value,success)=>{setRecovering(false);setEmail(value);setChanged(success);}}/>:<section className="sb-entry-form">
     <div className="sb-entry-form-heading">
      <div><p className="sb-entry-eyebrow">{mode==='login'?'Вход в аккаунт':mode==='register'?'Регистрация':'Проверка почты'}</p>
       <h2>{mode==='login'?'С возвращением':mode==='register'?'Создай аккаунт':'Введи код'}</h2>
       <p>{mode==='login'?'Продолжай с того места, где остановился.':mode==='register'?'Заполни данные и подтверди почту.':'Если письма нет во входящих, проверь «Спам».'}</p>
      </div><span className="sb-entry-form-icon"><Activity size={23}/></span>
     </div>
-    {isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">30 дней Premium новым участникам. При первой регистрации доступны три BOX за 7, 14 и 28 подтверждённых тренировок.</div>}
+    {changed&&mode==='login'&&<p role="status" className="sb-entry-trial">Пароль изменён. Войди с новым паролем.</p>}
+    {!changed&&isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">30 дней Premium новым участникам. При первой регистрации доступны три BOX за 7, 14 и 28 подтверждённых тренировок.</div>}
     {mode!=='confirm'&&<div className="sb-entry-mode-switch">
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='register'} onClick={()=>switchMode('register')}>Создать аккаунт</button>
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='login'} onClick={()=>switchMode('login')}>Войти</button>
@@ -103,6 +106,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
     {error&&<p role="alert" className="text-rose-300">{error}</p>}
     <button type="submit" className="sb-entry-primary w-full" disabled={busy}>{busy?'Проверяем…':mode==='confirm'?'Подтвердить':mode==='register'?'Получить код':'Войти по e-mail'}</button>
    </form>
+   {mode==='login'&&<button className="sb-forgot-password" type="button" disabled={busy} onClick={()=>{setVisible(false);setPassword('');setError('');setChanged(false);setRecovering(true);}}>Забыли пароль? Восстановить по e-mail</button>}
    {mode==='confirm'&&<button type="button" className="sb-entry-secondary mt-3" disabled={busy} onClick={()=>switchMode('login')}>Войти по паролю</button>}
    {mode==='register'&&<p className="text-xs mt-3">Тестовая регистрация. Перед публичным запуском документы будут обновлены.</p>}
    <details className="sb-login-legal"><summary>Правовые документы</summary>

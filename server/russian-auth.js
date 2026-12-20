@@ -78,7 +78,7 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
    if([400,401,403,422].includes(response.status))throw failure('LOCAL_AUTH_DENIED',401);
    throw failure('LOCAL_AUTH_UNAVAILABLE');
   }
-  if(path==='logout?scope=local'&&response.status===204)return;
+  if((path==='logout?scope=local'||path==='logout?scope=global'||path==='recover')&&response.status===204)return;
   try{return await response.json();}catch{throw failure('LOCAL_AUTH_INVALID_RESPONSE');}
  }
  return Object.freeze({
@@ -122,6 +122,28 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
   async verifyEmailTokenHash(tokenHash){
    if(typeof tokenHash!=='string'||!(/^[a-zA-Z0-9_-]{32,256}$/).test(tokenHash))throw failure('LOCAL_AUTH_INVALID_OTP',400);
    return session(await call('verify',{method:'POST',body:{token_hash:tokenHash,type:'email'}}));
+  },
+  async requestRecovery(email){
+   await call('recover',{method:'POST',body:{email}});
+  },
+  async resetPassword(email,otp,password,authorize){
+   if(typeof otp!=='string'||!/^\d{6,10}$/.test(otp))throw failure('LOCAL_AUTH_INVALID_OTP',400);
+   if(typeof password!=='string'||password.length<6||Buffer.byteLength(password,'utf8')>72||
+      !/[a-zA-Zа-яА-ЯёЁ]/.test(password)||!/[0-9]/.test(password))throw failure('LOCAL_AUTH_INVALID_CREDENTIALS',400);
+   const {accessToken}=session(await call('verify',{method:'POST',body:{type:'recovery',email,token:otp}}));
+   let changed=false;
+   try{
+    // Never return the temporary recovery session, even on an account mismatch.
+    const identity=localUser(await call('user',{token:accessToken}));
+    if(identity.email.trim().toLowerCase()!==email)throw failure('LOCAL_AUTH_INVALID_IDENTITY',401);
+    await authorize(identity);
+    const updated=await call('user',{token:accessToken,method:'PUT',body:{password}});
+    if(updated?.id!==identity.providerUserId)throw failure('LOCAL_AUTH_INVALID_RESPONSE');
+    changed=true;
+   }finally{
+    // Password update can already have invalidated the session. Do not retry a consumed OTP.
+    await call(changed?'logout?scope=global':'logout?scope=local',{method:'POST',token:accessToken}).catch(()=>{});
+   }
   },
   async signOutCurrent(token){
    if(!boundedToken(token))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);

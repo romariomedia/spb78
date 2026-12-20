@@ -70,12 +70,16 @@ export function createProductionBudget({secret,now=Date.now,maxKeys=16384}={}){
   request(ip,path){
    const client=productionClientAddress(ip);if(!client)throw Error('PRODUCTION_CLIENT_INVALID');
    const rules=[['request-ip',client,180,MINUTE],['request-global','all',1800,MINUTE]];
-   if(path==='/auth/register'||path==='/auth/login'||path==='/auth/confirm')rules.push(['credentials-ip',client,16,MINUTE],['credentials-global','all',240,MINUTE]);
+   if(path==='/auth/recover'||path==='/auth/reset'||path==='/auth/register'||path==='/auth/login'||path==='/auth/confirm')rules.push(['credentials-ip',client,16,MINUTE],['credentials-global','all',240,MINUTE]);
    if(path==='/auth/refresh')rules.push(['refresh-ip',client,30,MINUTE]);
    take(rules);
   },
   credential(path,email){
-   const max=path==='/auth/register'?4:path==='/auth/confirm'?8:12;
+   if(path==='/auth/recover'){
+    take([['recovery-send',email,1,MINUTE],['recovery-window',email,4,15*MINUTE]]);
+    return;
+   }
+   const max=path==='/auth/reset'?6:path==='/auth/register'?4:path==='/auth/confirm'?8:12;
    take([['credential:'+path,email,max,15*MINUTE]]);
   },
   identity(uid){take([['identity',uid,180,MINUTE]]);},

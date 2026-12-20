@@ -101,3 +101,42 @@ test('logout is restricted to the current session, accepts empty 204 and require
  assert.equal(calls[0].init.headers.Authorization,'Bearer fixture');
  assert.equal(calls[0].init.method,'POST');
 });
+
+test('recovery uses specific OTP grant, verifies owner before update and ends recovery session',async()=>{
+ const calls=[];let consumed=false;
+ const auth=createRussianAuthClient({env,fetchImpl:async(url,init)=>{
+  const path=url.split('/auth/v1/')[1],body=init.body&&JSON.parse(init.body);
+  calls.push([path,init.method,body]);
+  if(path==='recover')return json({});
+  if(path==='verify'){
+   assert.deepEqual(body,{email:user.email,token:'123456',type:'recovery'});
+   if(consumed)return json({},403);consumed=true;
+   return json({access_token:'access',refresh_token:'refresh',token_type:'bearer',expires_in:3600});
+  }
+  assert.equal(init.headers.Authorization,'Bearer access');
+  if(path==='user')return json(user);
+  return new Response(null,{status:204});
+ }});
+ await auth.requestRecovery(user.email);
+ assert.deepEqual(calls[0],['recover','POST',{email:user.email}]);
+ for(const bad of ['short','abcdef','1'+'я'.repeat(36)])await assert.rejects(auth.resetPassword(user.email,'123456',bad,async()=>{}));
+ assert.equal(calls.length,1);
+ let authorized=false;
+ assert.equal(await auth.resetPassword(user.email,'123456','TestPassword9',async identity=>{assert.equal(identity.providerUserId,id);authorized=true;}),undefined);
+ assert.ok(authorized);
+ assert.deepEqual(calls.slice(2),[['user','GET',undefined],['user','PUT',{password:'TestPassword9'}],['logout?scope=global','POST',undefined]]);
+ await assert.rejects(auth.resetPassword(user.email,'123456','NewPass9',async()=>{}));
+ assert.equal(calls.filter(c=>c[1]==='PUT').length,1);
+});
+test('recovery rejects wrong owner and disabled accounts without changing a password',async()=>{
+ for(const address of [user.email,'someone@example.test']){
+  const paths=[];
+  const auth=createRussianAuthClient({env,fetchImpl:async(url,init)=>{
+   paths.push([url.split('/auth/v1/')[1],init.method]);
+   if(url.endsWith('/verify'))return json({access_token:'access',refresh_token:'refresh',token_type:'bearer',expires_in:3600});
+   return json(user);
+  }});
+  await assert.rejects(auth.resetPassword(address,'123456','Password1',async()=>{throw Error('disabled');}));
+  assert.deepEqual(paths,[['verify','POST'],['user','GET'],['logout?scope=local','POST']]);
+ }
+});

@@ -17,6 +17,8 @@ try{
    if(url.origin===host&&url.pathname.startsWith('/api/')){
     const headers={'Access-Control-Allow-Origin':origin,'Access-Control-Allow-Headers':'x-sb78-ui,content-type','Access-Control-Allow-Methods':'POST,GET'};
     if(request.method()==='OPTIONS')return route.fulfill({status:204,headers});
+    if(url.pathname==='/api/auth/recover')return route.fulfill({status:202,headers,json:{accepted:true}});
+    if(url.pathname==='/api/auth/reset'&&request.postDataJSON().otp==='123456')return route.fulfill({status:200,headers,json:{changed:true}});
     return route.fulfill({status:401,headers,json:{error:'INVALID_CREDENTIALS'}});
    }
    if(url.origin!==origin||request.method()!=='GET'||url.pathname.startsWith('/stage-api')){
@@ -33,6 +35,20 @@ try{
    await page.getByRole('button',{name:'Войти',exact:true}).click();
   }
   await page.locator('input[type=email]').fill('fixture@example.test');
+  await page.getByRole('button',{name:/Забыли пароль/}).click();
+  await page.getByRole('button',{name:'Получить код'}).click();
+  const otp=page.getByLabel('Код восстановления');
+  await otp.fill('999999');
+  await page.getByLabel('Новый пароль',{exact:true}).fill('Fixture123456');
+  assert.ok(await page.getByRole('button',{name:/Повторная отправка/}).isDisabled());
+  await page.getByRole('button',{name:'Сменить пароль'}).click();
+  await page.getByRole('alert').waitFor();
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await otp.fill('123456');
+  await page.getByRole('button',{name:'Сменить пароль'}).click();
+  await page.getByText('Пароль изменён. Войди с новым паролем.').waitFor();
+  assert.equal(await page.locator('input[type=password]').inputValue(),'');
+  console.log('PASS recovery, rejected OTP and return to login',origin);
   await page.locator('input[type=password]').fill('Fixture123456');
   const sent=page.waitForRequest(r=>r.method()==='POST'&&r.url()===host+'/api/auth/login');
   await page.getByRole('button',{name:'Войти по e-mail',exact:true}).click();

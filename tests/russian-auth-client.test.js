@@ -102,3 +102,14 @@ test('logout forgets before push cleanup and attempts only current bearer revoca
  assert.equal(f.calls.at(-1).path,'/auth/logout');assert.equal(f.calls.at(-1).init.headers.Authorization,'Bearer access');
  assert.deepEqual(await vault.recall(),{});
 });
+
+test('recovery does not establish a session or send registration or referral fields',async()=>{
+ const f=fixture({'/auth/recover':()=>json({accepted:true},202),'/auth/reset':()=>json({changed:true})});
+ const address='fixture@example.test';
+ await f.auth.requestRecovery(' Fixture@example.test ');
+ await assert.rejects(f.auth.resetPassword(address,'123','Example1'));
+ await assert.rejects(f.auth.resetPassword(address,'123456','weak'));
+ await f.auth.resetPassword(address,'123456','Example1');
+ assert.deepEqual(f.calls.map(c=>[c.path,JSON.parse(c.init.body)]),[['/auth/recover',{email:address}],['/auth/reset',{email:address,otp:'123456',password:'Example1'}]]);
+ assert.equal(f.auth.getAccount(),null);assert.equal(await f.auth.session(),null);
+});
