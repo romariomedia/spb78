@@ -126,8 +126,13 @@ try{
  assert.ok((await service.list(other,{kind:'event',city:'khb'})).items.some(x=>x.id===khbEventId));
  const khbNotifications=await pool.query('SELECT recipient_user_id FROM sb78.push_outbox WHERE event_catalog_id=$1 AND kind=\'event_new\'',[khbEventId]);
  assert.deepEqual(khbNotifications.rows.map(x=>x.recipient_user_id),[other]);
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal(sent.filter(e=>e.kind==='event_new'&&e.catalogId===khbEventId&&e.recipientUserId===other).length,1);
  const {meeting:khbFan}=await meetings.attend(other,{catalogId:khbEventId,joined:true});
+ await meetings.attend(uid,{catalogId:khbEventId,joined:true});
  await meetings.send(other,{meetingId:khbFan.id,requestId:randomUUID(),text:'Khabarovsk fixture'});
+ for(let i=0;i<200;i++){if(!await worker.runOnce())break;}
+ assert.equal(sent.filter(e=>e.kind==='city_message'&&e.meetingId===khbFan.id&&e.recipientUserId===uid).length,1);
  assert.equal((await meetings.inbox(other)).meetings.find(x=>x.id===khbFan.id).city,'khb');
  const khbMoved={...khbCard,dateKey:'2026-12-27',startsAt:Date.parse('2026-12-27T19:00:00+10:00')};
  await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:2,operation:'reschedule',card:khbMoved,officialSourceUrl:khbCard.officialSourceUrl,checkedAt:khbCard.checkedAt});
@@ -135,7 +140,7 @@ try{
  await eventAdmin.mutate('fixture',{city:'khb',id:khbEventId,revision:3,operation:'cancel',officialSourceUrl:khbCard.officialSourceUrl,checkedAt:khbCard.checkedAt});
  assert.equal((await meetings.archive(other)).meetings.find(x=>x.id===khbFan.id).city,'khb');
  assert.equal((await meetings.history(other,{meetingId:khbFan.id})).messages[0].text,'Khabarovsk fixture');
- assert.equal((await service.list(uid,{kind:'event',city:'khb',eventId:khbEventId})).items.length,0);
+ assert.equal((await service.list(optout,{kind:'event',city:'khb',eventId:khbEventId})).items.length,0);
  await assert.rejects(seedRussianCityDirectory(pool,[{kind:'event',city:'spb',card:{...event('bad','2026-12-20'),officialSourceUrl:'javascript:alert(1)'}}],{now}));
  const newKhab={kind:'rink',city:'khb',card:{...LEISURE_CATALOG.find(x=>x.category==='rink'),id:'khb-'+suffix,region:'khb',rating:4.8,reviews:100,ratingSource:'https://example.test/rating',priceText:'500 ₽',priceSource:'https://example.test/price'}};
  assert.equal((await seedRussianCityDirectory(pool,[newKhab])).wouldCreate,1);

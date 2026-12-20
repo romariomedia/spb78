@@ -36,7 +36,10 @@ test('queue capacity is bounded and pre-aborted requests are not sent',async()=>
  ctrl.abort();await cancel;await tick();release(new Response('{}'));await first;
  await assert.rejects(request('/aborted',{signal:ctrl.signal}),{name:'AbortError'});
 });
-test('Petersburg-only event feed is not mounted for Khabarovsk',()=>{
+test('isolated event feed is keyed and loaded by the current account city',()=>{
  const source=readFileSync(new URL('../src/stage/StageFeed.tsx',import.meta.url),'utf8');
- assert.ok(source.includes("cityFromRecord({locationName:account.city})==='spb'&&<FeedEvents"));
+ assert.ok(source.includes("city={cityFromRecord({locationName:account.city})}"));
+ assert.ok(source.includes("key={account.city}"));
+ assert.ok(source.includes("cityDirectory.list('event',city"));
+ assert.ok(!source.includes("cityDirectory.list('event','spb'"));
 });
