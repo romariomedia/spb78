@@ -16,13 +16,40 @@ const uuid=(v:unknown)=>{if(typeof v!=='string'||!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f
 export class RussianAuthError extends Error{
  constructor(readonly status:number,readonly code:string){super(code==='FRESH_REFERRAL_INVALID'?'Код приглашения недействителен. Проверьте код или удалите его.':code==='FRESH_REFERRAL_DISABLED'?'Приглашения пока недоступны. Удалите код, чтобы зарегистрироваться.':status===429?'Слишком много попыток. Повторите позже.':status===401?'Не удалось подтвердить вход.':status===403?'Доступ к аккаунту недоступен.':status===409?'Проверьте подтверждение регистрации.':'Сервис авторизации недоступен.');}
 }
-/** In-memory login controller. Never reads the legacy account mirror,
- * never persists tokens or passwords, never links accounts by email. */
-export function createRussianAuthController({request,now=Date.now,newId=()=>crypto.randomUUID()}:{request:RussianTransport;now?:()=>number;newId?:()=>string}){
+export type SessionVault={
+ recall():Promise<{uid?:string;refreshToken?:string}>;
+ remember(value:{uid:string;refreshToken:string}):Promise<void>;
+ forget():Promise<void>;
+};
+/** Only the migrated Android build supplies a vault. Never use a legacy account mirror. */
+export function createRussianAuthController({request,now=Date.now,newId=()=>crypto.randomUUID(),vault,revoke=false}:{request:RussianTransport;now?:()=>number;newId?:()=>string;vault?:SessionVault;revoke?:boolean}){
  let generation=0,tokens:Tokens|null=null,account:RussianAccount|null=null,intent:Intent|null=null,refreshing:Promise<Tokens|null>|null=null;
  const listeners=new Set<()=>void>();
  const emit=()=>{for(const listener of listeners)listener();};
- const clear=()=>{generation++;tokens=null;account=null;intent=null;refreshing=null;emit();};
+ // A pending write must always finish before a subsequent forget or account change.
+ let leaving:string|undefined;
+ let tail=Promise.resolve(),restoring:Promise<RussianAccount|null>|null=null;
+ function ordered<T>(work:()=>Promise<T>){
+  const task=tail.then(work);
+  tail=task.then(()=>{},()=>{});
+  return task;
+ }
+ const forget=()=>vault?ordered(()=>vault.forget()):Promise.resolve();
+ const clear=()=>{
+  generation++;tokens=null;account=null;intent=null;refreshing=null;restoring=null;
+  const erased=forget();void erased.catch(()=>{});
+  emit();return erased;
+ };
+ async function persist(next:Tokens,epoch:number){
+  if(!vault||leaving===next.sessionId)return;
+  await ordered(async()=>{
+   guard(epoch);
+   try{await vault.remember({uid:next.uid,refreshToken:next.refreshToken});}
+   catch{await vault.forget();} // storage unavailable: keep this verified login in memory only
+  });
+  guard(epoch);
+ }
+ const temporary=(e:unknown)=>e instanceof RussianAuthError&&(e.status>=500||e.status===429)||e instanceof TypeError||e instanceof DOMException&&e.name==='AbortError';
  function guard(epoch:number,signal?:AbortSignal){if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');if(epoch!==generation)throw changed();}
  async function call(path:string,body:Record<string,unknown>|null,epoch:number,bearer?:string,signal?:AbortSignal){
   const c=new AbortController(),abort=()=>c.abort();if(signal?.aborted)abort();else signal?.addEventListener('abort',abort,{once:true});
@@ -52,6 +79,11 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
   const next=parse(r,newId());
   const me=await call('/auth/me',null,epoch,next.accessToken,signal);
   const verified=accountFrom(me,next);
+  guard(epoch,signal);
+  if(vault){
+   await persist(next,epoch);
+   if(signal?.aborted&&epoch===generation)clear();
+  }
   guard(epoch,signal);tokens=next;account=verified;intent=null;emit();return account;
  }
  async function refresh():Promise<Tokens|null>{
@@ -62,8 +94,8 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
    try{
     const r=await call('/auth/refresh',{refreshToken:current.refreshToken},epoch),next=parse(r,current.sessionId);
     if(next.uid!==current.uid)throw invalid();
-    guard(epoch);tokens=next;return next;
-   }catch(e){if(epoch===generation)clear();throw e;}
+    guard(epoch);await persist(next,epoch);guard(epoch);tokens=next;return next;
+   }catch(e){if(epoch===generation&&!(vault&&temporary(e)))clear();throw e;}
   })();
   refreshing=task;
   try{return await task;}finally{if(refreshing===task)refreshing=null;}
@@ -75,6 +107,32 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
   return {uid:next.uid,sessionId:next.sessionId,accessToken:next.accessToken};
  }
  return {
+  restore():Promise<RussianAccount|null>{
+   if(!vault||account||intent)return Promise.resolve(account);
+   if(restoring)return restoring;
+   const epoch=++generation;
+   const task=(async()=>{
+    try{
+     const saved=await ordered(()=>vault.recall());guard(epoch);
+     if(saved.uid===undefined&&saved.refreshToken===undefined)return null;
+     const owner=uid(saved.uid),secret=token(saved.refreshToken);
+     const next=parse(await call('/auth/refresh',{refreshToken:secret},epoch),newId());
+     if(next.uid!==owner)throw invalid();
+     // Refresh rotates the credential. Save before /me so a network retry can use it.
+     await persist(next,epoch);
+     const verified=accountFrom(await call('/auth/me',null,epoch,next.accessToken),next);
+     guard(epoch);tokens=next;account=verified;emit();return verified;
+    }catch(e){
+     if(epoch!==generation)return null;
+     if(temporary(e))throw e;
+     await clear();return null;
+    }
+   })();
+   restoring=task;
+   const reset=()=>{if(restoring===task)restoring=null;};
+   void task.then(reset,reset);
+   return task;
+  },
   getAccount:()=>account,
   subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
   session,
@@ -109,7 +167,18 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
    try{const r=await call('/auth/me',null,epoch,s.accessToken,signal),next=accountFrom(r,s);guard(epoch,signal);if(account?.sessionId!==s.sessionId)throw changed();if(account.name!==next.name||account.city!==next.city){account=next;emit();}return account;}
    catch(e){if(epoch===generation&&e instanceof RussianAuthError&&[401,403,404].includes(e.status))clear();throw e;}
   },
-  logout(){clear();}
+  prepareLogout(){
+   // Push unregistration may need the current access token. Forget disk state first.
+   if(!vault||!tokens)return;
+   leaving=tokens.sessionId;void forget().catch(()=>{});
+  },
+  logout(){
+   const current=tokens;
+   const erased=clear();
+   // Local logout does not depend on network availability.
+   if(revoke&&current)void call('/auth/logout',{},generation,current.accessToken).catch(()=>{});
+   return erased;
+  }
  };
 }
 export type RussianAuthController=ReturnType<typeof createRussianAuthController>;

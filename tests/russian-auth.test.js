@@ -90,3 +90,14 @@ test('confirmation hash can be verified locally without visiting the email link'
  await assert.rejects(c.verifyEmailTokenHash('https://example.test/verify'),{code:'LOCAL_AUTH_INVALID_OTP'});
  assert.equal(calls.length,1);
 });
+
+test('logout is restricted to the current session, accepts empty 204 and requires a bearer',async()=>{
+ const calls=[];
+ const auth=createRussianAuthClient({env,fetchImpl:async(url,init)=>{calls.push({url,init});return new Response(null,{status:204});}});
+ await assert.rejects(auth.signOutCurrent(''));
+ await auth.signOutCurrent('fixture');
+ assert.equal(calls.length,1);
+ assert.equal(calls[0].url,env.SB_SUPABASE_LOCAL_URL+'/auth/v1/logout?scope=local');
+ assert.equal(calls[0].init.headers.Authorization,'Bearer fixture');
+ assert.equal(calls[0].init.method,'POST');
+});

@@ -78,6 +78,7 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
    if([400,401,403,422].includes(response.status))throw failure('LOCAL_AUTH_DENIED',401);
    throw failure('LOCAL_AUTH_UNAVAILABLE');
   }
+  if(path==='logout?scope=local'&&response.status===204)return;
   try{return await response.json();}catch{throw failure('LOCAL_AUTH_INVALID_RESPONSE');}
  }
  return Object.freeze({
@@ -121,6 +122,10 @@ export function createRussianAuthClient({env=process.env,fetchImpl=fetch}={}){
   async verifyEmailTokenHash(tokenHash){
    if(typeof tokenHash!=='string'||!(/^[a-zA-Z0-9_-]{32,256}$/).test(tokenHash))throw failure('LOCAL_AUTH_INVALID_OTP',400);
    return session(await call('verify',{method:'POST',body:{token_hash:tokenHash,type:'email'}}));
+  },
+  async signOutCurrent(token){
+   if(!boundedToken(token))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);
+   await call('logout?scope=local',{method:'POST',token});
   },
   async refresh(refreshToken){
    if(!boundedToken(refreshToken))throw failure('LOCAL_AUTH_INVALID_TOKEN',401);

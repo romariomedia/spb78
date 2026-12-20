@@ -172,6 +172,12 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   const {uid}=await account(session.accessToken);
   res.json({...session,uid});
  });
+ if(policy.production)app.post('/auth/logout',async(req,res)=>{
+  // Do not accept a session identifier, refresh token or scope from the body.
+  const access=tokenFrom(req);
+  await auth.signOutCurrent(access);
+  res.json({signedOut:true});
+ });
  app.get('/auth/me',async(req,res)=>{
   const {uid}=await account(tokenFrom(req));
   const {rows}=await pool.query('SELECT id,display_name,location_name FROM sb78.users WHERE id=$1 AND status=\'active\'',[uid]);

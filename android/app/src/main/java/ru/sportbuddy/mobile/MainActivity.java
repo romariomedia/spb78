@@ -12,6 +12,9 @@ public class MainActivity extends BridgeActivity {
         if ((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             WebView.setWebContentsDebuggingEnabled(true);
         }
+        if (getResources().getBoolean(R.bool.sb78_persist_session)) {
+            registerPlugin(SessionVaultPlugin.class);
+        }
         registerPlugin(RunGpsPlugin.class);
         registerPlugin(TrainingLocationPlugin.class);
         registerPlugin(RunningRecorderPlugin.class);

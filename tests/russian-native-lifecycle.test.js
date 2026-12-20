@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 const b=await build({entryPoints:['src/services/russianNativeLifecycle.ts'],bundle:true,write:false,format:'esm',platform:'node'});
 const {createRussianNativeLifecycle}=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].text).toString('base64'));
-function fixture(available=true){
- let account=null,owner;const listeners=new Set(),calls=[];
+function fixture(available=true,initial=null){
+ let account=initial,owner;const listeners=new Set(),calls=[];
  const auth={getAccount:()=>account,subscribe:f=>{listeners.add(f);return()=>listeners.delete(f);}};
  const bridge={async stopOther({keepUid}){owner=keepUid;calls.push(['stop',keepUid]);},async start(opts){assert.equal(opts.uid,owner);calls.push(['start',opts.uid]);return {accepted:true};},async snapshot(opts){assert.equal(opts.uid,owner);return {exists:false};},async pause(opts){assert.equal(opts.uid,owner);return {exists:false};},async clear(opts){assert.equal(opts.uid,owner);},async enableNotification(){return {granted:true};}};
  const lifecycle=createRussianNativeLifecycle({auth,bridge,available});
@@ -36,4 +36,10 @@ test('failed native stop blocks recording until confirmed retry; web never touch
  f.change('runner','one');await f.settled();assert.equal(f.lifecycle.getSnapshot().status,'error');const d=f.lifecycle.driver('supabase:runner:one','runner');await assert.rejects(d.start(options));f.bridge.stopOther=stop;f.lifecycle.retry();await f.settled();assert.equal(f.lifecycle.getSnapshot().status,'ready');
  }finally{await f.lifecycle.dispose();}
  const web=fixture(false);web.change('runner','one');assert.equal(web.lifecycle.getSnapshot().status,'unavailable');await web.lifecycle.dispose();assert.deepEqual(web.calls,[]);
+});
+
+test('cold restore keeps the verified owner recording without an initial stop-all',async()=>{
+ const f=fixture(true,{uid:'runner',sessionId:'new',name:'Test',city:'spb'});
+ await f.settled();assert.deepEqual(f.calls,[['stop','supabase:runner']]);
+ f.change(null);await f.settled();assert.deepEqual(f.calls.at(-1),['stop',undefined]);
 });

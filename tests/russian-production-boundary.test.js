@@ -129,3 +129,15 @@ test('gateway rejects unsupported and oversized requests, oversized replies and 
  nextResponse=()=>new Response('x',{headers:{'Content-Type':'application/json','Content-Length':String(8*1024*1024+1)}});
  const over=await send(port,'/api/auth/register',{method:'POST',headers,body:'{}'});assert.equal(over.status,503);
 });
+
+test('public logout requires the caller token, ignores attempts to select another account or scope',async t=>{
+ const {opts,seen}=dependencies();
+ opts.auth.signOutCurrent=async token=>{seen.push(token);};
+ const port=await listen(t,createRussianProductionApi({...opts,productionCandidate:true,productionKey:key}));
+ const headers={...internal,'Content-Type':'application/json'};
+ const body=payload({scope:'global',uid:'other'});
+ assert.ok(publicApiRoute('/auth/logout','POST'));
+ assert.equal((await send(port,'/auth/logout',{method:'POST',headers,body})).status,401);
+ const r=await send(port,'/auth/logout',{method:'POST',headers:{...headers,...bearer},body});
+ assert.equal(r.status,200);assert.deepEqual(r.json(),{signedOut:true});assert.deepEqual(seen,['fixture']);
+});

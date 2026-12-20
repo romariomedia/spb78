@@ -17,10 +17,12 @@ export function createRussianNativeLifecycle({auth,bridge,available}:{auth:Auth;
  let lastScope:string|null=null;
  function change(force=false){
   if(disposed||!available)return;
+  const initial=lastScope===null;
   const scope=scopeOf();if(!force&&scope===lastScope)return;lastScope=scope;
   const account=auth.getAccount(),version=++epoch;
   // Invalidate queued commands synchronously, including a same-user new login.
-  const stopped=coordinator.deactivate();
+  // On cold restore activate() keeps the current owner's recording and stops all others.
+  const stopped=initial&&account?Promise.resolve():coordinator.deactivate();
   emit({scope,status:'pending'});
   void stopped.then(async()=>{if(version!==epoch||disposed)return;if(account)await coordinator.activate(account.uid);if(version===epoch&&!disposed)emit({scope,status:'ready'});}).catch(()=>{if(version===epoch&&!disposed)emit({scope,status:'error'});});
  }

@@ -4,6 +4,7 @@ const migrationTest=process.env.SB78_MIGRATION_ANDROID_TEST==='yes';
 const migrated=process.env.SB78_MIGRATED_PRODUCTION==='yes';
 if(migrated&&migrationTest)throw Error('ANDROID_SCOPE_MISMATCH');
 const config: CapacitorConfig = {
+  ...(migrated?{loggingBehavior:'none' as const}:{}),
   appId: migrationTest?'ru.sportbuddy.mobile.migrationtest':'ru.sportbuddy.mobile',
   appName: migrationTest?'SportBuddy78 · Тест':migrated?'SportBuddy78':'SportBuddy СПб',
   webDir: migrationTest?'dist-russian-stage':migrated?'dist-migrated-production':'dist',

@@ -838,3 +838,10 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-otp-field{display:block;color:var(--sb-elite-muted);font-size:14px;line-height:1.5}
 .sb-otp-field strong{display:block;color:var(--sb-elite-ink);overflow-wrap:anywhere}
 .stage-app .sb-entry-form .sb-otp-field input:not([type=checkbox]){width:100%;min-width:0;text-align:center;letter-spacing:.18em;font-size:20px;font-variant-numeric:tabular-nums;margin:10px 0 0}
+
+.stage-app .sb-session-check{display:grid;align-content:center;justify-items:stretch;gap:14px;width:min(100%,390px);min-height:90vh;margin:auto;padding:20px;text-align:center;color:#fff}
+.sb-session-check strong{font:italic 900 29px 'Exo 2',sans-serif;letter-spacing:-.04em}
+.sb-session-check strong span{color:#c4ff31}
+.sb-session-check p{color:#c6cbd1;line-height:1.55}
+.sb-session-check button{min-height:48px;padding:12px;border-radius:14px;background:#c4ff31;color:#080b0f;font-weight:800}
+.sb-session-check button+button{background:#191f27;color:#fff;border:1px solid #36404b}
