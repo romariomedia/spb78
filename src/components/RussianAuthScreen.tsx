@@ -7,7 +7,7 @@ const categories=[
  {title:'Места города',icon:MapPin,image:'city-places',text:'Выбирай спортивные площадки и места для активного отдыха. Приглашай друзей на совместные тренировки.'},
  {title:'Афиша',icon:Calendar,image:'city-events',text:'Следи за спортивными событиями города и находи компанию для похода на матч.'},
  {title:'Восстановление',icon:HeartPulse,image:'city-recovery',text:'Планируй отдых после тренировки. Выбирай спа и места для восстановления.'},
-];
+] as const;
 
 import {useEffect,useRef,useState} from 'react';
 import type {RussianAuthController,RussianRegistration} from '../services/russianAuth';
@@ -37,7 +37,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
   if(mode===next)return;
   setMode(next);setVisible(false);setPassword('');setError('');setOtp('');
  }
- const current=categories[category];
+ const current=categories[category] ?? categories[0];
  return <div className="sb-entry-shell sb-entry-auth min-h-[100dvh] pt-safe pb-safe">
   <header className="sb-entry-header">
    <EntryBrand/>
