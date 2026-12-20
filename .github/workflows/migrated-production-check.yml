@@ -1,0 +1,52 @@
+name: Public web and unsigned Android candidate
+on:
+  push:
+    branches: [migration/russian-supabase-1]
+    paths:
+      - 'src/**'
+      - 'shared/**'
+      - 'android/**'
+      - 'ops/check-public-*'
+      - 'vite.russian-stage.config.ts'
+      - 'capacitor.config.ts'
+      - 'package*.json'
+      - 'stage-ui/**'
+      - '.github/workflows/migrated-production-check.yml'
+      - '.github/workflows/rustore-apk.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SB78_MIGRATED_PRODUCTION: 'yes'
+      RUSTORE_VERSION_CODE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare Android SDK
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Build and verify public client
+        run: |
+          npm ci
+          npm run build:migrated
+          npx --no-install cap sync android
+      - name: Assemble unsigned candidate without store credentials
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testMigratedProductionUnitTest assembleMigratedProduction
+      - name: Inspect final WebView, manifest and bundled assets
+        run: bash ops/check-public-apk.sh android/app/build/outputs/apk/migratedProduction/app-migratedProduction-unsigned.apk

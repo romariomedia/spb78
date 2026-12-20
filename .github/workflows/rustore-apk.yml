@@ -6,7 +6,6 @@ on:
       version_code:
         description: 'Android versionCode (must exceed published version)'
         required: true
-        default: '6'
         type: string
 
 permissions:
@@ -16,6 +15,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 35
+    env:
+      SB78_MIGRATED_PRODUCTION: 'yes'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -41,7 +42,7 @@ jobs:
         run: |
           npm ci --include=dev
           SB_APKSIGNER_PATH="$ANDROID_HOME/build-tools/36.0.0/apksigner" SB_REQUIRE_APK_VERIFIER=1 npm test
-          npm run build
+          npm run build:migrated
       - name: Configure Firebase Android push
         env:
           FIREBASE_ANDROID_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_ANDROID_GOOGLE_SERVICES_JSON }}
@@ -75,21 +76,23 @@ jobs:
           set -euo pipefail
           [[ "$RUSTORE_VERSION_CODE" =~ ^[1-9][0-9]*$ ]] || { echo 'Invalid versionCode'; exit 1; }
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          ./gradlew --no-daemon testMigratedProductionUnitTest assembleMigratedProduction
       - name: Verify APK signature and identity
         env:
           EXPECTED_VERSION: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
-          APK=android/app/build/outputs/apk/release/app-release.apk
+          APK=android/app/build/outputs/apk/migratedProduction/app-migratedProduction.apk
           test -s "$APK"
+          bash ops/check-public-apk.sh "$APK"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n 1)"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -n 1)"
-          "$AAPT" dump badging "$APK" | grep -m1 "^package: name='ru.sportbuddy.mobile'.*versionCode='$EXPECTED_VERSION'"
+          "$AAPT" dump badging "$APK" > "$RUNNER_TEMP/package.txt"
+          grep -m1 "^package: name='ru.sportbuddy.mobile'.*versionCode='$EXPECTED_VERSION'" "$RUNNER_TEMP/package.txt"
           SB_APKSIGNER_PATH="$APKSIGNER" node --input-type=module -e '
             import {inspectApkFile,assertTrustedApkSigning} from "./server/apk-inspection.js";
-            const value=await inspectApkFile("android/app/build/outputs/apk/release/app-release.apk");
+            const value=await inspectApkFile("android/app/build/outputs/apk/migratedProduction/app-migratedProduction.apk");
             await assertTrustedApkSigning(value,{SB_ANDROID_SIGNING_CERT_SHA256:"1b1da30e9fd7a535e7c685e24e9e0f4ba0ec6d8caf7b7183aedf934e23e6cdf5"});
           '
           mkdir -p release

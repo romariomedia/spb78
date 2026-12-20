@@ -51,6 +51,14 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+        if (System.getenv('SB78_MIGRATED_PRODUCTION') == 'yes') {
+            if (System.getenv('SB78_MIGRATION_ANDROID_TEST') == 'yes') throw new GradleException('ANDROID_SCOPE_MISMATCH')
+            migratedProduction {
+                initWith release
+                matchingFallbacks = ['release']
+                debuggable false
+            }
+        }
         // Isolated migration package: never replaces the published application.
         if (System.getenv('SB78_MIGRATION_ANDROID_TEST') == 'yes') {
             migrationTest {

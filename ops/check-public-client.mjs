@@ -1,0 +1,20 @@
+import {readFile,readdir} from 'node:fs/promises';
+import {resolve,join} from 'node:path';
+import assert from 'node:assert/strict';
+import {createRussianProductionGateway} from '../server/russian-production-gateway.js';
+
+const root=resolve(process.argv[2]);
+const read=file=>readFile(join(root,file),'utf8');
+const html=await read('index.html');
+assert.match(html,/<meta name="sb78-build-scope" content="migrated-production">/);
+assert.match(html,/connect-src 'self' https:\/\/sportbuddy78\.pro;/);
+assert.doesNotMatch(html,/noindex|migration-android-| · Stage/i);
+const entries=await readdir(join(root,'assets'));
+const scripts=await Promise.all(entries.filter(n=>n.endsWith('.js')).map(n=>read('assets/'+n)));
+const code=scripts.join('\n');
+assert.ok(code.includes('https://sportbuddy78.pro/api'),'missing public API');
+assert.doesNotMatch(code,/\/stage-api|device-test\.sportbuddy78\.pro|STAGE · тест|Закрытый тест · требуется VPN|Внутренняя тестовая сборка · сеть отключена/);
+assert.ok(!entries.some(n=>n.endsWith('.map')));
+for(const file of ['favicon.ico','favicon.png','elite/entry-auth-team.webp'])assert.ok((await readFile(join(root,file))).length);
+createRussianProductionGateway({productionCandidate:true,ingressKey:'a'.repeat(64),productionKey:'b'.repeat(64),dist:root});
+console.log('Public client accepted by gateway, transport and assets verified');

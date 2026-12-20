@@ -1,20 +1,22 @@
 import { CapacitorConfig } from '@capacitor/cli';
 
 const migrationTest=process.env.SB78_MIGRATION_ANDROID_TEST==='yes';
+const migrated=process.env.SB78_MIGRATED_PRODUCTION==='yes';
+if(migrated&&migrationTest)throw Error('ANDROID_SCOPE_MISMATCH');
 const config: CapacitorConfig = {
   appId: migrationTest?'ru.sportbuddy.mobile.migrationtest':'ru.sportbuddy.mobile',
-  appName: migrationTest?'SportBuddy78 · Тест':'SportBuddy СПб',
-  webDir: migrationTest?'dist-russian-stage':'dist',
+  appName: migrationTest?'SportBuddy78 · Тест':migrated?'SportBuddy78':'SportBuddy СПб',
+  webDir: migrationTest?'dist-russian-stage':migrated?'dist-migrated-production':'dist',
   // Identify native WebView map requests without changing the browser identity.
   appendUserAgent: 'SportBuddy78/1.0 (+https://sportbuddy78.pro)',
   server: {
     androidScheme: 'https',
     // Keep bundled assets separate from the real API host.
     hostname: 'localhost',
-    cleartext: !migrationTest,
+    cleartext: !migrationTest&&!migrated,
   },
   android: {
-    allowMixedContent: !migrationTest,
+    allowMixedContent: !migrationTest&&!migrated,
     // RuStore release signing is configured in android/app/build.gradle
     ...(migrationTest?{}:{buildOptions: {
       keystorePath: 'sportbuddy-release.keystore',
