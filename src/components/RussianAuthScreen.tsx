@@ -1,3 +1,14 @@
+import {Activity,ArrowLeft,Users,Route,Eye,EyeOff,Mail,Lock,MapPin,Calendar,HeartPulse} from 'lucide-react';
+import {EntryBrand} from './EntryBrand';
+import {isBetaActive} from '../../shared/access-policy.js';
+import {LEGAL_DOCUMENTS} from '../lib/legal';
+
+const categories=[
+ {title:'Места города',icon:MapPin,image:'city-places',text:'Выбирай спортивные площадки и места для активного отдыха. Приглашай друзей на совместные тренировки.'},
+ {title:'Афиша',icon:Calendar,image:'city-events',text:'Следи за спортивными событиями города и находи компанию для похода на матч.'},
+ {title:'Восстановление',icon:HeartPulse,image:'city-recovery',text:'Планируй отдых после тренировки. Выбирай спа и места для восстановления.'},
+];
+
 import {useEffect,useRef,useState} from 'react';
 import type {RussianAuthController,RussianRegistration} from '../services/russianAuth';
 const field='w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm';
@@ -5,11 +16,12 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
  const [referralCode,setReferralCode]=useState(incomingReferral??'');
  const [offeredCode,setOfferedCode]=useState<string|null>(null),seenReferral=useRef(incomingReferral);
  const [mode,setMode]=useState<'login'|'register'|'confirm'>(referralCode?'register':'login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[gender,setGender]=useState<RussianRegistration['gender']>('male'),[city,setCity]=useState<RussianRegistration['city']>('spb'),[adult,setAdult]=useState(false),[terms,setTerms]=useState(false),[personal,setPersonal]=useState(false),[otp,setOtp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [visible,setVisible]=useState(false),[guest,setGuest]=useState(false),[category,setCategory]=useState(0);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[auth]);
  // A warm Android link must not overwrite typed fields or a registration
  // intent already awaiting email confirmation. It is an explicit user choice.
- useEffect(()=>{if(!incomingReferral||seenReferral.current===incomingReferral)return;seenReferral.current=incomingReferral;if(lock.current||mode==='confirm'||email||password||name||referralCode){setOfferedCode(incomingReferral);return;}setReferralCode(incomingReferral);setMode('register');},[incomingReferral]);
+ useEffect(()=>{if(!incomingReferral||seenReferral.current===incomingReferral)return;seenReferral.current=incomingReferral;setGuest(false);if(lock.current||mode==='confirm'||email||password||name||referralCode){setOfferedCode(incomingReferral);return;}setReferralCode(incomingReferral);setMode('register');},[incomingReferral]);
  function useOffer(){if(!offeredCode||busy||mode==='confirm')return;setReferralCode(offeredCode);setOfferedCode(null);setMode('register');setError('');}
  async function submit(){
   const c=life.current;if(!c||lock.current)return;lock.current=true;setBusy(true);setError('');
@@ -18,14 +30,86 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
    else if(mode==='confirm')await auth.confirm(otp,c.signal);
    else await auth.login(email,password,c.signal);
   }catch(e){if(!c.signal.aborted)setError(e instanceof Error?e.message:'Ошибка авторизации.');}
-  finally{lock.current=false;if(!c.signal.aborted){setPassword('');setOtp('');setBusy(false);}}
+  finally{lock.current=false;if(!c.signal.aborted){setVisible(false);setPassword('');setOtp('');setBusy(false);}}
  }
- return <section className="sb-elite-card p-5 space-y-3"><h2 className="text-xl font-black">SportBuddy78 · {mode==='login'?'Вход':mode==='register'?'Новый аккаунт':'Подтверждение почты'}</h2><p className="text-xs text-slate-400">Изолированная версия. Старые аккаунты Firebase не переносятся.</p>
+
+ function switchMode(next:'login'|'register'){
+  if(mode===next)return;
+  setMode(next);setVisible(false);setPassword('');setError('');setOtp('');
+ }
+ const current=categories[category];
+ return <div className="sb-entry-shell sb-entry-auth min-h-[100dvh] pt-safe pb-safe">
+  <header className="sb-entry-header">
+   <EntryBrand/>
+   <button type="button" className="sb-entry-secondary sb-entry-browse" disabled={busy}
+    onClick={()=>{setVisible(false);setPassword('');setOtp('');setGuest(!guest);}}>
+    <ArrowLeft size={17} aria-hidden="true"/><span>{guest?'К форме':'Без аккаунта'}</span>
+   </button>
+  </header>
+  <div className="sb-entry-auth-main">
+   <section className="sb-entry-auth-intro" aria-label="SportBuddy78 — спортивная экосистема">
+          <div className="sb-entry-photo sb-entry-auth-photo">
+            <img src="/elite/entry-auth-team.webp" alt="" width={1200} height={675} fetchPriority="high" decoding="async" draggable={false}/>
+            <div className="sb-entry-photo-shade"/>
+            <div className="sb-entry-photo-copy">
+              <span className="sb-entry-eyebrow">ELITE PERFORMANCE 2.0</span>
+              <h1>СПОРТ ОБЪЕДИНЯЕТ.<br/><em>ДВИГАЙСЯ ВМЕСТЕ.</em></h1>
+            </div>
+          </div>
+          <p className="sb-entry-intro-description">Найди людей своего темпа, тренируйся, открывай новые маршруты и развивайся в сообществе.</p>
+          <div className="sb-entry-pill-row" aria-label="Возможности">
+            <span><Users size={16}/> Люди</span><span><Activity size={16}/> Активность</span><span><Route size={16}/> Маршруты</span>
+          </div>
+        </section>
+   {guest?<section className="sb-entry-form space-y-3">
+    <p className="sb-entry-eyebrow">Знакомство с сервисом</p>
+    <div className="flex flex-wrap gap-2">{categories.map(({title,icon:Icon},i)=>
+     <button key={title} type="button" className="sb-entry-secondary" aria-pressed={category===i} onClick={()=>setCategory(i)}><Icon size={16}/>{title}</button>)}</div>
+    <div aria-live="polite" className="space-y-3">
+     <img className="w-full rounded-xl aspect-video object-cover" alt="" src={'/elite/'+current.image+'.webp'}/>
+     <h2>{current.title}</h2><p>{current.text}</p>
+    </div>
+    <button className="sb-entry-primary w-full" type="button" onClick={()=>setGuest(false)}>{mode==='confirm'?'Подтвердить почту':mode==='register'?'Продолжить регистрацию':'Войти'}</button>
+   </section>:<section className="sb-entry-form">
+    <div className="sb-entry-form-heading">
+     <div><p className="sb-entry-eyebrow">{mode==='login'?'Вход в аккаунт':mode==='register'?'Регистрация':'Проверка почты'}</p>
+      <h2>{mode==='login'?'С возвращением':mode==='register'?'Создай аккаунт':'Введи код'}</h2>
+      <p>{mode==='login'?'Продолжай с того места, где остановился.':mode==='register'?'Заполни данные и подтверди почту.':'Проверь входящие и папку «Спам».'}</p>
+     </div><span className="sb-entry-form-icon"><Activity size={23}/></span>
+    </div>
+    {isBetaActive()&&<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>}
+    {mode!=='confirm'&&<div className="sb-entry-mode-switch">
+     <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='register'} onClick={()=>switchMode('register')}>Создать аккаунт</button>
+     <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='login'} onClick={()=>switchMode('login')}>Войти</button>
+    </div>}
  {offeredCode&&mode!=='confirm'&&<div className="space-y-2 rounded-xl border border-lime-300/30 p-3"><p>Получено новое приглашение. Использовать его при регистрации?</p><button type="button" className="sb-profile-outline" disabled={busy} onClick={useOffer}>Использовать приглашение</button><button type="button" className="sb-profile-outline" disabled={busy} onClick={()=>setOfferedCode(null)}>Не использовать</button></div>}
  <form onSubmit={e=>{e.preventDefault();void submit();}} className="space-y-3"><fieldset disabled={busy} className="space-y-2">
- {mode!=='confirm'?<><label className="block text-xs">E-mail<input className={field} type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></label><label className="block text-xs">Пароль<input className={field} type="password" autoComplete={mode==='register'?'new-password':'current-password'} required value={password} onChange={e=>setPassword(e.target.value)}/></label></>:<label className="block text-xs">Код из письма на {email}<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>}
- {mode==='register'&&<><label className="block text-xs">Имя<input className={field} value={name} onChange={e=>setName(e.target.value)}/></label><label className="block text-xs">Пол<select className={field} value={gender} onChange={e=>setGender(e.target.value as RussianRegistration['gender'])}><option value="male">Мужской</option><option value="female">Женский</option></select></label><label className="block text-xs">Город<select className={field} value={city} onChange={e=>setCity(e.target.value as RussianRegistration['city'])}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select></label><label className="block text-xs">Код приглашения (необязательно)<input className={field} value={referralCode} maxLength={26} autoCapitalize="characters" autoComplete="off" placeholder="SB78R-…" onChange={e=>setReferralCode(e.target.value.toUpperCase())}/></label><label className="flex gap-2 text-sm"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)}/>Мне исполнилось 18 лет</label><label className="flex gap-2 text-sm"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>Принимаю условия использования</label><label className="flex gap-2 text-sm"><input type="checkbox" checked={personal} onChange={e=>setPersonal(e.target.checked)}/>Согласен на обработку персональных данных</label><p className="text-xs text-slate-400">Тестовая форма: публичная регистрация требует подключения актуальных юридических документов.</p></>}
- </fieldset>{error&&<p role="alert" className="text-rose-300">{error}</p>}<button type="submit" className="sb-elite-action" disabled={busy}>{busy?'Проверяем…':mode==='confirm'?'Подтвердить':mode==='register'?'Получить код':'Войти'}</button></form>
- <button className="sb-profile-outline" disabled={busy} onClick={()=>{setMode(mode==='login'?'register':'login');setError('');setPassword('');setOtp('');}}>{mode==='login'?'Создать новый аккаунт':'Войти по паролю'}</button>
- </section>;
+
+    {mode!=='confirm'?<>
+     <div className="sb-login-field"><Mail size={17}/><input aria-label="E-mail" placeholder="E-mail" className={field} type="email" autoComplete="email" required value={email} onChange={e=>setEmail(e.target.value)}/></div>
+     <div className="sb-login-field"><Lock size={17}/><input aria-label="Пароль" placeholder="Пароль" className={field} type={visible?'text':'password'} autoComplete={mode==='register'?'new-password':'current-password'} required value={password} onChange={e=>setPassword(e.target.value)}/>
+      <button type="button" aria-label={visible?'Скрыть пароль':'Показать пароль'} onClick={()=>setVisible(!visible)}>{visible?<EyeOff size={17}/>:<Eye size={17}/>}</button>
+     </div>
+    </>:<label className="block text-xs">Код из письма на {email}<input className={field} inputMode="numeric" autoComplete="one-time-code" maxLength={10} value={otp} onChange={e=>setOtp(e.target.value.replace(/\D/g,''))}/></label>}
+ {mode==='register'&&<><label className="block text-xs">Имя<input className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
+    <label className="block text-xs">Пол<select className={field} value={gender} onChange={e=>setGender(e.target.value as RussianRegistration['gender'])}><option value="male">Мужской</option><option value="female">Женский</option></select></label>
+    <label className="block text-xs">Город<select className={field} value={city} onChange={e=>setCity(e.target.value as RussianRegistration['city'])}><option value="spb">Санкт-Петербург</option><option value="khb">Хабаровск</option></select></label>
+    <label className="block text-xs">Код приглашения (необязательно)<input className={field} value={referralCode} maxLength={26} autoCapitalize="characters" autoComplete="off" placeholder="SB78R-…" onChange={e=>setReferralCode(e.target.value.toUpperCase())}/></label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={adult} onChange={e=>setAdult(e.target.checked)}/>Мне исполнилось 18 лет</label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={terms} onChange={e=>setTerms(e.target.checked)}/>Принимаю условия использования</label>
+    <label className="flex gap-2 text-sm"><input type="checkbox" checked={personal} onChange={e=>setPersonal(e.target.checked)}/>Согласен на обработку персональных данных</label></>}
+    </fieldset>
+    {error&&<p role="alert" className="text-rose-300">{error}</p>}
+    <button type="submit" className="sb-entry-primary w-full" disabled={busy}>{busy?'Проверяем…':mode==='confirm'?'Подтвердить':mode==='register'?'Получить код':'Войти по e-mail'}</button>
+   </form>
+   {mode==='confirm'&&<button type="button" className="sb-entry-secondary mt-3" disabled={busy} onClick={()=>switchMode('login')}>Войти по паролю</button>}
+   {mode==='register'&&<p className="text-xs mt-3">Тестовая регистрация. Перед публичным запуском документы будут обновлены.</p>}
+   <details className="sb-login-legal"><summary>Правовые документы</summary>
+    {LEGAL_DOCUMENTS.filter(doc=>['terms','privacy','consent'].includes(doc.id)).map(doc=>
+     <details key={doc.id}><summary>{doc.title}</summary>{doc.sections.map((section,i)=>
+      <div key={i}><strong>{section.heading}</strong>{section.body.map((line,j)=><p key={j}>{line}</p>)}</div>)}</details>)}
+   </details>
+  </section>}
+ </div>
+ </div>;
 }

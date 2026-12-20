@@ -187,7 +187,24 @@ try{
    if(viaInvite){
     await page.getByLabel('Код приглашения (необязательно)').waitFor();
     assert.equal(await page.getByLabel('Код приглашения (необязательно)').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(new URL(page.url()).search,'');await check('invite-registration-prefill');
-    if(width===768)await page.getByRole('button',{name:'Войти по паролю',exact:true}).click();
+    if(width===768)await page.getByRole('button',{name:'Войти',exact:true}).click();
+   }
+   await page.locator('input[type=email]').waitFor();
+   if(width===360){
+    assert.equal(await page.evaluate(async()=>{
+     const img=new Image();img.src=document.querySelector('link[rel=icon][type="image/png"]').href;
+     await img.decode();return img.naturalWidth;
+    }),96);
+    const ico=await page.request.get(origin+'/favicon.ico');
+    assert.equal((await ico.body()).subarray(0,6).toString('hex'),'000001000300');
+    await page.getByRole('button',{name:'Без аккаунта'}).click();
+    await page.getByRole('button',{name:'Афиша'}).click();
+    await page.getByRole('button',{name:'Места города'}).click();
+    await page.getByRole('heading',{name:'Места города'}).waitFor();
+    await check('guest-city');
+    await page.getByRole('button',{name:'К форме'}).click();
+    await page.getByRole('button',{name:'Показать пароль'}).click();
+    await page.getByRole('button',{name:'Скрыть пароль'}).click();
    }
    await page.locator('input[type=email]').fill('fixture@example.test');
    await page.locator('input[type=password]').fill('Fixture123456');
@@ -198,7 +215,7 @@ try{
     await page.getByLabel('Мне исполнилось 18 лет').check();await page.getByLabel('Принимаю условия использования').check();await page.getByLabel('Согласен на обработку персональных данных').check();
     await page.getByRole('button',{name:'Получить код',exact:true}).click();
     await page.getByLabel(/Код из письма на/).fill('123456');await page.getByRole('button',{name:'Подтвердить',exact:true}).click();
-   }else await page.getByRole('button',{name:'Войти',exact:true}).click();
+   }else await page.getByRole('button',{name:'Войти по e-mail',exact:true}).click();
    await page.getByText('Твой момент — первый',{exact:true}).waitFor();
    await automaticMedal;assert.equal(medalRequests,1);
    if(desktop){
