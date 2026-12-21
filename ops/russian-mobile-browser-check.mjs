@@ -17,7 +17,7 @@ const png=await sharp({create:{width:64,height:64,channels:3,background:'#537a33
 const launch='2026-12-31T21:00:00.000Z',until='2027-02-01T21:00:00.000Z';
 const premium={active:true,betaFree:false,subscriptionPlan:'premium',premiumUntil:until,effectiveUntil:until,betaEndsAt:launch,checkoutAvailable:false,pricingRevision:1,plans:[{plan:'monthly',days:30,rubles:790,amount:'790.00',currency:'RUB'},{plan:'yearly',days:365,rubles:5900,amount:'5900.00',currency:'RUB'}]};
 const sport={profile:{mainSport:'',level:'beginner',rankTitle:'',yearsExperience:0,declaredAchievements:[],rankVerification:'declared',levelLabel:'Начинающий',publicEnabled:false,publicSlug:''},progress:{tier:'gold',cycleDays:18,cycleWorkouts:10,totals:{bronze:7,silver:7,gold:18},cyclesCompleted:{bronze:1,silver:1,gold:0},lastClaimDayKey:null,hasWorkoutEver:true},medals:32,totalWorkouts:14,premiumUntil:null};
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.SB78_BROWSER_PATH||undefined});
 let failures=0;
 try{
  for(const width of [320,360,412,768,1024,1200,1440]){
@@ -84,7 +84,7 @@ try{
      data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
     }
     case '/premium/state':data=premiumState;break;
-    case '/rewards/state':data={boxAsOf:trialTransition&&trialReads++>0?'2027-01-15T00:00:02.000Z':'2027-01-15T00:00:00.000Z',boxEligibleUntil:until,boxWelcomeUntil:trialTransition&&trialReads===1?'2027-01-15T00:00:01.500Z':null,claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
+    case '/rewards/state':data={...(width===320?{boxTrialDays:35,boxGoals:[5,16,31]}:{}),boxAsOf:trialTransition&&trialReads++>0?'2027-01-15T00:00:02.000Z':'2027-01-15T00:00:00.000Z',boxEligibleUntil:until,boxWelcomeUntil:trialTransition&&trialReads===1?'2027-01-15T00:00:01.500Z':null,claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
      assert.ok(['received','reported'].includes(input.action));if(input.action==='reported')assert.equal(input.reason,'terms_mismatch');
@@ -405,6 +405,11 @@ try{
    assert.equal(new Set(rewardArtUrls.values()).size,5,'Each category needs its own photo');
    await check('premium-performance');
    const emptyBox=page.locator('.sb-box-tiers article').filter({hasText:'BOX 01'});
+   if(width===320){
+    assert.deepEqual(await page.locator('.sb-box-tiers article strong').allTextContents(),['5','16','31']);
+    assert.ok(await page.locator('.sb-box-tiers article').nth(1).getByText('Открыт',{exact:true}).count()>0);
+    await page.locator('.sb-box-tiers').screenshot({path:join(out,'box-remote-goals-320.png')});
+   }
    assert.equal(await emptyBox.getByRole('button',{name:'Нет наград',exact:true}).isEnabled(),false);
    await page.getByText('НАГРАДЫ С РЕАЛЬНОЙ ПОЛЬЗОЙ',{exact:true}).waitFor();
    await page.getByText('Контрольный подарок',{exact:true}).click();

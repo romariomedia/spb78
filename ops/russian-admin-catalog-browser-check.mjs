@@ -8,7 +8,7 @@ const origin='http://127.0.0.1:4174',out='mobile-browser-results',email='fixture
 const token='a'.repeat(64),assetId='b'.repeat(64),path='/catalog-photos/asset-'+assetId+'.webp',expiresAt=new Date(Date.now()+3600e3).toISOString();
 const image=sharp({create:{width:640,height:400,channels:3,background:'#537a33'}}),png=await image.clone().png().toBuffer(),webp=await image.webp().toBuffer();
 await mkdir(out,{recursive:true});
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,executablePath:process.env.SB78_BROWSER_PATH||undefined});
 try{
  const page=await browser.newPage({viewport:{width:900,height:850}});page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
