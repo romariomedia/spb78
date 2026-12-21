@@ -34,6 +34,14 @@ export async function smoke(env,dist,withNginx=false){
   await check('FAVICON','/favicon.ico',ingress,200);
   await check('INVITE','/invite',ingress,200);
   await check('PREFLIGHT','/api/auth/offer',{...android,'Access-Control-Request-Method':'GET','Access-Control-Request-Headers':'x-sb78-ui'},204,3023,'OPTIONS');
+  const paths=[];
+  if(env.SB_PUSH_ENCRYPTION_KEY)paths.push('/notifications/devices/register','/notifications/devices/revoke');
+  if(env.SB_ANALYTICS_EXCLUDE_EMAIL)paths.push('/analytics/pulse');
+  for(const path of paths){
+   await check('ANDROID_PREFLIGHT_'+path,'/api'+path,{...android,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type,authorization,x-sb78-ui'},204,3023,'OPTIONS');
+   await check('AUTH_REQUIRED_'+path,path,{...client,'X-SB78-Production-Key':productionKey,'Content-Type':'application/json'},401,3021,'POST');
+  }
+  console.log('PROBE_PROTECTED_ROUTES',paths.length);
   const offer=JSON.parse(await check('WEB_OFFER','/api/auth/offer',web,200));
   const other=JSON.parse(await check('ANDROID_OFFER','/api/auth/offer',android,200));
   if(!Number.isInteger(offer.trialDays)||offer.goals?.length!==3||JSON.stringify(other)!==JSON.stringify(offer))throw Error('OFFER');

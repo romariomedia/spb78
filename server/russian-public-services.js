@@ -68,6 +68,8 @@ export async function publicServices(config,productionKey){
    packageName:env.SB_RUSSIAN_ATTEST_PACKAGE,signerSha256:env.SB_RUSSIAN_ATTEST_SIGNER_SHA256,
    minVersion:Number(env.SB_RUSSIAN_ATTEST_MIN_VERSION)
   }):null;
+  if(env.SB_PUSH_ENCRYPTION_KEY)await pool.query('SELECT token_ciphertext FROM sb78.push_devices LIMIT 0');
+  if(env.SB_ANALYTICS_EXCLUDE_EMAIL)await pool.query('SELECT session_states FROM sb78.analytics_daily LIMIT 0');
   const app=createRussianProductionApi({
    productionCandidate:true,productionKey,pool,auth,registration,referrals,media,sportId,
    social:createRussianSocialService({pool,allowImages:true,allowVideos:true}),

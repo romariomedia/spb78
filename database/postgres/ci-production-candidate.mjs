@@ -5,6 +5,8 @@ import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createFreshRegistrationService} from '../../server/russian-fresh-account.js';
 import {createRussianProductionApi} from '../../server/russian-stage-app.js';
 import {createRussianProductionGateway} from '../../server/russian-production-gateway.js';
+import {createRussianAnalytics} from '../../server/russian-analytics.js';
+import {createRussianPushDevices} from '../../server/russian-push-devices.js';
 import {createRussianSocialService} from '../../server/russian-social.js';
 import {USER_LEGAL_VERSION} from '../../shared/legal-version.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Production candidate test must run only on disposable CI');
@@ -30,7 +32,9 @@ function http(port,path,{method='GET',headers={},body,signal}={}){
  return new Promise((ok,bad)=>{const req=request({hostname:'127.0.0.1',port,path,method,headers,signal},res=>{const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>ok({status:res.statusCode,headers:res.headers,bytes:Buffer.concat(parts)}));});req.on('error',bad);req.end(body);});
 }
 try{
- const api=await listen(createRussianProductionApi({productionCandidate:true,productionKey:apiKey,pool,auth,registration,social:createRussianSocialService({pool})}));
+ const pushDevices=createRussianPushDevices({pool,key:'e'.repeat(64)});
+ const analytics=createRussianAnalytics({pool,adminEmail:fixture[0].email});
+ const api=await listen(createRussianProductionApi({productionCandidate:true,productionKey:apiKey,pool,auth,registration,analytics,pushDevices,social:createRussianSocialService({pool})}));
  const gateway=await listen(createRussianProductionGateway({productionCandidate:true,productionKey:apiKey,ingressKey,fetchImpl:async(url,init)=>{
   const u=new URL(url);assert.equal(u.origin,'http://127.0.0.1:3021');assert.equal(init.headers['X-SB78-Ingress-Key'],undefined);
   const r=await http(api,u.pathname,{...init,headers:{Host:'127.0.0.1:3021',...init.headers}});
@@ -56,6 +60,16 @@ try{
   assert.equal((await pool.query('SELECT count(*)::int AS n FROM sb78.legal_acceptances WHERE user_id=$1',[u.id])).rows[0].n,2);
   const me=await send('/auth/me',{origin,token:u.accessToken});assert.equal(me.status,200);assert.equal(me.data.uid,u.id);assert.equal(me.data.city,i?'Хабаровск':'Санкт-Петербург');
   const profile=await send('/profile/me',{origin,token:u.accessToken});assert.equal(profile.status,200);assert.equal(profile.data.profile.id,u.id);
+  const post=(path,body)=>send(path,{origin,token:u.accessToken,body});
+  const pulse=await post('/analytics/pulse',{sessionId:randomUUID(),seq:0,activeSeconds:0});
+  assert.equal(pulse.status,200,JSON.stringify(pulse.data));
+  assert.equal(Boolean(pulse.data.excluded),i===0);
+  assert.equal((await pool.query('SELECT 1 FROM sb78.analytics_daily WHERE user_id=$1',[u.id])).rowCount,i);
+  const token='fixture-'+randomUUID();
+  assert.equal((await post('/notifications/devices/register',{token,platform:'android'})).status,200);
+  assert.deepEqual(await pushDevices.tokens(u.id),[{token,platform:'android'}]);
+  assert.equal((await post('/notifications/devices/revoke',{token})).status,200);
+  assert.deepEqual(await pushDevices.tokens(u.id),[]);
   const login=await send('/auth/login',{origin,body:{email:u.email,password}});assert.equal(login.status,200);assert.equal(login.data.uid,u.id);
   const refresh=await send('/auth/refresh',{origin,body:{refreshToken:u.refreshToken}});assert.equal(refresh.status,200);assert.equal(refresh.data.uid,u.id);
  }
