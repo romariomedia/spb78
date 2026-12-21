@@ -1,3 +1,5 @@
+import sharp from 'sharp';
+import {createRussianCatalogPhotos} from '../../server/russian-catalog-photos.js';
 import assert from 'node:assert/strict';
 import {randomUUID,randomBytes} from 'node:crypto';
 import {request} from 'node:http';
@@ -119,7 +121,12 @@ try{
  await rejected(admin('/presentation',{...edit,title:'<script>'}),400);
  await rejected(admin('/presentation',{...edit,photoId:'https://example.test/a.jpg'}),400);
  await rejected(admin('/presentation',{...edit,photoId:'0'.repeat(64)}),400);
- const saved=await ok(admin('/presentation',edit));
+ const photos=createRussianCatalogPhotos({pool,now,requireAdmin:adminAuth.requireAdmin});
+ const png=await sharp({create:{width:720,height:405,channels:3,background:'#223347'}}).png().toBuffer();
+ const cover=await photos.upload(adminToken,png,'image/png');
+ await assert.rejects(photos.publicRead(cover.id),{code:'MEDIA_NOT_FOUND'});
+ const saved=await ok(admin('/presentation',{...edit,photoId:cover.id}));
+ assert.equal((await photos.publicRead(cover.id)).length,cover.bytes);
  assert.equal(saved.item.revision,1);
  await rejected(admin('/presentation',edit),409,'ADMIN_PRESENTATION_CONFLICT');
  const published=await ok(user('/presentation',undefined,{token:null}));
@@ -127,6 +134,7 @@ try{
  assert.ok(!JSON.stringify(published).includes(adminEmail));
  await ok(admin('/presentation',{slot:edit.slot,revision:1,reset:true,confirmed:true}));
  assert.equal((await ok(admin('/presentation'))).items.find(x=>x.slot===edit.slot).title,null);
+ await assert.rejects(photos.publicRead(cover.id),{code:'MEDIA_NOT_FOUND'});
  console.log('Presentation publication, admin boundary, stale change and restore passed');
  const initial=await ok(admin('/finance/dashboard',{days:30}));
  assert.equal(initial.realRevenueKopecks,null);
