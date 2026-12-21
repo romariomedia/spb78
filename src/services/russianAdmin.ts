@@ -1,3 +1,4 @@
+import {parsePresentation,type Item as PresentationItem} from './presentation';
 import {parseBoxGoals} from './boxGoals';
 import {validReferralSettings} from '../../shared/referral-settings.js';
 import {normalizeBoxReview,parseBoxReview,type BoxReviewInput,type BoxStockReview} from '../lib/boxReview';
@@ -541,6 +542,14 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const value=parseFinanceCost(r);
    if(r.id!==input.id||value.revision!==input.revision+1||value.funding!==safe.funding||value.costKopecks!==safe.costKopecks||value.reason!==reason)throw invalid();
    return {id:input.id,...value,changed:bool(r.changed)};
+  },
+  async presentation(signal?:AbortSignal){return parsePresentation(await admin('/presentation',null,signal));},
+  async savePresentation(item:PresentationItem,reset:boolean,signal?:AbortSignal){
+   const {slot,revision}=item;
+   const r=await admin('/presentation',reset?{slot,revision,reset,confirmed:true}:{...item,confirmed:true},signal);
+   const saved=parsePresentation({items:[r.item]})[slot];
+   if(!saved||saved.revision!==revision+1)throw invalid();
+   return saved;
   },
   async rewardsState(signal?:AbortSignal){
    const r=await admin('/rewards/state',null,signal);

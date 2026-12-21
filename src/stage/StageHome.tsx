@@ -1,3 +1,4 @@
+import {usePresentation,imageFor} from './StagePresentation';
 import {useEffect,useState} from 'react';
 import {EliteHomeView,type HomeTraining} from '../components/EliteHomeView';
 import type {RussianModules} from '../services/russianModules';
@@ -6,6 +7,7 @@ import {getRunSummary} from '../lib/runTracking';
 type Row=Awaited<ReturnType<RussianModules['trainings']['home']>>[number];
 type Card=Row&HomeTraining;
 export function StageHome({modules,uid,onRun,onRoutes,onCreate,onActivity,onPlaces,onEvents,onProfile,onTraining}:{modules:RussianModules;uid:string;onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onActivity:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(id:string)=>void}){
+ const banner=usePresentation('banner.home');
  const [rows,setRows]=useState<Card[]>([]),[avatar,setAvatar]=useState<string>(),[status,setStatus]=useState<'loading'|'error'|'ready'>('loading'),[completed,setCompleted]=useState<number|null>(null);
  useEffect(()=>{const c=new AbortController();let url:string|undefined;
   setRows([]);setAvatar(undefined);setStatus('loading');setCompleted(null);
@@ -15,5 +17,5 @@ export function StageHome({modules,uid,onRun,onRoutes,onCreate,onActivity,onPlac
   return()=>{c.abort();if(url)URL.revokeObjectURL(url);};
  },[modules]);
  const summary=getRunSummary(russianRunStorageKey(uid),Date.now()-7*86400000);
- return <><EliteHomeView placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
+ return <><EliteHomeView banner={{...banner,image:imageFor(banner,'/elite/home-hero.webp')}} placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
 }

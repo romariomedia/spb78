@@ -853,3 +853,5 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-entry-auth .sb-recovery .sb-entry-form-heading>div{min-width:0}
 .sb-entry-auth .sb-recovery .sb-entry-form-heading{margin-bottom:20px}
 @media(max-width:420px){.sb-entry-auth .sb-recovery .sb-entry-form-icon{display:none}}
+
+.sb-tour h2,.sb-tour small,.sb-tour p,.stage-guide-copy h3,.stage-guide-copy p,.sb-elite-hero-text,.sb-feed-hero{overflow-wrap:anywhere;white-space:pre-line}

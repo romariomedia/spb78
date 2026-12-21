@@ -1,3 +1,4 @@
+import {StagePresentation} from './StagePresentation';
 import {App as CapacitorApp} from '@capacitor/app';
 import {Capacitor,registerPlugin} from '@capacitor/core';
 import {createReferralInbox,bindReferralNativeLinks,PUBLIC_REFERRAL_ORIGIN} from '../../shared/referral-links.js';
@@ -39,7 +40,7 @@ const root=createRoot(document.getElementById('root')!);
 function mount(){
 const push=createRussianNativePush({auth,available:!androidTest&&androidPushAvailable()});
 const nativeLifecycle=createRussianNativeLifecycle({auth,bridge:nativeRunGps,available:!offlineAndroidTest&&androidRunGpsAvailable()});
-root.render(<StrictMode><main className="sb-elite-shell stage-app">{androidTest&&<p role="status" className="stage-build-notice">{connectedAndroidTest?'Закрытый тест · требуется VPN · только тестовый аккаунт':'Внутренняя тестовая сборка · сеть отключена · не вводите реальные данные'} <code>SB78 {import.meta.env.VITE_SB78_BUILD_REVISION}</code></p>}<RussianSessionBoundary auth={auth} request={request} showSessionHeader={false} referralInbox={referralInbox}>{(account,modules)=><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} nativePush={push} onLogout={()=>{auth.prepareLogout();void push.logout(modules,()=>{void auth.logout().catch(storageFailure);});}} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/>}</RussianSessionBoundary></main></StrictMode>);
+root.render(<StrictMode><main className="sb-elite-shell stage-app">{androidTest&&<p role="status" className="stage-build-notice">{connectedAndroidTest?'Закрытый тест · требуется VPN · только тестовый аккаунт':'Внутренняя тестовая сборка · сеть отключена · не вводите реальные данные'} <code>SB78 {import.meta.env.VITE_SB78_BUILD_REVISION}</code></p>}<RussianSessionBoundary auth={auth} request={request} showSessionHeader={false} referralInbox={referralInbox}>{(account,modules)=> <StagePresentation request={request}><StageWorkspace account={account} modules={modules} nativeLifecycle={nativeLifecycle} nativePush={push} onLogout={()=>{auth.prepareLogout();void push.logout(modules,()=>{void auth.logout().catch(storageFailure);});}} onProfileSaved={()=>{void auth.revalidate().catch(()=>{});}}/></StagePresentation>}</RussianSessionBoundary></main></StrictMode>);
 
 }
 function status(text:string,retry?:()=>void,forget?:()=>void){

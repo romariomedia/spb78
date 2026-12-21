@@ -12,7 +12,7 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.SB
 try{
  const page=await browser.newPage({viewport:{width:900,height:850}});page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
- let record=null,mutations=0,uploaded=0;
+ let presentation=[];let record=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
  let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
  let referralWrites=0,referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
@@ -27,6 +27,13 @@ try{
   else{
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
+   else if(endpoint==='/presentation'){
+    if(req.method()==='POST'){
+     const v=req.postDataJSON();assert.equal(v.confirmed,true);assert.equal(v.revision,presentation[0]?.revision??0);
+     const item={slot:v.slot,revision:v.revision+1,title:v.title??null,body:v.body??null,tag:v.tag??null,photoId:null};
+     presentation=[item];data={item};
+    }else data={items:presentation};
+   }
    else if(endpoint==='/rewards/state')data={enabled:false,launchAt:'2026-12-31T21:00:00Z',policy:boxPolicy,stock:[7,14,28].map(tier=>({tier,total:1,available:0}))};
    else if(endpoint==='/rewards/policy'){
     const b=req.postDataJSON();assert.equal(b.revision,1);assert.equal(b.monthlyKopecks,120050);assert.equal(b.confirmed,true);assert.deepEqual(b.goals,[5,14,28]);
@@ -108,6 +115,18 @@ try{
  await page.getByText('Карточка сохранена.',{exact:true}).waitFor();
  assert.equal(mutations,4);assert.equal(record.published,true);assert.equal(record.archived,false);
  await button('Закрыть').click();
+ await button('Оформление').click();
+ const editor=page.locator('.sb-presentation');
+ await editor.locator('select').selectOption('tour.activity');
+ await editor.getByLabel('Заголовок').fill('Старт активности');
+ await editor.locator('article').getByText('Старт активности').waitFor();
+ await button('Опубликовать изменения').click();
+ await editor.getByText('Изменения опубликованы.').waitFor();
+ assert.equal(presentation[0].title,'Старт активности');
+ await button('Вернуть встроенное оформление').click();
+ await editor.getByText('Встроенное оформление восстановлено.').waitFor();
+ assert.equal(presentation[0].title,null);
+ await editor.locator('article').getByText('Твой пульт на старте').waitFor();
  await button('Награды').click();
  await page.setViewportSize({width:360,height:800});
  const policyEditor=page.getByRole('region',{name:'Правила и бюджет BOX'});

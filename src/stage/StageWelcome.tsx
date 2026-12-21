@@ -1,3 +1,4 @@
+import {usePresentation,imageFor} from './StagePresentation';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,CalendarPlus,ChevronLeft,Footprints,History} from 'lucide-react';
 import {Modal} from '../components/Modal';
@@ -8,12 +9,12 @@ import bike from './welcome/bike.webp?url';
 import box from './welcome/box.webp?url';
 
 const chapters=[
- {image:run,tag:'Активность',title:'Твой пульт на старте',body:'Внизу раздела «Активность» — три быстрые кнопки. Попробуй их прямо здесь. RUN откроет выбор бега или велосипеда без запуска записи.'},
- {image:team,tag:'Тренировки',title:'Собери свою команду',body:'Выбери вид спорта и место, укажи местное время и число участников. Проверь карточку перед публикацией. После записи у команды появится общий чат.',action:'create',label:'Создать тренировку'},
- {image:bike,tag:'RUN / BIKE',title:'Беги или крути педали',body:'Выбери пробежку или велопрогулку. Разреши доступ к геопозиции и дождись GPS. Сохранённые маршруты и результаты ищи в «Моей истории».',action:'run',label:'Выбрать бег или велосипед'},
- {image:'/elite/entry-auth-team.webp',tag:'Люди и лента',title:'Найди своих',body:'Отметь любимые виды спорта и добавь фотографии в профиль. Ищи напарников в разделе «Люди», общайся после взаимной симпатии и делись результатами в ленте.',action:'people',label:'Посмотреть анкеты'},
- {image:'/elite/city-places.webp',tag:'Город',title:'Выбери место встречи',body:'В Петербурге и Хабаровске загляни в «Места города», «Афишу» и «Восстановление». С площадки можно перейти к созданию тренировки. Бронь согласуй отдельно.',action:'city',label:'Открыть город'},
- {image:box,tag:'Прогресс и BOX',title:'Три цели для старта',body:'Достигай целей в профиле и открывай по одному BOX за каждый рубеж, пока есть призы. Засчитывается одна тренировка в день. Стартовый Premium действует с первой регистрации. Продли его без перерыва, чтобы сохранить прогресс. Дни за медали и промокоды для BOX не подходят.',action:'economy',label:'Посмотреть награды'}
+ {image:run,id:'tour.activity'},
+ {image:team,id:'tour.training',action:'create',label:'Создать тренировку'},
+ {image:bike,id:'tour.run',action:'run',label:'Выбрать бег или велосипед'},
+ {image:'/elite/entry-auth-team.webp',id:'tour.people',action:'people',label:'Посмотреть анкеты'},
+ {image:'/elite/city-places.webp',id:'tour.city',action:'city',label:'Открыть город'},
+ {image:box,id:'tour.box',action:'economy',label:'Посмотреть награды'}
 ] as const;
 export type WelcomeAction='history'|'run'|'create'|'people'|'city'|'economy';
 const key=(uid:string)=>'sb78:tour:v1:'+uid;
@@ -24,7 +25,8 @@ export function rememberWelcome(uid:string){
  try{localStorage.setItem(key(uid),'seen');}catch{/* optional per-device preference */}
 }
 export function StageWelcome({onClose,go}:{onClose:()=>void;go:(action:WelcomeAction)=>void}){
- const [index,setIndex]=useState(0),part=chapters[index]!,last=index===chapters.length-1;
+ const [index,setIndex]=useState(0),chapter=chapters[index]!,last=index===chapters.length-1;
+ const part={...chapter,...usePresentation(chapter.id)};
  const root=useRef<HTMLDivElement>(null),touch=useRef<{x:number;y:number}|null>(null);
  function move(delta:number){setIndex(i=>Math.max(0,Math.min(chapters.length-1,i+delta)));}
  useEffect(()=>{
@@ -42,8 +44,8 @@ export function StageWelcome({onClose,go}:{onClose:()=>void;go:(action:WelcomeAc
   </div>}>
   <div className="sb-tour" ref={root} onTouchStart={e=>{const t=e.touches[0];touch.current=e.touches.length===1&&t?{x:t.clientX,y:t.clientY}:null;}}
    onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],s=touch.current;touch.current=null;if(!t||!s)return;const dx=t.clientX-s.x;if(Math.abs(dx)>55&&Math.abs(dx)>2*Math.abs(t.clientY-s.y))move(dx<0?1:-1);}}>
-   <div className="sb-tour-steps" aria-hidden>{chapters.map((c,i)=><i key={c.tag} data-filled={i<=index}/>)}</div>
-   <img key={part.image} src={part.image} alt="" decoding="async" draggable={false}/>
+   <div className="sb-tour-steps" aria-hidden>{chapters.map((c,i)=><i key={c.id} data-filled={i<=index}/>)}</div>
+   <img key={part.photoId||part.image} src={imageFor(part,part.image)} onError={e=>{if(e.currentTarget.getAttribute('src')!==part.image)e.currentTarget.src=part.image;}} alt="" decoding="async" draggable={false}/>
    <div aria-live="polite" aria-atomic="true"><small>{part.tag}</small><h2>{part.title}</h2><p>{part.body}</p>
    {last&&isBetaActive()&&<p>Зачёт BOX начнётся 1 января 2027 года. Тренировки во время беты не учитываются.</p>}</div>
    {'action' in part?<button type="button" className="sb-tour-link" onClick={()=>go(part.action)}>{part.label}<ArrowRight size={16}/></button>:
