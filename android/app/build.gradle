@@ -101,12 +101,12 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+// Unsigned CI and isolated migration tests intentionally run without FCM.
+// A signed migrated build must never silently lose the Google Services plugin.
+def servicesJSON = file('google-services.json')
+def signedMigrated = hasReleaseSigning && System.getenv('SB78_MIGRATED_PRODUCTION') == 'yes'
+if (servicesJSON.isFile() && servicesJSON.getText('UTF-8').trim()) {
+    apply plugin: 'com.google.gms.google-services'
+} else if (signedMigrated) {
+    throw new GradleException('SIGNED_ANDROID_FIREBASE_CONFIG_REQUIRED')
 }
-
