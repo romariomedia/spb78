@@ -64,5 +64,9 @@ restore_copy sb78_rollback_ci
 snapshot sb78_rollback_ci > "$tmp/rollback"
 diff -u "$tmp/before" "$tmp/rollback"
 sql sb78_rollback_ci < "$RUNNER_TEMP/sb78-catalog.sql" | LC_ALL=C sort > "$tmp/rollback.catalog"
-diff -q "$tmp/before.catalog" "$tmp/rollback.catalog"
+if ! cmp -s "$tmp/before.catalog" "$tmp/rollback.catalog"; then
+  # Only synthetic catalog metadata from this job, never application rows.
+  diff -U0 "$tmp/before.catalog" "$tmp/rollback.catalog" | cut -c1-350 | head -40 || true
+  exit 1
+fi
 echo '078 backup, incremental upgrade and independent rollback restore passed'

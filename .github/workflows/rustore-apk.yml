@@ -3,6 +3,10 @@ name: RuStore signed APK
 on:
   workflow_dispatch:
     inputs:
+      published_version_code:
+        description: 'Highest versionCode already distributed for ru.sportbuddy.mobile (include RuStore and direct APKs)'
+        required: true
+        type: string
       version_code:
         description: 'Android versionCode (must exceed published version)'
         required: true
@@ -23,6 +27,11 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Reject invalid or non-increasing Android update before signing
+        env:
+          PUBLISHED: ${{ inputs.published_version_code }}
+          NEXT: ${{ inputs.version_code }}
+        run: node ops/check-public-update.mjs --versions "$PUBLISHED" "$NEXT"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -79,6 +88,7 @@ jobs:
           ./gradlew --no-daemon testMigratedProductionUnitTest assembleMigratedProduction
       - name: Verify APK signature and identity
         env:
+          PUBLISHED: ${{ inputs.published_version_code }}
           EXPECTED_VERSION: ${{ inputs.version_code }}
         run: |
           set -euo pipefail
@@ -95,6 +105,7 @@ jobs:
             const value=await inspectApkFile("android/app/build/outputs/apk/migratedProduction/app-migratedProduction.apk");
             await assertTrustedApkSigning(value,{SB_ANDROID_SIGNING_CERT_SHA256:"1b1da30e9fd7a535e7c685e24e9e0f4ba0ec6d8caf7b7183aedf934e23e6cdf5"});
           '
+          SB_APKSIGNER_PATH="$APKSIGNER" node ops/check-public-update.mjs --signed "$PUBLISHED" "$APK"
           mkdir -p release
           cp "$APK" "release/sportbuddy78-rustore-v${EXPECTED_VERSION}.apk"
           sha256sum release/*.apk
