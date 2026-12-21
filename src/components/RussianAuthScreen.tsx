@@ -1,3 +1,4 @@
+import {daysLabel} from '../services/boxGoals';
 import {Activity,ArrowLeft,Users,Route,Eye,EyeOff,Mail,Lock,MapPin,Calendar,HeartPulse} from 'lucide-react';
 import {PasswordRecovery} from './PasswordRecovery';
 import {EntryBrand} from './EntryBrand';
@@ -19,6 +20,13 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
  const [offeredCode,setOfferedCode]=useState<string|null>(null),seenReferral=useRef(incomingReferral);
  const [mode,setMode]=useState<'login'|'register'|'confirm'>(referralCode?'register':'login'),[email,setEmail]=useState(''),[password,setPassword]=useState(''),[name,setName]=useState(''),[gender,setGender]=useState<RussianRegistration['gender']>('male'),[city,setCity]=useState<RussianRegistration['city']>('spb'),[adult,setAdult]=useState(false),[terms,setTerms]=useState(false),[personal,setPersonal]=useState(false),[otp,setOtp]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const [visible,setVisible]=useState(false),[guest,setGuest]=useState(false),[category,setCategory]=useState(0);
+ const [offer,setOffer]=useState<{goals:number[];trialDays:number}|null>(null);
+ useEffect(()=>{
+  if(mode!=='register'||isBetaActive())return;
+  const c=new AbortController();setOffer(null);
+  void auth.welcomeOffer(c.signal).then(result=>{if(!c.signal.aborted)setOffer(result);}).catch(()=>{});
+  return ()=>c.abort();
+ },[auth,mode]);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{window.scrollTo({top:0,left:0,behavior:'instant'});},[]);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[auth]);
@@ -81,7 +89,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
      </div><span className="sb-entry-form-icon"><Activity size={23}/></span>
     </div>
     {changed&&mode==='login'&&<p role="status" className="sb-entry-trial">Пароль изменён. Войди с новым паролем.</p>}
-    {!changed&&isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">30 дней Premium новым участникам. При первой регистрации доступны три BOX за 7, 14 и 28 подтверждённых тренировок.</div>}
+    {!changed&&isBetaActive()?<div className="sb-entry-trial">Premium бесплатно всем до 31 декабря 2026</div>:mode==='register'&&<div className="sb-entry-trial">{offer?<>{daysLabel(offer.trialDays)} Premium новым участникам. Цели BOX при первой регистрации — {offer.goals.join(' / ')}. Засчитывается одна подтверждённая тренировка в день.</>:'Стартовый Premium для новых участников. Условия BOX — в профиле.'}</div>}
     {mode!=='confirm'&&<div className="sb-entry-mode-switch">
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='register'} onClick={()=>switchMode('register')}>Создать аккаунт</button>
      <button type="button" className="sb-entry-mode" disabled={busy} aria-pressed={mode==='login'} onClick={()=>switchMode('login')}>Войти</button>

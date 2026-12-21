@@ -14,6 +14,7 @@ try{
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  let record=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
+ let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
  let referralWrites=0,referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
  await page.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url());
@@ -26,6 +27,11 @@ try{
   else{
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
+   else if(endpoint==='/rewards/state')data={enabled:false,launchAt:'2026-12-31T21:00:00Z',policy:boxPolicy,stock:[7,14,28].map(tier=>({tier,total:1,available:0}))};
+   else if(endpoint==='/rewards/policy'){
+    const b=req.postDataJSON();assert.equal(b.revision,1);assert.equal(b.monthlyKopecks,120050);assert.equal(b.confirmed,true);assert.deepEqual(b.goals,[5,14,28]);
+    boxPolicy={...boxPolicy,goals:b.goals,monthlyKopecks:b.monthlyKopecks,remainingKopecks:b.monthlyKopecks,revision:2};data={policy:boxPolicy};
+   }
    else if(endpoint==='/referrals/settings'){
     if(req.method()==='POST'){const v=req.postDataJSON();assert.equal(v.revision,referralSettings.revision);assert.equal(v.b2cBps,2625);assert.equal(v.b2bBps,3005);assert.equal(v.qualificationDays,3);referralSettings={...v,revision:v.revision+1};referralWrites++;}
     data={settings:referralSettings,total:12,qualified:10,years:1,applications:1,payoutsAvailable:false};
@@ -102,6 +108,20 @@ try{
  await page.getByText('Карточка сохранена.',{exact:true}).waitFor();
  assert.equal(mutations,4);assert.equal(record.published,true);assert.equal(record.archived,false);
  await button('Закрыть').click();
+ await button('Награды').click();
+ await page.setViewportSize({width:360,height:800});
+ const policyEditor=page.getByRole('region',{name:'Правила и бюджет BOX'});
+ const saveRules=policyEditor.getByRole('button',{name:'Сохранить правила BOX'});
+ await policyEditor.getByLabel('BOX 01',{exact:true}).fill('15');
+ assert.ok(await saveRules.isDisabled());
+ await policyEditor.getByLabel('BOX 01',{exact:true}).fill('5');
+ await policyEditor.getByLabel('Лимит на месяц, ₽').fill('1200,50');
+ await saveRules.click();
+ await policyEditor.getByText('Правила и бюджет BOX · версия 2').waitFor();
+ assert.ok(await policyEditor.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+ await policyEditor.screenshot({path:join(out,'box-policy-editor-360.png')});
+ console.log('PASS BOX policy validation, exact kopecks, reload and width');
+ await page.setViewportSize({width:900,height:850});
  await button('Приглашения').click();
  await button('Заявки и тестовый журнал').click();
  const ambassadors=page.getByRole('region',{name:'Амбассадоры'});

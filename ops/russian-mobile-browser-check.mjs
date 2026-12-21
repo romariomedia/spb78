@@ -55,6 +55,7 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
+    case '/auth/offer':data={goals:[7,14,28],trialDays:30};break;
     case '/auth/register':{const b=body();assert.equal(b.referralCode,'SB78R-0123456789ABCDEFABCD');assert.equal(b.email,'fixture@example.test');data={status:'confirmation_required',intentId:'12345678-1234-1234-1234-123456789012'};break;}
     case '/auth/confirm':{const b=body();assert.equal(b.intentId,'12345678-1234-1234-1234-123456789012');assert.equal(b.otp,'123456');data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;}
     case '/auth/login':assert.equal(body().referralCode,undefined);data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;
@@ -255,7 +256,7 @@ try{
      await tourDialog.getByRole('button',{name:'Далее',exact:true}).click();
      await tourDialog.locator('img').evaluate(img=>img.decode());
     }
-    await tourDialog.getByText('Три цели на первые 30 дней').waitFor();
+    await tourDialog.getByText('Три цели для старта').waitFor();
     await check('welcome-box');
     await tourDialog.getByRole('button',{name:'Готово'}).click();
    }else await tourDialog.getByRole('button',{name:'Закрыть'}).click();

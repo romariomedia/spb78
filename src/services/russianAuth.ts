@@ -1,3 +1,4 @@
+import {parseBoxGoals} from './boxGoals';
 import type {RussianClientSession,RussianTransport} from './russianSessionTransport';
 import {USER_LEGAL_VERSION} from '../../shared/legal-version.js';
 import {isUsablePersonName,normalizePersonName} from '../../shared/identity-policy.js';
@@ -136,6 +137,10 @@ export function createRussianAuthController({request,now=Date.now,newId=()=>cryp
   getAccount:()=>account,
   subscribe(listener:()=>void){listeners.add(listener);return ()=>{listeners.delete(listener);};},
   session,
+  async welcomeOffer(signal?:AbortSignal){
+   const r=await call('/auth/offer',null,generation,undefined,signal);
+   return parseBoxGoals(r.trialDays,r.goals);
+  },
   async requestRecovery(rawEmail:string,signal?:AbortSignal){
    if(account)throw changed();
    const email=emailOf(rawEmail);

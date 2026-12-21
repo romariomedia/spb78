@@ -1,3 +1,4 @@
+import {boxPolicy} from './russian-box-policy.js';
 import express from 'express';
 import {timingSafeEqual,createHash} from 'node:crypto';
 import {createProductionAccountPolicy} from './russian-production-policy.js';
@@ -139,6 +140,10 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
   await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
   res.json(policy.health);
+ });
+ app.get('/auth/offer',async(req,res)=>{
+  const {trialDays,goals}=await boxPolicy(pool,Date.now());
+  res.json({trialDays,goals});
  });
  app.post('/auth/recover',(req,res)=>{
   const email=allowEmail(req.body?.email);policy.credential(req,email);

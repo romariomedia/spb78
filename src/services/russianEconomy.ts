@@ -1,3 +1,4 @@
+import {parseBoxGoals} from './boxGoals';
 import {parseBoxBenefit} from '../lib/boxReview';
 import type {UserProfile,PromoCode,RewardItem,BoxFulfillmentReason} from '../lib/types';
 import {parseBoxFulfillment,isFulfillmentReason,parseBoxUsage} from '../lib/boxFulfillment';
@@ -5,7 +6,7 @@ import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
 export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
-export type BoxState={boxClockOffsetMs?:number;boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
+export type BoxState={boxGoals:number[];boxTrialDays:number;boxClockOffsetMs?:number;boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
 const invalid=()=>Error('Некорректный ответ сервера.');
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
 const text=(v:unknown,max=600):string=>{if(typeof v!=='string'||!v.trim()||v.length>max)throw invalid();return v;};
@@ -66,7 +67,8 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
   const boxEligibleUntil=optionalDate(r.boxEligibleUntil===undefined?r.boxPaidUntil:r.boxEligibleUntil),boxWelcomeUntil=optionalDate(r.boxWelcomeUntil),count=integer(r.totalWorkouts,0,Number.MAX_SAFE_INTEGER);
   const asOf=optionalDate(r.boxAsOf);
   if(asOf&&[boxEligibleUntil,boxWelcomeUntil].some(end=>end&&Date.parse(end)<=Date.parse(asOf)))throw invalid();
-  return {...inventory(r),boxClockOffsetMs:asOf?Date.parse(asOf)-Date.now():undefined,boxEligibleUntil,boxWelcomeUntil,totalWorkouts:boxEligibleUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
+  const plan=r.boxGoals===undefined&&r.boxTrialDays===undefined?{goals:tiers,trialDays:30}:parseBoxGoals(r.boxTrialDays,r.boxGoals);
+  return {...inventory(r),boxGoals:plan.goals,boxTrialDays:plan.trialDays,boxClockOffsetMs:asOf?Date.parse(asOf)-Date.now():undefined,boxEligibleUntil,boxWelcomeUntil,totalWorkouts:boxEligibleUntil?count:0,boxEnabled:bool(r.boxEnabled),premium:bool(r.premium),launchAt:date(r.launchAt),...(Array.isArray(raw)?{availableBoxTiers:raw as number[]}:{})};
  }
  async function loadCodes(signal?:AbortSignal):Promise<PromoCode[]>{
   const r=await get('/rewards/promos',signal);
@@ -115,12 +117,12 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    try{
     const tier=tiers[tierIndex];if(!Number.isInteger(tierIndex)||!tier)throw invalid();
     const b=await box(signal);
-    if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<b.boxGoals[tierIndex]!)throw Error('BOX недоступен. Обновите профиль.');
     const r=await post('/rewards/box',{tierIndex},signal),inv=inventory(r),wonItem=reward(r.reward);
     if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
     const promo=r.promo==null?undefined:parsePromo(r.promo,uid);
     if((wonItem.category==='premium')!==!!promo||promo&&promo.source!=='box')throw invalid();
-    return {...inv,wonItem,promo};
+    return {...inv,wonItem,promo,workouts:b.boxGoals[tierIndex]!};
    }catch(e){throw Error(message(e));}
   },
   async redeem(user:UserProfile,rawCode:string):Promise<RedeemResult>{
@@ -139,7 +141,7 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
    try{
     await checkUser(user);const tier=tiers[tierIndex];
     if(!Number.isInteger(tierIndex)||!tier)throw invalid();
-    const b=await box();if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<tier)throw Error('BOX недоступен. Обновите профиль.');
+    const b=await box();if(!b.boxEnabled||!b.boxEligibleUntil||!b.premium||b.claimedBoxTiers.includes(tier)||b.totalWorkouts<b.boxGoals[tierIndex]!)throw Error('BOX недоступен. Обновите профиль.');
     const r=await post('/rewards/box',{tierIndex}),inv=inventory(r),wonItem=reward(r.reward);
     if(!inv.claimedBoxTiers.includes(tier)||!inv.rewardItems.some(x=>x.id===wonItem.id)||r.alreadyClaimed!==false)throw invalid();
     const promo=r.promo==null?undefined:parsePromo(r.promo,uid);

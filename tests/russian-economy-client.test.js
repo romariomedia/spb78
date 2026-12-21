@@ -94,3 +94,15 @@ test('BOX uses server time and rejects an already expired server grant',async()=
  assert.ok(state.boxClockOffsetMs<=Date.parse(asOf)-before);
  await assert.rejects(getBox(asOf));
 });
+
+test('BOX goals use period rules without changing permanent claim and stock keys',async()=>{
+ const state={...box,boxGoals:[3,6,9],boxTrialDays:12,totalWorkouts:3,availableBoxTiers:[7]};
+ const f=fixture({'/rewards/state':()=>json(state),'/rewards/box':()=>json({error:'SOCIAL_BOX_OUT_OF_STOCK'},409)});
+ const snapshot=await f.client.snapshot();
+ assert.deepEqual(snapshot.box.boxGoals,[3,6,9]);
+ await assert.rejects(f.client.openOwn(0));assert.ok(f.calls.some(([path])=>path==='/rewards/box'));
+ for(const goals of [[3,3,9],[3,6,13],[0,6,9],[1,2]]){
+  const g=fixture({'/rewards/state':()=>json({...state,boxGoals:goals})});
+  await assert.rejects(g.client.snapshot());
+ }
+});

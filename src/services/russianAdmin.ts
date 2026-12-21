@@ -1,3 +1,4 @@
+import {parseBoxGoals} from './boxGoals';
 import {validReferralSettings} from '../../shared/referral-settings.js';
 import {normalizeBoxReview,parseBoxReview,type BoxReviewInput,type BoxStockReview} from '../lib/boxReview';
 import {parseBoxAnalytics,type BoxAnalyticsDays} from '../lib/boxAnalytics';
@@ -163,6 +164,12 @@ function campaignVideo(v:unknown,campaignId:string):CampaignVideo{
 function campaignImage(v:unknown,campaignId:string):CampaignImage{
  const r=obj(v);if(r.campaignId!==campaignId)throw invalid();
  return {id:hex64(r.id),campaignId,width:integer(r.width,1,1600),height:integer(r.height,1,1600),bytes:integer(r.bytes,12,524288),createdAt:date(r.createdAt),isCover:bool(r.isCover)};
+}
+export type BoxPolicyInput={revision:number;trialDays:number;goals:number[];monthlyKopecks:number};
+function parsePolicy(value:unknown){
+ const r=obj(value),plan=parseBoxGoals(r.trialDays,r.goals);
+ return {...plan,revision:integer(r.revision,1,2147483647),monthlyKopecks:integer(r.monthlyKopecks,0,10000000000),
+  spentKopecks:integer(r.spentKopecks,0,Number.MAX_SAFE_INTEGER),remainingKopecks:integer(r.remainingKopecks,0,10000000000),unknown:integer(r.unknown,0,Number.MAX_SAFE_INTEGER)};
 }
 export function createRussianAdminClient({request,now=Date.now}:{request:RussianTransport;now?:()=>number}){
  let session:Session|null=null,generation=0,challenge:string|null=null;
@@ -540,7 +547,14 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(!Array.isArray(r.stock)||r.stock.length!==3)throw invalid();
    const stock=r.stock.map(v=>{const x=obj(v),tier=integer(x.tier,7,28),total=integer(x.total,0,Number.MAX_SAFE_INTEGER),available=integer(x.available,0,total);if(![7,14,28].includes(tier))throw invalid();return {tier,total,available};});
    if(new Set(stock.map(x=>x.tier)).size!==3)throw invalid();
-   return {enabled:bool(r.enabled),launchAt:date(r.launchAt),stock};
+   return {enabled:bool(r.enabled),launchAt:date(r.launchAt),stock,policy:r.policy===undefined?null:parsePolicy(r.policy)};
+  },
+  async saveBoxPolicy(input:BoxPolicyInput,signal?:AbortSignal){
+   const plan=parseBoxGoals(input.trialDays,input.goals);
+   const r=await admin('/rewards/policy',{...plan,revision:integer(input.revision,1,2147483646),monthlyKopecks:integer(input.monthlyKopecks,0,10000000000),confirmed:true},signal);
+   const result=parsePolicy(r.policy);
+   if(result.revision!==input.revision+1)throw invalid();
+   return result;
   },
   async setBoxEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/rewards/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
   async listFulfillment(input:{status:BoxFulfillmentStatus|'all';cursor:string|null;searchCode:string|null;partnerOwnerId?:string|null},signal?:AbortSignal){
