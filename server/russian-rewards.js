@@ -1,3 +1,4 @@
+import {presentation,presentationEdit,publishPresentation} from './russian-presentation.js';
 import {boxPolicy,boxBudget,unitCost,validBoxPolicy} from './russian-box-policy.js';
 import {createTrainingIntegrityAdmin} from './russian-training-integrity.js';
 import {insertBoxNotice,scheduleBoxNotices,listBoxNotices,readBoxNotice} from './russian-box-notifications.js';
@@ -289,6 +290,15 @@ export function createRussianRewardsAdmin({pool,requireAdmin,now=Date.now}={}){
  async function audit(db,email,action,id,payload){await db.query('INSERT INTO sb78.admin_audit(id,admin_email,action,entity_type,entity_id,after_snapshot) VALUES($1,$2,$3,$4,$5,$6::jsonb)',[randomUUID(),email,action,'rewards',id,JSON.stringify(payload)]);}
  const integrity=createTrainingIntegrityAdmin({pool,requireAdmin,now});
  return Object.freeze({
+  async presentation(token){await authorize(token);return presentation(pool);},
+  async publishPresentation(token,input){
+   const email=await authorize(token),edit=presentationEdit(input);
+   return tx(pool,async db=>{
+    const item=await publishPresentation(db,edit);
+    await audit(db,email,'presentation.publish',edit.slot,item);
+    return {item};
+   });
+  },
   listTrainingIntegrity:integrity.list,
   reviewTrainingIntegrity:integrity.review,
   async analytics(token,{days=30,partnerOwnerId=null}={}){

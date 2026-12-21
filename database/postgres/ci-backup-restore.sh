@@ -54,7 +54,8 @@ BEGIN
  IF to_regnamespace('auth') IS NOT NULL OR to_regnamespace('storage') IS NOT NULL OR to_regclass('public.unrelated_project_sentinel') IS NOT NULL THEN
   RAISE EXCEPTION 'Non-project data restored';
  END IF;
- IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>98 THEN
+ IF has_table_privilege('anon','sb78.presentation','SELECT') OR has_table_privilege('authenticated','sb78.presentation','SELECT') OR has_table_privilege('service_role','sb78.presentation','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.presentation','SELECT') OR NOT has_table_privilege('sb78_runtime','sb78.presentation','INSERT') OR NOT has_table_privilege('sb78_runtime','sb78.presentation','UPDATE') OR has_table_privilege('sb78_runtime','sb78.presentation','DELETE,TRUNCATE') THEN RAISE EXCEPTION 'Unexpected presentation privileges'; END IF;
+ IF (SELECT count(*) FROM information_schema.tables WHERE table_schema='sb78' AND table_type='BASE TABLE')<>99 THEN
   RAISE EXCEPTION 'Unexpected restored table count';
  END IF;
  IF (SELECT count(*) FROM sb78.city_meeting_messages)<10500 THEN
