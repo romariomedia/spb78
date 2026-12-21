@@ -119,7 +119,17 @@ try{
  await saveRules.click();
  await policyEditor.getByText('Правила и бюджет BOX · версия 2').waitFor();
  assert.ok(await policyEditor.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
- await policyEditor.screenshot({path:join(out,'box-policy-editor-360.png')});
+ for(const width of [320,360,900]){
+  await page.setViewportSize({width,height:800});
+  assert.ok(await policyEditor.evaluate(el=>{
+   const inputs=[...el.querySelectorAll('input')].map(i=>i.getBoundingClientRect());
+   return inputs.length===5&&el.scrollWidth<=el.clientWidth+1&&
+    [...el.querySelectorAll('label span')].every((label,i)=>label.getBoundingClientRect().bottom<=inputs[i].top)&&
+    inputs[0].bottom<inputs[1].top&&inputs[1].right<inputs[2].left&&inputs[2].right<inputs[3].left&&
+    inputs[1].top===inputs[3].top&&inputs[3].bottom<inputs[4].top;
+  }),'BOX policy label and input layout '+width);
+  await policyEditor.screenshot({path:join(out,'box-policy-editor-'+width+'.png')});
+ }
  console.log('PASS BOX policy validation, exact kopecks, reload and width');
  await page.setViewportSize({width:900,height:850});
  await button('Приглашения').click();

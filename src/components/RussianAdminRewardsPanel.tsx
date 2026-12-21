@@ -154,17 +154,17 @@ function BoxPolicyEditor({policy:p,draft,change,busy,save}:{policy:Policy;draft:
  const valid=values.slice(0,4).every(x=>/^[1-9]\d{0,2}$/.test(x))&&days<=365&&goals[0]!<goals[1]!&&goals[1]!<goals[2]!&&goals[2]!<=days&&/^\d{1,9}([.,]\d{1,2})?$/.test(money)&&kopecks<=10000000000;
  const stale=draft&&draft.revision!==p.revision;
  const rub=(n:number)=>(n/100).toLocaleString('ru-RU',{style:'currency',currency:'RUB'});
- return <section aria-label="Правила и бюджет BOX" className="space-y-3 rounded-2xl border border-slate-700 p-3">
+ return <section aria-label="Правила и бюджет BOX" className="sb-policy">
   <h3 className="font-bold">Правила и бюджет BOX · версия {p.revision}</h3>
-  <p>Осталось <strong className="text-lime-300">{rub(p.remainingKopecks)}</strong> из {rub(p.monthlyKopecks)} за месяц по Москве. Учтено {rub(p.spentKopecks)}.</p>
+  <p className="sb-fund">Остаток на месяц · МСК<strong>{rub(p.remainingKopecks)}</strong>Учтено {rub(p.spentKopecks)} из {rub(p.monthlyKopecks)}</p>
   {!!p.unknown&&<p role="alert">Уже выдано без известной стоимости — {p.unknown}. Уточните затраты в финансах, чтобы продолжить платные выдачи.</p>}
-  <p className="text-sm">Срок действует для новых регистраций. Цели по подтверждённым тренировкам меняются для новых непрерывных периодов. Уже открытые BOX не выдаются повторно.</p>
-  <div className="grid grid-cols-3 gap-2">{labels.map((label,i)=><label key={label} className={i===0||i===4?'col-span-3 text-sm':'min-w-0 text-sm'}>{label}
+  <p className="text-sm">Срок меняется для новых участников. При продлении без перерыва сохраняются прежние цели по тренировкам. Каждый BOX можно открыть один раз.</p>
+  <div className="sb-policy-fields">{labels.map((label,i)=><label key={label}><span>{label}</span>
    <input className={field} disabled={busy} inputMode={i===4?'decimal':'numeric'} maxLength={i===4?12:3} value={values[i]} onChange={event=>{const next=[...values];next[i]=event.target.value;change({revision:draft?.revision??p.revision,values:next});}}/>
   </label>)}</div>
   <p className="text-sm">Лимит действует сразу. При нуле доступны только внутренние дни Premium и призы с подтверждённой нулевой стоимостью. Уменьшение стоимости выданного приза не возвращает резерв.</p>
   {stale?<p role="alert">Условия уже изменились. Сбросьте черновик и проверьте новую версию.</p>:!valid&&<p role="alert">Укажите три возрастающие цели в пределах срока до 365 дней и сумму от 0 до 100 млн ₽ с точностью до копейки.</p>}
-  <div className="flex flex-wrap gap-2"><button type="button" className="sb-profile-outline" disabled={busy||!draft||!!stale||!valid} onClick={()=>{
+  <div className="sb-policy-actions"><button type="button" className="sb-profile-outline" disabled={busy||!draft||!!stale||!valid} onClick={()=>{
    if(window.confirm('Сохранить срок '+days+' дн., цели '+goals.join(' / ')+' и лимит '+rub(kopecks)+' в месяц?'))save({revision:p.revision,trialDays:days,goals,monthlyKopecks:kopecks});
   }}>Сохранить правила BOX</button>
   {draft&&<button type="button" className="sb-profile-outline" disabled={busy} onClick={()=>change(null)}>Сбросить черновик</button>}</div>

@@ -3,7 +3,6 @@ import {ShieldCheck} from 'lucide-react';
 import {RussianAdminEconomyPanel} from '../components/RussianAdminEconomyPanel';
 import {createRussianAdminClient} from '../services/russianAdmin';
 import {createRussianAdminUiTransport} from '../services/russianAdminUiTransport';
-import '../index.css';
 import './adminStage.css';
 const source=createRussianAdminClient({request:createRussianAdminUiTransport()});
 const root=document.getElementById('root');
