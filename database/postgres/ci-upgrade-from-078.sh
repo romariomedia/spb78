@@ -64,9 +64,17 @@ restore_copy sb78_rollback_ci
 snapshot sb78_rollback_ci > "$tmp/rollback"
 diff -u "$tmp/before" "$tmp/rollback"
 sql sb78_rollback_ci < "$RUNNER_TEMP/sb78-catalog.sql" | LC_ALL=C sort > "$tmp/rollback.catalog"
-if ! cmp -s "$tmp/before.catalog" "$tmp/rollback.catalog"; then
+for catalog in before rollback; do
+  node --input-type=module - "$tmp/$catalog.catalog" <<'NODE' > "$tmp/$catalog.normalized"
+import {readFileSync} from 'node:fs';
+import {canonicalCatalogItem} from './ops/russian-schema-preflight.mjs';
+const records=readFileSync(process.argv[2],'utf8').trim().split('\n').map(line=>JSON.parse(line));
+for(const line of records.map(r=>JSON.stringify([r.section,canonicalCatalogItem(r)])).sort())console.log(line);
+NODE
+done
+if ! cmp -s "$tmp/before.normalized" "$tmp/rollback.normalized"; then
   # Only synthetic catalog metadata from this job, never application rows.
-  diff -U0 "$tmp/before.catalog" "$tmp/rollback.catalog" | cut -c1-350 | head -40 || true
+  diff -U0 "$tmp/before.normalized" "$tmp/rollback.normalized" | cut -c1-350 | head -40 || true
   exit 1
 fi
 echo '078 backup, incremental upgrade and independent rollback restore passed'

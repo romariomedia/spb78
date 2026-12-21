@@ -50,11 +50,21 @@ UNION ALL SELECT 'routinePrivileges',jsonb_build_array(p.proname,pg_get_function
  FROM routines p CROSS JOIN roles CROSS JOIN (VALUES ('EXECUTE'),('EXECUTE WITH GRANT OPTION')) v(priv)
 `;
 
+// PostgreSQL 17 re-parses a varchar constant array cast as individual text
+// casts on pg_restore. Preserve literal values, order, operators and all ACLs.
+export function canonicalCatalogItem({section,item}){
+ const field=section==='constraints'&&item[2]==='c'?3:section==='indexes'?2:-1;
+ if(field<0||typeof item[field]!=='string')return item;
+ const sql=item[field];
+ const canonical=sql.replace(/'(?:''|[^'])*'|"(?:""|[^"])*"|\(ARRAY\[('[a-zA-Z0-9_-]+'::character varying(?:, '[a-zA-Z0-9_-]+'::character varying)*)\]\)::text\[\]/g,
+  (match,values)=>values?'ARRAY['+values.split(', ').map(v=>'('+v+')::text').join(', ')+']':match);
+ return item.map((value,i)=>i===field?canonical:value);
+}
 export function fingerprint(rows){
  const by=Object.fromEntries(groups.map(g=>[g,[]]));
  for(const row of rows){
   if(!Object.hasOwn(by,row.section)||!Array.isArray(row.item))fail('SCHEMA_CATALOG_INVALID');
-  by[row.section].push(JSON.stringify(row.item));
+  by[row.section].push(JSON.stringify(canonicalCatalogItem(row)));
  }
  // An empty schema or missing catalog sections must not become an accepted baseline.
  for(const g of ['relations','columns','constraints','indexes','schemaPrivileges','relationPrivileges','columnPrivileges'])if(!by[g].length)fail('SCHEMA_CATALOG_INCOMPLETE');
