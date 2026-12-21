@@ -34,7 +34,7 @@ try{
   let curatedEnabled=false,referralEnabled=false;
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
-  let contentLive=false;let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
+  let pulses=0;let contentLive=false;let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
   const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
   const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
@@ -56,6 +56,13 @@ try{
    let data;
    switch(path){
     case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[]};break;
+    case '/analytics/pulse':{
+     const b=body();
+     assert.deepEqual(Object.keys(b).sort(),['activeSeconds','seq','sessionId']);
+     assert.equal(b.seq,pulses++);
+     assert.equal(b.activeSeconds,0);
+     data={ok:true};break;
+    }
     case '/auth/offer':data={goals:[7,14,28],trialDays:30};break;
     case '/auth/register':{const b=body();assert.equal(b.referralCode,'SB78R-0123456789ABCDEFABCD');assert.equal(b.email,'fixture@example.test');data={status:'confirmation_required',intentId:'12345678-1234-1234-1234-123456789012'};break;}
     case '/auth/confirm':{const b=body();assert.equal(b.intentId,'12345678-1234-1234-1234-123456789012');assert.equal(b.otp,'123456');data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;}
@@ -498,6 +505,17 @@ try{
    await page.getByRole('button',{name:'Настройки',exact:true}).click();
    await page.getByText('Публичный профиль выключен',{exact:true}).waitFor();
    await check('profile-edit');
+   const usage=page.getByRole('checkbox',{name:'Статистика использования'});
+   assert.equal(await usage.isChecked(),false);
+   assert.equal(pulses,0);
+   if(width===320){
+    await page.bringToFront();
+    const sent=page.waitForResponse(r=>r.url().endsWith('/analytics/pulse'));
+    await usage.check();
+    await sent;
+    await usage.uncheck();
+    assert.equal(pulses,1);
+   }
    await page.locator('[data-guide="profileEdit"].is-expanded').waitFor();
    await page.locator('[data-guide="privacy"].is-expanded').waitFor();
    const choices=page.locator('.stage-consent-option input');
