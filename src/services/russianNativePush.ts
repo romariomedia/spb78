@@ -18,9 +18,10 @@ export function createRussianNativePush({auth,available,driver=PushNotifications
   const reg=await driver.addListener('registration',t=>resolve(t.value));let err:Awaited<ReturnType<Driver['addListener']>>|undefined,timer:ReturnType<typeof setTimeout>|undefined;
   try{err=await driver.addListener('registrationError',()=>reject(Error('Android не выдал push-токен.')));timer=setTimeout(()=>reject(Error('Не удалось получить push-токен.')),20000);await driver.register();return await result;}finally{clearTimeout(timer);await reg.remove();await err?.remove();}
  }
- async function cleanup(m:RussianModules|null){
+ async function cleanup(m:RussianModules|null,explicit=false){
   let failed=false;try{await m?.push.revokeBeforeLogout();}catch{failed=true;}
-  if(nativeTouched){try{await driver.removeAllDeliveredNotifications();}catch{failed=true;}try{await driver.unregister();nativeTouched=false;}catch{failed=true;}}
+  // A restored Android session can have a native FCM token even before this JS process calls register().
+  if(nativeTouched||(explicit&&available)){try{await driver.removeAllDeliveredNotifications();}catch{failed=true;}try{await driver.unregister();nativeTouched=false;}catch{failed=true;}}
   if(failed)throw Error('Отключение уведомлений подтверждено не полностью.');
  }
  let lastScope=scope();
@@ -42,7 +43,7 @@ export function createRussianNativePush({auth,available,driver=PushNotifications
     emit({scope:m.scopeKey,status:'on',notice:'Устройство зарегистрировано. Доставка FCM ещё не проверена.'});
    }catch(e){try{await cleanup(m);}catch{/* server cleanup can require reconnection */}if(current(m,epoch))emit({scope:m.scopeKey,status:'error',notice:e instanceof Error?e.message:'Не удалось подключить устройство.'});throw e;}
   });},
-  disable(m:RussianModules){queue.invalidate();const epoch=queue.generation;return queue.enqueue(async()=>{if(scope()!==m.scopeKey)return;emit({scope:m.scopeKey,status:'busy',notice:''});try{await cleanup(m);bound=null;if(current(m,epoch))emit({scope:m.scopeKey,status:'off',notice:'Уведомления отключены.'});}catch(e){if(current(m,epoch))emit({scope:m.scopeKey,status:'error',notice:'Отвязка не подтверждена. Повторите отключение.'});throw e;}});},
+  disable(m:RussianModules){queue.invalidate();const epoch=queue.generation;return queue.enqueue(async()=>{if(scope()!==m.scopeKey)return;emit({scope:m.scopeKey,status:'busy',notice:''});try{await cleanup(m,true);bound=null;if(current(m,epoch))emit({scope:m.scopeKey,status:'off',notice:'Уведомления отключены.'});}catch(e){if(current(m,epoch))emit({scope:m.scopeKey,status:'error',notice:'Отвязка не подтверждена. Повторите отключение.'});throw e;}});},
   async logout(m:RussianModules,finish:()=>void){const old=scope();try{await this.disable(m);}catch{/* native unregister attempted even if server failed */}finally{if(scope()===old&&old===m.scopeKey)finish();}}
  };
 }
