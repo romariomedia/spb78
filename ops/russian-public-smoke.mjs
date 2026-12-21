@@ -4,7 +4,7 @@ import {bind,gateway} from './russian-public-runtime.mjs';
 import {publicServices} from '../server/russian-public-services.js';
 import {PRODUCTION_ORIGIN as site,PRODUCTION_WEBVIEW_ORIGIN as mobile} from '../server/russian-production-policy.js';
 
-export async function smoke(env,dist){
+export async function smoke(env,dist,withNginx=false){
  const key=()=>randomBytes(32).toString('hex');
  const productionKey=key(),ingressKey=key();
  const service=await publicServices(env,productionKey);
@@ -43,13 +43,17 @@ export async function smoke(env,dist){
   await check('ADMIN_HIDDEN','/admin-stage-api/presentation',ingress,404);
   await check('STAGE_HIDDEN','/stage-api/presentation',ingress,404);
   await check('FOREIGN_ORIGIN','/api/auth/offer',{...web,Origin:'https://invalid.example'},403);
+  if(withNginx){
+   step='NGINX';
+   await (await import('./sb78-nginx-probe.mjs')).probeNginx(ingressKey);
+  }
   console.log('PUBLIC_PROBE_OK',JSON.stringify({trialDays:offer.trialDays,goals:offer.goals,items:content.items.length,pushConfigured:!!env.SB_PUSH_ENCRYPTION_KEY,analyticsConfigured:!!env.SB_ANALYTICS_EXCLUDE_EMAIL}));
  }catch(e){console.error('PROBE_STEP',step,/^HTTP_[0-9]{3}$/.test(e.message)?e.message:'FAILED');throw e;}
  finally{for(const stop of close)await stop();}
 }
 if(process.argv[1]&&resolve(process.argv[1])===import.meta.filename){
  if(process.argv[2]!=='--local-only')throw Error('LOCAL_ONLY_REQUIRED');
- smoke(process.env,resolve('dist-migrated-production')).then(()=>console.log('PROBE_CLOSED')).catch(e=>{
+ smoke(process.env,resolve('dist-migrated-production'),process.argv[3]==='--nginx').then(()=>console.log('PROBE_CLOSED')).catch(e=>{
   console.error('PUBLIC_PROBE_FAILED',/^[A-Z_]{4,60}$/.test(e.code||'')?e.code:'CHECK_RUNTIME');process.exitCode=1;
  });
 }
