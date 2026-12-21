@@ -1,0 +1,30 @@
+[Unit]
+Description=SportBuddy78 push delivery
+After=network-online.target docker.service
+Requires=sb78-push-check.service
+After=sb78-push-check.service
+ConditionPathExists=/etc/sportbuddy78/public-runtime/allow-delivery
+
+[Service]
+Type=exec
+DynamicUser=yes
+SupplementaryGroups=sportbuddy-stage
+WorkingDirectory=/opt/sb78-push-runtime
+EnvironmentFile=/etc/sportbuddy78/public-runtime/push-db.env
+EnvironmentFile=/etc/sportbuddy78/public-push-key.env
+Environment=SB_PUSH_FCM_PROJECT_ID=sportbuddy-spb
+LoadCredentialEncrypted=fcm.json:/etc/sportbuddy78/public-runtime/fcm.cred
+Environment=SB_RUSSIAN_PUSH_WORKER_ENABLED=yes
+ExecStart=/bin/sh -ec 'export GOOGLE_APPLICATION_CREDENTIALS="$$CREDENTIALS_DIRECTORY/fcm.json"; exec /usr/bin/node ops/russian-push-worker.mjs'
+TimeoutStopSec=90
+Restart=on-failure
+RestartSec=15
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

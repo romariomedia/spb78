@@ -1,0 +1,22 @@
+[Unit]
+Description=SportBuddy78 read-only push readiness
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+SupplementaryGroups=sportbuddy-stage
+WorkingDirectory=/opt/sb78-push-runtime
+EnvironmentFile=/etc/sportbuddy78/public-runtime/push-db.env
+EnvironmentFile=/etc/sportbuddy78/public-push-key.env
+Environment=SB_PUSH_FCM_PROJECT_ID=sportbuddy-spb
+LoadCredentialEncrypted=fcm.json:/etc/sportbuddy78/public-runtime/fcm.cred
+ExecStart=/usr/bin/node ops/russian-push-preflight.mjs --read-only
+ExecStart=/bin/sh -ec 'export GOOGLE_APPLICATION_CREDENTIALS="$$CREDENTIALS_DIRECTORY/fcm.json"; exec /usr/bin/node ops/russian-fcm-check.mjs --validate-only'
+TimeoutStartSec=60
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+NoNewPrivileges=yes
+UMask=0077
+LimitCORE=0
