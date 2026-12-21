@@ -35,6 +35,14 @@ sql sb78_upgrade_ci <<'SQL'
 GRANT DELETE ON sb78.notifications TO sb78_runtime;
 GRANT SELECT ON SEQUENCE sb78.chat_messages_message_seq_seq,sb78.city_meeting_messages_message_seq_seq TO sb78_runtime;
 SQL
+node --input-type=module <<'NODE' > "$RUNNER_TEMP/sb78-078.json"
+import {readSnapshot} from './ops/sb78-vps-check.mjs';
+import assert from 'node:assert/strict';
+const source078=readSnapshot(process.env.PG_CONTAINER);
+const replayed078=readSnapshot(process.env.PG_CONTAINER,'sb78_upgrade_ci');
+assert.notDeepEqual(source078.relationPrivileges,replayed078.relationPrivileges);
+console.log(JSON.stringify({source078,replayed078}));
+NODE
 for migration in database/postgres/[0-9][0-9][0-9]_*.sql; do
   name="${migration##*/}"
   if ((10#${name:0:3} > 78)); then

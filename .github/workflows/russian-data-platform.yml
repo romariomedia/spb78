@@ -165,6 +165,26 @@ jobs:
           set -euo pipefail
           node ops/russian-schema-preflight.mjs --capture "$GITHUB_SHA" > "$RUNNER_TEMP/sb78-schema.json"
           node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json"
+      - name: Prepare read-only operator check with both known 078 permission sets
+        env:
+          PG_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/vps-check"
+          cp ops/{sb78-vps-check,russian-schema-preflight,russian-release-inventory}.mjs "$RUNNER_TEMP/vps-check/"
+          node --input-type=module <<'NODE' > "$RUNNER_TEMP/vps-check/baselines.json"
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {classify,readSnapshot} from './ops/sb78-vps-check.mjs';
+          const read=name=>JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/'+name,'utf8'));
+          const m=read('sb78-schema.json');
+          const refs={...read('sb78-078.json'),target:m.sections,revision:m.revision,latest:m.latestMigration};
+          for(const [db,state] of [['postgres','target'],['sb78_upgrade_ci','target'],['sb78_rollback_ci','source078']]){
+            assert.equal(classify(readSnapshot(process.env.PG_CONTAINER,db),refs).state,state);
+          }
+          assert.equal(classify(refs.replayed078,refs).state,'replayed078');
+          console.log(JSON.stringify(refs));
+          NODE
       - name: Prove schema comparison detects drift
         env:
           PG_CONTAINER: ${{ job.services.postgres.id }}
@@ -177,6 +197,13 @@ jobs:
           status=0
           node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json" || status=$?
           test "$status" -eq 1
+          node --input-type=module <<'NODE'
+          import {readFileSync} from 'node:fs';
+          import assert from 'node:assert/strict';
+          import {classify,readSnapshot} from './ops/sb78-vps-check.mjs';
+          const refs=JSON.parse(readFileSync(process.env.RUNNER_TEMP+'/vps-check/baselines.json','utf8'));
+          assert.equal(classify(readSnapshot(process.env.PG_CONTAINER),refs).state,'unknown');
+          NODE
           sql 'DROP TABLE sb78.ci_schema_drift_probe'
           trap - EXIT
           node ops/russian-schema-preflight.mjs --compare "$GITHUB_SHA" "$RUNNER_TEMP/sb78-schema.json"
@@ -250,5 +277,13 @@ jobs:
         with:
           name: sb78-schema-${{ github.sha }}
           path: ${{ runner.temp }}/sb78-schema.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish read-only operator check
+        uses: actions/upload-artifact@v4
+        with:
+          name: sb78-vps-check-${{ github.sha }}
+          path: ${{ runner.temp }}/vps-check/
           if-no-files-found: error
           retention-days: 30
