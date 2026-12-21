@@ -68,7 +68,10 @@ async function run(){
  const container=ci?process.env.PG_CONTAINER:'supabase-db',db=ci?'sb78_atomic_ci':'postgres';
  const sql=migrations();
  check(digest(readSnapshot(container,db))===from,'SOURCE_MISMATCH');
- const child=spawn('docker',['exec','-i','-u','postgres',container,'psql','-X','-w','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d',db],{stdio:['pipe','pipe','ignore']});
+ const child=spawn('docker',['exec','-i','-u','postgres',container,'psql','-X','-w','-qAt','-v','VERBOSITY=sqlstate','-v','ON_ERROR_STOP=1','-U','postgres','-d',db],{stdio:['pipe','pipe','pipe']});
+ let codes='';
+ child.stderr.setEncoding('utf8');
+ child.stderr.on('data',chunk=>{codes=(codes+chunk).slice(-1024);});
  const closed=new Promise(resolve=>child.once('close',resolve));
  child.stdin.on('error',()=>{});
  const lines=createInterface({input:child.stdout})[Symbol.asyncIterator]();
@@ -79,7 +82,11 @@ async function run(){
   const rows=[];
   for(;;){
    const {done,value}=await lines.next();
-   check(!done,'SQL_SESSION_STOPPED');
+   if(done){
+    await closed;
+    const state=codes.match(/(?:ERROR|FATAL):\s+([A-Z0-9]{5})\b/)?.[1];
+    throw Error(state?'SQLSTATE_'+state:'SQL_SESSION_STOPPED');
+   }
    if(value===end)return rows;
    rows.push(value);
   }
@@ -94,12 +101,27 @@ async function run(){
    SET LOCAL lock_timeout='3s';
    SET LOCAL statement_timeout='25s';
    SET LOCAL idle_in_transaction_session_timeout='90s';
-   DO $$ DECLARE t record; BEGIN
-    IF EXISTS (SELECT 1 FROM pg_stat_activity WHERE usename='sb78_api' AND datname=current_database()) THEN RAISE EXCEPTION 'runtime connected'; END IF;
+  `);
+  // Poolers may keep completely idle sockets open after all writers stop.
+  // Never proceed with a transaction, query or unknown state. SHARE locks
+  // still fence row changes from all sessions during the snapshot.
+  let busy;
+  for(let attempt=0;attempt<10;attempt++){
+   await query('SELECT pg_stat_clear_snapshot();');
+   [busy]=await query(`SELECT count(*) FROM pg_stat_activity
+    WHERE usename IN ('sb78_api','sb78_runtime') AND datname=current_database()
+    AND (state IS DISTINCT FROM 'idle' OR xact_start IS NOT NULL OR backend_xid IS NOT NULL);`);
+   if(busy==='0')break;
+   await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  check(busy==='0','RUNTIME_BUSY');
+  console.log('RUNTIME_QUIET');
+  await query(`DO $$ DECLARE t record; BEGIN
     FOR t IN SELECT tablename FROM pg_tables WHERE schemaname='sb78' ORDER BY tablename LOOP
      EXECUTE format('LOCK TABLE sb78.%I IN SHARE MODE',t.tablename);
     END LOOP;
    END $$;`);
+  console.log('TABLES_LOCKED');
   await compare(from);
   const tmp=ci?mkdtempSync(process.env.RUNNER_TEMP+'/atomic-'):null;
   backup(container,db,tmp||'/var/backups/sportbuddy78',ci?mkdtempSync(process.env.RUNNER_TEMP+'/keys-'):'/root/sb78-migration-backup-keys');
