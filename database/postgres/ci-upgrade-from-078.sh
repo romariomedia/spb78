@@ -27,6 +27,9 @@ sql postgres < "$RUNNER_TEMP/sb78-catalog.sql" | LC_ALL=C sort > "$tmp/before.ca
 snapshot postgres > "$tmp/before"
 sb78_dump_schema "$PG_CONTAINER" "$tmp/078.dump"
 sb78_validate_dump "$PG_CONTAINER" "$tmp/078.dump"
+restore_copy sb78_atomic_ci
+node ops/sb78-083-transaction.mjs --ci-rollback
+node ops/sb78-083-transaction.mjs --ci-commit
 restore_copy sb78_upgrade_ci
 snapshot sb78_upgrade_ci > "$tmp/restored"
 diff -u "$tmp/before" "$tmp/restored"
