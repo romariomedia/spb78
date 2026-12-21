@@ -132,6 +132,9 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/076_box_cost_events.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/077_box_usage_events.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/078_box_stock_reviews.sql
+          if [[ "$pass" == 1 ]]; then
+            bash database/postgres/ci-upgrade-from-078.sh
+          fi
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/079_runtime_least_privilege.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/080_referral_ambassadors.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/081_ambassador_review_simulations.sql
@@ -145,7 +148,8 @@ jobs:
           NODE
           done
           diff -u "$RUNNER_TEMP/sb78-pass-1.json" "$RUNNER_TEMP/sb78-pass-2.json"
-          echo "Fresh and replayed migration catalog fingerprints match."
+          diff -u "$RUNNER_TEMP/sb78-pass-1.json" "$RUNNER_TEMP/sb78-upgraded.json"
+          echo "Fresh, replayed and restored 078 upgrade fingerprints match."
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-verify.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-partners-fixture.sql
           # Match VPS smoke provisioning: the SQL receives only a SCRAM verifier.
