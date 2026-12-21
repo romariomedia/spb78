@@ -55,7 +55,7 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
-    case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'}]:[]};break;
+    case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[]};break;
     case '/auth/offer':data={goals:[7,14,28],trialDays:30};break;
     case '/auth/register':{const b=body();assert.equal(b.referralCode,'SB78R-0123456789ABCDEFABCD');assert.equal(b.email,'fixture@example.test');data={status:'confirmation_required',intentId:'12345678-1234-1234-1234-123456789012'};break;}
     case '/auth/confirm':{const b=body();assert.equal(b.intentId,'12345678-1234-1234-1234-123456789012');assert.equal(b.otp,'123456');data={uid,accessToken:'fixture-access',refreshToken:'fixture-refresh',expiresIn:3600};break;}
@@ -327,6 +327,11 @@ try{
    assert.equal(await page.locator('.stage-places').count(),0);
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await check('feed');
+   if(width===320){
+    const hero=page.locator('.sb-elite-hero[data-custom-copy]');
+    await hero.getByText('ВЫБИРАЙ РИТМ').waitFor();
+    assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'Edited banner is clipped');
+   }
    const homeGuide=page.locator('[data-guide="home"]');
    const homeDismiss=homeGuide.getByRole('button',{name:'Понятно: Спорт. Люди. Город.',exact:true});
    const homeHelp=homeGuide.getByRole('button',{name:'Как это работает: Спорт. Люди. Город.',exact:true});

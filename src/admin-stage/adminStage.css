@@ -1,3 +1,9 @@
+@import "../index.css";
+/* The admin Vite root contains only index.html. Scan the actual admin markup too. */
+@source "./";
+@source "../components/RussianAdmin*.tsx";
+@source "../components/Box*.tsx";
+@source "../components/TrainingIntegrityPanel.tsx";
 :root{color-scheme:dark;background:#0b0e12;color:#f3f5f7;--sb-bg:#0b0e12;--sb-surface:#14191f;--sb-border:#313944;--sb-accent:#b5ed47;--sb-accent-soft:#c8f477;--sb-accent-deep:#87b831;--sb-accent-glow:181,237,71}
 body{margin:0;min-width:320px}
 .sb-admin-stage{min-height:100vh;min-height:100svh;padding:clamp(12px,3vw,32px);font-family:'SB Manrope',system-ui,sans-serif}
@@ -22,6 +28,20 @@ body{margin:0;min-width:320px}
 .sb-admin-stage footer{text-align:center;padding:30px 0 8px}
 @media(max-width:480px){.sb-admin-mast{padding-bottom:16px}.sb-admin-content>section{margin:12px auto}.sb-admin-private{font-size:11px}}
 
+.sb-admin-content nav{display:flex;gap:6px;flex-wrap:wrap}
+.sb-admin-content .sb-policy{display:grid;min-width:0;gap:14px;border:1px solid #35404b;border-radius:18px;padding:clamp(12px,3vw,20px);background:#12181e}
+.sb-policy h3{font-size:17px;font-weight:800;line-height:1.3}
+.sb-policy p{color:#bdc7cf;font-size:13px;line-height:1.55}
+.sb-policy .sb-fund{background:#1b2425;padding:12px;border-radius:12px;font-variant-numeric:tabular-nums}
+.sb-policy .sb-fund strong{display:block;color:#b5ed47;font-weight:800;font-size:22px}
+.sb-policy-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 8px;min-width:0}
+.sb-policy-fields label{display:grid;gap:6px;font-size:13px;font-weight:700;min-width:0}
+.sb-policy-fields label:first-child,.sb-policy-fields label:last-child{grid-column:1/-1}
+.sb-admin-content .sb-policy-fields input:not([type=checkbox]){width:100%;min-width:0;box-sizing:border-box;font-size:16px;min-height:44px}
+.sb-policy-actions{display:flex;flex-wrap:wrap;gap:8px}
+.sb-admin-content .sb-policy-actions button{min-height:44px;flex:1 1 175px}
+.sb-admin-content .sb-policy-actions button:first-child:enabled{background:#b5ed47;color:#10150c;border-color:#b5ed47}
+
 .sb-presentation{padding:16px;color:#eef3f6;background:#13191f;border-radius:22px;overflow-wrap:anywhere}
 .sb-presentation :is(fieldset,div,label){min-width:0}
 .sb-presentation h2,.sb-presentation h3{font-weight:850;font-size:1.35rem;line-height:1.15;margin-bottom:10px}
@@ -38,3 +58,9 @@ body{margin:0;min-width:320px}
 .sb-presentation .is-banner img{position:absolute;height:100%;opacity:.4}
 .sb-presentation .is-banner>div{background:linear-gradient(90deg,#05090eee,transparent);padding-top:48px}
 .sb-presentation .is-banner h3{font-size:clamp(20px,3vw,34px);font-style:italic}
+
+.sb-presentation fieldset{margin:0;padding:0;border:0}
+.sb-presentation :is(input,textarea,select,button){box-sizing:border-box;font:inherit;font-size:14px}
+.sb-presentation input::file-selector-button{color:#c3fc38;font-weight:700;margin-right:10px}
+.sb-presentation fieldset>button:first-of-type:enabled{background:#c3fc38;color:#101610}
+.sb-presentation>p{margin-top:8px;font-size:14px;line-height:1.55}

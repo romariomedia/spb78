@@ -12,7 +12,7 @@ const dateText = (t: HomeTraining) => t.dateKey ? formatDayLabel(t.dateKey,train
 export type HomeActions<T extends HomeTraining> = {
   onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onTrainings:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(t:T)=>void;
 };
-export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',...actions}:HomeActions<T>&{banner?:{title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;trainingState?:'loading'|'error'|'ready'}){
+export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;trainingState?:'loading'|'error'|'ready'}){
   const {onRun,onRoutes,onCreate,onTrainings,onPlaces,onEvents,onProfile,onTraining}=actions;
   const shortcuts = [
     {label:'Тренировки', icon:Dumbbell, action:onTrainings},
@@ -21,7 +21,7 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
     {label:'События', icon:Ticket, action:onEvents},
   ];
   return <div className="sb-elite-overview">
-    <section className="sb-elite-hero" aria-label={banner?.title||'SportBuddy78 — твой город, твой спорт, твои люди'}>
+    <section className="sb-elite-hero" data-custom-copy={banner?.custom||undefined} aria-label={banner?.title||'SportBuddy78 — твой город, твой спорт, твои люди'}>
       <img className="sb-elite-hero-photo" src={banner?.image||'/elite/home-hero.webp'} onError={e=>{if(e.currentTarget.getAttribute('src')!=='/elite/home-hero.webp')e.currentTarget.src='/elite/home-hero.webp';}} alt="" width={1200} height={800} fetchPriority="high" decoding="async" />
       <div className="sb-elite-hero-scrim" />
       <div className="sb-elite-hero-text">

@@ -855,3 +855,8 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 @media(max-width:420px){.sb-entry-auth .sb-recovery .sb-entry-form-icon{display:none}}
 
 .sb-tour h2,.sb-tour small,.sb-tour p,.stage-guide-copy h3,.stage-guide-copy p,.sb-elite-hero-text,.sb-feed-hero{overflow-wrap:anywhere;white-space:pre-line}
+
+.sb-elite-hero[data-custom-copy]{aspect-ratio:auto}
+.sb-elite-hero[data-custom-copy] .sb-elite-hero-text{width:90%;min-width:0}
+.sb-elite-hero[data-custom-copy] .sb-elite-heading,.sb-feed-hero .sb-elite-heading{white-space:normal;overflow-wrap:anywhere}
+.sb-elite-hero[data-custom-copy] .sb-elite-heading{font-size:clamp(20px,5.6vw,42px)}

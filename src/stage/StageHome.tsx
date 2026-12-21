@@ -1,3 +1,4 @@
+import {defaults} from '../services/presentation';
 import {usePresentation,imageFor} from './StagePresentation';
 import {useEffect,useState} from 'react';
 import {EliteHomeView,type HomeTraining} from '../components/EliteHomeView';
@@ -17,5 +18,5 @@ export function StageHome({modules,uid,onRun,onRoutes,onCreate,onActivity,onPlac
   return()=>{c.abort();if(url)URL.revokeObjectURL(url);};
  },[modules]);
  const summary=getRunSummary(russianRunStorageKey(uid),Date.now()-7*86400000);
- return <><EliteHomeView banner={{...banner,image:imageFor(banner,'/elite/home-hero.webp')}} placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
+ return <><EliteHomeView banner={{...banner,custom:banner.title!==defaults['banner.home']!.title||banner.body!==defaults['banner.home']!.body,image:imageFor(banner,'/elite/home-hero.webp')}} placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
 }
