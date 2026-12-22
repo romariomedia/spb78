@@ -1,3 +1,6 @@
+import {parseAppLimits,type AppLimits} from '../../shared/app-limits.js';
+import {parseSportsCatalog,type SportsCatalog} from '../../shared/app-sports-catalog.js';
+import {parseAppHome,type AppHome} from '../../shared/app-home.js';
 import {parseUiControls,type UiControls} from '../../shared/app-ui-controls.js';
 import {parsePresentation,type Item as PresentationItem} from './presentation';
 import {parseBoxGoals} from './boxGoals';
@@ -595,6 +598,21 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const value=parseFinanceCost(r);
    if(r.id!==input.id||value.revision!==input.revision+1||value.funding!==safe.funding||value.costKopecks!==safe.costKopecks||value.reason!==reason)throw invalid();
    return {id:input.id,...value,changed:bool(r.changed)};
+  },
+  async appLimits(signal?:AbortSignal){return parseAppLimits(await admin('/app-limits',null,signal));},
+  async saveAppLimits(value:AppLimits,reason:string,signal?:AbortSignal){
+   const safe=parseAppLimits(value),r=parseAppLimits(await admin('/app-limits',{...safe,confirmed:true,reason:str(reason.trim(),300)},signal));
+   if(r.revision!==safe.revision+1||JSON.stringify(r.limits)!==JSON.stringify(safe.limits))throw invalid();return r;
+  },
+  async sportsCatalog(signal?:AbortSignal){return parseSportsCatalog(await admin('/app-sports',null,signal));},
+  async saveSportsCatalog(value:SportsCatalog,reason:string,signal?:AbortSignal){
+   const safe=parseSportsCatalog(value),r=parseSportsCatalog(await admin('/app-sports',{...safe,confirmed:true,reason:str(reason.trim(),300)},signal));
+   if(r.revision!==safe.revision+1||JSON.stringify(r.entries)!==JSON.stringify(safe.entries))throw invalid();return r;
+  },
+  async appHome(signal?:AbortSignal){return parseAppHome(await admin('/app-home',null,signal));},
+  async saveAppHome(value:AppHome,reason:string,signal?:AbortSignal){
+   const safe=parseAppHome(value),r=parseAppHome(await admin('/app-home',{...safe,confirmed:true,reason:str(reason.trim(),300)},signal));
+   if(r.revision!==safe.revision+1||JSON.stringify(r.layout)!==JSON.stringify(safe.layout)||JSON.stringify(r.notices)!==JSON.stringify(safe.notices))throw invalid();return r;
   },
   async appControls(signal?:AbortSignal){return parseUiControls(await admin('/app-controls',null,signal));},
   async saveAppControls(value:UiControls,reason:string,signal?:AbortSignal){

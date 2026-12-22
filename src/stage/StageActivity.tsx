@@ -2,7 +2,7 @@ import {createPortal} from 'react-dom';
 import {Modal} from '../components/Modal';
 import {PlacesSectionView} from '../components/PlacesSectionView';
 import {DistrictSelect} from '../components/DistrictSelect';
-import {SPORTS,SPORT_FILTERS} from '../lib/types';
+import {useSportsCatalog} from './StagePresentation';
 import {StageGuide} from './StageGuide';
 import type {StageRunView} from './StageRun';
 import {StageTrainingCard,TrainingSportHeader,TrainingFacts,TrainingCapacity} from './StageTrainingCard';
@@ -42,6 +42,7 @@ const trainingSteps=[
  {name:'Проверка',title:'Всё готово к старту?',hint:'Проверьте детали перед сохранением. По ним участники будут выбирать тренировку.',Icon:ClipboardCheck}
 ] as const;
 export function StageActivity({account,modules,initialVenue,onVenueConsumed,initialCreate=false,initialTool,onToolConsumed,initialTrainingId,onGuardChange,dock,onOpenRun}:{account:RussianAccount;modules:RussianModules;initialVenue?:SportVenue|null;onVenueConsumed?:()=>void;initialCreate?:boolean;initialTool?:'run'|'history';onToolConsumed?:()=>void;initialTrainingId?:string;onGuardChange?:(state:{dirty:boolean;busy:boolean})=>void;dock:HTMLDivElement|null;onOpenRun:(view:StageRunView)=>boolean}){
+ const catalogSports=useSportsCatalog();
  const [rows,setRows]=useState<T[]>([]),[scope,setScope]=useState<ActivityScope>('all'),[source,setSource]=useState<ActivitySource>('all'),[mine,setMine]=useState(false),[selected,setSelected]=useState(initialTrainingId??''),[form,setForm]=useState<'create'|'edit'|null>(initialVenue||initialCreate?'create':null),[draft,setDraft]=useState<TrainingDraft>(()=>initialVenue?{...initial,sport:initialVenue.sports[0]??'',address:initialVenue.address,lat:initialVenue.coordinates?.lat??NaN,lng:initialVenue.coordinates?.lng??NaN,venueId:initialVenue.id,venueName:initialVenue.name,venueRentalConfirmed:false}:initial),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[chat,setChat]=useState(false),[archived,setArchived]=useState(false),[messages,setMessages]=useState<M[]>([]),[cursor,setCursor]=useState<GroupCursor|null>(null),[text,setText]=useState('');
  const city=cityFromRecord({locationName:account.city});
  const [trainingSport,setTrainingSport]=useState(''),[trainingView,setTrainingView]=useState<'list'|'map'>('list');
@@ -111,7 +112,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
   if(!s.aborted){setMessages(old=>before?[...new Map([...r.messages,...old].map(m=>[m.id,m])).values()]:r.messages);setCursor(r.nextCursor);setArchived(r.archived);setChat(true);}
  }
  function send(){if(!current||!text.trim()||archived)return;const value=messageKey.current??{id:current.id,key:crypto.randomUUID(),text:text.trim()};if(value.id!==current.id||value.text!==text.trim())return;messageKey.current=value;void act(async s=>{const m=await modules.trainings.sendMessage(value.id,value.key,value.text,s);if(!s.aborted){messageKey.current=null;setText('');setMessages(old=>[...new Map([...old,m].map(x=>[x.id,x])).values()]);}});}
- const sportOptions=[...new Set([...SPORT_FILTERS.slice(1),...rows.map(t=>t.sport).filter(Boolean),...(trainingSport?[trainingSport]:[])])].sort((a,b)=>a.localeCompare(b,'ru'));
+ const sportOptions=[...new Set([...catalogSports.filter(s=>s!=='Активный отдых'),...rows.map(t=>t.sport).filter(Boolean),...(trainingSport?[trainingSport]:[])])];
  function resetTrainingFilters(){setMine(false);setScope('all');setSource('all');setTrainingSport('');}
  const filtered=rows.filter(t=>(!trainingSport||t.sport===trainingSport)&&(!mine||t.participantIds.includes(account.uid))&&(source==='all'||(source==='official')===t.isOfficial)&&(scope==='all'||(scope==='history'?t.status!=='active':t.status==='active'))).sort((a,b)=>a.status==='active'&&b.status!=='active'?-1:b.status==='active'&&a.status!=='active'?1:trainingStart(a)-trainingStart(b));
  return <section className="panel stage-activity-panel"><header className="sb-activity-header stage-activity-heading"><div><div className="sb-activity-kicker">SPORTBUDDY<span>78</span> / PERFORMANCE</div><h1 className="sb-elite-heading">АКТИВНОСТЬ</h1></div><button type="button" className="stage-activity-refresh" aria-label="Обновить" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>void act(load)}><RefreshCw size={20}/></button></header>
@@ -133,7 +134,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  <div className={'stage-wizard-banner stage-wizard-banner-'+step}><div className="stage-wizard-symbol"><StepIcon size={28}/></div><h2 ref={wizardHeading} className="sb-elite-heading" tabIndex={-1}>{trainingSteps[step]!.title}</h2><p>{trainingSteps[step]!.hint}</p></div>
  {error&&<p role="alert">{error}</p>}
  <fieldset className="stage-wizard-fields" disabled={busy||!!createKey.current}>
- {step===0&&<><label>Вид спорта<select aria-label="Вид спорта" value={draft.sport} onChange={e=>change('sport',e.target.value)}><option value="">Выберите вид спорта</option>{[...new Set([...(draft.venueId&&venueSports.length?venueSports:SPORTS.filter(s=>s!=='Активный отдых')),...(draft.sport?[draft.sport]:[])])].map(s=><option key={s}>{s}</option>)}</select></label>
+ {step===0&&<><label>Вид спорта<select aria-label="Вид спорта" value={draft.sport} onChange={e=>change('sport',e.target.value)}><option value="">Выберите вид спорта</option>{[...new Set([...(draft.venueId&&venueSports.length?venueSports:catalogSports.filter(s=>s!=='Активный отдых')),...(draft.sport?[draft.sport]:[])])].map(s=><option key={s}>{s}</option>)}</select></label>
  <label>Название<input placeholder="Например, футбол после работы" value={draft.title} maxLength={120} onChange={e=>change('title',e.target.value)}/></label></>}
  {step===1&&<><p className="stage-wizard-city"><MapPin size={16}/> <strong>{CITIES[city].name}</strong></p><div className="stage-training-location">
  <button type="button" className="stage-venue-select" onClick={()=>setPlacePicker(true)}><MapPin size={22}/><span><strong>{draft.venueId?'Заменить площадку':'Выбрать площадку из каталога'}</strong><small>Площадки и клубы · {CITIES[city].name}</small></span><ChevronRight size={18}/></button>

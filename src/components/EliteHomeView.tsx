@@ -1,3 +1,5 @@
+import {Fragment} from 'react';
+import {homeBlocks,type HomeBlock} from '../../shared/app-home.js';
 import { Activity, CalendarPlus, ChevronRight, Dumbbell, Footprints, MapPin, Route, Ticket, Users } from 'lucide-react';
 import {trainingDay} from '../../shared/cities.js';
 import { AvatarImage } from './AvatarImage';
@@ -12,7 +14,7 @@ const dateText = (t: HomeTraining) => t.dateKey ? formatDayLabel(t.dateKey,train
 export type HomeActions<T extends HomeTraining> = {
   onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onTrainings:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(t:T)=>void;
 };
-export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',showUpcoming=true,showEventShortcut=true,...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;showUpcoming?:boolean;showEventShortcut?:boolean;trainingState?:'loading'|'error'|'ready'}){
+export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',showUpcoming=true,showEventShortcut=true,layout=homeBlocks,...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;showUpcoming?:boolean;showEventShortcut?:boolean;layout?:readonly HomeBlock[];trainingState?:'loading'|'error'|'ready'}){
   const {onRun,onRoutes,onCreate,onTrainings,onPlaces,onEvents,onProfile,onTraining}=actions;
   const shortcuts = [
     {label:'Тренировки', icon:Dumbbell, action:onTrainings},
@@ -20,29 +22,25 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
     {label:placesLabel, icon:MapPin, action:onPlaces},
     ...(showEventShortcut?[{label:'События', icon:Ticket, action:onEvents}]:[]),
   ];
-  return <div className="sb-elite-overview">
-    <section className="sb-elite-hero" data-custom-copy={banner?.custom||undefined} aria-label={banner?.title||'SportBuddy78 — твой город, твой спорт, твои люди'}>
+  const hero=<section className="sb-elite-hero" data-custom-copy={banner?.custom||undefined} aria-label={banner?.title||'SportBuddy78 — твой город, твой спорт, твои люди'}>
       <img className="sb-elite-hero-photo" src={banner?.image||'/elite/home-hero.webp'} onError={e=>{if(e.currentTarget.getAttribute('src')!=='/elite/home-hero.webp')e.currentTarget.src='/elite/home-hero.webp';}} alt="" width={1200} height={800} fetchPriority="high" decoding="async" />
       <div className="sb-elite-hero-scrim" />
       <div className="sb-elite-hero-text">
         <h2 className="sb-elite-heading">{banner?banner.title.split('\n').map((line,i,lines)=>i===lines.length-1?<span key={i}>{line}</span>:<b key={i} style={{fontWeight:'inherit'}}>{line}<br/></b>):<>ТВОЙ ГОРОД.<br/>ТВОЙ СПОРТ.<br/><span>ТВОИ ЛЮДИ.</span></>}</h2>
         <p>{banner?.body??'Находи единомышленников, тренируйся и развивайся вместе с городом.'}</p>
       </div>
-    </section>
-    <button type="button" className="sb-elite-card sb-elite-activity" onClick={onProfile} aria-label="Моя активность — открыть профиль">
+    </section>;
+  const blocks:Record<HomeBlock,React.ReactNode>={activity:<button type="button" className="sb-elite-card sb-elite-activity" onClick={onProfile} aria-label="Моя активность — открыть профиль">
       <AvatarImage src={avatar} alt="" className="sb-elite-avatar" />
       <div className="sb-elite-activity-label"><strong>Моя активность <ChevronRight size={13} /></strong><small>за 7 дней</small></div>
       <div className="sb-elite-metric"><Footprints/><strong>{runKm===null?'—':runKm.toLocaleString('ru-RU',{maximumFractionDigits:1})} <small>км</small></strong></div>
       <div className="sb-elite-metric"><Activity/><strong>{completed===null?'—':completed} <small>трен.</small></strong></div>
-    </button>
-    <div className="sb-elite-hero-actions">
+    </button>,actions:<div className="sb-elite-hero-actions">
       <button type="button" className="sb-elite-action sb-elite-cta" onClick={onRun}><RunningIcon/><span>Начать<br/>пробежку</span><ChevronRight className="sb-elite-cta-arrow"/></button>
       <button type="button" className="sb-elite-card sb-elite-cta" onClick={onCreate}><CalendarPlus aria-hidden/><span>Создать<br/>тренировку</span><ChevronRight className="sb-elite-cta-arrow"/></button>
-    </div>
-    <div className="sb-elite-shortcuts" aria-label="Быстрые разделы">
+    </div>,shortcuts:<div className="sb-elite-shortcuts" aria-label="Быстрые разделы">
       {shortcuts.map(({label,icon:Icon,action})=><button key={label} type="button" className="sb-elite-card sb-elite-shortcut" onClick={action}><Icon aria-hidden/><span>{label}</span></button>)}
-    </div>
-    {showUpcoming&&<section aria-labelledby="sb-home-upcoming-title" className="sb-elite-upcoming">
+    </div>,upcoming:showUpcoming?<section aria-labelledby="sb-home-upcoming-title" className="sb-elite-upcoming">
       <div className="sb-elite-section-head"><h2 id="sb-home-upcoming-title">Ближайшие тренировки</h2><button type="button" onClick={onTrainings}>Все <ChevronRight size={16}/></button></div>
       {trainingState!=='ready'?<div className="sb-elite-card sb-elite-empty" role={trainingState==='error'?'alert':'status'}><CalendarPlus size={28}/><div><strong>{trainingState==='loading'?'Загружаем тренировки…':'Не удалось загрузить тренировки'}</strong><p>Откройте каталог тренировок.</p></div><button type="button" onClick={onTrainings}>Каталог <ChevronRight size={16}/></button></div>:upcoming.length ? <div className="sb-elite-training-grid">{upcoming.map(t=><button key={t.id} type="button" className="sb-elite-card sb-elite-training" onClick={()=>onTraining(t)}>
         <img alt="" loading="lazy" decoding="async" src={t.sport==='Бег'?'/elite/running-card.webp':'/elite/training-card.webp'} className="sb-elite-training-photo" title="Иллюстрация спортивной тренировки" />
@@ -53,7 +51,7 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
           <p><Users size={13}/> {t.participantIds.length}/{t.participantsMax} {joinedIds.has(t.id) && <span className="sb-elite-joined">Вы записаны</span>}</p>
         </div><span className="sb-elite-training-arrow"><ChevronRight size={19}/></span>
       </button>)}</div> : <div className="sb-elite-card sb-elite-empty"><CalendarPlus size={28}/><div><strong>Пока нет ближайших тренировок</strong><p>Откройте каталог или организуйте свою.</p></div><button type="button" onClick={onTrainings}>Каталог <ChevronRight size={16}/></button></div>}
-    </section>}
-  </div>;
+    </section>:null};
+  return <div className="sb-elite-overview">{hero}{layout.map(key=><Fragment key={key}>{blocks[key]}</Fragment>)}</div>;
 }
 

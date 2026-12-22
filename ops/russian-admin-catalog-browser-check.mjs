@@ -1,3 +1,6 @@
+import {defaultAppLimits,parseAppLimits} from '../shared/app-limits.js';
+import {defaultSportsCatalog,parseSportsCatalog} from '../shared/app-sports-catalog.js';
+import {defaultAppHome,parseAppHome} from '../shared/app-home.js';
 import {defaultUiControls,parseUiCities} from '../shared/app-ui-controls.js';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
@@ -18,7 +21,7 @@ try{
  const daily=Array.from({length:7},(_,i)=>({day:'2026-12-'+(10+i),registrations:i===6?6:0,dau:null,activeSeconds:null,sessions:null}));
  const report=(i,status)=>({id:i.toString(16).padStart(64,'0'),status,reason:'spam',source:'direct',reporterId:null,targetUserId:null,revision:1,createdAt:snapshotAt,updatedAt:snapshotAt});
  let analyticsReads=0,verificationAvailable=false,overviewReads=0;
- let officialRows=[],officialWrites=0;let controls=structuredClone(defaultUiControls),controlWrites=0;
+ let officialRows=[],officialWrites=0;let controls=structuredClone(defaultUiControls),controlWrites=0;let appHome=structuredClone(defaultAppHome),homeWrites=0;let sportsCatalog=structuredClone(defaultSportsCatalog),sportsWrites=0;let appLimits=structuredClone(defaultAppLimits),limitsWrites=0;
  const npdPayment={id:'c'.repeat(64),kind:'payment',provider:'yookassa',product:'premium',buyer:'individual',operationId:'fixture-payment',parentFactId:null,amountKopecks:79000,occurredAt:snapshotAt,receipt:null};
  let npdWrites=0;
  let presentation=[];let record=null,mutations=0,uploaded=0;
@@ -39,6 +42,12 @@ try{
    else if(endpoint==='/analytics/dashboard'){
     analyticsReads++;overviewReads++;assert.equal(req.method(),'GET');
     data={generatedAt:snapshotAt,trackingStartedAt:null,coverageDays7d:0,timezone:'Europe/Moscow',daily,metrics:stats,growth:{newBooked7d:4,newCredited7d:3,attended7d:6,repeated7d:2,due7d:5,held7d:3,officialUpcoming7d:7,officialDrafts:2}};
+   }else if(endpoint==='/app-limits'){
+    if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,appLimits.revision);assert.equal(b.confirmed,true);appLimits=parseAppLimits({revision:b.revision+1,limits:b.limits});limitsWrites++;}data=appLimits;
+   }else if(endpoint==='/app-sports'){
+    if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,sportsCatalog.revision);assert.equal(b.confirmed,true);sportsCatalog=parseSportsCatalog({revision:b.revision+1,entries:b.entries});sportsWrites++;}data=sportsCatalog;
+   }else if(endpoint==='/app-home'){
+    if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,appHome.revision);assert.equal(b.confirmed,true);appHome=parseAppHome({revision:b.revision+1,layout:b.layout,notices:b.notices});homeWrites++;}data=appHome;
    }else if(endpoint==='/app-controls'){
     if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,controls.revision);assert.equal(b.confirmed,true);controls={revision:b.revision+1,cities:parseUiCities(b.cities)};controlWrites++;}data=controls;
    }else if(endpoint==='/official-trainings/list'){
@@ -295,6 +304,40 @@ try{
  assert.ok(await controlPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Controls overflow narrow screen');
  await controlPanel.screenshot({path:join(out,'admin-app-controls-360.png')});
  console.log('PASS city-specific application controls and versioned publication');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Главная и объявления',exact:true}).click();
+ const homePanel=page.getByRole('region',{name:'Главная и объявления',exact:true});
+ await homePanel.getByRole('button',{name:'Поднять: Ближайшие тренировки',exact:true}).click();
+ await homePanel.getByRole('button',{name:'Создать объявление'}).click();
+ await homePanel.getByLabel('Заголовок',{exact:true}).fill('Контрольное объявление');
+ await homePanel.getByLabel('Сообщение',{exact:true}).fill('Проверка публикации для города');
+ await homePanel.getByLabel('Причина изменения').fill('Контроль расписания');
+ await homePanel.getByRole('button',{name:'Опубликовать главную'}).click();
+ await homePanel.getByRole('status').filter({hasText:'Настройки главной опубликованы'}).waitFor();
+ assert.equal(homeWrites,1);assert.equal(appHome.layout.spb[2],'upcoming');assert.equal(appHome.notices.spb.title,'Контрольное объявление');assert.equal(appHome.notices.khb,null);
+ assert.ok(await homePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Home settings overflow narrow screen');
+ await homePanel.screenshot({path:join(out,'admin-app-home-360.png')});
+ console.log('PASS home layout, scheduled city announcement and publication');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Виды спорта',exact:true}).click();
+ const sportsPanel=page.getByRole('region',{name:'Виды спорта',exact:true});
+ await sportsPanel.getByLabel('Новая дисциплина',{exact:true}).fill('Бадминтон');
+ await sportsPanel.getByRole('button',{name:'Добавить',exact:true}).click();
+ await sportsPanel.getByLabel('Футбол',{exact:true}).uncheck();
+ await sportsPanel.getByLabel('Причина изменения').fill('Контроль справочника');
+ await sportsPanel.getByRole('button',{name:'Опубликовать справочник'}).click();await sportsPanel.getByRole('status').filter({hasText:'Справочник опубликован'}).waitFor();
+ assert.equal(sportsWrites,1);assert.equal(sportsCatalog.entries.find(e=>e.name==='Бадминтон').active,true);assert.equal(sportsCatalog.entries.find(e=>e.name==='Футбол').active,false);
+ assert.ok(await sportsPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Sports settings overflow narrow screen');
+ await sportsPanel.screenshot({path:join(out,'admin-app-sports-360.png')});
+ console.log('PASS remote sports add and archive');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Лимиты активности',exact:true}).click();
+ const limitsPanel=page.getByRole('region',{name:'Лимиты активности',exact:true});
+ await limitsPanel.getByLabel('Создание тренировок',{exact:true}).fill('0');await limitsPanel.getByLabel('Причина изменения').fill('Контроль лимитов');
+ assert.equal(await limitsPanel.getByRole('button',{name:'Опубликовать лимиты'}).isEnabled(),false);
+ await limitsPanel.getByLabel('Создание тренировок',{exact:true}).fill('12');
+ await limitsPanel.getByRole('button',{name:'Опубликовать лимиты'}).click();await limitsPanel.getByRole('status').filter({hasText:'Лимиты опубликованы'}).waitFor();
+ assert.equal(limitsWrites,1);assert.equal(appLimits.limits.trainings,12);
+ assert.ok(await limitsPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Limit settings overflow narrow screen');
+ await limitsPanel.screenshot({path:join(out,'admin-app-limits-360.png')});
+ console.log('PASS bounded server activity limits');
  assert.deepEqual(errors,[]);
  console.log('PASS NPD registry evidence and responsive layout');
  console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');

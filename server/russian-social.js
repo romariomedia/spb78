@@ -1,3 +1,4 @@
+import {readAppLimits} from './russian-presentation.js';
 import {publicationProfileEligible} from './russian-publication-eligibility.js';
 import {cleanSettings} from './notification-policy.js';
 import {randomUUID} from 'node:crypto';
@@ -190,7 +191,7 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
    const at=now();
    const {rows:[quota]}=await db.query('SELECT count(*)::int AS n FROM sb78.feed_posts WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);
-   if(quota.n>=10)throw err('SOCIAL_PUBLICATION_LIMIT',429);
+   if(quota.n>=(await readAppLimits(db)).feed)throw err('SOCIAL_PUBLICATION_LIMIT',429);
    const id='post_'+randomUUID(),date=new Date(at).toISOString();
    await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,assetType]);
    return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)],uid,body.summary===true))[0]};

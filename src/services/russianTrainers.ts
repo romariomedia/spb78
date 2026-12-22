@@ -1,10 +1,10 @@
 import {createRussianSessionTransport} from './russianSessionTransport';
 import {PUBLIC_DISSEMINATION_VERSION} from '../../shared/public-consent-policy.js';
-import {SPORTS} from '../../shared/sports.js';
+import {validSportName} from '../../shared/app-sports-catalog.js';
 import {object,string,identifier,boolean,count,number,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 import {uuid,hash,evidenceInput,verificationRequest,type EvidenceInput} from './russianSportId';
 type Role='trainer'|'client';
-const sports=(v:unknown)=>{const result=array(v,SPORTS.length,x=>string(x,80));if(new Set(result).size!==result.length||result.some(x=>!SPORTS.includes(x)))throw invalidSocial();return result;};
+const sports=(v:unknown)=>{const result=array(v,20,x=>string(x,80));if(new Set(result).size!==result.length||result.some(x=>!validSportName(x)))throw invalidSocial();return result;};
 const price=(v:unknown)=>number(count(v),1,1000000);
 const level=(v:unknown)=>{if(v!==''&&v!=='start'&&v!=='pro')throw invalidSocial();return v;};
 function trainer(v:unknown){
@@ -52,7 +52,7 @@ export function createRussianTrainerClient(options:RussianClientOptions){
    if(requests.some(x=>role==='trainer'?x.trainerId!==uid:x.clientId!==uid)||new Set(requests.map(x=>x.id)).size!==requests.length||nextCursor&&(nextCursor===cursor||nextCursor!==requests.at(-1)?.id))throw invalidSocial();return {requests,nextCursor};
   },
   async book(input:{trainerId:string;sport:string;hourlyRate:number;preferredTime:string;note?:string},signal?:AbortSignal){
-   const trainerId=identifier(input.trainerId);if(trainerId===uid||!SPORTS.includes(input.sport))throw invalidSocial();
+   const trainerId=identifier(input.trainerId);if(trainerId===uid||!validSportName(input.sport))throw invalidSocial();
    const r=await mutation({operation:'create',trainerId,sport:input.sport,hourlyRate:price(input.hourlyRate),preferredTime:string(input.preferredTime.trim(),200),note:string(input.note??'',600,true)},signal);
    // Existing pending/accepted requests may be returned instead of a new quote.
    // Always show the actual immutable server terms, never the submitted draft.

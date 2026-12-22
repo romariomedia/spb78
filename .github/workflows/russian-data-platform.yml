@@ -269,6 +269,9 @@ jobs:
           node database/postgres/ci-production-candidate.mjs
           node database/postgres/ci-public-runtime.mjs
           node database/postgres/ci-ui-controls.mjs
+          node database/postgres/ci-app-home.mjs
+          node database/postgres/ci-app-sports.mjs
+          node database/postgres/ci-app-limits.mjs
       - name: Verify integration tests left the release schema intact
         env:
           SB_POSTGRES_URL: postgres://sb78_api:fixture-ci-db-password-123@127.0.0.1:5432/postgres

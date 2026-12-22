@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import {createRussianUiControlsAdmin} from '../server/russian-presentation.js';
+import {createRussianUiControlsAdmin,createRussianAppHomeAdmin,createRussianSportsCatalogAdmin,createRussianAppLimitsAdmin} from '../server/russian-presentation.js';
 import {createRussianReferralAdmin} from '../server/russian-referrals.js';
 import {createRussianCampaignMediaHistory} from '../server/russian-campaign-retirement-history.js';
 import {createRussianCampaignVideos} from '../server/russian-campaign-videos.js';
@@ -63,6 +63,9 @@ try{
  if(partners)await pool.query('SELECT 1 FROM sb78.feed_partner_offers LIMIT 1');
  const places=process.env.SB_RUSSIAN_PLACE_CATALOG_STAGE_ENABLED==='yes'?createRussianPlaceAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(places){if(!business)throw Error('PLACES_REQUIRE_BUSINESS');await pool.query('SELECT 1 FROM sb78.place_catalog LIMIT 1');}
+ const appLimits=createRussianAppLimitsAdmin({pool,requireAdmin:auth.requireAdmin});
+ const sportsCatalog=createRussianSportsCatalogAdmin({pool,requireAdmin:auth.requireAdmin});
+ const appHome=createRussianAppHomeAdmin({pool,requireAdmin:auth.requireAdmin});
  const uiControls=createRussianUiControlsAdmin({pool,requireAdmin:auth.requireAdmin});
  const officialTrainings=createRussianOfficialTrainingAdmin({pool,requireAdmin:auth.requireAdmin});
  await pool.query('SELECT push_revision FROM sb78.trainings LIMIT 1');
@@ -89,7 +92,7 @@ try{
  const storageMonitoring=process.env.SB_RUSSIAN_STORAGE_MONITORING_STAGE_ENABLED==='yes'?createRussianStorageMonitoring({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(storageMonitoring)await pool.query('SELECT 1 FROM sb78.maintenance_status LIMIT 1');
  const systemDiagnostics=process.env.SB_RUSSIAN_SYSTEM_DIAGNOSTICS_STAGE_ENABLED==='yes'?createRussianSystemDiagnostics({pool,requireAdmin:auth.requireAdmin,userStageKey:process.env.SB_STAGE_OPERATOR_KEY,adminStageKey:stageKey}):undefined;
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowRight,CalendarDays,ChartNoAxesCombined,ClipboardList,Dumbbell,MapPin,MessageSquare,RefreshCw,ShieldCheck,Sparkles,Users,Wallet} from 'lucide-react';
 import type {RussianAdminClient} from '../services/russianAdmin';
 
-export type AdminSection='home'|'economy'|'finance'|'presentation'|'controls'|'rewards'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'trainings'|'partners'|'analytics'|'storage'|'diagnostics';
+export type AdminSection='home'|'economy'|'finance'|'presentation'|'controls'|'appHome'|'sports'|'limits'|'rewards'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'trainings'|'partners'|'analytics'|'storage'|'diagnostics';
 export type AdminDestination={section:AdminSection;reportStatus?:'new'|'reviewing'};
 type Analytics=Awaited<ReturnType<RussianAdminClient['analytics']>>;
 type Queue={count:number;more:boolean};
@@ -23,6 +23,9 @@ const shortcuts=[
  {title:'Редактировать афишу',hint:'События, карточки и афиши',section:'events',icon:CalendarDays},
  {title:'Редактировать места',hint:'Площадки, катки и места отдыха',section:'places',icon:MapPin},
  {title:'Управлять Premium',hint:'Тарифы и ручные начисления',section:'economy',icon:Wallet},
+ {title:'Лимиты активности',hint:'Безопасные суточные ограничения для действий',section:'limits',icon:ShieldCheck},
+ {title:'Виды спорта',hint:'Добавить, упорядочить или скрыть дисциплины',section:'sports',icon:Dumbbell},
+ {title:'Главная и объявления',hint:'Порядок блоков и сообщения по городам',section:'appHome',icon:MessageSquare},
  {title:'Управлять приложением',hint:'Витрины и блоки по городам без обновления APK',section:'controls',icon:Sparkles},
  {title:'Изменить оформление',hint:'Баннеры и тексты приложения',section:'presentation',icon:Sparkles},
  {title:'Модерировать контент',hint:'Аккаунты и публикации',section:'moderation',icon:ShieldCheck},

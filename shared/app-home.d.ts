@@ -1,0 +1,10 @@
+import type {CityId} from './cities.js';
+export type HomeBlock='activity'|'actions'|'shortcuts'|'upcoming';
+export type HomeNotice={title:string;body:string;kind:'info'|'important';startsAt:number;endsAt:number};
+export type AppHome={revision:number;layout:Record<CityId,readonly HomeBlock[]>;notices:Record<CityId,HomeNotice|null>};
+export const homeBlocks:readonly HomeBlock[];
+export const defaultAppHome:AppHome;
+export function parseHomeLayout(v:unknown):AppHome['layout'];
+export function parseHomeNotice(v:unknown):HomeNotice|null;
+export function parseAppHome(v:unknown):AppHome;
+export function activeHomeNotice(v:HomeNotice|null,now:number):HomeNotice|null;

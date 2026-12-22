@@ -1,3 +1,4 @@
+import {readAppLimits} from './russian-presentation.js';
 import {randomUUID} from 'node:crypto';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
@@ -63,7 +64,7 @@ export function createRussianFriendService({pool,now=Date.now}){
     else if(!outgoing){
      // Sender row is already locked, so the same free anti-spam cap applies across peers.
      const {rows:[quota]}=await db.query("SELECT count(*)::int AS n FROM sb78.friend_requests WHERE from_user_id=$1 AND created_at>=now()-interval '24 hours'",[uid]);
-     if(quota.n>=20)throw fail('SOCIAL_FRIEND_REQUEST_LIMIT',429);
+     if(quota.n>=(await readAppLimits(db)).friends)throw fail('SOCIAL_FRIEND_REQUEST_LIMIT',429);
      const request=randomUUID();
      await db.query('INSERT INTO sb78.friend_requests(id,from_user_id,to_user_id) VALUES($1,$2,$3)',[request,uid,target]);
      await notify(db,target,uid,'friend_request',request);

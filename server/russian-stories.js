@@ -1,3 +1,4 @@
+import {readAppLimits} from './russian-presentation.js';
 import {publicationProfileEligible} from './russian-publication-eligibility.js';
 import {createHash} from 'node:crypto';
 import {PUBLIC_DISSEMINATION_VERSION} from '../shared/public-consent-policy.js';
@@ -12,7 +13,7 @@ export async function requireRussianStoryPublisher(db,uid,at,lock=false){
  const u=await actor(db,uid,lock);await assertStoryPublisher(db,u,at,lock);return u;
 }
 async function requireStoryQuota(db,uid,at){
- const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.stories WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);if(q.n>=5)throw fail('STORY_LIMIT',429);
+ const {rows:[q]}=await db.query('SELECT count(*)::int AS n FROM sb78.stories WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);if(q.n>=(await readAppLimits(db)).stories)throw fail('STORY_LIMIT',429);
 }
 export async function requireRussianStoryUpload(db,uid,at,lock=false){
  await requireRussianStoryPublisher(db,uid,at,lock);
