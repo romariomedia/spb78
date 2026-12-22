@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - migration/russian-supabase-1
+      - release/dec22-web-admin
 permissions:
   contents: read
 jobs:

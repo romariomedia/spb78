@@ -1,3 +1,4 @@
+import {publicationProfileEligible} from './russian-publication-eligibility.js';
 import {cleanSettings} from './notification-policy.js';
 import {randomUUID} from 'node:crypto';
 import {CITIES} from '../shared/cities.js';
@@ -85,13 +86,13 @@ async function onePost(db,id,at,lock=false){
 export function createRussianSocialService({pool,now=Date.now,allowImages=false,allowVideos=false}={}){
  if(!pool)throw err('SOCIAL_NOT_CONFIGURED',503);
  return Object.freeze({
-  async profile(uid){return {profile:record(await active(pool,uid))};},
+  async profile(uid){const row=await active(pool,uid);return {profile:{...record(row),publicationEligible:await publicationProfileEligible(pool,row)}};},
   async updateProfile(uid,updates){return tx(pool,async db=>{
    const row=await active(db,uid,true),patch=checkedPatch(updates,record(row));
    const next={...row.raw_profile,...patch};
    const birthDate=Object.hasOwn(patch,'birthDate')?(patch.birthDate||null):row.birth_date;
    const {rows}=await db.query(`UPDATE sb78.users SET raw_profile=$2::jsonb,bio=$3,district_id=$4,location_name=$5,birth_date=$6,updated_at=now() WHERE id=$1 RETURNING *`,[uid,JSON.stringify(next),next.bio??row.bio,next.districtId??row.district_id,next.locationName??row.location_name,birthDate]);
-   return {profile:record(rows[0])};
+   return {profile:{...record(rows[0]),publicationEligible:await publicationProfileEligible(db,rows[0],true)}};
   });},
   async notificationSettings(uid){
    const row=await active(pool,uid);return {settings:cleanSettings(row.raw_profile?.notificationSettings)};
@@ -180,7 +181,7 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
   },
   async createPost(uid,body={}){return tx(pool,async db=>{
    if(body.summary!==undefined&&typeof body.summary!=='boolean')throw err('SOCIAL_INVALID_FEED_OPERATION');
-   const user=await active(db,uid,true);if(!user.is_verified)throw err('SOCIAL_VERIFICATION_REQUIRED',403);
+   const user=await active(db,uid,true);if(!await publicationProfileEligible(db,user,true))throw err('SOCIAL_VERIFICATION_REQUIRED',403);
    if(!hasPremiumAccess(record(user),now()))throw err('SOCIAL_PREMIUM_REQUIRED',403);
    if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
    if(body.mediaUrl||body.mediaType||body.mediaAssetId&&!allowImages&&!allowVideos)throw err('SOCIAL_MEDIA_NOT_READY',409);

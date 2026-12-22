@@ -2,7 +2,7 @@ name: SportBuddy78 mobile browser acceptance
 
 on:
   push:
-    branches: [migration/russian-supabase-1]
+    branches: [migration/russian-supabase-1, release/dec22-web-admin]
     paths:
       - 'src/stage/**'
       - 'src/services/**'
@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   browser:
-    if: github.ref == 'refs/heads/migration/russian-supabase-1'
+    if: github.ref == 'refs/heads/migration/russian-supabase-1' || github.ref == 'refs/heads/release/dec22-web-admin'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

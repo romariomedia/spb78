@@ -10,8 +10,8 @@ const mock=()=>{
 };
 test('own profile is explicit projection and protected fields cannot be injected into an update',async()=>{
  const {pool,writes}=mock(),social=createRussianSocialService({pool});
- const result=await social.profile(row.id);assert.equal(result.profile.email,row.email_normalized);assert.equal(result.profile.hidden,undefined);
- for(const patch of [{id:'other'},{isVerified:true},{premiumUntil:'2099-01-01'},{gender:'female'},{avatar:'https://example.test/a'},{cityId:'unknown'},{cityId:'spb',districtId:'khb-centralny'}])await assert.rejects(social.updateProfile(row.id,patch));
+ const result=await social.profile(row.id);assert.equal(result.profile.email,row.email_normalized);assert.equal(result.profile.hidden,undefined);assert.equal(result.profile.publicationEligible,false);
+ for(const patch of [{id:'other'},{isVerified:true},{publicationEligible:true},{premiumUntil:'2099-01-01'},{gender:'female'},{avatar:'https://example.test/a'},{cityId:'unknown'},{cityId:'spb',districtId:'khb-centralny'}])await assert.rejects(social.updateProfile(row.id,patch));
  assert.ok(writes.every(sql=>!sql.startsWith('UPDATE')));
 });
 test('unverified reader cannot create a feed post by supplying verification, author or media fields',async()=>{

@@ -3,6 +3,7 @@ import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {createRussianSocialService,FEED_PUBLICATION_CONSENT_VERSION} from '../../server/russian-social.js';
 import {PUBLIC_DISSEMINATION_VERSION} from '../../server/public-consent.js';
+import {createRussianStories} from '../../server/russian-stories.js';
 import {createRussianStageApp} from '../../server/russian-stage-app.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Integration test must run only in synthetic CI');
 const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),c=randomUUID();
@@ -73,6 +74,24 @@ try{
  assert.equal((await pool.query('SELECT count(*)::int n FROM sb78.public_consent_events WHERE user_id=$1',[a])).rows[0].n,3);
  await assert.rejects(pool.query('UPDATE sb78.public_consent_events SET action=\'revoke\' WHERE user_id=$1',[a]),{code:'42501'});
  await assert.rejects(service.createPost(b,{...publication,content:'test'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
+ // A normal new member may publish without a manual badge only after the
+ // current validated uploads are actually attached to a complete account.
+ const avatar=randomUUID(),portfolio=randomUUID(),foreign=randomUUID(),storyImage=randomUUID();
+ await pool.query("UPDATE sb78.user_identities SET email_normalized=$2 WHERE user_id=$1",[b,b+'@example.test']);
+ await pool.query("UPDATE sb78.users SET bio='Synthetic ordinary member',raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({adultConfirmed:true,genderSet:true,sports:['Бег'],avatarAssetId:avatar,portfolioAssetIds:[foreign]})]);
+ for(const [id,owner,purpose] of [[avatar,b,'avatar'],[portfolio,b,'portfolio'],[foreign,a,'portfolio'],[storyImage,b,'story-image']])await pool.query("INSERT INTO sb78.media_assets(id,owner_user_id,provider,provider_key,public_url,media_type,mime_type,bytes,created_at,metadata) VALUES($1,$2,'supabase_storage',$3,'','image','image/jpeg',1000,$4,$5::jsonb)",[id,owner,'private/'+owner+'/'+id+'.jpg',new Date(now()),JSON.stringify({visibility:'private',purpose})]);
+ assert.equal((await service.profile(b)).profile.publicationEligible,false);
+ await assert.rejects(service.createPost(b,{...publication,content:'foreign image'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({portfolioAssetIds:[portfolio]})]);
+ const ordinaryProfile=(await service.profile(b)).profile;assert.equal(ordinaryProfile.publicationEligible,true);assert.equal(ordinaryProfile.isVerified,false);
+ const ordinary=await service.createPost(b,{...publication,content:'Ordinary profile post'});await service.mutateFeed(b,{operation:'remove',postId:ordinary.post.id});
+ const stories=createRussianStories({pool,now});const storyRequest={mediaAssetId:storyImage,requestId:randomUUID(),caption:'Ordinary profile story',confirmed:true};
+ const story=await stories.create(b,storyRequest);await stories.remove(b,{id:story.id});
+ await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({portfolioAssetIds:[]})]);
+ assert.equal((await service.profile(b)).profile.publicationEligible,false);
+ await assert.rejects(service.createPost(b,{...publication,content:'detached portfolio'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
+ await assert.rejects(stories.create(b,{...storyRequest,requestId:randomUUID()}),{code:'STORY_PREMIUM_REQUIRED'});
+
  await assert.rejects(service.createPost(c,{...publication,content:'test'}),{code:'SOCIAL_PREMIUM_REQUIRED'});
  await assert.rejects(service.createPost(a,{content:'test'}),{code:'SOCIAL_PUBLICATION_CONSENT_REQUIRED'});
  await assert.rejects(service.createPost(a,{...publication,content:'test',mediaUrl:'https://example.test/image.jpg'}),{code:'SOCIAL_MEDIA_NOT_READY'});

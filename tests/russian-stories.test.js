@@ -5,7 +5,7 @@ const now=Date.parse('2026-12-15T12:00:00Z');
 const uid='test-user',asset='12345678-1234-4234-8234-123456789abc',requestId='12345678-1234-4234-8234-123456789def';
 const input={mediaAssetId:asset,requestId,caption:' Тренировка ',confirmed:true};
 function fixture({verified=true,count=0,video=false,allowVideos=false,existing=null,at=now}={}){
- const calls=[],user={id:uid,is_verified:verified,premium_until:null,raw_profile:{}};
+ const calls=[],user={id:uid,status:'active',is_verified:verified,premium_until:null,raw_profile:{}};
  const row={id:'a'.repeat(64),author_user_id:uid,display_name:'Test',media_asset_id:asset,media_type:video?'video':'image',caption:'Тренировка',created_at:new Date(at),expires_at:new Date(at+86400000)};
  const query=async(sql,args=[])=>{
   calls.push({sql,args});

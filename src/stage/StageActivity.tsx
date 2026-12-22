@@ -2,7 +2,7 @@ import {createPortal} from 'react-dom';
 import {Modal} from '../components/Modal';
 import {PlacesSectionView} from '../components/PlacesSectionView';
 import {DistrictSelect} from '../components/DistrictSelect';
-import {SPORTS} from '../lib/types';
+import {SPORTS,SPORT_FILTERS} from '../lib/types';
 import {StageGuide} from './StageGuide';
 import type {StageRunView} from './StageRun';
 import {StageTrainingCard,TrainingSportHeader,TrainingFacts,TrainingCapacity} from './StageTrainingCard';
@@ -10,8 +10,8 @@ import {androidTrainingLocationAvailable,nativeTrainingLocation} from '../servic
 import {RussianClientError} from '../services/russianSessionTransport';
 import {useStageVisibleRefresh} from './useStageVisibleRefresh';
 import {StageCityReport} from './StageCityReport';
-import {useEffect,useRef,useState} from 'react';
-import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle,RefreshCw,Dumbbell,CalendarClock,ClipboardCheck,ArrowLeft,Check,History,Footprints,Bike} from 'lucide-react';
+import {lazy,Suspense,useEffect,useRef,useState} from 'react';
+import {CalendarDays,MapPin,Users,ChevronRight,CalendarPlus,MessageCircle,RefreshCw,Dumbbell,CalendarClock,ClipboardCheck,ArrowLeft,Check,History,Footprints,Bike,List,Map as MapIcon} from 'lucide-react';
 import {EliteActivityScope,EliteActivityEmpty} from '../components/EliteActivityFilters';
 import type {ActivityScope,ActivitySource} from '../lib/eliteActivity';
 import type {RussianAccount} from '../services/russianAuth';
@@ -20,6 +20,7 @@ import type {GroupCursor,TrainingDraft} from '../services/russianTrainings';
 import type {SportVenue} from '../lib/venues';
 import {trainingStart,cityFromRecord,cityFromPoint,CITIES} from '../../shared/cities.js';
 import {getDistrict} from '../../shared/districts.js';
+const StageTrainingMap=lazy(()=>import('./StageTrainingMap'));
 type T=Awaited<ReturnType<RussianModules['trainings']['list']>>[number];
 type M=Awaited<ReturnType<RussianModules['trainings']['messages']>>['messages'][number];
 const errorText=(e:unknown)=>e instanceof RussianClientError&&['TRAINING_ATTESTATION_REQUIRED','TRAINING_ATTESTATION_INVALID','TRAINING_ATTESTATION_UNAVAILABLE'].includes(e.code)?'Не удалось подтвердить подлинность приложения. Повторите попытку в официальном приложении или обратитесь в поддержку. Аккаунт не заблокирован.':e instanceof RussianClientError&&['TRAINING_CHALLENGE_REQUIRED','TRAINING_CHALLENGE_INVALID'].includes(e.code)?'Время подтверждения истекло или запрос уже использован. Нажмите «Я на месте» повторно.':e instanceof RussianClientError&&e.code==='TRAINING_LOCATION_MOCKED'?'Android сообщил о тестовом местоположении. Отключите подмену геолокации и повторите отметку. Аккаунт не заблокирован.':e instanceof RussianClientError&&e.code==='TRAINING_LOCATION_EVIDENCE_INVALID'?'Не удалось подтвердить свежую точную геолокацию. Повторите отметку.':e instanceof RussianClientError&&e.code==='TRAINING_CHECKIN_WINDOW'?'Подтвердите присутствие на площадке в течение часа до начала или первых 90 минут тренировки.':e instanceof RussianClientError&&e.code==='TRAINING_TOO_SHORT'?'Для зачёта требуется не менее 15 минут после начала и подтверждения присутствия. Если тренировка закончилась раньше, она не засчитывается.':e instanceof RussianClientError&&e.code==='TRAINING_LOCATION_CONFLICT'?'Недавнее подтверждение в другом месте не согласуется с текущим. Повторите позднее или обратитесь в поддержку.':e instanceof RussianClientError&&e.code==='TRAINING_NOT_STARTED'?'Тренировку можно завершить только после её начала.':e instanceof RussianClientError&&e.code==='TRAINING_CHECKIN_LOCKED'?'Нельзя изменить время или место после подтверждения присутствия участником.':e instanceof RussianClientError&&e.code==='TRAINING_FULL'?'Свободных мест больше нет. Обновите список.':e instanceof Error?e.message:'Не удалось выполнить запрос.';
@@ -43,6 +44,7 @@ const trainingSteps=[
 export function StageActivity({account,modules,initialVenue,onVenueConsumed,initialCreate=false,initialTool,onToolConsumed,initialTrainingId,onGuardChange,dock,onOpenRun}:{account:RussianAccount;modules:RussianModules;initialVenue?:SportVenue|null;onVenueConsumed?:()=>void;initialCreate?:boolean;initialTool?:'run'|'history';onToolConsumed?:()=>void;initialTrainingId?:string;onGuardChange?:(state:{dirty:boolean;busy:boolean})=>void;dock:HTMLDivElement|null;onOpenRun:(view:StageRunView)=>boolean}){
  const [rows,setRows]=useState<T[]>([]),[scope,setScope]=useState<ActivityScope>('all'),[source,setSource]=useState<ActivitySource>('all'),[mine,setMine]=useState(false),[selected,setSelected]=useState(initialTrainingId??''),[form,setForm]=useState<'create'|'edit'|null>(initialVenue||initialCreate?'create':null),[draft,setDraft]=useState<TrainingDraft>(()=>initialVenue?{...initial,sport:initialVenue.sports[0]??'',address:initialVenue.address,lat:initialVenue.coordinates?.lat??NaN,lng:initialVenue.coordinates?.lng??NaN,venueId:initialVenue.id,venueName:initialVenue.name,venueRentalConfirmed:false}:initial),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[chat,setChat]=useState(false),[archived,setArchived]=useState(false),[messages,setMessages]=useState<M[]>([]),[cursor,setCursor]=useState<GroupCursor|null>(null),[text,setText]=useState('');
  const city=cityFromRecord({locationName:account.city});
+ const [trainingSport,setTrainingSport]=useState(''),[trainingView,setTrainingView]=useState<'list'|'map'>('list');
  const [placePicker,setPlacePicker]=useState(false),[runChooser,setRunChooser]=useState(initialTool==='run'),[historyChooser,setHistoryChooser]=useState(initialTool==='history');
  useEffect(()=>{if(initialTool)onToolConsumed?.();},[initialTool]);
  const [step,setStep]=useState(0),[stepError,setStepError]=useState('');
@@ -109,7 +111,9 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
   if(!s.aborted){setMessages(old=>before?[...new Map([...r.messages,...old].map(m=>[m.id,m])).values()]:r.messages);setCursor(r.nextCursor);setArchived(r.archived);setChat(true);}
  }
  function send(){if(!current||!text.trim()||archived)return;const value=messageKey.current??{id:current.id,key:crypto.randomUUID(),text:text.trim()};if(value.id!==current.id||value.text!==text.trim())return;messageKey.current=value;void act(async s=>{const m=await modules.trainings.sendMessage(value.id,value.key,value.text,s);if(!s.aborted){messageKey.current=null;setText('');setMessages(old=>[...new Map([...old,m].map(x=>[x.id,x])).values()]);}});}
- const filtered=rows.filter(t=>(!mine||t.participantIds.includes(account.uid))&&(source==='all'||(source==='official')===t.isOfficial)&&(scope==='all'||(scope==='history'?t.status!=='active':t.status==='active'))).sort((a,b)=>a.status==='active'&&b.status!=='active'?-1:b.status==='active'&&a.status!=='active'?1:trainingStart(a)-trainingStart(b));
+ const sportOptions=[...new Set([...SPORT_FILTERS.slice(1),...rows.map(t=>t.sport).filter(Boolean),...(trainingSport?[trainingSport]:[])])].sort((a,b)=>a.localeCompare(b,'ru'));
+ function resetTrainingFilters(){setMine(false);setScope('all');setSource('all');setTrainingSport('');}
+ const filtered=rows.filter(t=>(!trainingSport||t.sport===trainingSport)&&(!mine||t.participantIds.includes(account.uid))&&(source==='all'||(source==='official')===t.isOfficial)&&(scope==='all'||(scope==='history'?t.status!=='active':t.status==='active'))).sort((a,b)=>a.status==='active'&&b.status!=='active'?-1:b.status==='active'&&a.status!=='active'?1:trainingStart(a)-trainingStart(b));
  return <section className="panel stage-activity-panel"><header className="sb-activity-header stage-activity-heading"><div><div className="sb-activity-kicker">SPORTBUDDY<span>78</span> / PERFORMANCE</div><h1 className="sb-elite-heading">АКТИВНОСТЬ</h1></div><button type="button" className="stage-activity-refresh" aria-label="Обновить" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>void act(load)}><RefreshCw size={20}/></button></header>
  {!form&&!current&&<StageGuide id="activity"/>}
  {!form&&error&&<p role="alert">{error}</p>}{refreshFailed&&<p role="status" className="muted">Автоматическое обновление временно недоступно. Показаны последние подтверждённые данные.</p>}{notice&&<p role="status">{notice}</p>}
@@ -119,7 +123,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  <button type="button" className="stage-activity-create stage-dock-side" disabled={busy||!!form||!!createKey.current||!!messageKey.current} onClick={()=>begin()}><CalendarPlus size={22} aria-hidden/><span>Создать тренировку</span></button>
  </div>,dock)}
  {runChooser&&<Modal portal variant="elite" isOpen title="SB78 RUN / BIKE" onClose={()=>setRunChooser(false)}><div className="stage-activity-choice"><button type="button" className="sb-elite-action" onClick={()=>{if(onOpenRun('start'))setRunChooser(false);}}><Footprints size={25}/><span><strong>Начать пробежку</strong><small>Перейти к GPS и выбору трассы</small></span><ChevronRight size={18}/></button><button type="button" onClick={()=>{if(onOpenRun('bike'))setRunChooser(false);}}><Bike size={25}/><span><strong>Велопрогулка</strong><small>Дистанция, время и скорость</small></span><ChevronRight size={18}/></button></div></Modal>}
- {historyChooser&&<Modal portal variant="elite" isOpen title="Моя история" onClose={()=>setHistoryChooser(false)}><div className="stage-activity-choice"><button type="button" onClick={()=>{if(onOpenRun('routes'))setHistoryChooser(false);}}><Footprints size={25}/><span><strong>Пробежки и велопрогулки</strong><small>Сохранённые GPS-активности и маршруты</small></span><ChevronRight size={18}/></button><button type="button" onClick={()=>{if(text.trim()&&!window.confirm('Закрыть чат без сохранения сообщения?'))return;setSelected('');setChat(false);setText('');setMine(true);setScope('history');setSource('all');setHistoryChooser(false);window.scrollTo(0,0);}}><Dumbbell size={25}/><span><strong>Мои тренировки</strong><small>Завершённые и отменённые</small></span><ChevronRight size={18}/></button></div></Modal>}
+ {historyChooser&&<Modal portal variant="elite" isOpen title="Моя история" onClose={()=>setHistoryChooser(false)}><div className="stage-activity-choice"><button type="button" onClick={()=>{if(onOpenRun('routes'))setHistoryChooser(false);}}><Footprints size={25}/><span><strong>Пробежки и велопрогулки</strong><small>Сохранённые GPS-активности и маршруты</small></span><ChevronRight size={18}/></button><button type="button" onClick={()=>{if(text.trim()&&!window.confirm('Закрыть чат без сохранения сообщения?'))return;setSelected('');setChat(false);setText('');setMine(true);setScope('history');setSource('all');setTrainingSport('');setTrainingView('list');setHistoryChooser(false);window.scrollTo(0,0);}}><Dumbbell size={25}/><span><strong>Мои тренировки</strong><small>Завершённые и отменённые</small></span><ChevronRight size={18}/></button></div></Modal>}
  {form?<Modal portal fullScreenOnMobile variant="elite" isOpen title={form==='create'?'Создать тренировку':'Редактировать тренировку'} onClose={closeWizard}
  footer={<div className="stage-wizard-footer">{stepError&&<p role="alert">{stepError}</p>}<div className="stage-wizard-nav">
  <button className="stage-wizard-back" disabled={busy||!!createKey.current} onClick={()=>step===0?closeWizard():goStep(step-1)}>{step===0?'Отмена':<><ArrowLeft size={18}/> Назад</>}</button>
@@ -160,6 +164,26 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  {current.status==='completed'&&joined&&<button className="stage-training-primary" disabled={busy} onClick={()=>void act(async s=>{const r=await modules.trainings.credit(current.id,owner?'organizer-completion':'participant-completion',s);if(!s.aborted)setNotice('Подтверждённых тренировок: '+r.total);})}>Зачесть тренировку</button>}
  {joined&&<button className="stage-training-chat" disabled={busy} onClick={()=>void act(s=>loadChat(current.id,s))}><MessageCircle size={20}/><span>{chat?'Обновить чат':'Групповой чат'}</span><ChevronRight size={18}/></button>}
  {chat&&joined&&<div className="post"><h3>{archived?'Архив чата':'Групповой чат'}</h3>{cursor&&<button disabled={busy} onClick={()=>void act(s=>loadChat(current.id,s,cursor))}>Ранние сообщения</button>}{messages.map(m=><div key={m.id}><small>{m.senderId===account.uid?'Вы':'Участник'} · {new Date(m.createdAt).toLocaleString('ru-RU')}</small><p className="bodytext">{m.text}</p>{m.senderId!==account.uid&&<StageCityReport modules={modules} meetingId={current.id} messageId={m.id} source="training"/>}</div>)}{!archived&&current.status==='active'&&<><textarea aria-label="Сообщение группы" maxLength={2000} disabled={busy||!!messageKey.current} value={text} onChange={e=>setText(e.target.value)}/><button disabled={busy||!text.trim()} onClick={send}>{messageKey.current?'Повторить отправку':'Отправить'}</button></>}</div>}</article>:
- <><EliteActivityScope scope={scope} onChange={setScope} source={source} onSource={setSource}/><label className="check"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/>Мои тренировки</label>{loaded&&!filtered.length&&<EliteActivityEmpty title="Нет тренировок" description="По выбранным условиям ничего не найдено." onReset={()=>{setMine(false);setScope('all');setSource('all');}}/>}<div className="stage-training-list">{filtered.map(t=><StageTrainingCard key={t.id} training={t} uid={account.uid} disabled={busy} onOpen={()=>open(t)}/>)}</div></>}
+ <>
+  <EliteActivityScope scope={scope} onChange={setScope} source={source} onSource={setSource}/>
+  <div className="stage-training-controls">
+   <label className="stage-training-sport-filter">Вид спорта
+    <select value={trainingSport} onChange={e=>setTrainingSport(e.target.value)}>
+     <option value="">Все виды спорта</option>
+     {sportOptions.map(s=><option key={s}>{s}</option>)}
+    </select>
+   </label>
+   <label className="check"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)}/>Мои тренировки</label>
+   <div className="sb-elite-segments stage-training-view" role="group" aria-label="Вид каталога тренировок">
+    <button type="button" aria-pressed={trainingView==='list'} onClick={()=>setTrainingView('list')}><List size={17} aria-hidden/>Список</button>
+    <button type="button" aria-pressed={trainingView==='map'} onClick={()=>setTrainingView('map')}><MapIcon size={17} aria-hidden/>Карта</button>
+   </div>
+  </div>
+  {loaded&&!filtered.length?<EliteActivityEmpty title="Нет тренировок" description="По выбранным условиям ничего не найдено." onReset={resetTrainingFilters}/>:
+   trainingView==='map'?loaded?<Suspense fallback={<p role="status">Загрузка карты…</p>}>
+    <StageTrainingMap city={city} trainings={filtered} disabled={busy} onOpen={t=>{open(t);window.scrollTo(0,0);}}/>
+   </Suspense>:busy?<p role="status">Загрузка тренировок…</p>:null:
+   <div className="stage-training-list">{filtered.map(t=><StageTrainingCard key={t.id} training={t} uid={account.uid} disabled={busy} onOpen={()=>open(t)}/>)}</div>}
+ </>}
  </section>;
 }

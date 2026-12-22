@@ -860,3 +860,27 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-elite-hero[data-custom-copy] .sb-elite-hero-text{width:90%;min-width:0}
 .sb-elite-hero[data-custom-copy] .sb-elite-heading,.sb-feed-hero .sb-elite-heading{white-space:normal;overflow-wrap:anywhere}
 .sb-elite-hero[data-custom-copy] .sb-elite-heading{font-size:clamp(20px,5.6vw,42px)}
+
+.stage-training-controls{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;}
+.stage-training-sport-filter{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px;font-weight:700;}
+.stage-training-sport-filter select{width:100%;min-width:0;min-height:44px;}
+.stage-training-view{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));}
+.stage-training-view button{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:44px;}
+.stage-training-map-pin{--pin:#c4ff39;}
+
+/* SB78 map: CSS-only motion, no additional tile requests or GPS data. */
+.stage-city-pin-trainings{--pin:#c4ff39;}
+.stage-city-pin-places{--pin:#57caff;}
+.stage-city-pin-leisure{--pin:#ffb768;}
+.stage-city-pin-rinks{--pin:#b9adff;}
+.stage-city-pin-events{--pin:#ff8ea6;}
+.stage-city-pin-recovery{--pin:#69dec7;}
+.stage-city-pin-trainers{--pin:#adc0d6;}
+.stage-map-canvas .leaflet-tile-pane{filter:saturate(.82);}
+.stage-map-pin>span{box-shadow:0 2px 8px #0008,0 0 0 3px color-mix(in srgb,var(--pin) 24%,transparent);}
+.stage-map-pin:focus-visible>span{outline:2px solid #fff;outline-offset:3px;}
+@media(prefers-reduced-motion:no-preference){
+ .stage-map-pin>span{animation:sb78-map-pin-enter .32s ease-out both;transition:box-shadow .18s ease,scale .18s ease;}
+ .stage-map-pin:hover>span,.stage-map-pin:focus-visible>span{scale:1.10;box-shadow:0 3px 12px #000a,0 0 0 6px color-mix(in srgb,var(--pin) 30%,transparent);}
+ @keyframes sb78-map-pin-enter{from{transform:translateY(-7px) scale(.82);opacity:0;}to{transform:translateY(0) scale(1);opacity:1;}}
+}

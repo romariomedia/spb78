@@ -60,7 +60,7 @@ function own(v:unknown,uid:string){
  for(const [key,max] of Object.entries({email:320,phone:40,birthDate:10,themeAccent:40,themeSurface:40,subscriptionPlan:40,provider:40})){
   if(r[key]!=null)out[key]=string(r[key],max,true);
  }
- for(const key of ['adultConfirmed','genderSet','hideBirthDate','hidePhone','hasRealPhoto'])if(r[key]!=null)out[key]=boolean(r[key]);
+ for(const key of ['adultConfirmed','genderSet','hideBirthDate','hidePhone','hasRealPhoto','publicationEligible'])if(r[key]!=null)out[key]=boolean(r[key]);
  for(const key of ['premiumUntil','trialPremiumEndsAt','welcomeTrialGrantedAt','registeredAt'])if(r[key]!=null)out[key]=timestamp(r[key]);
  for(const key of ['friendIds','likedUserIds','matchIds'])if(r[key]!=null)out[key]=uniqueIds(r[key]);
  if(r.dailyMedalStreak!=null)out.dailyMedalStreak=count(r.dailyMedalStreak);

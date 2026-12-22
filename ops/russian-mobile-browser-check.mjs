@@ -43,7 +43,7 @@ try{
   const inviteVersion='12345678-1234-1234-1234-123456789025';
   let graph={friendIds:[],friendRequestsSent:[],friendRequestsReceived:[]};
   const directId='direct_'+'a'.repeat(64);let directMessages=[],sendRequests=new Set(),sendAttempts=[],loseSendResponse=true;
-  let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,rating:0,gender:'male'};
+  let profile={id:uid,name:'Тестовый Атлет',cityId:'khb',bio:'',sports:[],isVerified:false,publicationEligible:false,rating:0,gender:'male'};
   let photos={avatarAssetId:null,portfolioAssetIds:[],revision:0};let savedTraining=null;let trainingRows=[];
   let consent={active:false,version,groups:[],grantedAt:'',revokedAt:''};
   page.on('pageerror',e=>errors.push(e.stack||e.message));
@@ -110,7 +110,7 @@ try{
     case '/images/read/'+feedAsset:feedReads++;await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/feed/list':data={posts,nextCursor:null,retentionDays:30};break;
     case '/feed/create':{
-     const input=body();assert.equal(profile.isVerified,true);assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);assert.equal(input.summary,true);
+     const input=body();assert.equal(profile.isVerified,false);assert.equal(profile.publicationEligible,true);assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);assert.equal(input.summary,true);
      const post={id:'post_12345678-1234-1234-1234-'+String(++created).padStart(12,'0'),authorId:uid,authorName:profile.name,authorAvatar:'',authorPlan:'premium',sportTag:input.sportTag,content:input.content,createdAt:new Date().toISOString(),format:'summary',commentsCount:0,likesCount:0,likedByViewer:false,...(input.mediaAssetId?{mediaAssetId:input.mediaAssetId,mediaType:'image'}:{})};
      if(input.mediaAssetId)assert.equal(input.mediaAssetId,feedAsset);
      posts.unshift(post);data={ok:true,post};break;
@@ -603,8 +603,8 @@ try{
    await confirmExit.getByRole('button',{name:'Остаться'}).click();
    await confirmExit.waitFor({state:'hidden'});
    assert.ok(await logout.isVisible());
-   // Simulate server-side verification, not an actual client-side permission change.
-   profile={...profile,isVerified:true};
+   // Simulate completed profile eligibility from the server, without a verified-athlete badge.
+   profile={...profile,publicationEligible:true};
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await page.getByText('Поделись своим спортивным моментом',{exact:true}).waitFor();
    await homeHelp.waitFor();
@@ -983,6 +983,43 @@ try{
    assert.equal(await trainingCards.count(),2);
    await page.getByRole('button',{name:'Все',exact:true}).click();
    assert.equal(await trainingCards.count(),5);
+   const activity=page.locator('.stage-activity-panel');
+   const sportFilter=activity.getByRole('combobox',{name:'Вид спорта',exact:true});
+   const mapView=activity.getByRole('button',{name:'Карта',exact:true});
+   const listView=activity.getByRole('button',{name:'Список',exact:true});
+   const trainingMap=activity.getByRole('region',{name:'Карта тренировок',exact:true});
+   await mapView.click();
+   await trainingMap.getByText('На карте: 5 из 5',{exact:true}).waitFor();
+   assert.equal(await trainingMap.locator('.stage-map-pin').count(),1,'One marker for the shared meeting point');
+   assert.equal(await trainingMap.locator('.stage-map-pin>span').evaluate(el=>getComputedStyle(el).animationName),width===412?'none':'sb78-map-pin-enter');
+   await trainingMap.locator('.stage-map-pin').click();
+   await trainingMap.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).waitFor();
+   await trainingMap.getByRole('button',{name:'Открыть тренировку Контрольная тренировка',exact:true}).waitFor();
+   await trainingMap.locator('.leaflet-popup-close-button').click();
+   await sportFilter.selectOption('Баскетбол');
+   await trainingMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   await trainingMap.locator('.stage-map-pin').click();
+   await trainingMap.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).click();
+   await trainingDetail.getByText('Вечерний баскетбол',{exact:true}).waitFor();
+   await trainingDetail.getByRole('button',{name:'К тренировкам',exact:true}).click();
+   await trainingMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
+   assert.equal(await sportFilter.inputValue(),'Баскетбол');
+   await trainingMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
+   await trainingMap.locator('img.leaflet-tile').first().waitFor({state:'attached'});
+   assert.equal(await trainingMap.locator('img.leaflet-tile').first().getAttribute('referrerpolicy'),'origin');
+   await trainingMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
+   await check('activity-training-map');
+   await listView.click();
+   assert.equal(await trainingCards.count(),1);
+   await basketball.getByText('Вечерний баскетбол',{exact:true}).waitFor();
+   await mapView.click();
+   await activity.getByRole('button',{name:'Официальные SB78',exact:true}).click();
+   await activity.getByText('Нет тренировок',{exact:true}).waitFor();
+   await activity.getByRole('button',{name:'Сбросить фильтры',exact:true}).click();
+   await trainingMap.getByText('На карте: 5 из 5',{exact:true}).waitFor();
+   assert.equal(await sportFilter.inputValue(),'');
+   await listView.click();
+   assert.equal(await trainingCards.count(),5);
    await nav.getByRole('button',{name:'Город',exact:true}).click();
    await page.getByRole('button',{name:'Карта',exact:true}).click();
    const cityMap=page.locator('.stage-city-map');
@@ -994,6 +1031,9 @@ try{
    assert.ok(await cityMap.locator('.stage-map-canvas').evaluate(el=>el.getBoundingClientRect().height>=300));
    await check('city-map-training-filter');
    await cityMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
+   await cityMap.locator('img.leaflet-tile').first().waitFor({state:'attached'});
+   assert.equal(await cityMap.locator('img.leaflet-tile').first().getAttribute('referrerpolicy'),'origin');
+   assert.ok(await cityMap.locator('.stage-city-pin-trainings>span').evaluate(el=>getComputedStyle(el).getPropertyValue('--pin').trim()==='#c4ff39'));
    await cityMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
    assert.ok(await cityMap.locator('.stage-map-pin').first().isVisible());
    await cityMap.getByRole('button',{name:'Отключить внешнюю карту',exact:true}).click();
