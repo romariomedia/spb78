@@ -3,7 +3,6 @@ import {cleanSettings} from './notification-policy.js';
 import {randomUUID} from 'node:crypto';
 import {CITIES} from '../shared/cities.js';
 import {getDistrict,validateDistrictId} from '../shared/districts.js';
-import {hasPremiumAccess} from '../shared/access-policy.js';
 import {validateProfileInput} from './profile-input.js';
 import {PUBLIC_CONSENT_GROUP_IDS,PUBLIC_DISSEMINATION_VERSION,publicConsentDocument,revokedPublicConsentDocument,publicConsentState,consentedPublicProfile} from './public-consent.js';
 
@@ -182,7 +181,6 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
   async createPost(uid,body={}){return tx(pool,async db=>{
    if(body.summary!==undefined&&typeof body.summary!=='boolean')throw err('SOCIAL_INVALID_FEED_OPERATION');
    const user=await active(db,uid,true);if(!await publicationProfileEligible(db,user,true))throw err('SOCIAL_VERIFICATION_REQUIRED',403);
-   if(!hasPremiumAccess(record(user),now()))throw err('SOCIAL_PREMIUM_REQUIRED',403);
    if(!publicationConfirmed(body))throw err('SOCIAL_PUBLICATION_CONSENT_REQUIRED',409);
    if(body.mediaUrl||body.mediaType||body.mediaAssetId&&!allowImages&&!allowVideos)throw err('SOCIAL_MEDIA_NOT_READY',409);
    const asset=body.mediaAssetId??null;let assetType=null;
@@ -190,7 +188,10 @@ export function createRussianSocialService({pool,now=Date.now,allowImages=false,
     const found=await db.query("SELECT media_type FROM sb78.media_assets WHERE id=$1 AND owner_user_id=$2 AND provider='supabase_storage' AND public_url='' AND metadata->>'visibility'='private' AND cleanup_state='live' AND (($3 AND media_type='image' AND mime_type='image/jpeg' AND metadata->>'purpose'='feed-image') OR ($4 AND media_type='video' AND mime_type='video/mp4' AND metadata->>'purpose'='feed-video' AND bytes<=8388608)) FOR SHARE",[asset,uid,allowImages,allowVideos]);if(!found.rowCount)throw err('MEDIA_NOT_FOUND',404);assetType=found.rows[0].media_type;
    }
    const content=text(body.content,2000),sportTag=text(body.sportTag??'',120);if(content===null||(!content&&!asset)||sportTag===null)throw err('SOCIAL_INVALID_POST');
-   const at=now(),id='post_'+randomUUID(),date=new Date(at).toISOString();
+   const at=now();
+   const {rows:[quota]}=await db.query('SELECT count(*)::int AS n FROM sb78.feed_posts WHERE author_user_id=$1 AND created_at>$2',[uid,new Date(at-86400000)]);
+   if(quota.n>=10)throw err('SOCIAL_PUBLICATION_LIMIT',429);
+   const id='post_'+randomUUID(),date=new Date(at).toISOString();
    await db.query('INSERT INTO sb78.feed_posts(id,author_user_id,sport_tag,content,publication_consent_version,publication_consent_at,created_at,media_asset_id,media_type) VALUES($1,$2,$3,$4,$5,$6,$6,$7,$8)',[id,uid,sportTag,content,FEED_PUBLICATION_CONSENT_VERSION,date,asset,assetType]);
    return {ok:true,post:(await loadPosts(db,[await onePost(db,id,at)],uid,body.summary===true))[0]};
   });},

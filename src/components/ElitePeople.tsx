@@ -94,7 +94,7 @@ export function EliteMatchesView<T extends PeoplePreview>({matches,loading,onSea
 export function EliteMatchContent({user,match,isPremium}: {user:UserProfile|null;match:UserProfile;isPremium:boolean}) {
   return <EliteMatchView user={user?{...user,avatar:avatarUrl(user.avatar,240)}:null} match={{...match,avatar:avatarUrl(match.avatar,240)}} isPremium={isPremium}/>;
 }
-export function EliteMatchView({user,match,isPremium,invitationFirst=false}:{user:PeoplePreview|null;match:PeoplePreview;isPremium:boolean;invitationFirst?:boolean}){
+export function EliteMatchView({user,match,isPremium,invitationFirst=false,freeChat=false}:{user:PeoplePreview|null;match:PeoplePreview;isPremium:boolean;invitationFirst?:boolean;freeChat?:boolean}){
   const sports=sharedSports(user?.sports||[],match.sports);
   return <div className="sb-people-match-content">
     <div className="sb-match-portraits">
@@ -106,6 +106,6 @@ export function EliteMatchView({user,match,isPremium,invitationFirst=false}:{use
     <h2>{match.name}</h2>
     {sports.length>0&&<><p>Общие дисциплины</p><div className="sb-people-sports">{sports.map(s=><span key={s}>{s}</span>)}</div></>}
     <div className="sb-elite-card sb-match-safety"><Dumbbell size={22} aria-hidden/><div><strong>{invitationFirst?'Первая встреча в общественном месте':'Знакомства только на тренировках'}</strong><p>{invitationFirst?'Выбирайте открытые спортивные площадки, катки, места отдыха или события. Договаривайтесь только по взаимному согласию.':MATCH_SAFETY_REMINDER}</p></div></div>
-    {!isPremium&&!invitationFirst&&<p className="sb-people-note"><Lock size={15} aria-hidden/> Переписка доступна с Premium.</p>}
+    {!isPremium&&!invitationFirst&&!freeChat&&<p className="sb-people-note"><Lock size={15} aria-hidden/> Переписка доступна с Premium.</p>}
   </div>;
 }

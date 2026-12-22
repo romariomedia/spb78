@@ -46,7 +46,7 @@ test('video creation respects feature flag',async()=>{
  assert.equal(on.calls.at(-1).sql,'COMMIT');
 });
 test('verification and common daily quota apply before media insertion',async()=>{
- for(const [options,code] of [[{verified:false},'STORY_PREMIUM_REQUIRED'],[{count:5},'STORY_LIMIT'],[{at:Date.parse('2027-01-02T00:00:00Z')},'STORY_PREMIUM_REQUIRED']]){
+ for(const [options,code] of [[{verified:false},'STORY_PROFILE_REQUIRED'],[{count:5},'STORY_LIMIT']]){
   const {service,calls}=fixture(options);
   await assert.rejects(service.create(uid,input),{code});
   assert.ok(!calls.some(c=>c.sql.startsWith('INSERT INTO')));
@@ -59,3 +59,5 @@ test('retry returns existing story without inserting another row',async()=>{
  assert.ok(!calls.some(c=>c.sql.startsWith('INSERT INTO')));
  assert.equal(calls.at(-1).sql,'COMMIT');
 });
+
+test('verified free account may post stories after beta',async()=>{const {service}=fixture({at:Date.parse('2027-01-02T00:00:00Z')});assert.match((await service.create(uid,input)).id,/^[a-f0-9]{64}$/);});

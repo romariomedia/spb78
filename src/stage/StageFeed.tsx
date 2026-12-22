@@ -53,7 +53,7 @@ function FeedEvents({modules,onEvents,city}:{modules:RussianModules;onEvents:()=
  </section>;
 }
 function present(p:Post,thread:Thread|null):FeedPost{return {...p,authorAvatar:'',authorPlan:p.authorPlan==='premium'?'premium':undefined,comments:(thread?.postId===p.id?[...thread.comments].reverse():p.comments).map(c=>({...c,authorAvatar:''}))};}
-export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents,children}:{modules:RussianModules;account:RussianAccount;premium:boolean|null;onProfile:()=>void;onPremium:()=>void;onEvents:()=>void;children?:ReactNode}){
+export function StageFeed({modules,account,onProfile,onEvents,children}:{modules:RussianModules;account:RussianAccount;onProfile:()=>void;onEvents:()=>void;children?:ReactNode}){
  const banner=usePresentation('banner.feed');
  const [posts,setPosts]=useState<Post[]>([]),[cursor,setCursor]=useState<string|null>(null),[loaded,setLoaded]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[clock,setClock]=useState(Date.now()),[comment,setComment]=useState(''),[commentFor,setCommentFor]=useState(''),[verified,setVerified]=useState<boolean|null>(null),[sports,setSports]=useState<string[]>([]),[avatar,setAvatar]=useState(''),[compose,setCompose]=useState<false|'text'|'media'>(false),[gate,setGate]=useState(false);
  const [thread,setThread]=useState<Thread|null>(null);
@@ -69,22 +69,19 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents,
  function toggleThread(p:Post){if(busy||lock.current)return;setComment('');setThread(null);if(commentFor===p.id){setCommentFor('');return;}setCommentFor(p.id);if(p.summary)void act(s=>readThread(p.id,s));}
  const [checking,setChecking]=useState(false);
  const [accessError,setAccessError]=useState('');
- const [checkedPremium,setCheckedPremium]=useState<boolean|null>(null);
  const accessBusy=useRef(false),gateOpen=useRef(false),gateIntent=useRef<'text'|'media'|'story'>('text');
- const accessPremium=checkedPremium??premium;
- const canPublish=accessPremium===true&&verified===true;
- useEffect(()=>setCheckedPremium(null),[premium,modules]);
+ const canPublish=verified===true;
  async function checkAccess(){
   const c=life.current;
   if(!c||accessBusy.current)return;
   accessBusy.current=true;setChecking(true);setAccessError('');
   try{
-   const [profile,plan]=await Promise.all([modules.social.profile(c.signal),modules.economy.premium(c.signal)]);
+   const profile=await modules.social.profile(c.signal);
    if(c.signal.aborted)return;
    const raw=profile as Record<string,unknown>;
    const confirmed=raw.publicationEligible===true||(raw.publicationEligible===undefined&&raw.isVerified===true);
-   setVerified(confirmed);setCheckedPremium(plan.active);
-   if(gateOpen.current&&confirmed&&plan.active){gateOpen.current=false;setGate(false);if(gateIntent.current!=='story')setCompose(gateIntent.current);}
+   setVerified(confirmed);
+   if(gateOpen.current&&confirmed){gateOpen.current=false;setGate(false);if(gateIntent.current!=='story')setCompose(gateIntent.current);}
   }catch{if(!c.signal.aborted)setAccessError('Не удалось проверить доступ. Проверьте соединение и повторите попытку.');}
   finally{accessBusy.current=false;if(!c.signal.aborted)setChecking(false);}
  }
@@ -95,7 +92,7 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents,
  }
  const replace=(p:Post)=>setPosts(old=>old.map(x=>x.id===p.id?p:x));
  async function publish(d:FeedComposition,s:AbortSignal){
-  if(!(canPublish||checkedPremium===true&&verified===true)||s.aborted)throw Error('Проверьте доступ к публикациям.');
+  if(!canPublish||s.aborted)throw Error('Проверьте доступ к публикациям.');
   const payload={content:d.text,sportTag:d.sport==='Общее'?'':d.sport,confirmed:true};
   const p=d.mediaUrl?d.mediaType==='video'?await modules.social.createVideoPost({...payload,mediaAssetId:d.mediaUrl},s):await modules.social.createImagePost({...payload,mediaAssetId:d.mediaUrl},s):await modules.social.createPost(payload.content,payload.sportTag,true,s);
   if(!s.aborted){setPosts(old=>[p,...old.filter(x=>x.id!==p.id)]);setLoaded(true);setNotice('Публикация добавлена.');}
@@ -109,7 +106,6 @@ export function StageFeed({modules,account,premium,onProfile,onPremium,onEvents,
  {gate&&<Modal portal variant="elite" isOpen onClose={()=>{gateOpen.current=false;setGate(false);}} title="Публикации SportBuddy78">
    <div className="stage-feed-access">
     {checking?<p role="status">Проверяем доступ к публикациям…</p>:accessError?<p role="alert">{accessError}</p>:<>
-     {accessPremium===false&&<><p>Чтобы публиковать записи, подключите Premium.</p><button className="sb-elite-action" onClick={()=>{gateOpen.current=false;setGate(false);onPremium();}}>Premium</button></>}
      {verified===false&&<><p>Добавьте аватар, хотя бы одно фото в портфолио, вид спорта и несколько слов о себе (не менее 10 символов). После заполнения профиля доступ открывается автоматически.</p><button className="sb-profile-outline" onClick={()=>{gateOpen.current=false;setGate(false);onProfile();}}>Мой профиль</button></>}
     </>}
     {!checking&&<button type="button" onClick={()=>void checkAccess()}>Проверить доступ</button>}

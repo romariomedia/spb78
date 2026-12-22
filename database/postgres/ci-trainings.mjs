@@ -306,8 +306,8 @@ try{
  const free=(await service.create(owner,freeRequest)).training;ids.push(free.id);
  const freeJoin=await service.membership(member,{trainingId:free.id,joined:true});assert.equal(freeJoin.joined,true);assert.ok(freeJoin.participantIds.includes(member));
  assert.ok((await service.sendMessage(member,{trainingId:free.id,requestId:randomUUID(),text:'Free group chat fixture'})).message.id);
- const {rows:[created]}=await pool.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>=now()-interval '24 hours'",[owner]);
- for(let i=created.n;i<20;i++){const id='quota_'+randomUUID();ids.push(id);await pool.query("INSERT INTO sb78.trainings(id,owner_user_id,title,organizer_type) VALUES($1,$2,'Synthetic quota fixture','user')",[id,owner]);}
+ const {rows:[created]}=await pool.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>$2 AND created_at<=$3",[owner,new Date(clock-86400000),new Date(clock)]);
+ for(let i=created.n;i<20;i++){const id='quota_'+randomUUID();ids.push(id);await pool.query("INSERT INTO sb78.trainings(id,owner_user_id,title,organizer_type,created_at,updated_at) VALUES($1,$2,'Synthetic quota fixture','user',$3,$3)",[id,owner,new Date(clock)]);}
  assert.equal((await service.create(owner,freeRequest)).training.id,free.id,'Idempotent retries remain possible at quota');
  await deny(service.create(owner,{...freeRequest,requestId:randomUUID()}),'TRAINING_CREATE_LIMIT');
  console.log('Free post-beta training creation, membership, chat, retry and anti-spam quota verified');

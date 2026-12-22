@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import {createRussianPostgresPool} from '../../server/russian-postgres.js';
-import {createRussianStories} from '../../server/russian-stories.js';
+import {createRussianStories,requireRussianStoryPublisher} from '../../server/russian-stories.js';
 import {createRussianImageService} from '../../server/russian-images.js';
 import {createRussianVideoService} from '../../server/russian-videos.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
@@ -39,12 +39,11 @@ try{
  // A rejected story upload must stop before decoding/FFmpeg/storage.
  const fakeMp4=Buffer.alloc(16);fakeMp4.write('ftyp',4,'ascii');
  await db.query('UPDATE sb78.users SET is_verified=false WHERE id=$1',[viewer]);
- await assert.rejects(images.upload(viewer,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_PREMIUM_REQUIRED'});
- await assert.rejects(videos.upload(viewer,fakeMp4,'video/mp4','story-video'),{code:'STORY_PREMIUM_REQUIRED'});
+ await assert.rejects(images.upload(viewer,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_PROFILE_REQUIRED'});
+ await assert.rejects(videos.upload(viewer,fakeMp4,'video/mp4','story-video'),{code:'STORY_PROFILE_REQUIRED'});
  await db.query('UPDATE sb78.users SET is_verified=true WHERE id=$1',[viewer]);
  const betaTime=at;at=Date.parse('2027-01-02T00:00:00Z');
- await assert.rejects(images.upload(viewer,Buffer.from('not decoded'),'image/jpeg','story-image'),{code:'STORY_PREMIUM_REQUIRED'});
- await assert.rejects(videos.upload(viewer,fakeMp4,'video/mp4','story-video'),{code:'STORY_PREMIUM_REQUIRED'});
+ await requireRussianStoryPublisher(db,viewer,at); // verified free account after beta
  at=betaTime;
  const p=payload(await asset());
  await denied(images,viewer,p.mediaAssetId);

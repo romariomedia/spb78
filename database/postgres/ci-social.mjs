@@ -83,6 +83,7 @@ try{
  assert.equal((await service.profile(b)).profile.publicationEligible,false);
  await assert.rejects(service.createPost(b,{...publication,content:'foreign image'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({portfolioAssetIds:[portfolio]})]);
+ await pool.query("UPDATE sb78.users SET premium_until=NULL,subscription_plan='free' WHERE id=$1",[b]);
  const ordinaryProfile=(await service.profile(b)).profile;assert.equal(ordinaryProfile.publicationEligible,true);assert.equal(ordinaryProfile.isVerified,false);
  const ordinary=await service.createPost(b,{...publication,content:'Ordinary profile post'});await service.mutateFeed(b,{operation:'remove',postId:ordinary.post.id});
  const stories=createRussianStories({pool,now});const storyRequest={mediaAssetId:storyImage,requestId:randomUUID(),caption:'Ordinary profile story',confirmed:true};
@@ -90,9 +91,11 @@ try{
  await pool.query("UPDATE sb78.users SET raw_profile=raw_profile||$2::jsonb WHERE id=$1",[b,JSON.stringify({portfolioAssetIds:[]})]);
  assert.equal((await service.profile(b)).profile.publicationEligible,false);
  await assert.rejects(service.createPost(b,{...publication,content:'detached portfolio'}),{code:'SOCIAL_VERIFICATION_REQUIRED'});
- await assert.rejects(stories.create(b,{...storyRequest,requestId:randomUUID()}),{code:'STORY_PREMIUM_REQUIRED'});
+ await assert.rejects(stories.create(b,{...storyRequest,requestId:randomUUID()}),{code:'STORY_PROFILE_REQUIRED'});
 
- await assert.rejects(service.createPost(c,{...publication,content:'test'}),{code:'SOCIAL_PREMIUM_REQUIRED'});
+ // Free manually verified account also retains access; removal does not reset anti-spam quota.
+ for(let i=0;i<10;i++){const free=await service.createPost(c,{...publication,content:'Free publication '+i});await service.mutateFeed(c,{operation:'remove',postId:free.post.id});}
+ await assert.rejects(service.createPost(c,{...publication,content:'Quota'}),{code:'SOCIAL_PUBLICATION_LIMIT'});
  await assert.rejects(service.createPost(a,{content:'test'}),{code:'SOCIAL_PUBLICATION_CONSENT_REQUIRED'});
  await assert.rejects(service.createPost(a,{...publication,content:'test',mediaUrl:'https://example.test/image.jpg'}),{code:'SOCIAL_MEDIA_NOT_READY'});
  const {post}=await service.createPost(a,{...publication,content:'A new synthetic post',sportTag:'Бег',authorId:b,authorName:'forged'});

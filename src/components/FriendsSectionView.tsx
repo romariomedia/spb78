@@ -6,8 +6,8 @@ import type {PeoplePreview} from './ElitePeople';
 import { CollapsibleCard } from './CollapsibleCard';
 
 type FriendGraph={friendIds:string[];friendRequestsReceived:string[];friendRequestsSent:string[]};
-type Props<T extends PeoplePreview>={graph:FriendGraph;people:T[];isPremium:boolean;syncError?:boolean;elite?:boolean;storageKey:string;onMutate:(op:'accept'|'decline'|'cancel'|'remove',id:string)=>Promise<void>;onOpenProfile:(target:T)=>void;onOpenChat:(target:T)=>void;onGoPremium:()=>void;disabled?:boolean};
-export function FriendsSectionView<T extends PeoplePreview>({graph:user,people:allUsers,isPremium,syncError,elite=false,storageKey,onMutate,onOpenProfile,onOpenChat,onGoPremium,disabled=false}:Props<T>){
+type Props<T extends PeoplePreview>={graph:FriendGraph;people:T[];isPremium:boolean;freeAccess?:boolean;syncError?:boolean;elite?:boolean;storageKey:string;onMutate:(op:'accept'|'decline'|'cancel'|'remove',id:string)=>Promise<void>;onOpenProfile:(target:T)=>void;onOpenChat:(target:T)=>void;onGoPremium:()=>void;disabled?:boolean};
+export function FriendsSectionView<T extends PeoplePreview>({graph:user,people:allUsers,isPremium,freeAccess=false,syncError,elite=false,storageKey,onMutate,onOpenProfile,onOpenChat,onGoPremium,disabled=false}:Props<T>){
  const friends=allUsers.filter(u=>user.friendIds.includes(u.id));
  const requests=user.friendRequestsReceived.map(id=>allUsers.find(u=>u.id===id)||{id,name:'Спортсмен',avatar:'',sports:[]});
  const outgoing=user.friendRequestsSent;
@@ -17,7 +17,7 @@ export function FriendsSectionView<T extends PeoplePreview>({graph:user,people:a
   if(busy.current||disabled)return;busy.current=true;setPending(true);setFeedback(null);
   try{await onMutate(op,id);setFeedback({text:success,error:false});}catch(e){setFeedback({text:e instanceof Error?e.message:'Не удалось выполнить действие. Попробуйте ещё раз.',error:true});}finally{busy.current=false;setPending(false);}
  }
-  if (!isPremium) {
+  if (!isPremium&&!freeAccess) {
     return (
       <div className={elite?"sb-elite-card rounded-3xl p-5 space-y-3 text-center":"bg-slate-900 border border-slate-800 rounded-3xl p-5 space-y-3 shadow-xl text-center"}>
         <div className="w-14 h-14 rounded-3xl bg-amber-500/15 border border-amber-500/40 mx-auto flex items-center justify-center text-2xl">

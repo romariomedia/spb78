@@ -75,16 +75,17 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
    const old=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1',[id])).rows[0];
    if(old){if(old.source_payload.requestFingerprint!==fingerprint)throw fail('TRAINING_REQUEST_CONFLICT',409);return {training:view(old,await members(db,id))};}
-   await assertMeetingAllowed(db,uid,now());
+   const at=now();
+   await assertMeetingAllowed(db,uid,at);
    // Creation and joining are free; enforce the same anti-spam ceiling for
    // every account, without consulting a subscription or granting any reward.
-   const {rows:[quota]}=await db.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>=now()-interval '24 hours'",[uid]);
+   const {rows:[quota]}=await db.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>$2 AND created_at<=$3",[uid,new Date(at-86400000),new Date(at)]);
    if(quota.n>=20)throw fail('TRAINING_CREATE_LIMIT',429);
-   const start=trainingStart(d);if(start<=now())throw fail('TRAINING_INVALID_DATE');
-   const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
+   const start=trainingStart(d);if(start<=at)throw fail('TRAINING_INVALID_DATE');
+   const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload,created_at,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$12) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint}),new Date(at)])).rows[0];
    await db.query("INSERT INTO sb78.training_members(training_id,user_id,role) VALUES($1,$2,'organizer')",[id,uid]);
    await syncChat(db,id);
-   await enqueueTrainingPush(db,id,now());
+   await enqueueTrainingPush(db,id,at);
    return {training:view(row,[uid])};
   });
  },

@@ -4,8 +4,8 @@ const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9
  * Re-evaluate current profile and owned, normalized uploads on each write. */
 export async function publicationProfileEligible(db,user,lock=false){
  if(user?.status!=='active'||user.raw_profile?.isSuspended===true)return false;
- // Preserve access for accounts already manually verified. Premium remains
- // a separate condition, enforced by the publication service.
+ // Preserve posting access for previously manually verified active accounts.
+ // Ordinary posting access does not depend on Premium.
  if(user.is_verified===true)return true;
  const p=user.raw_profile;
  if(!user.email_normalized||typeof user.display_name!=='string'||user.display_name.trim().length<2||p?.adultConfirmed!==true||p.genderSet!==true||!['spb','khb'].includes(p.cityId)||!Array.isArray(p.sports)||!p.sports.some(x=>typeof x==='string'&&x.trim().length>0)||typeof user.bio!=='string'||user.bio.trim().length<10)return false;

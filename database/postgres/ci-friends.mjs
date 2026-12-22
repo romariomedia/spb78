@@ -141,12 +141,17 @@ try{
  await assert.rejects(act(a,'send',c),{code:'SOCIAL_ACCESS_DENIED'});
  await assert.rejects(act(c,'send',a),{code:'SOCIAL_ACCESS_DENIED'});
  clock=Date.parse('2027-01-02T08:00:00Z');
- await assert.rejects(act(a,'send',b),{code:'SOCIAL_PREMIUM_REQUIRED'});
- await pool.query("UPDATE sb78.users SET premium_until=$2 WHERE id=$1",[a,new Date('2027-02-01T00:00:00Z')]);
- await act(a,'send',b);
- await assert.rejects(act(b,'accept',a),{code:'SOCIAL_PREMIUM_REQUIRED'});
- await act(b,'decline',a);
- console.log('Friend requests, concurrency, bilateral removal, blocks and premium verified');
+ await pool.query("UPDATE sb78.users SET premium_until=NULL,subscription_plan='free' WHERE id=ANY($1::varchar[])",[[a,b]]);
+ await act(a,'send',b);await act(b,'accept',a);
+ assert.deepEqual((await service.list(a)).friendIds,[b]);
+ const free=await chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Free post-beta direct message'});
+ assert.equal((await chats.history(b,{targetUserId:a})).messages[0].id,free.message.id);
+ await act(a,'remove',b);await assert.rejects(chats.history(b,{targetUserId:a}),{code:'SOCIAL_ACCESS_DENIED'});
+ await pool.query('DELETE FROM sb78.chats WHERE id=$1',[free.chatId]);
+ const {rows:[q]}=await pool.query("SELECT count(*)::int AS n FROM sb78.friend_requests WHERE from_user_id=$1 AND created_at>=now()-interval '24 hours'",[a]);
+ for(let i=q.n;i<20;i++){await act(a,'send',b);await act(a,'cancel',b);}
+ await assert.rejects(act(a,'send',b),{code:'SOCIAL_FRIEND_REQUEST_LIMIT'});
+ console.log('Friend requests, concurrency, free post-beta messaging, blocks and anti-spam verified');
 }finally{
  try{for(const id of [a,b,c])await pool.query('DELETE FROM sb78.users WHERE id=$1',[id]);}finally{await pool.end();}
 }

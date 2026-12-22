@@ -1,5 +1,4 @@
 import {randomUUID} from 'node:crypto';
-import {hasPremiumAccess} from '../shared/access-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const valid=id=>typeof id==='string'&&/^[a-zA-Z0-9_-]{1,128}$/.test(id);
 async function notify(db,recipient,actor,kind,request){
@@ -50,7 +49,6 @@ export function createRussianFriendService({pool,now=Date.now}){
    if(!other)throw fail('SOCIAL_USER_NOT_FOUND',404);
    if(['send','accept'].includes(op)){
     if(other.status!=='active'||me.raw_profile?.isSuspended===true||other.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
-    if(!hasPremiumAccess({premiumUntil:me.premium_until},now()))throw fail('SOCIAL_PREMIUM_REQUIRED',403);
     if([me,other].some((u,i)=>Array.isArray(u.raw_profile?.blockedUserIds)&&u.raw_profile.blockedUserIds.includes(i===0?target:uid)))throw fail('SOCIAL_ACCESS_DENIED',403);
    }
    const existing=(await db.query('SELECT 1 FROM sb78.friendships WHERE user_id=$1 AND friend_user_id=$2',[uid,target])).rowCount>0;
@@ -63,6 +61,9 @@ export function createRussianFriendService({pool,now=Date.now}){
      await notify(db,target,uid,'friend_accepted',pending.find(x=>x.from_user_id===target).id);
     }else if(op==='accept')throw fail('SOCIAL_REQUEST_NOT_FOUND',404);
     else if(!outgoing){
+     // Sender row is already locked, so the same free anti-spam cap applies across peers.
+     const {rows:[quota]}=await db.query("SELECT count(*)::int AS n FROM sb78.friend_requests WHERE from_user_id=$1 AND created_at>=now()-interval '24 hours'",[uid]);
+     if(quota.n>=20)throw fail('SOCIAL_FRIEND_REQUEST_LIMIT',429);
      const request=randomUUID();
      await db.query('INSERT INTO sb78.friend_requests(id,from_user_id,to_user_id) VALUES($1,$2,$3)',[request,uid,target]);
      await notify(db,target,uid,'friend_request',request);

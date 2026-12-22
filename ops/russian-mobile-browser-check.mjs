@@ -110,8 +110,8 @@ try{
     case '/images/read/'+feedAsset:feedReads++;await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/feed/list':data={posts,nextCursor:null,retentionDays:30};break;
     case '/feed/create':{
-     const input=body();assert.equal(profile.isVerified,false);assert.equal(profile.publicationEligible,true);assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);assert.equal(input.summary,true);
-     const post={id:'post_12345678-1234-1234-1234-'+String(++created).padStart(12,'0'),authorId:uid,authorName:profile.name,authorAvatar:'',authorPlan:'premium',sportTag:input.sportTag,content:input.content,createdAt:new Date().toISOString(),format:'summary',commentsCount:0,likesCount:0,likedByViewer:false,...(input.mediaAssetId?{mediaAssetId:input.mediaAssetId,mediaType:'image'}:{})};
+     const input=body();assert.equal(profile.isVerified,false);assert.equal(profile.publicationEligible,true);assert.equal(premiumState.active,false);assert.equal(input.publicConsentConfirmed,true);assert.equal(input.publicConsentVersion,feedVersion);assert.equal(input.summary,true);
+     const post={id:'post_12345678-1234-1234-1234-'+String(++created).padStart(12,'0'),authorId:uid,authorName:profile.name,authorAvatar:'',authorPlan:premiumState.subscriptionPlan,sportTag:input.sportTag,content:input.content,createdAt:new Date().toISOString(),format:'summary',commentsCount:0,likesCount:0,likedByViewer:false,...(input.mediaAssetId?{mediaAssetId:input.mediaAssetId,mediaType:'image'}:{})};
      if(input.mediaAssetId)assert.equal(input.mediaAssetId,feedAsset);
      posts.unshift(post);data={ok:true,post};break;
     }
@@ -125,7 +125,7 @@ try{
      break;
     }
     case '/friends/list':data=graph;break;
-    case '/friends/mutate':{
+    case '/friends/mutate':{assert.equal(premiumState.active,false);
      const input=body();assert.equal(input.targetUserId,otherId);
      if(input.operation==='send')graph={...graph,friendRequestsSent:[otherId]};
      else if(input.operation==='cancel')graph={...graph,friendRequestsSent:[]};
@@ -147,7 +147,7 @@ try{
     case '/chats/direct/history':assert.equal(body().targetUserId,otherId);assert.ok(matchIds.includes(otherId)&&invite.status==='accepted');data={chatId:directId,messages:directMessages,nextCursor:null};break;
     case '/chats/direct/typing-status':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:false};break;
     case '/chats/direct/typing':assert.equal(body().targetUserId,otherId);data={chatId:directId,typing:body().typing};break;
-    case '/chats/direct/send':{
+    case '/chats/direct/send':{assert.equal(premiumState.active,false);
      const input=body();assert.equal(input.targetUserId,otherId);assert.ok(matchIds.includes(otherId));assert.ok(input.requestId);assert.equal(input.text,'Контрольное личное сообщение');
      sendAttempts.push(input.requestId);
      if(!sendRequests.has(input.requestId)){sendRequests.add(input.requestId);directMessages.unshift({id:'dm_'+'b'.repeat(64),senderId:uid,text:input.text,createdAt:new Date().toISOString(),deletedAt:null,readAt:null,replyToId:null});}
@@ -402,7 +402,7 @@ try{
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
    await page.getByText('Больше взаимных симпатий',{exact:true}).waitFor();
-   await page.getByText('Создание тренировок, участие, групповые чаты, поиск людей и карта города доступны бесплатно.',{exact:true}).waitFor();
+   await page.getByText('Создание тренировок, участие, дружба, чаты после взаимного согласия, поиск людей и карта города.',{exact:true}).waitFor();
    assert.equal(await page.locator('.stage-reward-grid article').count(),5);
    const rewardArtUrls=new Map();
    for(const kind of ['tickets','premium','gear','discount','certificate']){
@@ -607,6 +607,10 @@ try{
    assert.ok(await logout.isVisible());
    // Simulate completed profile eligibility from the server, without a verified-athlete badge.
    profile={...profile,publicationEligible:true};
+   premiumState={...premiumState,active:false,betaFree:false,subscriptionPlan:'free',premiumUntil:null,effectiveUntil:null};
+   const freePlan=page.waitForResponse(async r=>new URL(r.url()).pathname==='/stage-api/premium/state'&&r.ok()&&(await r.json()).active===false);
+   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+   await freePlan;
    await nav.getByRole('button',{name:'Главная',exact:true}).click();
    await page.getByText('Поделись своим спортивным моментом',{exact:true}).waitFor();
    await homeHelp.waitFor();

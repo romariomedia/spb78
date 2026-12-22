@@ -1,13 +1,12 @@
 import {publicationProfileEligible} from './russian-publication-eligibility.js';
 import {createHash} from 'node:crypto';
-import {hasPremiumAccess} from '../shared/access-policy.js';
 import {PUBLIC_DISSEMINATION_VERSION} from '../shared/public-consent-policy.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=v=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(v);
 const idOk=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v);
 async function actor(db,uid,lock=false){const {rows:[u]}=await db.query("SELECT id,display_name,premium_until,is_verified,raw_profile,status,email_normalized,bio FROM sb78.users WHERE id=$1 AND status='active' AND raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE':''),[uid]);if(!u)throw fail('STORY_DENIED',403);return u;}
 async function assertStoryPublisher(db,u,at,lock=false){
- if(!await publicationProfileEligible(db,u,lock)||!hasPremiumAccess({premiumUntil:u.premium_until},at))throw fail('STORY_PREMIUM_REQUIRED',403);
+ if(!await publicationProfileEligible(db,u,lock))throw fail('STORY_PROFILE_REQUIRED',403);
 }
 export async function requireRussianStoryPublisher(db,uid,at,lock=false){
  const u=await actor(db,uid,lock);await assertStoryPublisher(db,u,at,lock);return u;
