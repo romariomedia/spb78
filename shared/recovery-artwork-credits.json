@@ -1,0 +1,137 @@
+{
+  "pool-2": {
+    "role": "pool-2",
+    "author": "SHVETS production",
+    "source": "https://www.pexels.com/photo/dug-out-training-pool-with-lane-floaters-8028466/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-pool-2.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "pool-3": {
+    "role": "pool-3",
+    "author": "Bence Szemerey",
+    "source": "https://www.pexels.com/photo/jumping-block-against-rippled-pool-in-modern-building-7513420/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-pool-3.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "massage-1": {
+    "role": "massage-1",
+    "author": "Marine Fougère",
+    "source": "https://www.pexels.com/photo/cozy-spa-massage-table-with-candle-and-decor-35884499/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-massage-1.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "massage-2": {
+    "role": "massage-2",
+    "author": "Tima Miroshnichenko",
+    "source": "https://www.pexels.com/photo/rolled-towels-on-the-wooden-table-6186752/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-massage-2.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "massage-3": {
+    "role": "massage-3",
+    "author": "Burak Eroglu",
+    "source": "https://www.pexels.com/photo/luxurious-spa-room-with-warm-lighting-35495081/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-massage-3.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "spa-1": {
+    "role": "spa-1",
+    "author": "HUUM │sauna heaters",
+    "source": "https://www.pexels.com/photo/elegant-modern-sauna-with-wooden-interiors-39912937/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-spa-1.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "spa-2": {
+    "role": "spa-2",
+    "author": "Marine Fougère",
+    "source": "https://www.pexels.com/photo/serene-spa-interior-with-massage-table-and-candle-35884502/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-spa-2.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "pool-outdoor": {
+    "role": "pool-outdoor",
+    "author": "Ben Mack",
+    "source": "https://www.pexels.com/photo/outdoor-swimming-pool-with-clean-water-5326898/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-pool-outdoor.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "spa-water": {
+    "role": "spa-water",
+    "author": "Pavel Danilyuk",
+    "source": "https://www.pexels.com/photo/waterfall-in-the-swimming-pool-6667430/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-spa-water.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "spa-pool": {
+    "role": "spa-pool",
+    "author": "Misbaa eri",
+    "source": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-spa-pool.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "pool-winter": {
+    "role": "pool-winter",
+    "author": "Syed Qaarif Andrabi",
+    "source": "https://www.pexels.com/photo/swimming-pool-on-a-terrace-10903161/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-pool-winter.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "cold-ice": {
+    "role": "cold-ice",
+    "author": "Ray Suarez",
+    "source": "https://www.pexels.com/photo/close-up-of-three-ice-cubes-on-wet-surface-34927441/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-cold-ice.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "cold-water": {
+    "role": "cold-water",
+    "author": "Iryna Varanovich",
+    "source": "https://www.pexels.com/photo/ice-cubes-on-water-14686155/",
+    "license": "Pexels License",
+    "licenseUrl": "https://www.pexels.com/license/",
+    "path": "/media/massage/illustration/editorial-recovery-cold-water.webp",
+    "adaptation": "Cropped and compressed; illustrative stock photograph, not the venue."
+  },
+  "hyperbaric": {
+    "role": "hyperbaric",
+    "author": "OpenStax College",
+    "source": "https://commons.wikimedia.org/wiki/File:2332_Hyperbaric_Chamber.jpg",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0/",
+    "path": "/media/massage/illustration/editorial-recovery-hyperbaric.webp",
+    "adaptation": "Cropped and compressed; educational illustration, not the venue."
+  },
+  "nautilus-archive": {
+    "role": "nautilus-archive",
+    "author": "Andshel",
+    "source": "https://commons.wikimedia.org/wiki/File:%D0%9E%D1%82%D0%BA%D1%80%D1%8B%D1%82%D1%8B%D0%B9_%D0%BF%D0%BB%D0%B0%D0%B2%D0%B0%D1%82%D0%B5%D0%BB%D1%8C%D0%BD%D1%8B%D0%B9_%D0%B1%D0%B0%D1%81%D1%81%D0%B5%D0%B9%D0%BD_%D0%BD%D0%B0_%D1%81%D1%82%D0%B0%D0%B4%D0%B8%D0%BE%D0%BD%D0%B5_%D0%B8%D0%BC%D0%B5%D0%BD%D0%B8_%D0%9B%D0%B5%D0%BD%D0%B8%D0%BD%D0%B0_%D0%B2_%D0%A5%D0%B0%D0%B1%D0%B0%D1%80%D0%BE%D0%B2%D1%81%D0%BA%D0%B5.jpg",
+    "license": "CC BY-SA 2.5",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.5/",
+    "path": "/media/massage/illustration/verified-nautilus-2013.webp",
+    "adaptation": "Архивное фото открытого бассейна, 2013 год; кадрирование и сжатие."
+  }
+}

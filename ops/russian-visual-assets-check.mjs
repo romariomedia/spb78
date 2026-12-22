@@ -1,10 +1,10 @@
-import {materializeCityArtwork} from './materialize-city-artwork.mjs';
+import {materializeCityArtwork,materializeRecoveryArtwork} from './materialize-city-artwork.mjs';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url));
-await materializeCityArtwork(root);
+await materializeCityArtwork(root);await materializeRecoveryArtwork(root);
 const baseline=JSON.parse(await readFile(resolve(root,'docs/migration/elite-asset-baseline.json'),'utf8'));
 if(baseline.version!==1||baseline.referenceStatus!=='repository_reference_not_verified_live'||!Array.isArray(baseline.assets)||!baseline.assets.length)throw Error('Invalid visual baseline');
 const seen=new Set(),problems=[];
@@ -43,6 +43,15 @@ for(const file of licensed){
  try{const a=await readFile(resolve(root,'public'+file)),b=await readFile(resolve(root,'dist-russian-stage'+file));
  if(a.length<12||a.length>200000||a.toString('ascii',0,4)!=='RIFF'||a.toString('ascii',8,12)!=='WEBP'||!a.equals(b))problems.push(file+': invalid or mismatched licensed asset');
  }catch{problems.push(file+': missing or unreadable licensed asset');}
+}
+const recoveryPhotos=Object.values(JSON.parse(await readFile(resolve(root,'shared/recovery-artwork-credits.json'),'utf8')));
+const recoveryData=JSON.parse(await readFile(resolve(root,'data/sb78-curated-recovery-2026-12-22.json'),'utf8'));
+const recoveryPaths=new Set(recoveryPhotos.map(c=>c.path));
+if(recoveryPaths.size!==15||recoveryPhotos.some(c=>!c.author||!c.license||!c.source||!c.licenseUrl))throw Error('Invalid recovery credits');
+for(const e of recoveryData.places){if(!e.card.research||!e.card.photoNote||!e.card.media.length||e.card.media.some(m=>!recoveryPaths.has(m.url)))throw Error('Unreviewed recovery card '+e.id);}
+for(const c of recoveryPhotos){
+ const a=await readFile(resolve(root,'public'+c.path)),b=await readFile(resolve(root,'dist-russian-stage'+c.path));
+ if(a.length<12||a.length>200000||!a.equals(b))problems.push(c.path+': recovery visual mismatch');
 }
 if(problems.length){console.error(problems.join('\n'));process.exitCode=1;}
 else console.log('Visual asset gate: '+seen.size+' original files and '+covers.size+' reviewed catalogue illustrations verified in source and isolated build. This is not a screenshot parity check.');

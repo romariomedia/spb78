@@ -1,0 +1,941 @@
+{
+  "checkedAt": "2026-12-22",
+  "places": [
+    {
+      "type": "massage",
+      "id": "spa-spb-voda",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa"
+        ],
+        "name": "VODA · Акваклуб",
+        "description": "Тёплый акватриум в Курортном районе: плавание в своём темпе, кедровая сауна, хаммам и спокойный отдых между заходами в воду.",
+        "services": "Бассейн; сауны; хаммам; парения; SPA",
+        "priceText": "Будни, 18+: 3 часа — 3 600 ₽, безлимит — 4 100 ₽. Уточнить условия выходных и праздников.",
+        "address": "Сестрорецк, Приморское шоссе, 256А",
+        "district": "Курортный",
+        "hours": "Пн–Пт 08:00–23:00; Сб–Вс 09:00–23:00",
+        "phone": "+7 (812) 317-04-34",
+        "bookingUrl": "https://clubvoda.ru/visits/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-pool.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-1.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 1594,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.by/maps/org/akvaklub_voda/179415736879/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://clubvoda.ru/visits/",
+          "photoSourceUrl": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
+          "priceSourceUrl": "https://clubvoda.ru/visits/",
+          "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 60.058928,
+          "lng": 29.974301
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-palace-bridge",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "massage",
+          "cold"
+        ],
+        "name": "Palace Bridge Wellness Club",
+        "description": "На Васильевском острове легко выделить несколько часов для себя: бассейн, гидромассажные купели, разные парные и снежная зона.",
+        "services": "Бассейн; сауны; гидромассаж; массаж; ледяная купель и криокупель по данным комплекса",
+        "priceText": "Будни до 16:00 — 3 800 ₽, после 16:00 — 4 000 ₽; выходные — 4 500 ₽; праздники — 5 500 ₽.",
+        "address": "Биржевой переулок, 4, лит. А, этаж –1",
+        "district": "Василеостровский",
+        "hours": "Ежедневно 07:00–23:00",
+        "phone": "+7 (812) 335-22-14",
+        "bookingUrl": "https://www.pbwellnessclub.ru/spazone.html",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-water.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-cold-water.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 1341,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.md/maps/org/palace_bridge_wellness_club/1112279103/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://www.pbwellnessclub.ru/spazone.html",
+          "photoSourceUrl": "https://www.pexels.com/photo/waterfall-in-the-swimming-pool-6667430/",
+          "priceSourceUrl": "https://www.pbwellnessclub.ru/spazone.html",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-carelica",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "massage"
+        ],
+        "name": "Carelica eco SPA",
+        "description": "За городским ритмом остаются панорамный 20-метровый бассейн, разные бани и душ впечатлений. Отдельные SPA-уходы можно добавить к визиту по записи.",
+        "services": "Бассейн; хаммам; сауны; SPA-уходы",
+        "priceText": "3 часа: будни — 4 900 ₽, выходные/праздники — 5 700 ₽. Целый день — 8 500/10 300 ₽.",
+        "address": "Шушары, Петербургское шоссе, 62, к. 1",
+        "district": "Пушкинский",
+        "hours": "Ежедневно 08:00–22:00, по записи",
+        "phone": "+7 (812) 647-74-90",
+        "bookingUrl": "https://carelicaspa.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-1.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-water.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 1163,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.by/maps/org/carelica_eco_spa/46819512376/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://carelicaspa.ru/",
+          "photoSourceUrl": "https://www.pexels.com/photo/elegant-modern-sauna-with-wooden-interiors-39912937/",
+          "priceSourceUrl": "https://carelicaspa.ru/pricelist/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-myat-glad",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "massage"
+        ],
+        "name": "Мять | Гладь · массаж",
+        "description": "Камерная студия рядом с Балтийской: спортивный массаж для любителей зала, бега и танцев, а после напряжённого дня — более мягкие расслабляющие программы.",
+        "services": "Спортивный; классический; расслабляющий массаж",
+        "priceText": "Спортивный массаж 60 мин — от 4 200 ₽.",
+        "address": "улица Красуцкого, 3, к. 2",
+        "district": "Адмиралтейский",
+        "hours": "Ежедневно 10:00–21:00",
+        "phone": "+7 (931) 256-79-86",
+        "bookingUrl": "https://myat-glad-massage.ru/contacts",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-1.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-2.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 381,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/myat_glad_/205142997977/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://myat-glad-massage.ru/contacts",
+          "photoSourceUrl": "https://www.pexels.com/photo/cozy-spa-massage-table-with-candle-and-decor-35884499/",
+          "priceSourceUrl": "https://myat-glad-massage.ru/sportivnyj-massazh",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-zdravnitsa",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "massage",
+          "spa"
+        ],
+        "name": "Здравница · массаж",
+        "description": "Массаж после привычных тренировок без лишней церемонии: спортивные, классические и расслабляющие программы на разное время. Интенсивность можно заранее обсудить с мастером.",
+        "services": "Спортивный; классический; расслабляющий массаж; SPA",
+        "priceText": "Спортивный массаж 60 мин: 3 100 ₽ (женский тариф), 3 450 ₽ (мужской тариф).",
+        "address": "Благодатная улица, 47, вход со двора (на карте: ул. Севастьянова, 8)",
+        "district": "Московский",
+        "hours": "Ежедневно 10:00–22:00, по записи",
+        "phone": "+7 (812) 387-55-22",
+        "bookingUrl": "https://zdravnicaspb.ru/kontakty.html",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-3.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-1.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 302,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/zdravnitsa/1397769350/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://zdravnicaspb.ru/kontakty.html",
+          "photoSourceUrl": "https://www.pexels.com/photo/luxurious-spa-room-with-warm-lighting-35495081/",
+          "priceSourceUrl": "https://zdravnicaspb.ru/uslugi/massazh.html",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-swim-centre",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool"
+        ],
+        "name": "Центр плавания Санкт-Петербург",
+        "description": "Когда хочется активного восстановления, здесь можно выбрать размеренный заплыв в спортивных чашах на 25 и 50 метров. Перед визитом проверьте свободные дорожки — соревнования могут менять расписание.",
+        "services": "Плавание; аквааэробика; 25 и 50 метров",
+        "priceText": "45 мин — 800 ₽; абонемент от 3 посещений — 500–550 ₽ за сеанс (тариф 01.10.2026–30.06.2027, по условиям).",
+        "address": "улица Хлопина, 10Д, вход со стороны ул. Фаворского",
+        "district": "Калининский",
+        "hours": "По расписанию свободного плавания",
+        "phone": "+7 (812) 507-50-62",
+        "bookingUrl": "https://directory.spb.ru/cp/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-2.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-3.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 1088,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.by/maps/org/tsentr_plavaniya_sankt_peterburg/1059517668/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://directory.spb.ru/cp/",
+          "photoSourceUrl": "https://www.pexels.com/photo/dug-out-training-pool-with-lane-floaters-8028466/",
+          "priceSourceUrl": "https://directory.spb.ru/cp/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-so-spa",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "massage"
+        ],
+        "name": "SO SPA",
+        "description": "Тихая пауза в шаге от Исаакиевской площади: бассейн, финская сауна и зона отдыха. Посещение можно дополнить массажным ритуалом.",
+        "services": "Бассейн; финская сауна; массаж",
+        "priceText": "Посещение бассейна — 5 000 ₽ по данным сайта.",
+        "address": "Вознесенский проспект, 6",
+        "district": "Адмиралтейский",
+        "hours": "Часы работы уточнить при записи",
+        "phone": "+7 (921) 334-13-37",
+        "bookingUrl": "https://so-spa-spb.ru/services/urban-wellness-zone/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-pool.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-3.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.7,
+          "reviewCount": 56,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.kz/maps/ru/org/so_spa/23432014466/?lang=ru",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://so-spa-spb.ru/services/urban-wellness-zone/",
+          "photoSourceUrl": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
+          "priceSourceUrl": "https://so-spa-spb.ru/services/urban-wellness-zone/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-brooms",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "spa",
+          "cold"
+        ],
+        "name": "BROOMS · банный SPA",
+        "description": "Камерный банный комплекс с индивидуальным подходом и возможностью заказать отдельно ледяную купель. Формат для компании, предпочитающей приватное пространство.",
+        "services": "Баня; индивидуальное парение; ледяная купель со льдом по заказу",
+        "priceText": "Ледяная купель — 20 000 ₽ отдельно, заказ за 2 дня; аренда бани оплачивается отдельно.",
+        "address": "Лермонтовский проспект, 43/1, AZIMUT, 1 этаж",
+        "district": "Адмиралтейский",
+        "hours": "По предварительной записи",
+        "phone": "+7 (812) 223-46-75",
+        "bookingUrl": "https://broomssteam.ru/services",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-cold-ice.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-1.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 422,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/brooms/33494517683/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://broomssteam.ru/services",
+          "photoSourceUrl": "https://www.pexels.com/photo/close-up-of-three-ice-cubes-on-wet-surface-34927441/",
+          "priceSourceUrl": "https://broomssteam.ru/services",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-spb-termoland-pulkovo",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "cold"
+        ],
+        "name": "Термоленд Пулковский",
+        "description": "Городской термальный комплекс с бассейнами и парными. Контрастную купель можно посетить в рамках отдельной программы парения по записи.",
+        "services": "Бассейны; парные; холодная купель в отдельной программе",
+        "priceText": "Вход 2 ч в будни — 2 300 ₽; классическое парение с купелью — 3 200 ₽ дополнительно, по записи.",
+        "address": "Пулковское шоссе, 25, к. 1, ТРК Лето, 1 этаж",
+        "district": "Московский",
+        "hours": "Ежедневно 09:00–24:00",
+        "phone": "+7 (812) 760-55-34",
+        "bookingUrl": "https://pulkovo.termoland.ru/tickets/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-water.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-cold-water.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.9,
+          "reviewCount": 1751,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/termolend/3855941798/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://pulkovo.termoland.ru/tickets/",
+          "photoSourceUrl": "https://www.pexels.com/photo/waterfall-in-the-swimming-pool-6667430/",
+          "priceSourceUrl": "https://pulkovo.termoland.ru/services/klassicheskoe-parenie-pulkovo/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "recovery-spb-ioxy",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "hyperbaric"
+        ],
+        "name": "iOXY · медицинский бароцентр",
+        "description": "Профильный бароцентр, на официальном сайте которого заявлена гипербарическая оксигенация. Возможность процедуры и режим определяет врач.",
+        "services": "Консультация врача-баротерапевта; ГБО в барокамере",
+        "priceText": "Первичная консультация с пробным сеансом — 3 500 ₽.",
+        "address": "Кушелевская дорога, 6, к. 1, помещение 22Н",
+        "district": "Калининский",
+        "hours": "Пн–Сб 09:00–21:00, Вс по записи",
+        "phone": "+7 (812) 603-63-30",
+        "bookingUrl": "https://ioxy.pro/about/services-gbo/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-hyperbaric.webp"
+          }
+        ],
+        "photoNote": "Учебная иллюстрация барокамеры, не оборудование конкретной организации. Рейтинг и отзывы относятся к учреждению в целом.",
+        "isPublished": false,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 73,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/ioxy/106559582527/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://ioxy.pro/about/services-gbo/",
+          "photoSourceUrl": "https://commons.wikimedia.org/wiki/File:2332_Hyperbaric_Chamber.jpg",
+          "priceSourceUrl": "https://ioxy.pro/prices/",
+          "priceCheckedAt": "2026-12-22"
+        },
+        "medicalLicense": {
+          "number": "Л041-01148-78/00271600",
+          "url": "https://ioxy.pro/contacts/",
+          "checkedAt": "2026-12-22",
+          "verified": false
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "recovery-spb-nrcerm-gbo",
+      "city": "spb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "hyperbaric"
+        ],
+        "name": "ВЦЭРМ МЧС · отделение ГБО",
+        "description": "Профильное медицинское отделение с аппаратной гипербарической оксигенацией. Возможность процедуры и режим определяет врач. Рейтинг относится ко всей клинике № 2. На сайте опубликована выписка из реестра от 13.03.2025; актуальный статус лицензии уточняйте в реестре.",
+        "services": "Консультация врача; аппаратная гипербарическая оксигенация",
+        "priceText": "Стоимость уточнить у медицинского центра.",
+        "address": "улица Оптиков, 54, клиника № 2",
+        "district": "Приморский",
+        "hours": "По записи",
+        "phone": "+7 (812) 339-39-39",
+        "bookingUrl": "https://nrcerm.ru/departments-centers/department/hyperbaric-oxygenation/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-hyperbaric.webp"
+          }
+        ],
+        "photoNote": "Учебная иллюстрация барокамеры, не оборудование конкретной организации. Рейтинг и отзывы относятся к учреждению в целом.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 1582,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/vserossiyskiy_tsentr_ekstrennoy_i_radiatsionnoy_meditsiny_imeni_a_m_nikiforova_mchs_rossii_klinika_2/26823548593/reviews/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://nrcerm.ru/departments-centers/department/hyperbaric-oxygenation/",
+          "photoSourceUrl": "https://commons.wikimedia.org/wiki/File:2332_Hyperbaric_Chamber.jpg"
+        },
+        "medicalLicense": {
+          "number": "Л041-00110-47/00553225",
+          "url": "https://nrcerm.ru/files/vypiska_licenziya_ot_13032025.pdf",
+          "checkedAt": "2026-12-22",
+          "verified": true
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-volna",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "massage"
+        ],
+        "name": "VOLNA · Водный комплекс",
+        "description": "Целый день между тёплой водой, гидромассажем и саунами. Выбирайте спокойную зону релаксации, большой бассейн или термы после недели тренировок.",
+        "services": "Бассейны; гидромассаж; сауны; соляная комната; зона релаксации; массаж",
+        "priceText": "1 000 ₽/час по будням и 1 400 ₽/час в выходные (в продаже до 12:00 и после 19:00); базовый 3+1 — 3 500 ₽. Уточнить праздничные тарифы и день 16+.",
+        "address": "Пионерская улица, 2Б, Brosko Mall, этаж 3",
+        "district": "Индустриальный",
+        "hours": "Ежедневно 10:00–22:00",
+        "phone": "+7 (804) 700-90-02",
+        "bookingUrl": "https://volnabrosko.com/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-pool.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-water.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 5.0,
+          "reviewCount": 660,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.by/maps/org/volna/191469777445/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://volnabrosko.com/",
+          "photoSourceUrl": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
+          "priceSourceUrl": "https://volnabrosko.com/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-nautilus-open",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa"
+        ],
+        "name": "Наутилус · Открытый бассейн",
+        "description": "Зимний ритуал: 50-метровая дорожка под открытым небом, тёплая вода и пар над чашей. После заплыва можно согреться в бане и спокойно завершить день.",
+        "services": "50 м, 8 дорожек; свободное плавание; аквааэробика; баня и сауна",
+        "priceText": "1 500 ₽ — разовый визит с баней; 499 ₽/визит только при покупке абонемента 30 посещений за 14 970 ₽ на 90 дней.",
+        "address": "Советская улица, 1, корп. 4",
+        "district": "Кировский",
+        "hours": "Будни 06:00–22:00, выходные 07:00–22:00",
+        "phone": "+7 (4212) 46-49-16",
+        "bookingUrl": "https://open-pool.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-outdoor.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-winter.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/verified-nautilus-2013.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта. Последнее фото — архивный внешний вид бассейна, 2013 год.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.8,
+          "reviewCount": 564,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.by/maps/org/otkryty_plavatelny_basseyn/118221431522/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://open-pool.ru/",
+          "photoSourceUrl": "https://www.pexels.com/photo/outdoor-swimming-pool-with-clean-water-5326898/",
+          "priceSourceUrl": "https://open-pool.ru/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-lime-pool",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "pool",
+          "spa",
+          "massage"
+        ],
+        "name": "Лайм · Аквацентр",
+        "description": "Проплывите несколько спокойных дорожек в крытом бассейне, а затем загляните в сауну или выберите расслабляющий массаж. Здесь можно провести время в комфортном темпе и с семьёй.",
+        "services": "Крытый бассейн 20 м; детская чаша; сауны; гидромассаж; аквааэробика; массаж",
+        "priceText": "На сайте указаны 450 ₽/60 мин в будни, но цена в основной таблице уточняется. Абонемент 6 000 ₽/мес; перед визитом уточнить стоимость.",
+        "address": "Выборгская улица, 99",
+        "district": "Железнодорожный",
+        "hours": "Ежедневно 08:00–22:00",
+        "phone": "+7 (4212) 60-34-34",
+        "bookingUrl": "https://basseynlimekhv.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-3.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-1.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.7,
+          "reviewCount": 411,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.md/maps/org/basseyn_laym/1202397778/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://basseynlimekhv.ru/",
+          "photoSourceUrl": "https://www.pexels.com/photo/jumping-block-against-rippled-pool-in-modern-building-7513420/",
+          "priceSourceUrl": "https://basseynlimekhv.ru/ceny/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-h2o-lazo",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "spa",
+          "massage",
+          "cold"
+        ],
+        "name": "H2O SPA · Лазо",
+        "description": "Балийские и тайские ритуалы, спокойная атмосфера и отдельная водная зона. Ледяная купель предусмотрена в отдельной банной программе.",
+        "services": "Балийский; спортивный тайский; расслабляющий массаж; хаммам; сауна; ледяная купель в банном ритуале",
+        "priceText": "«Таёжный банный ритуал» с ледяной купелью — 9 900 ₽/2,5 ч. Цены на отдельные массажи — на сайте.",
+        "address": "улица Лазо, 86Б, 1 этаж",
+        "district": "Железнодорожный",
+        "hours": "Ежедневно 11:00–23:00",
+        "phone": "+7 (4212) 26-05-55",
+        "bookingUrl": "https://h2o-spa.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-3.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-cold-ice.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.9,
+          "reviewCount": 105,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/n2o_spa/1717601461/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://h2o-spa.ru/spa",
+          "photoSourceUrl": "https://www.pexels.com/photo/luxurious-spa-room-with-warm-lighting-35495081/",
+          "priceSourceUrl": "https://h2o-spa.ru/spa",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-magma",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "massage"
+        ],
+        "name": "Magma Yoga · Восстановление",
+        "description": "Студия горячего фитнеса и массажа для тех, кто ценит спокойное восстановление между нагрузками. Можно выбрать классическую, спортивную или расслабляющую технику.",
+        "services": "Классический; спортивный; расслабляющий; тайский массаж; растяжка; йога",
+        "priceText": "Классический или расслабляющий — 3 300 ₽/60 мин, спортивный — 3 850 ₽/60 мин.",
+        "address": "Амурский бульвар, 19А, 1 этаж",
+        "district": "Кировский",
+        "hours": "08:00–22:00",
+        "phone": "+7 (4212) 66-19-19",
+        "bookingUrl": "https://magma-yoga.ru/massazh",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-2.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-1.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.9,
+          "reviewCount": 65,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/magma_yoga/103502239904/reviews/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://magma-yoga.ru/massazh",
+          "photoSourceUrl": "https://www.pexels.com/photo/rolled-towels-on-the-wooden-table-6186752/",
+          "priceSourceUrl": "https://magma-yoga.ru/massazh",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-grand-float",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "spa",
+          "massage"
+        ],
+        "name": "Grand Float · Флоатинг",
+        "description": "Отключите телефон и проведите паузу в тишине, в воде с высокой концентрацией соли. Флоатинг можно объединить с массажем и завершить визит чайной церемонией.",
+        "services": "Флоатинг; спортивный и расслабляющий массаж; программы для двоих",
+        "priceText": "Флоатинг с чайной церемонией — 3 150 ₽ (программа 1,5 ч), предоплата 1 000 ₽ в счёт окончательной стоимости.",
+        "address": "улица Петра Комарова, 3",
+        "district": "Центральный",
+        "hours": "10:00–22:00 по картам, уточнить",
+        "phone": "+7 (4212) 93-73-93",
+        "bookingUrl": "https://khv-petra-komarova.grand-float.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-spa-2.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-2.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.8,
+          "reviewCount": 31,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/grand_float/220117505992/reviews/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://khv-petra-komarova.grand-float.ru/",
+          "photoSourceUrl": "https://www.pexels.com/photo/serene-spa-interior-with-massage-table-and-candle-35884502/",
+          "priceSourceUrl": "https://khv-petra-komarova.grand-float.ru/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-chocolate",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "spa",
+          "massage"
+        ],
+        "name": "Шоколад · SPA",
+        "description": "После интенсивной тренировки подарите себе неспешный визит: на выбор спортивный массаж, прогревание, масла или более длинный SPA-ритуал. Есть форматы для двоих.",
+        "services": "Спортивный; комбинированный; oil-массаж; горячие камни; SPA",
+        "priceText": "Спортивный — 5 000 ₽/60 мин; комбинированный — 3 000 ₽/60 мин, oil — 3 500 ₽/60 мин.",
+        "address": "улица Запарина, 25, отдельный вход",
+        "district": "Хабаровск",
+        "hours": "10:00–22:00 по картам, уточнить",
+        "phone": "+7 (924) 404-26-04",
+        "bookingUrl": "https://chokospa.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-1.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-massage-3.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.7,
+          "reviewCount": 51,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/shokolad/207477736560/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://chokospa.ru/",
+          "photoSourceUrl": "https://www.pexels.com/photo/cozy-spa-massage-table-with-candle-and-decor-35884499/",
+          "priceSourceUrl": "https://chokospa.ru/",
+          "priceCheckedAt": "2026-12-22"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-cold-nedra",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "spa",
+          "pool",
+          "cold"
+        ],
+        "name": "NEDRA SPA",
+        "description": "Панорамный wellness на берегу Амура: уединённый сьют «Терра» с ледяной купелью, гидромассажем и финской парной. Для другого настроения — открытый тёплый бассейн «Онсэн».",
+        "services": "Финская парная; ледяная купель; гидромассажный бассейн; тёплый открытый бассейн; хаммам",
+        "priceText": "Уточнить актуальный тариф сьюта и праздничные условия; ранее опубликованные цены не используем как текущие.",
+        "address": "Пионерская улица, 2Б, Brosko Mall",
+        "district": "Индустриальный",
+        "hours": "10:00–22:00 по картам; уточнить",
+        "phone": "+7 (804) 700-90-03",
+        "bookingUrl": "https://nedraspa.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-cold-water.webp"
+          },
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-pool-winter.webp"
+          }
+        ],
+        "photoNote": "Тематические фотографии SB78, не интерьер и не оборудование этого объекта.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.9,
+          "reviewCount": 47,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/nedra/32408060581/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://nedraspa.ru/special-offers/ranee-bronirovanie-vip-syutov/",
+          "photoSourceUrl": "https://www.pexels.com/photo/ice-cubes-on-water-14686155/"
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-barotherapy-kcvmir",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "hyperbaric"
+        ],
+        "name": "Клинический центр восстановительной медицины",
+        "description": "Клинический центр с отделением медицинской реабилитации и кислородной барокамерой. На сайте процедура указана как нормоксическая баротерапия, не классическая ГБО. Возможность процедуры определяет врач. На сайте опубликована выписка из реестра от 20.08.2025; актуальный статус лицензии уточняйте в реестре.",
+        "services": "Медицинская реабилитация; нормоксическая баротерапия в кислородной камере; консультация специалиста",
+        "priceText": "Уточнить цену процедуры в регистратуре.",
+        "address": "улица Пушкина, 3",
+        "district": "Центральный",
+        "hours": "Регистратура 08:00–20:00",
+        "phone": "+7 (4212) 22-26-83",
+        "bookingUrl": "https://kcvmir.ru/paid-services/374",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-hyperbaric.webp"
+          }
+        ],
+        "photoNote": "Учебная иллюстрация барокамеры, не оборудование конкретной организации. Рейтинг и отзывы относятся к учреждению в целом.",
+        "isPublished": true,
+        "research": {
+          "rating": 4.3,
+          "reviewCount": 32,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.kz/maps/org/klinicheskiy_tsentr_vosstanovitelnoy_meditsiny_i_reabilitatsii/1035995468/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://kcvmir.ru/paid-services/374",
+          "photoSourceUrl": "https://commons.wikimedia.org/wiki/File:2332_Hyperbaric_Chamber.jpg"
+        },
+        "medicalLicense": {
+          "number": "Л041-01189-27/00356899",
+          "url": "https://kcvmir.ru/files/docs/2025/08/6533da8730491596fdab7e6a9eeeccba.pdf",
+          "checkedAt": "2026-12-22",
+          "verified": true
+        }
+      }
+    },
+    {
+      "type": "massage",
+      "id": "spa-khb-barotherapy-medart",
+      "city": "khb",
+      "card": {
+        "providerType": "salon",
+        "recoveryKinds": [
+          "hyperbaric"
+        ],
+        "name": "Мед-Арт · барокамера",
+        "description": "Медицинский центр, на официальном сайте которого указана барокамера. Возможность процедуры и её параметры необходимо обсудить с врачом.",
+        "services": "Барокамера; консультация специалиста",
+        "priceText": "На сайте указана цена от 900 ₽; уточнить действующий тариф и тип процедуры.",
+        "address": "улица Яшина, 38Б",
+        "district": "Хабаровск",
+        "hours": "Пн–Сб 08:00–20:00",
+        "phone": "+7 (4212) 74-52-52",
+        "bookingUrl": "https://www.medart27.ru/",
+        "media": [
+          {
+            "type": "image",
+            "url": "/media/massage/illustration/editorial-recovery-hyperbaric.webp"
+          }
+        ],
+        "photoNote": "Учебная иллюстрация барокамеры, не оборудование конкретной организации. Рейтинг и отзывы относятся к учреждению в целом.",
+        "isPublished": false,
+        "research": {
+          "rating": 4.5,
+          "reviewCount": 69,
+          "reviewCountKind": "reviews",
+          "reviewUrl": "https://yandex.com/maps/org/med_art/1626264738/reviews/",
+          "checkedAt": "2026-12-22",
+          "officialUrl": "https://www.medart27.ru/",
+          "photoSourceUrl": "https://commons.wikimedia.org/wiki/File:2332_Hyperbaric_Chamber.jpg",
+          "priceSourceUrl": "https://www.medart27.ru/",
+          "priceCheckedAt": "2026-12-22"
+        },
+        "medicalLicense": {
+          "number": "ЛО-27-01-001369",
+          "url": "https://med-art.center/",
+          "checkedAt": "2026-12-22",
+          "verified": false
+        }
+      }
+    }
+  ]
+}

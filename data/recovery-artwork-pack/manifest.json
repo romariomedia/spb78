@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "parts": [
+    "part-00.json",
+    "part-01.json",
+    "part-02.json",
+    "part-03.json"
+  ],
+  "files": [
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-cold-ice.webp",
+      "sha256": "6709c4ce435c776c5551674f297c218e8a752e1a4e0e65a6de3a325a2ae5aab0",
+      "bytes": 91730
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-cold-water.webp",
+      "sha256": "bf1ed28c4108f1e0ca085814aeddd4ba83427927e6f23aa40fe71cd45824f2c8",
+      "bytes": 39832
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-hyperbaric.webp",
+      "sha256": "274e9314c0a9cbd0834647b18f08a6fe65c5159c5f98d98b302bc4e42dd82a31",
+      "bytes": 56246
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-massage-1.webp",
+      "sha256": "2bbfd97043f1ba81eaa7d561e13c9eed9bdb64c4446bed2619eafea8bb3511d9",
+      "bytes": 26744
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-massage-2.webp",
+      "sha256": "d910686bea6589cef71172e6701202e86a3e7f7ebf5c637393608a5c708f5f24",
+      "bytes": 33986
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-massage-3.webp",
+      "sha256": "8e06758ccd42c2ff97b0224b9f848495d580c5215f71fa6b5a0e6cae02afa405",
+      "bytes": 51656
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-pool-2.webp",
+      "sha256": "995034247457a9e41a4c1433dbf6dafcb8733abfc2ed68e637bcae50bce8c089",
+      "bytes": 64622
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-pool-3.webp",
+      "sha256": "feddb8f09b913d5ee76f4d3f80b124508ba875ad64a557111015e3b3047b52e7",
+      "bytes": 91986
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-pool-outdoor.webp",
+      "sha256": "19244d08b97b7d548a70a1cccbad9d49c7b1caa1f83097f6d1540612f2cec41a",
+      "bytes": 28112
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-pool-winter.webp",
+      "sha256": "c57630abf960ce03cf1628f3f8b66275f394afe25191c7c664f8fc5c36ffd187",
+      "bytes": 135434
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-spa-1.webp",
+      "sha256": "384454e1cdd109283fbf6b12ff53b4ec8e87ea2f33c2b4f37e7aaa53ab310518",
+      "bytes": 48498
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-spa-2.webp",
+      "sha256": "b47ad6ab3b7dfda3f2c7ade299050f32d94161322bc96761cf66eb32adbb24bc",
+      "bytes": 20848
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-spa-pool.webp",
+      "sha256": "a985b48174a2b6a17f53bd77a94c3630bb4eecf920e49133dbd53c60dc80a9d6",
+      "bytes": 88586
+    },
+    {
+      "path": "public/media/massage/illustration/editorial-recovery-spa-water.webp",
+      "sha256": "2a20bc9d2619572a5f5dfecf27c395352ad2c21bd1f83b285e792b00f5c4f6bc",
+      "bytes": 45294
+    },
+    {
+      "path": "public/media/massage/illustration/verified-nautilus-2013.webp",
+      "sha256": "12f9ef46bc6637be5b59889e5cfd3a5703ac81fc3bf7d112da58df0691db42ba",
+      "bytes": 160630
+    }
+  ]
+}

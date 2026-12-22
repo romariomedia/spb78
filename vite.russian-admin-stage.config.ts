@@ -1,4 +1,4 @@
-import {materializeCityArtwork} from './ops/materialize-city-artwork.mjs';
+import {materializeCityArtwork,materializeRecoveryArtwork} from './ops/materialize-city-artwork.mjs';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
@@ -10,7 +10,8 @@ const out=resolve(root,'dist-russian-admin-stage');
 export default defineConfig({
  root:resolve(root,'admin-stage-ui'),publicDir:false,
  plugins:[react(),tailwindcss(),{name:'sb78-admin-static',async closeBundle(){
-  await materializeCityArtwork(root);
+  await materializeCityArtwork(root);await materializeRecoveryArtwork(root);
+  await cp(resolve(root,'public','media/massage/illustration'),resolve(out,'media/massage/illustration'),{recursive:true});
   await cp(resolve(root,'public','elite/cities'),resolve(out,'elite/cities'),{recursive:true});
   await cp(resolve(root,'public','leisure/verified'),resolve(out,'leisure/verified'),{recursive:true});
   await mkdir(resolve(out,'welcome'),{recursive:true});

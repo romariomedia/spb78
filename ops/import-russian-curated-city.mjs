@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // New editorial collection only. Never imports legacy seeds, users, events or private media.
-import {materializeCityArtwork} from './materialize-city-artwork.mjs';
+import {materializeCityArtwork,materializeRecoveryArtwork} from './materialize-city-artwork.mjs';
 import {readFileSync,statSync,realpathSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -11,7 +11,7 @@ import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 if(process.env.SB_RUSSIAN_CATALOG_IMPORT_STAGE!=='yes')throw Error('Explicit isolated catalog import required');
 const args=process.argv.slice(2),apply=args.length===1&&args[0]==='--apply';
 if(args.length&&!apply)throw Error('Supported option: --apply');
-await materializeCityArtwork();
+await materializeCityArtwork();await materializeRecoveryArtwork();
 const root=realpathSync(fileURLToPath(new URL('../public/',import.meta.url)));
 const collection=JSON.parse(readFileSync(new URL('../data/sb78-curated-city-2026-12.json',import.meta.url),'utf8'));
 const leisure=JSON.parse(readFileSync(new URL('../data/sb78-curated-leisure-2026-12-22.json',import.meta.url),'utf8'));
@@ -39,6 +39,18 @@ for(const e of drafts.directory){
  keys.add(c.id);
 }
 collection.directory.push(...drafts.directory);
+const recovery=JSON.parse(readFileSync(new URL('../data/sb78-curated-recovery-2026-12-22.json',import.meta.url),'utf8'));
+const recoveryCredits=new Set(Object.values(JSON.parse(readFileSync(new URL('../shared/recovery-artwork-credits.json',import.meta.url),'utf8'))).map(c=>c.path));
+for(const e of recovery.places){
+ const c=normalizePlaceCard('massage',e.card);
+ if(e.type!=='massage'||!['spb','khb'].includes(e.city)||keys.has(e.id)||!c.research||!c.photoNote||c.recoveryKinds.includes('hyperbaric')&&c.isPublished&&!c.medicalLicense?.verified||c.media.length<1)throw Error('Invalid curated recovery '+e.id);
+ keys.add(e.id);
+ for(const m of c.media){
+  if(m.type!=='image'||!recoveryCredits.has(m.url))throw Error('Unreviewed recovery image');
+  const path=realpathSync(resolve(root,'.'+m.url));if(!path.startsWith(root+sep)||!statSync(path).isFile()||statSync(path).size>200000)throw Error('Invalid recovery asset');
+ }
+}
+collection.venues.push(...recovery.places);
 const pool=createRussianPostgresPool();
 try{
  const places=await seedRussianPlaces(pool,collection.venues);

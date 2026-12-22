@@ -24,7 +24,7 @@ try{
  let officialRows=[],officialWrites=0;let controls=structuredClone(defaultUiControls),controlWrites=0;let appHome=structuredClone(defaultAppHome),homeWrites=0;let sportsCatalog=structuredClone(defaultSportsCatalog),sportsWrites=0;let appLimits=structuredClone(defaultAppLimits),limitsWrites=0;
  const npdPayment={id:'c'.repeat(64),kind:'payment',provider:'yookassa',product:'premium',buyer:'individual',operationId:'fixture-payment',parentFactId:null,amountKopecks:79000,occurredAt:snapshotAt,receipt:null};
  let npdWrites=0;
- let presentation=[];let record=null,mutations=0,uploaded=0;
+ let presentation=[];let record=null,recoveryRecord=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
  let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
  let referralWrites=0,referralSettings={enabled:true,revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
@@ -93,9 +93,14 @@ try{
    else if(endpoint==='/referrals/simulation-refund'){const b=req.postDataJSON();assert.equal(b.simulationId,simulation.id);assert.equal(b.amountKopecks,39000);assert.equal(b.confirmedSimulation,true);simulation={...simulation,refundedKopecks:39000,commissionKopecks:10000};refunded++;data=simulation;}
    else if(endpoint==='/places/list'){
     const b=req.postDataJSON();
-    data={items:record&&record.subject_type===b.subjectType&&record.city===b.city?[record]:[],nextCursor:null};
+    data={items:[record,recoveryRecord].filter(x=>x&&x.subject_type===b.subjectType&&x.city===b.city),nextCursor:null};
    }else if(endpoint==='/places/mutate'){
-    const b=req.postDataJSON();assert.equal(b.city,'khb');assert.equal(b.subjectType,'rink');assert.equal(b.revision,record?.revision??0);
+    const b=req.postDataJSON();
+    if(b.subjectType==='massage'){
+      assert.equal(b.operation,'save_details');assert.equal(b.revision,recoveryRecord?.revision??0);assert.equal(b.card.name,'Контрольный wellness');assert.ok(b.card.recoveryKinds.includes('pool'));assert.ok(b.card.recoveryKinds.includes('cold'));assert.equal(b.card.research.rating,4.8);assert.equal(b.card.research.reviewCount,123);assert.equal(b.card.research.reviewCountKind,'ratings');assert.equal(b.card.isPublished,false);
+      recoveryRecord={subject_type:b.subjectType,subject_id:b.subjectId,city:b.city,card:b.card,published:false,archived:false,revision:b.revision+1};data=recoveryRecord;
+    }else{
+    assert.equal(b.city,'khb');assert.equal(b.subjectType,'rink');assert.equal(b.revision,record?.revision??0);
     if(b.operation==='save_details'){
      assert.equal(b.card.name,'Контрольный каток');
      if(b.card.isPublished){
@@ -106,7 +111,7 @@ try{
     }else{
      assert.equal(b.operation,'archive');record={...record,published:false,archived:true,revision:b.revision+1};
     }
-    mutations++;data=record;
+    mutations++;data=record;}
    }else if(endpoint==='/catalog/photos/upload'){
     assert.equal(req.headers()['content-type'],'image/png');uploaded++;data={id:assetId,path,width:640,height:400,bytes:webp.length};
    }else if(endpoint==='/catalog/photos/preview'){await route.fulfill({contentType:'image/webp',body:webp});return;}
@@ -338,6 +343,20 @@ try{
  assert.ok(await limitsPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Limit settings overflow narrow screen');
  await limitsPanel.screenshot({path:join(out,'admin-app-limits-360.png')});
  console.log('PASS bounded server activity limits');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Каталоги',exact:true}).click();
+ const recoveryPanel=page.getByRole('region',{name:'Каталоги',exact:true});
+ await recoveryPanel.getByLabel('Тип каталога').selectOption('massage');await recoveryPanel.getByRole('button',{name:'Добавить карточку'}).click();
+ await recoveryPanel.getByLabel('Название',{exact:true}).fill('Контрольный wellness');
+ await recoveryPanel.getByLabel('Бассейн',{exact:true}).check();await recoveryPanel.getByLabel('Холодные купели',{exact:true}).check();
+ await recoveryPanel.getByRole('button',{name:'Добавить подтверждённый рейтинг'}).click();
+ await recoveryPanel.getByLabel('Оценка от 0 до 5',{exact:true}).fill('4.8');await recoveryPanel.getByLabel('Количество оценок / отзывов',{exact:true}).fill('123');
+ await recoveryPanel.getByLabel('Ссылка на рейтинг (HTTPS)',{exact:true}).fill('https://example.test/reviews');
+ await recoveryPanel.getByLabel('Дата проверки рейтинга (ГГГГ-ММ-ДД)',{exact:true}).fill('2026-12-22');
+ await recoveryPanel.getByLabel('Официальный источник услуг (HTTPS)',{exact:true}).fill('https://example.test/services');
+ await recoveryPanel.getByRole('button',{name:'Сохранить',exact:true}).click();
+ await page.waitForFunction(()=>document.body.textContent.includes('Карточка сохранена')||document.body.textContent.includes('версия 1'));
+ assert.ok(recoveryRecord);assert.ok(await recoveryPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Recovery editor overflows narrow screen');
+ console.log('PASS recovery categories and source-backed ratings');
  assert.deepEqual(errors,[]);
  console.log('PASS NPD registry evidence and responsive layout');
  console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');

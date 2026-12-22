@@ -1,3 +1,4 @@
+import {parseRecoveryKinds} from '../../shared/recovery-catalog.js';
 import {catalogPhoto,catalogPhotos} from '../../shared/catalog-photos.js';
 import type {CityId} from '../../shared/cities.js';
 import type {SportVenue} from '../lib/venues';
@@ -62,7 +63,14 @@ function massage(v:unknown):PublicMassageListing{
  const research=r.research==null?undefined:obj(r.research);
  const rating=research?numeric(research.rating,5):undefined,reviewCount=research?numeric(research.reviewCount,Number.MAX_SAFE_INTEGER,true):undefined;
  if(research&&(rating===undefined||reviewCount===undefined||!/^\d{4}-\d{2}-\d{2}$/.test(str(research.checkedAt,10))))throw invalid();
- return {id:r.id,providerType,coordinates:providerType==='salon'&&validVenueCoordinates(r.coordinates)?r.coordinates as {lat:number;lng:number}:undefined,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,partnerVideoIds:videos(r.partnerVideoIds),isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl)}:undefined};
+ const recoveryKinds=parseRecoveryKinds(r.recoveryKinds);
+ const medical=r.medicalLicense==null?undefined:obj(r.medicalLicense);
+ const medicalLicense=medical?{number:str(medical.number,100,true),url:url(str(medical.url,1800,true)),checkedAt:str(medical.checkedAt,10,true),verified:medical.verified===true}:undefined;
+ if(recoveryKinds.includes('hyperbaric')&&(!medicalLicense?.verified||!/^\d{4}-\d{2}-\d{2}$/.test(medicalLicense.checkedAt)||providerType!=='salon'||!research))throw invalid();
+ if(research?.reviewCountKind!=null&&research.reviewCountKind!=='ratings'&&research.reviewCountKind!=='reviews')throw invalid();
+ const priceSourceUrl=research?url(research.priceSourceUrl):'',priceCheckedAt=research?str(research.priceCheckedAt??'',10):'';
+ if((priceSourceUrl||priceCheckedAt)&&(!priceSourceUrl||!/^\d{4}-\d{2}-\d{2}$/.test(priceCheckedAt)))throw invalid();
+ return {id:r.id,providerType,recoveryKinds,medicalLicense,photoNote:str(r.photoNote??'',300),coordinates:providerType==='salon'&&validVenueCoordinates(r.coordinates)?r.coordinates as {lat:number;lng:number}:undefined,name:str(r.name,100,true),description:str(r.description,5000,true),services:str(r.services,2000),priceText:str(r.priceText,1500,true),address:str(r.address,300,true),district:str(r.district,100),hours:str(r.hours,300),phone:str(r.phone,40),bookingUrl:url(str(r.bookingUrl,1800,true),true),media,partnerVideoIds:videos(r.partnerVideoIds),isPublished:true,isPromoted:r.isPromoted,research:research?{rating:rating!,reviewCount:reviewCount!,checkedAt:str(research.checkedAt,10),reviewUrl:url(str(research.reviewUrl,1800,true)),officialUrl:url(str(research.officialUrl,1800,true)),photoSourceUrl:url(research.photoSourceUrl),...(research.reviewCountKind?{reviewCountKind:research.reviewCountKind}:{}),...(priceSourceUrl?{priceSourceUrl,priceCheckedAt}:{})}:undefined};
 }
 /** A new instance per authenticated login. No Firebase, persistent cache,
  * bundled-card fallback or stage key. The caller must replace it on logout. */

@@ -17,3 +17,5 @@ dist-russian-admin-stage/
 # Materialized, hash-verified city artwork generated from data/city-artwork-pack
 /public/elite/cities/
 /public/leisure/verified/
+
+/public/media/massage/illustration/
