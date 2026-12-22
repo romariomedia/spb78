@@ -923,3 +923,13 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .stage-map-canvas img.leaflet-tile{border-radius:0;max-width:none!important;max-height:none!important;object-fit:fill}
 /* Leaflet adds a higher-specificity touch rule after lazy loading its styles. */
 .stage-map-canvas .leaflet-container .leaflet-control-zoom a{width:44px!important;height:44px!important;min-width:44px;min-height:44px;line-height:44px!important;box-sizing:border-box}
+
+/* Keep map chrome from obscuring the open card. Zoom and city mode return
+   immediately when the Leaflet popup closes; attribution is never hidden. */
+.stage-map-canvas:has(.leaflet-popup-content-wrapper) .stage-map-mode,
+.stage-map-canvas:has(.leaflet-popup-content-wrapper) .leaflet-control-zoom{visibility:hidden}
+.stage-map-canvas .leaflet-container .leaflet-popup-content{margin:32px 13px 13px}
+.stage-map-canvas .leaflet-container .leaflet-popup-close-button{width:32px!important;height:32px!important;line-height:32px!important;top:0;right:2px;z-index:2}
+.stage-map-canvas .leaflet-popup-scrolled{border:0;scrollbar-width:thin;scrollbar-color:#738991 transparent;overscroll-behavior:contain}
+.stage-map-canvas .leaflet-container .leaflet-control-attribution{background:#111b23ed!important;color:#d4e0e5!important}
+.stage-map-canvas .leaflet-container .leaflet-control-attribution a{color:#c6e4ee!important}

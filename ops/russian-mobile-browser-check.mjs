@@ -1044,9 +1044,16 @@ try{
     return [...el.querySelectorAll('strong,small,p')].map(n=>{const foreground=lum(rgb(getComputedStyle(n).color));return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05);});
    });
    assert.ok(contrast.length&&contrast.every(x=>x>=4.5),'Map popups must have readable contrast '+JSON.stringify(contrast));
+   assert.equal(await trainingMap.locator('.stage-map-mode').evaluate(el=>getComputedStyle(el).visibility),'hidden','City badge must never cover popup');
+   assert.equal(await trainingMap.locator('.leaflet-control-zoom').evaluate(el=>getComputedStyle(el).visibility),'hidden','Zoom must never cover an open popup');
+   assert.ok(await trainingMap.locator('.leaflet-popup-close-button').isVisible(),'Popup can be dismissed');
+
    await trainingMap.locator('.stage-map-canvas').screenshot({path:join(out,width+'-activity-map-popup.png')});
 
    await trainingMap.locator('.leaflet-popup-close-button').click();
+   await trainingMap.locator('.leaflet-control-zoom').waitFor({state:'visible'});
+   assert.equal(await trainingMap.locator('.stage-map-mode').evaluate(el=>getComputedStyle(el).visibility),'visible','Map controls return on close');
+
    await sportFilter.selectOption('Баскетбол');
    await trainingMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
    await trainingMap.locator('.stage-map-pin').click();
