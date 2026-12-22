@@ -17,6 +17,8 @@ try{
  const daily=Array.from({length:7},(_,i)=>({day:'2026-12-'+(10+i),registrations:i===6?6:0,dau:null,activeSeconds:null,sessions:null}));
  const report=(i,status)=>({id:i.toString(16).padStart(64,'0'),status,reason:'spam',source:'direct',reporterId:null,targetUserId:null,revision:1,createdAt:snapshotAt,updatedAt:snapshotAt});
  let analyticsReads=0,verificationAvailable=false,overviewReads=0;
+ const npdPayment={id:'c'.repeat(64),kind:'payment',provider:'yookassa',product:'premium',buyer:'individual',operationId:'fixture-payment',parentFactId:null,amountKopecks:79000,occurredAt:snapshotAt,receipt:null};
+ let npdWrites=0;
  let presentation=[];let record=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
  let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
@@ -43,7 +45,12 @@ try{
     overviewReads++;assert.equal(req.postDataJSON().status,'pending');
     if(!verificationAvailable){await route.fulfill({status:503,json:{error:'ADMIN_STAGE_UNAVAILABLE'}});return;}
     data={requests:[],nextCursor:null};
-   }else if(endpoint==='/presentation'){
+   }else if(endpoint==='/finance/dashboard'){
+    const {days}=req.postDataJSON();data={days,asOf:snapshotAt,since:new Date(Date.parse(snapshotAt)-days*86400000).toISOString(),realRevenueKopecks:null,payments:Object.fromEntries(['intents','pending','cancelled','fulfilled','manualReview','reviewCases','capturedCount','refundUnknown','testCapturedKopecks','observedRefundKopecks'].map(k=>[k,0])),box:Object.fromEntries(['externalIssued','premiumIssued','boxPremiumDays','knownCostCount','unknownCostCount','knownCostKopecks','openReports','outstanding','partnerOutstanding','anonymizedIssued'].map(k=>[k,0])),gifts:Object.fromEntries(['medalDaysIssued','medalDaysRedeemed','partnerDaysIssued','partnerDaysRedeemed','boxDaysRedeemed'].map(k=>[k,0]))};
+   }else if(endpoint==='/finance/reviews'||endpoint==='/finance/costs'){data={items:[],nextCursor:null};}
+   else if(endpoint==='/finance/npd/list'){const b=req.postDataJSON();data={mode:'evidence_only',items:b.filter==='all'||(b.filter==='attention'&&!npdPayment.receipt?.delivered)||(b.filter==='recorded'&&npdPayment.receipt?.delivered)?[npdPayment]:[],nextCursor:null};}
+   else if(endpoint==='/finance/npd/record'){const b=req.postDataJSON();assert.equal(b.id,npdPayment.id);assert.equal(b.revision,0);assert.equal(b.reference,'fixture-npd-receipt');assert.equal(b.confirmed,true);assert.equal(b.delivered,true);npdWrites++;npdPayment.receipt={revision:1,reference:b.reference,delivered:true,recordedAt:snapshotAt};data=npdPayment;}
+   else if(endpoint==='/presentation'){
     if(req.method()==='POST'){
      const v=req.postDataJSON();assert.equal(v.confirmed,true);assert.equal(v.revision,presentation[0]?.revision??0);
      const item={slot:v.slot,revision:v.revision+1,title:v.title??null,body:v.body??null,tag:v.tag??null,photoId:null};
@@ -235,7 +242,25 @@ try{
  await editor.getByRole('button',{name:'Обновить',exact:true}).click();await editor.getByText(/Действующие условия · редакция 2/).waitFor();
  assert.equal(await rate.inputValue(),'26,25');assert.equal(simulation.rateBps,2500);
  await page.screenshot({path:join(out,'admin-referral-settings-360.png'),fullPage:true});
+ await page.setViewportSize({width:900,height:850});
+ await button('Финконтроль').click();
+ const npd=page.getByRole('region',{name:'Реестр платежей и чеков НПД'});
+ await npd.getByText('Требуется чек НПД',{exact:true}).waitFor();
+ await npd.getByRole('button',{name:'Зафиксировать документ'}).click();
+ const saveNpd=npd.getByRole('button',{name:'Записать подтверждение'});
+ assert.equal(await saveNpd.isEnabled(),false);
+ await npd.getByLabel('Номер документа',{exact:true}).fill('fixture-npd-receipt');
+ await npd.getByLabel('Подтверждаю, что документ уже передан покупателю',{exact:true}).check();
+ await saveNpd.click();
+ await npd.getByText('Подтверждение внесено в журнал.',{exact:true}).waitFor();
+ assert.equal(npdWrites,1);
+ await npd.getByLabel('Фильтр чеков НПД').selectOption('recorded');
+ await npd.getByText('Передача подтверждена администратором',{exact:true}).waitFor();
+ await page.setViewportSize({width:360,height:800});
+ assert.ok(await npd.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'NPD registry overflows narrow screen');
+ await npd.screenshot({path:join(out,'admin-npd-registry-360.png')});
  assert.deepEqual(errors,[]);
+ console.log('PASS NPD registry evidence and responsive layout');
  console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');
  console.log('PASS referral settings exact percent, client validation, versioned save and immutable synthetic case on narrow admin UI');
  console.log('PASS ambassador preliminary review and non-payable simulation/refund on narrow admin UI');

@@ -22,6 +22,7 @@ import {createRussianModerationAdmin} from '../server/russian-moderation-admin.j
 import {createRussianPlaceAdmin} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrmAdmin} from '../server/russian-business-crm.js';
 import {createRussianBusinessAdmin} from '../server/russian-business.js';
+import {createRussianNpdAdmin} from '../server/russian-npd-admin.js';
 import {createRussianFinanceAdmin} from '../server/russian-finance-admin.js';
 import {createRussianRewardsAdmin} from '../server/russian-rewards.js';
 import {createRussianPremiumAdmin} from '../server/russian-premium.js';
@@ -50,6 +51,7 @@ try{
  const rewards=process.env.SB_RUSSIAN_REWARDS_STAGE_ENABLED==='yes'?createRussianRewardsAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(rewards)await pool.query("SELECT 1 FROM sb78.reward_settings WHERE id='main'");
  const finance=process.env.SB_RUSSIAN_FINANCE_ADMIN_STAGE_ENABLED==='yes'?createRussianFinanceAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
+ const npd=finance?createRussianNpdAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(finance){if(!premium||!rewards)throw Error('FINANCE_REQUIRES_PREMIUM_AND_REWARDS');await pool.query('SELECT 1 FROM sb78.box_cost_events LIMIT 1');}
  const business=process.env.SB_RUSSIAN_BUSINESS_STAGE_ENABLED==='yes'?createRussianBusinessAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
@@ -82,7 +84,7 @@ try{
  const storageMonitoring=process.env.SB_RUSSIAN_STORAGE_MONITORING_STAGE_ENABLED==='yes'?createRussianStorageMonitoring({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(storageMonitoring)await pool.query('SELECT 1 FROM sb78.maintenance_status LIMIT 1');
  const systemDiagnostics=process.env.SB_RUSSIAN_SYSTEM_DIAGNOSTICS_STAGE_ENABLED==='yes'?createRussianSystemDiagnostics({pool,requireAdmin:auth.requireAdmin,userStageKey:process.env.SB_STAGE_OPERATOR_KEY,adminStageKey:stageKey}):undefined;
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
+ const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

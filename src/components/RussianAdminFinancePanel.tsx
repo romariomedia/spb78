@@ -1,3 +1,4 @@
+import {RussianAdminNpdRegistry} from './RussianAdminNpdRegistry';
 import {useEffect,useRef,useState} from 'react';
 import {type FinanceFunding,type RussianAdminClient} from '../services/russianAdmin';
 type Props={source:RussianAdminClient;onExpired:()=>void;onGuardChange:(blocked:boolean)=>void};
@@ -15,10 +16,11 @@ export function RussianAdminFinancePanel({source,onExpired,onGuardChange}:Props)
  const [days,setDays]=useState<7|30|90>(30),[rev,setRev]=useState(0),[dashboard,setDashboard]=useState<Dashboard|null>(null),[reviews,setReviews]=useState<Reviews|null>(null),[costs,setCosts]=useState<Costs|null>(null);
  const [reviewCursor,setReviewCursor]=useState<string|null>(null),[costCursor,setCostCursor]=useState<string|null>(null),[filter,setFilter]=useState<'all'|'unknown'|'issued'>('unknown');
  const [errors,setErrors]=useState<Record<string,string>>({}),[notice,setNotice]=useState(''),[selected,setSelected]=useState<Cost|null>(null),[funding,setFunding]=useState<FinanceFunding>('unknown'),[amount,setAmount]=useState(''),[reason,setReason]=useState(''),[busy,setBusy]=useState(false);
+ const [npdGuard,setNpdGuard]=useState(false);
  const life=useRef<AbortController|null>(null),lock=useRef(false);
  useEffect(()=>{const c=new AbortController();life.current=c;return()=>{c.abort();life.current=null;};},[source]);
- useEffect(()=>{onGuardChange(!!selected||busy);return()=>onGuardChange(false);},[selected,busy,onGuardChange]);
- useEffect(()=>{if(!selected&&!busy)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[selected,busy]);
+ useEffect(()=>{onGuardChange(!!selected||busy||npdGuard);return()=>onGuardChange(false);},[selected,busy,npdGuard,onGuardChange]);
+ useEffect(()=>{if(!selected&&!busy&&!npdGuard)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[selected,busy,npdGuard]);
  function fail(key:string,e:unknown){if(!source.getSession()){onExpired();return;}setErrors(old=>({...old,[key]:e instanceof Error?e.message:'Не удалось загрузить данные.'}));}
  useEffect(()=>{const c=new AbortController();setDashboard(null);setErrors(old=>({...old,dashboard:''}));source.financeDashboard(days,c.signal).then(r=>{if(!c.signal.aborted)setDashboard(r);}).catch(e=>{if(!c.signal.aborted)fail('dashboard',e);});return()=>c.abort();},[source,days,rev]);
  useEffect(()=>{const c=new AbortController();setReviews(null);setErrors(old=>({...old,reviews:''}));source.financeReviews(reviewCursor,c.signal).then(r=>{if(!c.signal.aborted)setReviews(r);}).catch(e=>{if(!c.signal.aborted)fail('reviews',e);});return()=>c.abort();},[source,reviewCursor,rev]);
@@ -36,6 +38,7 @@ export function RussianAdminFinancePanel({source,onExpired,onGuardChange}:Props)
  }
  return <section className="sb-elite-card p-4 space-y-5">
   <header><h2 className="text-xl font-black">Финансовый контроль</h2><p className="text-sm text-slate-300">Тестовые расчёты, обязательства BOX и подтверждённые прямые расходы. Реальные платежи и возвраты не подключены.</p></header>
+  <RussianAdminNpdRegistry source={source} onExpired={onExpired} onGuardChange={setNpdGuard}/>
   <div className="flex flex-wrap gap-2"><select aria-label="Период отчёта" className={field} disabled={busy||!!selected} value={days} onChange={e=>setDays(Number(e.target.value) as 7|30|90)}><option value={7}>7 дней</option><option value={30}>30 дней</option><option value={90}>90 дней</option></select><button className="sb-profile-outline" disabled={busy||!!selected} onClick={()=>setRev(x=>x+1)}>Обновить</button></div>
   {errors.dashboard?<p role="alert">{errors.dashboard}</p>:!dashboard?<p role="status">Загрузка отчёта…</p>:<>
    <p className="text-xs text-slate-400">{date(dashboard.since)} — {date(dashboard.asOf)} МСК</p>

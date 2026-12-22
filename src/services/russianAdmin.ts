@@ -103,6 +103,16 @@ function verification(v:unknown):VerificationRow{
  const evidenceIds=r.evidenceIds.map(uuid);if(new Set(evidenceIds).size!==evidenceIds.length)throw invalid();
  return {id:hex64(r.id),userId:id(r.userId,128),userName:str(r.userName,180),claimType:r.claimType as VerificationRow['claimType'],title:optionalText(r.title,300),sport:optionalText(r.sport,120),note:optionalText(r.note,800),officialUrl:optionalText(r.officialUrl,1800),evidenceIds,status:r.status as VerificationRow['status'],requestVersion:uuid(r.requestVersion),createdAt:date(r.createdAt),trainerLevel:optionalText(r.trainerLevel??'',20),reviewNote:optionalText(r.reviewNote,800)};
 }
+export type NpdReceiptRow={id:string;kind:'payment'|'refund';product:'premium'|'business';provider:'yookassa'|'bank_transfer';operationId:string;parentFactId:string|null;buyer:'individual'|'business';amountKopecks:number;occurredAt:string;receipt:{revision:number;reference:string;delivered:boolean;recordedAt:string}|null};
+const npdReference=(v:unknown)=>{const s=str(v,128);if(!/^[A-Za-z0-9_-]{6,128}$/.test(s))throw invalid();return s;};
+function npdRow(v:unknown):NpdReceiptRow{
+ const x=obj(v),kind=x.kind,product=x.product,provider=x.provider,buyer=x.buyer;
+ if(kind!=='payment'&&kind!=='refund'||product!=='premium'&&product!=='business'||provider!=='yookassa'&&provider!=='bank_transfer'||buyer!=='individual'&&buyer!=='business'||provider==='yookassa'&&buyer!=='individual'||product==='premium'&&buyer!=='individual')throw invalid();
+ const parentFactId=x.parentFactId===null?null:hex64(x.parentFactId);
+ if((kind==='refund')!==(parentFactId!==null))throw invalid();
+ const r=x.receipt===null?null:obj(x.receipt);
+ return {id:hex64(x.id),kind,product,provider,operationId:npdReference(x.operationId),parentFactId,buyer,amountKopecks:integer(x.amountKopecks,1,1000000000),occurredAt:date(x.occurredAt),receipt:r?{revision:integer(r.revision,1,1000000001),reference:npdReference(r.reference),delivered:bool(r.delivered),recordedAt:date(r.recordedAt)}:null};
+}
 export type FinanceFunding='platform'|'partner'|'unknown';
 function financeCostValue(funding:unknown,cost:unknown):{funding:FinanceFunding;costKopecks:number|null}{
  if(funding!=='platform'&&funding!=='partner'&&funding!=='unknown')throw invalid();
@@ -501,6 +511,21 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async setPostHidden(input:{postId:string;revision:number;hidden:boolean;reason:string},signal?:AbortSignal){
    const r=await admin('/moderation/post-visibility',{postId:id(input.postId),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),hidden:bool(input.hidden),reason:str(input.reason.trim(),300)},signal);
    if(r.ok!==true||r.id!==input.postId||r.status!==(input.hidden?'hidden':'active'))throw invalid();return {changed:bool(r.changed)};
+  },
+  async npdReceipts(input:{cursor:string|null;filter:'all'|'attention'|'recorded'},signal?:AbortSignal){
+   if(!['all','attention','recorded'].includes(input.filter))throw invalid();
+   const r=await admin('/finance/npd/list',{cursor:input.cursor===null?null:hex64(input.cursor),filter:input.filter},signal);
+   if(r.mode!=='evidence_only'||!Array.isArray(r.items)||r.items.length>25)throw invalid();
+   const items=r.items.map(npdRow);
+   if(new Set(items.map(x=>x.id)).size!==items.length||items.some(x=>input.filter==='recorded'&&!x.receipt?.delivered||input.filter==='attention'&&x.receipt?.delivered))throw invalid();
+   return {items,nextCursor:r.nextCursor===null?null:hex64(r.nextCursor)};
+  },
+  async recordNpdReceipt(input:{id:string;revision:number;reference:string;delivered:boolean;confirmed:boolean},signal?:AbortSignal){
+   if(input.confirmed!==true)throw invalid();
+   const data={id:hex64(input.id),revision:integer(input.revision,0,1000000000),reference:npdReference(input.reference),delivered:bool(input.delivered),confirmed:true};
+   const row=npdRow(await admin('/finance/npd/record',data,signal));
+   if(row.id!==data.id||row.receipt?.revision!==data.revision+1||row.receipt.reference!==data.reference||row.receipt.delivered!==data.delivered)throw invalid();
+   return row;
   },
   async financeDashboard(days:7|30|90,signal?:AbortSignal){
    if(![7,30,90].includes(days))throw invalid();
