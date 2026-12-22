@@ -233,6 +233,7 @@ jobs:
           node database/postgres/ci-premium-payments.mjs
           node database/postgres/ci-finance-admin.mjs
           node database/postgres/ci-npd-register.mjs
+          node database/postgres/ci-robokassa-test.mjs
           node database/postgres/ci-box-partner-cycle.mjs
           node database/postgres/ci-business-accounts.mjs
           node database/postgres/ci-business-legal.mjs

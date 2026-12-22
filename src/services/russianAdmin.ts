@@ -103,11 +103,11 @@ function verification(v:unknown):VerificationRow{
  const evidenceIds=r.evidenceIds.map(uuid);if(new Set(evidenceIds).size!==evidenceIds.length)throw invalid();
  return {id:hex64(r.id),userId:id(r.userId,128),userName:str(r.userName,180),claimType:r.claimType as VerificationRow['claimType'],title:optionalText(r.title,300),sport:optionalText(r.sport,120),note:optionalText(r.note,800),officialUrl:optionalText(r.officialUrl,1800),evidenceIds,status:r.status as VerificationRow['status'],requestVersion:uuid(r.requestVersion),createdAt:date(r.createdAt),trainerLevel:optionalText(r.trainerLevel??'',20),reviewNote:optionalText(r.reviewNote,800)};
 }
-export type NpdReceiptRow={id:string;kind:'payment'|'refund';product:'premium'|'business';provider:'yookassa'|'bank_transfer';operationId:string;parentFactId:string|null;buyer:'individual'|'business';amountKopecks:number;occurredAt:string;receipt:{revision:number;reference:string;delivered:boolean;recordedAt:string}|null};
+export type NpdReceiptRow={id:string;kind:'payment'|'refund';product:'premium'|'business';provider:'yookassa'|'robokassa'|'bank_transfer';operationId:string;parentFactId:string|null;buyer:'individual'|'business';amountKopecks:number;occurredAt:string;receipt:{revision:number;reference:string;delivered:boolean;recordedAt:string}|null};
 const npdReference=(v:unknown)=>{const s=str(v,128);if(!/^[A-Za-z0-9_-]{6,128}$/.test(s))throw invalid();return s;};
 function npdRow(v:unknown):NpdReceiptRow{
  const x=obj(v),kind=x.kind,product=x.product,provider=x.provider,buyer=x.buyer;
- if(kind!=='payment'&&kind!=='refund'||product!=='premium'&&product!=='business'||provider!=='yookassa'&&provider!=='bank_transfer'||buyer!=='individual'&&buyer!=='business'||provider==='yookassa'&&buyer!=='individual'||product==='premium'&&buyer!=='individual')throw invalid();
+ if(kind!=='payment'&&kind!=='refund'||product!=='premium'&&product!=='business'||provider!=='yookassa'&&provider!=='robokassa'&&provider!=='bank_transfer'||buyer!=='individual'&&buyer!=='business'||provider!=='bank_transfer'&&buyer!=='individual'||product==='premium'&&buyer!=='individual')throw invalid();
  const parentFactId=x.parentFactId===null?null:hex64(x.parentFactId);
  if((kind==='refund')!==(parentFactId!==null))throw invalid();
  const r=x.receipt===null?null:obj(x.receipt);

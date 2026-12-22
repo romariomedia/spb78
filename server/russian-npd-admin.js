@@ -28,7 +28,7 @@ export async function appendVerifiedNpdFactInTransaction(db,input){
  const {operationId,provider,kind,product,buyer,amountKopecks,occurredAt,parentFactId=null,test}=input??{};
  const at=new Date(occurredAt);
  if(test!==false||!['payment','refund'].includes(kind)||!['premium','business'].includes(product)||!['individual','business'].includes(buyer)||
-    !['yookassa','bank_transfer'].includes(provider)||provider==='yookassa'&&buyer!=='individual'||product==='premium'&&buyer!=='individual'||
+    !['yookassa','robokassa','bank_transfer'].includes(provider)||provider!=='bank_transfer'&&buyer!=='individual'||product==='premium'&&buyer!=='individual'||
     !ref(operationId)||!integer(amountKopecks,1,1000000000)||typeof occurredAt!=='string'||!Number.isFinite(at.getTime())||
     (kind==='refund'?!hex(parentFactId):parentFactId!==null))throw fail('NPD_FACT_INVALID');
  const id=hash([provider,kind,operationId]),key=factKey(id);

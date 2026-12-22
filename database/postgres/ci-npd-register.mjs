@@ -26,6 +26,7 @@ try{
  await pool.query("INSERT INTO sb78.billing_ledger(id,event_type,subject_type,amount_rub,currency,created_at,payload) VALUES($1,'npd_payment_confirmed','premium',790,'RUB',now(),$2::jsonb)",['npd:fact:'+'f'.repeat(64),JSON.stringify({source:'provider_verified',test:true,provider:'yookassa',kind:'payment',operationId:'fixture-test-payment',buyer:'individual',parentFactId:null})]);
  await assert.rejects(append({...payment,test:true}),{code:'NPD_FACT_INVALID'});
  await assert.rejects(append({...payment,product:'business',buyer:'business'}),{code:'NPD_FACT_INVALID'});
+ await assert.rejects(append({...payment,provider:'robokassa',product:'business',buyer:'business'}),{code:'NPD_FACT_INVALID'});
  await assert.rejects(npd.list('user'),{code:'ADMIN_ACCESS_DENIED'});
  const first=await Promise.all([append(payment),append(payment)]);
  assert.equal(first.filter(x=>x.created).length,1);const id=first[0].id;

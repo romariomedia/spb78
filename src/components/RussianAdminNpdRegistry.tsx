@@ -34,7 +34,7 @@ export function RussianAdminNpdRegistry({source,onExpired,onGuardChange}:{source
   </article>}
   {!data&&!error?<p role="status">Загрузка реестра…</p>:data?.items.length===0?<p>Нет операций с выбранным статусом.</p>:data?.items.map(r=><article key={r.id} className="rounded-xl border border-slate-700 p-3 space-y-2">
    <strong>{r.kind==='refund'?'Возврат':'Оплата'} · {r.product==='premium'?'Premium':'Бизнес'} · {money(r.amountKopecks)}</strong>
-   <p className="text-xs text-slate-300">{r.provider==='yookassa'?'ЮKassa':'Банковский перевод'} · {r.buyer==='individual'?'Физлицо':'Организация / ИП'} · {date(r.occurredAt)} МСК</p>
+   <p className="text-xs text-slate-300">{r.provider==='yookassa'?'ЮKassa':r.provider==='robokassa'?'Robokassa':'Банковский перевод'} · {r.buyer==='individual'?'Физлицо':'Организация / ИП'} · {date(r.occurredAt)} МСК</p>
    <p className="text-xs break-all">Операция: {r.operationId}</p>{r.parentFactId&&<p className="text-xs break-all">Исходная оплата: {r.parentFactId}</p>}
    <p className="text-sm">{r.receipt?.delivered?'Передача подтверждена администратором':r.receipt?'Документ записан, передача не подтверждена':r.kind==='refund'?'Требуется корректировка чека':'Требуется чек НПД'}</p>
    {r.receipt&&<p className="text-xs break-all">Документ: {r.receipt.reference} · {date(r.receipt.recordedAt)} · версия {r.receipt.revision}</p>}
