@@ -104,3 +104,11 @@ body{margin:0;min-width:320px}
 @media(max-width:850px){.sb-overview-body{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:660px){.sb-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){.sb-overview-shortcuts{grid-template-columns:minmax(0,1fr)}.sb-admin-nav .sb-profile-outline{padding:5px 7px;font-size:12px}}
+
+/* Catalog forms must shrink to the available viewport, including nested fieldsets
+   and browser-native file/select controls. Do not mask overflow by clipping. */
+.sb-admin-catalog :is(fieldset,div,label,article,legend){min-inline-size:0;max-inline-size:100%}
+.sb-admin-catalog fieldset{margin-inline:0}
+.sb-admin-catalog :is(input:not([type=checkbox]),textarea,select){min-inline-size:0;max-inline-size:100%;box-sizing:border-box}
+.sb-admin-catalog input[type=file]{display:block;width:100%;white-space:normal}
+.sb-admin-catalog button{min-inline-size:0;max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}

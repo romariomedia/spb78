@@ -355,7 +355,14 @@ try{
  await recoveryPanel.getByLabel('Официальный источник услуг (HTTPS)',{exact:true}).fill('https://example.test/services');
  await recoveryPanel.getByRole('button',{name:'Сохранить',exact:true}).click();
  await page.waitForFunction(()=>document.body.textContent.includes('Карточка сохранена')||document.body.textContent.includes('версия 1'));
- assert.ok(recoveryRecord);assert.ok(await recoveryPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Recovery editor overflows narrow screen');
+ assert.ok(recoveryRecord);
+ for(const width of [320,360,900]){
+  await page.setViewportSize({width,height:800});
+  const overflow=await recoveryPanel.evaluate(el=>{const edge=el.getBoundingClientRect().right;return {width:el.clientWidth,scrollWidth:el.scrollWidth,offenders:[...el.querySelectorAll('*')].filter(n=>n.getBoundingClientRect().right>edge+2).slice(0,12).map(n=>({tag:n.tagName,cls:typeof n.className==='string'?n.className:'',width:n.getBoundingClientRect().width,text:n.textContent.slice(0,55)}))};});
+  assert.ok(overflow.scrollWidth<=overflow.width+2,'Recovery editor overflows at '+width+': '+JSON.stringify(overflow));
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Recovery page overflows at '+width);
+  await recoveryPanel.screenshot({path:join(out,'admin-recovery-'+width+'.png')});
+ }
  console.log('PASS recovery categories and source-backed ratings');
  assert.deepEqual(errors,[]);
  console.log('PASS NPD registry evidence and responsive layout');
