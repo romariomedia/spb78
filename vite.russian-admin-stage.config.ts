@@ -1,14 +1,18 @@
+import {materializeCityArtwork} from './ops/materialize-city-artwork.mjs';
 import {defineConfig} from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import {resolve,dirname} from 'node:path';
-import {mkdir,copyFile} from 'node:fs/promises';
+import {mkdir,copyFile,cp} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('.',import.meta.url));
 const out=resolve(root,'dist-russian-admin-stage');
 export default defineConfig({
  root:resolve(root,'admin-stage-ui'),publicDir:false,
  plugins:[react(),tailwindcss(),{name:'sb78-admin-static',async closeBundle(){
+  await materializeCityArtwork(root);
+  await cp(resolve(root,'public','elite/cities'),resolve(out,'elite/cities'),{recursive:true});
+  await cp(resolve(root,'public','leisure/verified'),resolve(out,'leisure/verified'),{recursive:true});
   await mkdir(resolve(out,'welcome'),{recursive:true});
   for(const name of ['run','team','bike','box'])await copyFile(resolve(root,'src/stage/welcome',name+'.webp'),resolve(out,'welcome',name+'.webp'));
   for(const name of ['elite/home-hero.webp','elite/training-card.webp','elite/entry-auth-team.webp','elite/city-places.webp','fonts/exo2-italic-cyrillic.woff2','fonts/exo2-italic-latin.woff2','fonts/manrope-cyrillic.woff2','fonts/manrope-latin.woff2','fonts/Exo2-OFL.txt','fonts/Manrope-OFL.txt','elite/s78-original.png','elite/box-reward-examples.webp','venues/editorial-energy.webp','venues/editorial-padel.webp','venues/editorial-iskra.webp','leisure/editorial-city-ice.webp','leisure/editorial-indoor-ice.webp','leisure/editorial-ski.webp']){

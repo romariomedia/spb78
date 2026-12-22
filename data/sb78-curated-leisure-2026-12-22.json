@@ -1,0 +1,333 @@
+{
+  "checkedAt": "2026-12-22",
+  "directory": [
+    {
+      "kind": "destination",
+      "city": "spb",
+      "card": {
+        "id": "sb78-spb-elagin",
+        "name": "Елагин остров · ЦПКиО",
+        "category": "destination",
+        "region": "spb",
+        "address": "Санкт-Петербург, Елагин остров, 4",
+        "format": "Прогулка / лёгкий бег",
+        "pace": "Спокойный",
+        "description": "Остров, где город меняет темп: широкие аллеи, старинный дворец, заснеженные пруды и тишина среди Петербурга. Начните день с лёгкой пробежки или устроите прогулку компанией.",
+        "plan": "Договоритесь о встрече у одного из мостов, проверьте погоду и правила посещения.",
+        "access": "В будни вход бесплатный; в выходные и праздники в установленное дневное время — платный. Катки и лыжня зависят от погоды и расписания. Метка ориентировочная, центр острова.",
+        "source": "https://elaginpark.org/visitors/rezhim-raboty/",
+        "website": "https://elaginpark.org/",
+        "phone": "",
+        "hours": "06:00–23:00",
+        "priceText": "Будни бесплатно; выходные/праздники 10:00–19:59 — взрослый 200 ₽",
+        "priceCheckedAt": "2026-12-22",
+        "priceSource": "https://elaginpark.org/visitors/stoimost-posesheniya/",
+        "photo": "/leisure/verified/spb-elagin-1.webp",
+        "photos": [
+          "/leisure/verified/spb-elagin-1.webp",
+          "/leisure/verified/spb-elagin-2.webp",
+          "/leisure/verified/spb-elagin-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 59.978611,
+          "lng": 30.255
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "spb",
+      "card": {
+        "id": "sb78-spb-alexandria",
+        "name": "Парк Александрия",
+        "category": "destination",
+        "region": "spb",
+        "address": "Петергоф, Санкт-Петербургский проспект, 5",
+        "format": "Пешая прогулка",
+        "pace": "Спокойный",
+        "description": "Маленькое путешествие к Финскому заливу: извилистые аллеи, старые дубы, готическая архитектура и морской горизонт. Для неспешного отдыха в Петергофе.",
+        "plan": "Запланируйте несколько часов; вход до 17:45.",
+        "access": "Это дворцовый парк Александрия, не соседний Александрийский парк. Стоимость и зимние активности проверяйте на сайте музея.",
+        "source": "https://peterhofmuseum.ru/objects/aleksandriya/park_alexandriya/info",
+        "website": "https://peterhofmuseum.ru/objects/aleksandriya/park_alexandriya/info",
+        "phone": "",
+        "hours": "09:00–18:00; вход до 17:45",
+        "priceText": "Уточняйте у организатора",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "photo": "/leisure/verified/spb-alexandria-1.webp",
+        "photos": [
+          "/leisure/verified/spb-alexandria-1.webp",
+          "/leisure/verified/spb-alexandria-2.webp",
+          "/leisure/verified/spb-alexandria-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 59.877687,
+          "lng": 29.92847
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "spb",
+      "card": {
+        "id": "sb78-spb-park300",
+        "name": "Парк 300-летия Санкт-Петербурга",
+        "category": "destination",
+        "region": "spb",
+        "address": "Санкт-Петербург, Приморский проспект, 74",
+        "format": "Бег / прогулка",
+        "pace": "Любой",
+        "description": "Морской воздух и панорама современного Петербурга: пройдите центральную аллею, добавьте круг вдоль берега и завершите прогулку видом на залив. Особенно красиво на закате.",
+        "plan": "Ветровка, удобная обувь и термос. Главный вход напротив Atlantic City.",
+        "access": "Зимой не выходите на лёд залива. Метка соответствует ориентиру начала прогулочного маршрута.",
+        "source": "https://park300.kb.gov.spb.ru/",
+        "website": "https://park300spb.ru/контакты/",
+        "phone": "+7 (812) 345-10-80",
+        "hours": "Круглосуточно",
+        "priceText": "Вход бесплатный",
+        "priceCheckedAt": "2026-12-22",
+        "priceSource": "https://www.dp.ru/a/2026/12/03/zimnjaja-skazka-luchshie-jekotropi",
+        "photo": "/leisure/verified/spb-park300-1.webp",
+        "photos": [
+          "/leisure/verified/spb-park300-1.webp",
+          "/leisure/verified/spb-park300-2.webp",
+          "/leisure/verified/spb-park300-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 59.98428,
+          "lng": 30.20069
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "spb",
+      "card": {
+        "id": "sb78-spb-swamp",
+        "name": "Сестрорецкое болото · экотропа",
+        "category": "destination",
+        "region": "spb",
+        "address": "Курортный район Санкт-Петербурга, район Белоострова",
+        "format": "Пешая экотропа · 3,5 км",
+        "pace": "Спокойный",
+        "description": "Побег из города на 3,5 км: сосновые островки, тихие болота, деревянные настилы и смотровые площадки. Маршрут для тех, кому хочется вдвоём или с друзьями открыть природу без суеты.",
+        "plan": "Выбирайте светлое время и обувь с нескользкой подошвой. От Белоострова около 2 км пешком.",
+        "access": "Запрещены велосипеды и домашние животные. Не сходите с тропы. Метка у грунтовой парковки по данным дирекции ООПТ.",
+        "source": "https://oopt.spb.ru/protected_area/sestroretzkoye-boloto/",
+        "website": "https://oopt.spb.ru/protected_area/sestroretzkoye-boloto/",
+        "phone": "",
+        "hours": "",
+        "priceText": "Вход бесплатный",
+        "priceCheckedAt": "2026-12-22",
+        "priceSource": "https://www.dp.ru/a/2026/12/03/zimnjaja-skazka-luchshie-jekotropi",
+        "photo": "/leisure/verified/spb-swamp-1.webp",
+        "photos": [
+          "/leisure/verified/spb-swamp-1.webp",
+          "/leisure/verified/spb-swamp-2.webp",
+          "/leisure/verified/spb-swamp-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 60.137931,
+          "lng": 30.003394
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "spb",
+      "card": {
+        "id": "sb78-spb-komarovo",
+        "name": "Комаровский берег · экотропа",
+        "category": "destination",
+        "region": "spb",
+        "address": "Санкт-Петербург, посёлок Комарово, Морская улица",
+        "format": "Пешая экотропа · 2,8 км",
+        "pace": "Спокойный",
+        "description": "За одну прогулку — еловый лес, пруды старого дачного парка, песчаные дюны и бесконечный залив. Выберите 2,8 км спокойного движения, а на берегу сделайте паузу с термосом.",
+        "plan": "Подход через Морскую улицу; возьмите удобные ботинки.",
+        "access": "Осторожно переходите Приморское шоссе, зимой не выходите на лёд. Метка у парковки и начала тропы.",
+        "source": "https://oopt.spb.ru/protected_area/komarovskiy-bereg/",
+        "website": "https://oopt.spb.ru/protected_area/komarovskiy-bereg/",
+        "phone": "",
+        "hours": "",
+        "priceText": "Вход бесплатный",
+        "priceCheckedAt": "2026-12-22",
+        "priceSource": "https://www.dp.ru/a/2026/12/03/zimnjaja-skazka-luchshie-jekotropi",
+        "photo": "/leisure/verified/spb-komarovo-1.webp",
+        "photos": [
+          "/leisure/verified/spb-komarovo-1.webp",
+          "/leisure/verified/spb-komarovo-2.webp",
+          "/leisure/verified/spb-komarovo-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 60.177291,
+          "lng": 29.794306
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "id": "sb78-khb-cliff",
+        "name": "Амурский утёс · парк Муравьёва-Амурского",
+        "category": "destination",
+        "region": "khb",
+        "address": "Хабаровск, улица Шевченко, 15",
+        "format": "Прогулка / смотровые площадки",
+        "pace": "Спокойный",
+        "description": "Поднимитесь к знаменитому Утёсу через старейший парк города: отсюда Амур открывается во всю ширину. Аллеи и перепады высот делают прогулку живой, а вид на реку — отличным поводом задержаться.",
+        "plan": "Подберите нескользкую обувь; зимой особенно осторожно на лестницах.",
+        "access": "Не выходите на лёд Амура. Метка ориентировочная, территория парка.",
+        "source": "https://www.culture.ru/institutes/35537/khabarovskii-kraevoi-park-im-muravyova-amurskogo",
+        "website": "https://park-khv.ru/",
+        "phone": "",
+        "hours": "",
+        "priceText": "Уточняйте у организатора",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "photo": "/leisure/verified/khb-cliff-1.webp",
+        "photos": [
+          "/leisure/verified/khb-cliff-1.webp",
+          "/leisure/verified/khb-cliff-2.webp",
+          "/leisure/verified/khb-cliff-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 48.4722444,
+          "lng": 135.0528778
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "id": "sb78-khb-ponds",
+        "name": "Городские пруды",
+        "category": "destination",
+        "region": "khb",
+        "address": "Хабаровск, Уссурийский бульвар",
+        "format": "Прогулка / лёгкий бег",
+        "pace": "Спокойный",
+        "description": "Три водоёма в самом центре Хабаровска: спокойный маршрут для ходьбы, лёгкой пробежки и встречи после работы. Держите свой темп и наслаждайтесь отражениями городских огней.",
+        "plan": "Договоритесь у одного из прудов и выберите прогулочный круг.",
+        "access": "Не выходите на лёд и не рассчитывайте на работу фонтанов зимой. Метка — ориентир у водоёмов, не вход.",
+        "source": "https://habtravel.ru/gorodprud",
+        "website": "https://habtravel.ru/gorodprud",
+        "phone": "",
+        "hours": "",
+        "priceText": "Уточняйте у организатора",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "photo": "/leisure/verified/khb-ponds-1.webp",
+        "photos": [
+          "/leisure/verified/khb-ponds-1.webp",
+          "/leisure/verified/khb-ponds-2.webp",
+          "/leisure/verified/khb-ponds-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 48.480896,
+          "lng": 135.081955
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "id": "sb78-khb-severny",
+        "name": "Парк Северный",
+        "category": "destination",
+        "region": "khb",
+        "address": "Хабаровск, улица Тихоокеанская, 169/2к",
+        "format": "Прогулка в парке",
+        "pace": "Спокойный",
+        "description": "Спрячьтесь от городского темпа среди прудов, мостиков и тихих аллей. Здесь приятно пройти прогулочный круг вдвоём, а в тёплый сезон — прокатиться на велосипеде или сыграть в баскетбол.",
+        "plan": "Выберите сухую погоду и удобную обувь; зимой — только по открытым дорожкам.",
+        "access": "Не выходите на лёд. Стоимость и доступность спортивных площадок уточняйте по сезону. Метка ориентировочная, территория парка.",
+        "source": "https://habtravel.ru/parksever",
+        "website": "https://habtravel.ru/parksever",
+        "phone": "",
+        "hours": "",
+        "priceText": "Уточняйте у организатора",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "photo": "/leisure/verified/khb-severny-1.webp",
+        "photos": [
+          "/leisure/verified/khb-severny-1.webp",
+          "/leisure/verified/khb-severny-2.webp",
+          "/leisure/verified/khb-severny-3.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true,
+        "coordinates": {
+          "lat": 48.53089,
+          "lng": 135.04341
+        }
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "id": "sb78-khb-dinamo",
+        "name": "Парк Динамо",
+        "category": "destination",
+        "region": "khb",
+        "address": "Хабаровск, улица Карла Маркса, 62",
+        "format": "Прогулка / тропа здоровья",
+        "pace": "Любой",
+        "description": "В самом сердце города — тихие дорожки и Тропа здоровья. Устройте бодрую прогулку после работы или совместите её с катанием на коньках на соседнем стадионе, если каток открыт.",
+        "plan": "В мороз выбирайте освещённые дорожки и тёплую экипировку.",
+        "access": "Каток работает отдельно: расписание и цены уточняйте заранее. Фотографии парка архивные.",
+        "source": "https://www.culture.ru/institutes/78489/park-dinamo",
+        "website": "https://habtravel.ru/parkdinamo",
+        "phone": "",
+        "hours": "",
+        "priceText": "Уточняйте у организатора",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "photo": "/leisure/verified/khb-dinamo-1.webp",
+        "photos": [
+          "/leisure/verified/khb-dinamo-1.webp",
+          "/leisure/verified/khb-dinamo-2.webp"
+        ],
+        "photoCredit": "Реальные фотографии места из Wikimedia Commons; авторы и лицензии указаны в карусели. Снимки разных сезонов, не текущие условия.",
+        "checkedAt": "2026-12-22",
+        "seasonStatus": "unknown",
+        "isPublished": true
+      }
+    }
+  ]
+}

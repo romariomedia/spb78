@@ -1,8 +1,10 @@
+import {cityPresentationImage} from '../services/cityPresentation';
+import {CityArtworkCredit} from '../components/CityArtworkCredit';
 import {activeHomeNotice} from '../../shared/app-home.js';
 import {Info,AlertTriangle} from 'lucide-react';
 import type {CityId} from '../../shared/cities.js';
 import {defaults} from '../services/presentation';
-import {usePresentation,imageFor,useAppUiControls,useAppHome} from './StagePresentation';
+import {useCityPresentation,imageFor,useAppUiControls,useAppHome} from './StagePresentation';
 import {useEffect,useState} from 'react';
 import {EliteHomeView,type HomeTraining} from '../components/EliteHomeView';
 import type {RussianModules} from '../services/russianModules';
@@ -15,7 +17,7 @@ export function StageHome({modules,uid,city,onRun,onRoutes,onCreate,onActivity,o
  const {layout,notice}=useAppHome(city),[clock,setClock]=useState(Date.now);
  useEffect(()=>{const update=()=>setClock(Date.now());update();const timer=setInterval(update,15000);window.addEventListener('focus',update);document.addEventListener('visibilitychange',update);return()=>{clearInterval(timer);window.removeEventListener('focus',update);document.removeEventListener('visibilitychange',update);};},[]);
  const visibleNotice=activeHomeNotice(notice,clock);
- const banner=usePresentation('banner.home');
+ const banner=useCityPresentation('banner.home',city),cityImage=cityPresentationImage('banner.home',city);
  const [rows,setRows]=useState<Card[]>([]),[avatar,setAvatar]=useState<string>(),[status,setStatus]=useState<'loading'|'error'|'ready'>('loading'),[completed,setCompleted]=useState<number|null>(null);
  useEffect(()=>{const c=new AbortController();let url:string|undefined;
   setRows([]);setAvatar(undefined);setStatus('loading');setCompleted(null);
@@ -25,5 +27,5 @@ export function StageHome({modules,uid,city,onRun,onRoutes,onCreate,onActivity,o
   return()=>{c.abort();if(url)URL.revokeObjectURL(url);};
  },[modules]);
  const summary=getRunSummary(russianRunStorageKey(uid),Date.now()-7*86400000);
- return <>{visibleNotice&&<aside className="sb-elite-card p-4 break-words" aria-label="Объявление SportBuddy78" data-kind={visibleNotice.kind}><div className="flex items-start gap-2">{visibleNotice.kind==='important'?<AlertTriangle size={20} className="shrink-0 text-amber-400" aria-hidden/>:<Info size={20} className="shrink-0 text-lime-400" aria-hidden/>}<div className="min-w-0"><strong>{visibleNotice.title}</strong><p className="text-sm whitespace-pre-wrap">{visibleNotice.body}</p></div></div></aside>}<EliteHomeView layout={layout} showUpcoming={controls.homeUpcoming} showEventShortcut={controls.events&&controls.homeEvents} banner={{...banner,custom:banner.title!==defaults['banner.home']!.title||banner.body!==defaults['banner.home']!.body,image:imageFor(banner,'/elite/home-hero.webp')}} placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
+ return <>{visibleNotice&&<aside className="sb-elite-card p-4 break-words" aria-label="Объявление SportBuddy78" data-kind={visibleNotice.kind}><div className="flex items-start gap-2">{visibleNotice.kind==='important'?<AlertTriangle size={20} className="shrink-0 text-amber-400" aria-hidden/>:<Info size={20} className="shrink-0 text-lime-400" aria-hidden/>}<div className="min-w-0"><strong>{visibleNotice.title}</strong><p className="text-sm whitespace-pre-wrap">{visibleNotice.body}</p></div></div></aside>}<EliteHomeView credit={!banner.photoId?<CityArtworkCredit path={cityImage}/>:null} layout={layout} showUpcoming={controls.homeUpcoming} showEventShortcut={controls.events&&controls.homeEvents} banner={{...banner,custom:banner.title!==defaults['banner.home']!.title||banner.body!==defaults['banner.home']!.body,image:imageFor(banner,cityImage||'/elite/home-hero.webp')}} placesLabel="Места города" avatar={avatar} upcoming={rows} joinedIds={new Set(rows.filter(r=>r.participantIds.includes(uid)).map(r=>r.id))} completed={completed} runKm={summary.km} trainingState={status} onRun={onRun} onRoutes={onRoutes} onCreate={onCreate} onTrainings={onActivity} onPlaces={onPlaces} onEvents={onEvents} onProfile={onProfile} onTraining={t=>onTraining(t.id)}/><p className="muted">Дистанция — сохранённые на устройстве пробежки. {completed===null?'Недельный счётчик подтверждённых тренировок пока недоступен.':''}</p></>;
 }

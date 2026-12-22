@@ -1,6 +1,10 @@
-import {usePresentation,imageFor} from './StagePresentation';
+import type {CityId} from '../../shared/cities.js';
+import {CITIES} from '../../shared/cities.js';
+import {cityPresentationImage} from '../services/cityPresentation';
+import {CityArtworkCredit} from '../components/CityArtworkCredit';
+import {useCityPresentation,imageFor} from './StagePresentation';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowRight,CalendarPlus,ChevronLeft,Footprints,History} from 'lucide-react';
+import {ArrowRight,CalendarPlus,ChevronLeft,Footprints,History,Users,MapPin,Gift,Route,Activity} from 'lucide-react';
 import {Modal} from '../components/Modal';
 import {isBetaActive} from '../../shared/access-policy.js';
 import run from './welcome/run.webp?url';
@@ -24,9 +28,9 @@ export function shouldShowWelcome(uid:string){
 export function rememberWelcome(uid:string){
  try{localStorage.setItem(key(uid),'seen');}catch{/* optional per-device preference */}
 }
-export function StageWelcome({onClose,go}:{onClose:()=>void;go:(action:WelcomeAction)=>void}){
+export function StageWelcome({onClose,go,city}:{onClose:()=>void;go:(action:WelcomeAction)=>void;city:CityId}){
  const [index,setIndex]=useState(0),chapter=chapters[index]!,last=index===chapters.length-1;
- const part={...chapter,...usePresentation(chapter.id)};
+ const part={...chapter,...useCityPresentation(chapter.id,city)},cityImage=cityPresentationImage(chapter.id,city),fallback=cityImage||chapter.image,src=imageFor(part,fallback),Icon=[Activity,CalendarPlus,Route,Users,MapPin,Gift][index]!;
  const root=useRef<HTMLDivElement>(null),touch=useRef<{x:number;y:number}|null>(null);
  function move(delta:number){setIndex(i=>Math.max(0,Math.min(chapters.length-1,i+delta)));}
  useEffect(()=>{
@@ -45,7 +49,8 @@ export function StageWelcome({onClose,go}:{onClose:()=>void;go:(action:WelcomeAc
   <div className="sb-tour" ref={root} onTouchStart={e=>{const t=e.touches[0];touch.current=e.touches.length===1&&t?{x:t.clientX,y:t.clientY}:null;}}
    onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],s=touch.current;touch.current=null;if(!t||!s)return;const dx=t.clientX-s.x;if(Math.abs(dx)>55&&Math.abs(dx)>2*Math.abs(t.clientY-s.y))move(dx<0?1:-1);}}>
    <div className="sb-tour-steps" aria-hidden>{chapters.map((c,i)=><i key={c.id} data-filled={i<=index}/>)}</div>
-   <img key={part.photoId||part.image} src={imageFor(part,part.image)} onError={e=>{if(e.currentTarget.getAttribute('src')!==part.image)e.currentTarget.src=part.image;}} alt="" decoding="async" draggable={false}/>
+   <div className="sb-tour-city-art" data-city={city}><img key={src} src={src} onError={e=>{if(e.currentTarget.getAttribute('src')!==chapter.image)e.currentTarget.src=chapter.image;}} alt="" decoding="async" draggable={false}/><div className="sb-tour-city-scrim"/><div className="sb-tour-city-tag"><Icon aria-hidden size={24}/><span>SPORTBUDDY78 <small>{CITIES[city].name}</small></span></div></div>
+   {!part.photoId&&<CityArtworkCredit path={fallback}/>}
    <div aria-live="polite" aria-atomic="true"><small>{part.tag}</small><h2>{part.title}</h2><p>{part.body}</p>
    {last&&isBetaActive()&&<p>Зачёт BOX начнётся 1 января 2027 года. Тренировки во время беты не учитываются.</p>}</div>
    {'action' in part?<button type="button" className="sb-tour-link" onClick={()=>go(part.action)}>{part.label}<ArrowRight size={16}/></button>:

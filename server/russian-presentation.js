@@ -20,7 +20,7 @@ export function presentationEdit(input){
  if(reset)return {slot,revision,title:null,body:null,tag:null,photoId:null};
  const banner=slot.startsWith('banner.'),tour=slot.startsWith('tour.');
  const title=clean(input.title,banner?56:72),body=clean(input.body,banner?100:480);
- if(banner&&(title.split('\n').length>(slot==='banner.home'?3:2)||title.split('\n').some(x=>!x.trim()||x.length>16)))throw fail('ADMIN_INVALID_INPUT');
+ if(banner&&(title.split('\n').length>(slot.startsWith('banner.home')?3:2)||title.split('\n').some(x=>!x.trim()||x.length>16)))throw fail('ADMIN_INVALID_INPUT');
  const tag=tour?clean(input.tag,32):null,photoId=input.photoId??null;
  if(photoId!==null&&(!(banner||tour)||typeof photoId!=='string'||!/^[a-f0-9]{64}$/.test(photoId)))throw fail('ADMIN_INVALID_INPUT');
  return {slot,revision,title,body,tag,photoId};

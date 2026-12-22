@@ -19,7 +19,7 @@ export function RussianAdminAppLimits({source,onExpired,onGuardChange}:{source:R
   catch(e){if(!c.signal.aborted){if(!source.getSession())onExpired();else setError(e instanceof Error?e.message:'Не удалось опубликовать лимиты.');}}
   finally{lock.current=false;if(!c.signal.aborted)setBusy(false);}
  }
- return <section className="sb-elite-card p-4 space-y-3" aria-label="Лимиты активности"><h2 className="text-xl font-black">Лимиты активности</h2><p>Количество новых действий за последние 24 часа на один аккаунт. Лимиты одинаковы для бесплатного и Premium-доступа. Уже созданные записи не удаляются. Защита от спама, проверка профиля, жалобы, безопасность и лимиты симпатий здесь не отключаются.</p>
+ return <section className="sb-elite-card p-4 space-y-3" aria-label="Настройки суточных лимитов"><h2 className="text-xl font-black">Лимиты активности</h2><p>Количество новых действий за последние 24 часа на один аккаунт. Лимиты одинаковы для бесплатного и Premium-доступа. Уже созданные записи не удаляются. Защита от спама, проверка профиля, жалобы, безопасность и лимиты симпатий здесь не отключаются.</p>
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {!draft?<button className="sb-profile-outline" onClick={()=>setRefresh(x=>x+1)}>Загрузить лимиты</button>:<>
  <p className="text-sm">Версия: {saved?.revision??0}. {dirty?'Есть неопубликованные изменения.':''}</p>

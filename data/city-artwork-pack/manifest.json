@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "parts": [
+    "part-00.json",
+    "part-01.json",
+    "part-02.json",
+    "part-03.json",
+    "part-04.json",
+    "part-05.json",
+    "part-06.json",
+    "part-07.json",
+    "part-08.json",
+    "part-09.json",
+    "part-10.json",
+    "part-11.json",
+    "part-12.json",
+    "part-13.json",
+    "part-14.json",
+    "part-15.json",
+    "part-16.json"
+  ],
+  "files": [
+    {
+      "path": "public/elite/cities/khb-activity.webp",
+      "sha256": "0425bad29761e745b4621d4ffbe6587644c1ec3c5a4c14da2aff7c0f75fde9d6",
+      "bytes": 106566
+    },
+    {
+      "path": "public/elite/cities/khb-box.webp",
+      "sha256": "ee0fe80be2efc90596c940729ce41b1f478666b5d1c3bd01697d6dba825ec812",
+      "bytes": 99088
+    },
+    {
+      "path": "public/elite/cities/khb-city.webp",
+      "sha256": "1403fe41bb588910765a6ce7c6b45b9b40e72b447a38d4f9fbf5c95309b5f9d3",
+      "bytes": 117134
+    },
+    {
+      "path": "public/elite/cities/khb-people.webp",
+      "sha256": "37181003575e4b72ba6944e038f861de802b7e594afce66966abd72860e3489d",
+      "bytes": 87540
+    },
+    {
+      "path": "public/elite/cities/khb-run.webp",
+      "sha256": "98a8ef5ebafa1c0c4b02ef57c443c98d3a7c4dba058815ca0d971dc4acd5349d",
+      "bytes": 81974
+    },
+    {
+      "path": "public/elite/cities/khb-training.webp",
+      "sha256": "e58de1a2a3058982fd08d24d962e0381a2d24f2db98312f8b5fc41f2e7529859",
+      "bytes": 95828
+    },
+    {
+      "path": "public/elite/cities/spb-activity.webp",
+      "sha256": "a5ab9eb844ab6b744a67d9a2c86149532fef732dd099f01198e8864c27d08702",
+      "bytes": 81890
+    },
+    {
+      "path": "public/elite/cities/spb-box.webp",
+      "sha256": "c209851f43fa633cf26a638c418db6a8e385b170209e87b53a825391d602f8c3",
+      "bytes": 61138
+    },
+    {
+      "path": "public/elite/cities/spb-city.webp",
+      "sha256": "6c3faff3284a295e3736dd4d9100027d9466998585c6d8fc93831085c4e9d92a",
+      "bytes": 88656
+    },
+    {
+      "path": "public/elite/cities/spb-people.webp",
+      "sha256": "a6ccf9892e47cad88e5b1397d92b01021fe2e36df2d45653f48c984904772301",
+      "bytes": 102266
+    },
+    {
+      "path": "public/elite/cities/spb-run.webp",
+      "sha256": "c042e951974d4408fbe8710f156b8b3a6c3e9916e29ce82fae9749716a5fce08",
+      "bytes": 116750
+    },
+    {
+      "path": "public/elite/cities/spb-training.webp",
+      "sha256": "847d45cc31347eb6d9e6a82bd487085ac96fdee10008c6aba47e2e2c59433858",
+      "bytes": 142716
+    },
+    {
+      "path": "public/leisure/verified/khb-cliff-1.webp",
+      "sha256": "3432172bdf77552ba614b717ecb34d3f056b02d641b98ebe16085cd883862fae",
+      "bytes": 119076
+    },
+    {
+      "path": "public/leisure/verified/khb-cliff-2.webp",
+      "sha256": "baf28431fd6eb5aaf29cdeab5edd198e9c4c398cc0a21ee7b752e787a46fb674",
+      "bytes": 69500
+    },
+    {
+      "path": "public/leisure/verified/khb-cliff-3.webp",
+      "sha256": "da7405edb695cc9faf9935823b3f7f48df6cf7733f766b01b76e582ec1efa5c8",
+      "bytes": 114388
+    },
+    {
+      "path": "public/leisure/verified/khb-dinamo-1.webp",
+      "sha256": "438f8d69f497becf9d03bc50352b0ef5b611363fc43ff36338bf959bf9ca8d00",
+      "bytes": 62018
+    },
+    {
+      "path": "public/leisure/verified/khb-dinamo-2.webp",
+      "sha256": "deff33fb8c61e7afca57ed86cf286fac316d4b98c12fc8a5dc8bd8a70b6326b0",
+      "bytes": 109072
+    },
+    {
+      "path": "public/leisure/verified/khb-ponds-1.webp",
+      "sha256": "386470953d42e495bc7e4e19fc7164278d55949931d30c29b21807d55e4c8574",
+      "bytes": 87452
+    },
+    {
+      "path": "public/leisure/verified/khb-ponds-2.webp",
+      "sha256": "404f78d660d63319c2eaedf57f8f72341c91a0ccb872ee08c181996c0efb8b33",
+      "bytes": 89876
+    },
+    {
+      "path": "public/leisure/verified/khb-ponds-3.webp",
+      "sha256": "ca4b2b4362bb80e3ea51b1ddade818fa5da2ab130927a72daeb19befd85bb708",
+      "bytes": 119480
+    },
+    {
+      "path": "public/leisure/verified/khb-severny-1.webp",
+      "sha256": "999d16f12762ecd0cdc3323a5ebd3ac5c89b21d502c12ae679ebe474f1fcf511",
+      "bytes": 94794
+    },
+    {
+      "path": "public/leisure/verified/khb-severny-2.webp",
+      "sha256": "38ef53f2f4e7f21cf75970b2963715e2cff1b81ec0c12fb218ddbfad5276ce1e",
+      "bytes": 190550
+    },
+    {
+      "path": "public/leisure/verified/khb-severny-3.webp",
+      "sha256": "fdc4f7a1067989d27f2637cbed765333395b99bbd9c7c58fe82dba6dbcbe142a",
+      "bytes": 186170
+    },
+    {
+      "path": "public/leisure/verified/spb-alexandria-1.webp",
+      "sha256": "77f8af4848563449c88dcf3c9afe88600506c546c37a80000dd04842d19268e7",
+      "bytes": 182918
+    },
+    {
+      "path": "public/leisure/verified/spb-alexandria-2.webp",
+      "sha256": "cbe3e120cca3d9e92cd26b045e62efeee5734c0ab4b9a4ee81f18c173d5d4a92",
+      "bytes": 191514
+    },
+    {
+      "path": "public/leisure/verified/spb-alexandria-3.webp",
+      "sha256": "51b1c54cdf3baaa64b7bd30525f72dc654cdb34cec2c7a1e96b9d9ca4d5e577c",
+      "bytes": 69524
+    },
+    {
+      "path": "public/leisure/verified/spb-elagin-1.webp",
+      "sha256": "22dea42d14ae83508fd60419ff1f80a4e593bc752fc4a9b69cf663678d076835",
+      "bytes": 138800
+    },
+    {
+      "path": "public/leisure/verified/spb-elagin-2.webp",
+      "sha256": "0b07e777b012a3cfd948bccd7ca5d6d41be0362e41577b640e354aaede36e01d",
+      "bytes": 145846
+    },
+    {
+      "path": "public/leisure/verified/spb-elagin-3.webp",
+      "sha256": "dacd24c8eb96362a9ef96070f341ef5e9570273b6767df41142fdc25c3823c75",
+      "bytes": 64176
+    },
+    {
+      "path": "public/leisure/verified/spb-komarovo-1.webp",
+      "sha256": "515e0bb4dfa716b96b5c18049f26781872720600913b330a0c7da71ab105b667",
+      "bytes": 96878
+    },
+    {
+      "path": "public/leisure/verified/spb-komarovo-2.webp",
+      "sha256": "756565f9ca59de65a2b98f5768764b05185ba8787a17cf0faa5b5061508472fd",
+      "bytes": 101116
+    },
+    {
+      "path": "public/leisure/verified/spb-komarovo-3.webp",
+      "sha256": "5dfd50f3be440326bdf777a91ce8bea2548a712e2b1b1f8686c85c500f48933f",
+      "bytes": 191730
+    },
+    {
+      "path": "public/leisure/verified/spb-park300-1.webp",
+      "sha256": "474d53ac66943e04108dc3e5aa9a617e36fe28781f4ab7a0bd80579b961979df",
+      "bytes": 97822
+    },
+    {
+      "path": "public/leisure/verified/spb-park300-2.webp",
+      "sha256": "30a1ced97d67a3c48a9bcb04f683a4aee0e8605e08f85fb40461c2eea2d73863",
+      "bytes": 106798
+    },
+    {
+      "path": "public/leisure/verified/spb-park300-3.webp",
+      "sha256": "2fd330c185dcfdbdba5fd2f9b01a21e2c628048d1e70976768c3d0649c53fafc",
+      "bytes": 128486
+    },
+    {
+      "path": "public/leisure/verified/spb-swamp-1.webp",
+      "sha256": "d2d0fcb4d30f76736326ed9cce0a33cbae64dcdc61daa2f23899d976bcc0cf98",
+      "bytes": 68600
+    },
+    {
+      "path": "public/leisure/verified/spb-swamp-2.webp",
+      "sha256": "873fcfa094bd2840b28fcbd88e96e9cdc31e4e05d9746ac2691e09aad90e7a9b",
+      "bytes": 137022
+    },
+    {
+      "path": "public/leisure/verified/spb-swamp-3.webp",
+      "sha256": "985fbbf13452b07f9d77592a140d2a2b2b90c471b0808af2d059a5e519aa2207",
+      "bytes": 168150
+    }
+  ]
+}

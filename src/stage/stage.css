@@ -884,3 +884,10 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
  .stage-map-pin:hover>span,.stage-map-pin:focus-visible>span{scale:1.10;box-shadow:0 3px 12px #000a,0 0 0 6px color-mix(in srgb,var(--pin) 30%,transparent);}
  @keyframes sb78-map-pin-enter{from{transform:translateY(-7px) scale(.82);opacity:0;}to{transform:translateY(0) scale(1);opacity:1;}}
 }
+.sb-tour-city-art{position:relative;isolation:isolate;width:100%;aspect-ratio:2.85;overflow:hidden;border-radius:14px;background:#121b25}
+.sb-tour-city-art>img{width:100%;height:100%;object-fit:cover}
+.sb-tour-city-scrim{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,11,16,.91) 0%,rgba(6,11,16,.45) 37%,transparent 79%),linear-gradient(0deg,rgba(3,8,12,.25),transparent 50%);pointer-events:none}
+.sb-tour-city-tag{position:absolute;left:12px;bottom:13px;display:flex;align-items:center;gap:7px;color:#c3fc38;font-size:12px;font-weight:900;letter-spacing:.07em;text-shadow:0 2px 6px #000}
+.sb-tour-city-tag span{display:flex;flex-direction:column;gap:1px}.sb-tour-city-tag small{font-size:10px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
+.sb-photo-credit{display:block;color:#9ca3af;font-size:10px;overflow-wrap:anywhere;line-height:1.35;padding:0 3px}
+.sb-photo-credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}

@@ -1,3 +1,4 @@
+import {cityPresentationSlot} from '../services/cityPresentation';
 import {defaultAppLimits,parseAppLimits} from '../../shared/app-limits.js';
 import {defaultSportsCatalog,parseSportsCatalog,activeSports} from '../../shared/app-sports-catalog.js';
 import {useMemo} from 'react';
@@ -51,3 +52,5 @@ export function useAppHome(city:CityId){const home=useContext(AppHome);return {l
 export function useSportsCatalog(){const catalog=useContext(SportsCatalog);return useMemo(()=>activeSports(catalog),[catalog]);}
 
 export function useAppLimits(){return useContext(Limits).limits;}
+
+export function useCityPresentation(slot:string,city:CityId){const items=useContext(Content);return items[cityPresentationSlot(slot,city)]??items[slot]??defaultItem(slot);}

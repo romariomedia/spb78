@@ -262,6 +262,8 @@ try{
    await tourDialog.getByText('Твой пульт на старте').waitFor();
    if(width===320){contentLive=true;await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await tourDialog.getByText('Новый пульт на старте').waitFor();}
    await tourDialog.locator('img').evaluate(img=>img.decode());
+   assert.ok((await tourDialog.locator('img').getAttribute('src')).includes('/elite/cities/khb-activity.webp'));
+   await tourDialog.getByText('Хабаровск',{exact:true}).waitFor();
    await check('welcome-dock');
    if(width===320||width===1440){
     for(let i=1;i<=5;i++){

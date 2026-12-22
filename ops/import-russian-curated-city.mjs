@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // New editorial collection only. Never imports legacy seeds, users, events or private media.
+import {materializeCityArtwork} from './materialize-city-artwork.mjs';
 import {readFileSync,statSync,realpathSync} from 'node:fs';
 import {resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -10,8 +11,12 @@ import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
 if(process.env.SB_RUSSIAN_CATALOG_IMPORT_STAGE!=='yes')throw Error('Explicit isolated catalog import required');
 const args=process.argv.slice(2),apply=args.length===1&&args[0]==='--apply';
 if(args.length&&!apply)throw Error('Supported option: --apply');
+await materializeCityArtwork();
 const root=realpathSync(fileURLToPath(new URL('../public/',import.meta.url)));
 const collection=JSON.parse(readFileSync(new URL('../data/sb78-curated-city-2026-12.json',import.meta.url),'utf8'));
+const leisure=JSON.parse(readFileSync(new URL('../data/sb78-curated-leisure-2026-12-22.json',import.meta.url),'utf8'));
+const credits=Object.values(JSON.parse(readFileSync(new URL('../shared/city-artwork-credits.json',import.meta.url),'utf8')));
+collection.directory.push(...leisure.directory);
 const keys=new Set();
 for(const e of [...collection.venues,...collection.directory]){
  const id=e.id??e.card.id;
@@ -21,7 +26,7 @@ for(const e of [...collection.venues,...collection.directory]){
  else if(['destination','rink'].includes(e.kind))normalizeCityDirectoryCard(e.kind,e.card);
  else throw Error('Unsupported collection record');
  for(const photo of e.card.photos??[e.card.photo]){
-  if(!/^\/(venues|leisure)\/editorial-[a-z0-9-]+\.webp$/.test(photo))throw Error('Unreviewed cover: '+id);
+  if(!/^\/(venues|leisure)\/editorial-[a-z0-9-]+\.webp$/.test(photo)&&!(/^\/leisure\/verified\/[a-z0-9-]+\.webp$/.test(photo)&&credits.some(c=>c.path===photo&&c.source&&c.licenseUrl)))throw Error('Unreviewed cover: '+id);
   const path=realpathSync(resolve(root,'.'+photo)),info=statSync(path);
   if(!path.startsWith(root+sep)||!info.isFile()||info.size>200000)throw Error('Invalid cover: '+id);
  }

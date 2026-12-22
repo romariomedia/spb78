@@ -14,7 +14,7 @@ const dateText = (t: HomeTraining) => t.dateKey ? formatDayLabel(t.dateKey,train
 export type HomeActions<T extends HomeTraining> = {
   onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onTrainings:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(t:T)=>void;
 };
-export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',showUpcoming=true,showEventShortcut=true,layout=homeBlocks,...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;showUpcoming?:boolean;showEventShortcut?:boolean;layout?:readonly HomeBlock[];trainingState?:'loading'|'error'|'ready'}){
+export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',showUpcoming=true,showEventShortcut=true,layout=homeBlocks,credit,...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;showUpcoming?:boolean;showEventShortcut?:boolean;layout?:readonly HomeBlock[];credit?:React.ReactNode;trainingState?:'loading'|'error'|'ready'}){
   const {onRun,onRoutes,onCreate,onTrainings,onPlaces,onEvents,onProfile,onTraining}=actions;
   const shortcuts = [
     {label:'Тренировки', icon:Dumbbell, action:onTrainings},
@@ -52,6 +52,6 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
         </div><span className="sb-elite-training-arrow"><ChevronRight size={19}/></span>
       </button>)}</div> : <div className="sb-elite-card sb-elite-empty"><CalendarPlus size={28}/><div><strong>Пока нет ближайших тренировок</strong><p>Откройте каталог или организуйте свою.</p></div><button type="button" onClick={onTrainings}>Каталог <ChevronRight size={16}/></button></div>}
     </section>:null};
-  return <div className="sb-elite-overview">{hero}{layout.map(key=><Fragment key={key}>{blocks[key]}</Fragment>)}</div>;
+  return <div className="sb-elite-overview">{hero}{credit}{layout.map(key=><Fragment key={key}>{blocks[key]}</Fragment>)}</div>;
 }
 
