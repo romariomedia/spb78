@@ -4,7 +4,6 @@ import {confirmedMedalProgress,grantMedalReward} from './russian-medal-progress.
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
-import {hasPremiumAccess} from '../shared/access-policy.js';
 import {assertMeetingAllowed} from './russian-meeting-reliability.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const str=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
@@ -71,12 +70,16 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
   if(typeof request!=='string'||!/^[a-zA-Z0-9_-]{8,100}$/.test(request))throw fail('TRAINING_INVALID_REQUEST');
   const id='tr_'+createHash('sha256').update(uid+':'+request).digest('hex').slice(0,40),fingerprint=createHash('sha256').update(JSON.stringify(d)).digest('hex');
   return tx(pool,async db=>{
-   const u=await user(db,uid);
+   // Serialize creation per organizer so free access does not permit spam races.
+   await user(db,uid,true);
    await db.query('SELECT pg_advisory_xact_lock(hashtext($1))',[id]);
    const old=(await db.query('SELECT * FROM sb78.trainings WHERE id=$1',[id])).rows[0];
    if(old){if(old.source_payload.requestFingerprint!==fingerprint)throw fail('TRAINING_REQUEST_CONFLICT',409);return {training:view(old,await members(db,id))};}
    await assertMeetingAllowed(db,uid,now());
-   if(!hasPremiumAccess({premiumUntil:u.premium_until},now()))throw fail('TRAINING_PREMIUM_REQUIRED',403);
+   // Creation and joining are free; enforce the same anti-spam ceiling for
+   // every account, without consulting a subscription or granting any reward.
+   const {rows:[quota]}=await db.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>=now()-interval '24 hours'",[uid]);
+   if(quota.n>=20)throw fail('TRAINING_CREATE_LIMIT',429);
    const start=trainingStart(d);if(start<=now())throw fail('TRAINING_INVALID_DATE');
    const row=(await db.query("INSERT INTO sb78.trainings(id,owner_user_id,title,sport,description,starts_at,venue_id,latitude,longitude,gender_filter,source_payload) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::jsonb) RETURNING *",[id,uid,d.title,d.sport,d.description,new Date(start),d.venueId||null,d.lat,d.lng,d.participantGender,JSON.stringify({...d,requestFingerprint:fingerprint})])).rows[0];
    await db.query("INSERT INTO sb78.training_members(training_id,user_id,role) VALUES($1,$2,'organizer')",[id,uid]);

@@ -298,6 +298,19 @@ try{
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.push_outbox WHERE training_id=$1 AND kind='training_cancelled'",[cancelled.id])).rows[0].n,1);
  for(let i=0;i<200;i++){if(!await changeWorker.runOnce())break;}
  assert.equal(changesSent.filter(e=>e.trainingId===cancelled.id&&e.kind==='training_cancelled'&&e.recipientUserId===member).length,1);
+ // The launch date has passed and neither user has Premium: ordinary
+ // training creation, membership and group chat remain free of charge.
+ clock=Date.parse('2027-01-03T08:00:00Z');
+ await pool.query("UPDATE sb78.users SET premium_until=NULL,subscription_plan='free' WHERE id=ANY($1::varchar[])",[[owner,member]]);
+ const freeRequest={training:{...training,dateKey:'2027-01-03'},requestId:randomUUID()};
+ const free=(await service.create(owner,freeRequest)).training;ids.push(free.id);
+ const freeJoin=await service.membership(member,{trainingId:free.id,joined:true});assert.equal(freeJoin.joined,true);assert.ok(freeJoin.participantIds.includes(member));
+ assert.ok((await service.sendMessage(member,{trainingId:free.id,requestId:randomUUID(),text:'Free group chat fixture'})).message.id);
+ const {rows:[created]}=await pool.query("SELECT count(*)::int AS n FROM sb78.trainings WHERE owner_user_id=$1 AND organizer_type='user' AND created_at>=now()-interval '24 hours'",[owner]);
+ for(let i=created.n;i<20;i++){const id='quota_'+randomUUID();ids.push(id);await pool.query("INSERT INTO sb78.trainings(id,owner_user_id,title,organizer_type) VALUES($1,$2,'Synthetic quota fixture','user')",[id,owner]);}
+ assert.equal((await service.create(owner,freeRequest)).training.id,free.id,'Idempotent retries remain possible at quota');
+ await deny(service.create(owner,{...freeRequest,requestId:randomUUID()}),'TRAINING_CREATE_LIMIT');
+ console.log('Free post-beta training creation, membership, chat, retry and anti-spam quota verified');
  console.log('Training lifecycle, concurrent capacity and credit, geolocation, ratings, chat isolation and archives verified');
 }finally{
  for(const id of ids){await pool.query('DELETE FROM sb78.chats WHERE training_id=$1',[id]);await pool.query('DELETE FROM sb78.trainings WHERE id=$1',[id]);}

@@ -6,3 +6,6 @@
 - User-facing profile state reports whether publication requirements are fulfilled, and invalidating/removing an attachment closes access at the next backend check. No database migration or changes to payment toggles are required for these code changes.
 
 Do not deploy until the candidate checks pass, the current server services are inventoried and existing configuration/backups are verified; preserve all production credentials, routes, admin mTLS and the separately hosted Robokassa test service.
+
+## Product access decision
+Training creation, enrollment and member group chat are available to active accounts without a Premium subscription, including after the beta cutoff. The same 20 creations per rolling 24 hours anti-spam ceiling applies to all organizers; idempotent retries remain valid. Safety, capacity, check-in/credit and disciplinary restrictions are unchanged. Premium advertises BOX, the removal of its free mutual-match quota and the other currently implemented privileges; no automatic change to unrelated personal messaging or publication entitlements. Business partner monetization is the initial commercial priority; live checkout and business toggles remain off pending validation.

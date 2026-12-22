@@ -401,6 +401,8 @@ try{
    const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();await referral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await referral.getByText(/Для нового приглашения.*минимум 3 разных фотографий/).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByRole('button',{name:'Поделиться приглашением'}).count(),0);await referral.getByRole('button',{name:'Показать QR-код'}).click();await referral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('referral-qr');await referral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('referral-progress');
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
+   await page.getByText('Больше взаимных симпатий',{exact:true}).waitFor();
+   await page.getByText('Создание тренировок, участие, групповые чаты, поиск людей и карта города доступны бесплатно.',{exact:true}).waitFor();
    assert.equal(await page.locator('.stage-reward-grid article').count(),5);
    const rewardArtUrls=new Map();
    for(const kind of ['tickets','premium','gear','discount','certificate']){
@@ -991,7 +993,15 @@ try{
    await mapView.click();
    await trainingMap.getByText('На карте: 5 из 5',{exact:true}).waitFor();
    assert.equal(await trainingMap.locator('.stage-map-pin').count(),1,'One marker for the shared meeting point');
-   assert.equal(await trainingMap.locator('.stage-map-pin>span').evaluate(el=>getComputedStyle(el).animationName),width===412?'none':'sb78-map-pin-enter');
+   // The reward-animation checks earlier deliberately restore no-preference.
+   // Set both preferences here so the map check tests the real user setting.
+   await page.emulateMedia({reducedMotion:'no-preference'});
+   assert.equal(await trainingMap.locator('.stage-map-pin>span').evaluate(el=>getComputedStyle(el).animationName),'sb78-map-pin-enter');
+   if(width===412){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await trainingMap.locator('.stage-map-pin>span').evaluate(el=>getComputedStyle(el).animationName),'none');
+    await page.emulateMedia({reducedMotion:'no-preference'});
+   }
    await trainingMap.locator('.stage-map-pin').click();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).waitFor();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Контрольная тренировка',exact:true}).waitFor();
