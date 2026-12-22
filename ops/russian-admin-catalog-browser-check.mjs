@@ -97,7 +97,7 @@ try{
    }else if(endpoint==='/places/mutate'){
     const b=req.postDataJSON();
     if(b.subjectType==='massage'){
-      assert.equal(b.operation,'save_details');assert.equal(b.revision,recoveryRecord?.revision??0);assert.equal(b.card.name,'Контрольный wellness');assert.ok(b.card.recoveryKinds.includes('pool'));assert.ok(b.card.recoveryKinds.includes('cold'));assert.equal(b.card.research.rating,4.8);assert.equal(b.card.research.reviewCount,123);assert.equal(b.card.research.reviewCountKind,'ratings');assert.equal(b.card.isPublished,false);
+      assert.equal(b.operation,'save');assert.equal(b.revision,recoveryRecord?.revision??0);assert.equal(b.card.name,'Контрольный wellness');assert.ok(b.card.recoveryKinds.includes('pool'));assert.ok(b.card.recoveryKinds.includes('cold'));assert.equal(b.card.research.rating,4.8);assert.equal(b.card.research.reviewCount,123);assert.equal(b.card.research.reviewCountKind,'ratings');assert.equal(b.card.isPublished,false);
       recoveryRecord={subject_type:b.subjectType,subject_id:b.subjectId,city:b.city,card:b.card,published:false,archived:false,revision:b.revision+1};data=recoveryRecord;
     }else{
     assert.equal(b.city,'khb');assert.equal(b.subjectType,'rink');assert.equal(b.revision,record?.revision??0);
