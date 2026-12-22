@@ -15,6 +15,7 @@ await materializeCityArtwork();
 const root=realpathSync(fileURLToPath(new URL('../public/',import.meta.url)));
 const collection=JSON.parse(readFileSync(new URL('../data/sb78-curated-city-2026-12.json',import.meta.url),'utf8'));
 const leisure=JSON.parse(readFileSync(new URL('../data/sb78-curated-leisure-2026-12-22.json',import.meta.url),'utf8'));
+const drafts=JSON.parse(readFileSync(new URL('../data/sb78-curated-leisure-drafts-2026-12-22.json',import.meta.url),'utf8'));
 const credits=Object.values(JSON.parse(readFileSync(new URL('../shared/city-artwork-credits.json',import.meta.url),'utf8')));
 collection.directory.push(...leisure.directory);
 const keys=new Set();
@@ -31,6 +32,13 @@ for(const e of [...collection.venues,...collection.directory]){
   if(!path.startsWith(root+sep)||!info.isFile()||info.size>200000)throw Error('Invalid cover: '+id);
  }
 }
+for(const e of drafts.directory){
+ const c=e.card;
+ if(keys.has(c.id)||e.city!=='khb'||!c.id.startsWith('sb78-khb-')||c.isPublished!==false||c.status!=='draft'||c.photo!==''||c.photos.length!==0||!['destination','rink'].includes(e.kind))throw Error('Unexpected leisure draft');
+ normalizeCityDirectoryCard(e.kind,c,{city:e.city});
+ keys.add(c.id);
+}
+collection.directory.push(...drafts.directory);
 const pool=createRussianPostgresPool();
 try{
  const places=await seedRussianPlaces(pool,collection.venues);

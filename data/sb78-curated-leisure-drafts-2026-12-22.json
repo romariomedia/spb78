@@ -1,0 +1,91 @@
+{
+  "checkedAt": "2026-12-22",
+  "directory": [
+    {
+      "kind": "rink",
+      "city": "khb",
+      "card": {
+        "region": "khb",
+        "pace": "Любой",
+        "photo": "",
+        "photos": [],
+        "photoCredit": "",
+        "checkedAt": "2026-12-22",
+        "priceCheckedAt": "2026-12-22",
+        "priceSource": "https://dsshk.ru/bez-rubriki/narodnyj-katok-otkryl-sezon-na-stadione-imeni-lenina-proshel-bolshoj-sportivnyj-prazdnik/",
+        "isPublished": false,
+        "status": "draft",
+        "seasonStatus": "open",
+        "id": "sb78-khb-narodny-rink",
+        "name": "Народный каток",
+        "address": "Хабаровск, Амурский бульвар, 1А",
+        "format": "Коньки на открытом воздухе",
+        "description": "Зимний Амур, огни набережной и просторный лёд. Катайтесь с друзьями, учитесь держаться на коньках или просто ловите настроение морозного вечера. Есть отдельные детская и хоккейная зоны.",
+        "plan": "Соберите компанию, оденьтесь тепло и проверьте состояние льда перед выходом.",
+        "access": "Сезон открыт 16.12.2026. Прокат отдельно, текущая цена не подтверждена. До 12:00 выход на лёд запрещён из-за подготовки покрытия. Фотографии пока необходимо добавить.",
+        "source": "https://dsshk.ru/object/semejnyj-katok/",
+        "website": "https://dsshk.ru/object/semejnyj-katok/",
+        "hours": "С 12:00, будни до 23:00, выходные до 01:00; уточняйте",
+        "priceText": "Вход бесплатный, прокат отдельно",
+        "category": "rink"
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "region": "khb",
+        "pace": "Любой",
+        "photo": "",
+        "photos": [],
+        "photoCredit": "",
+        "checkedAt": "2026-12-22",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "isPublished": false,
+        "status": "draft",
+        "seasonStatus": "unknown",
+        "id": "sb78-khb-nagorny-ski",
+        "name": "Лыжный комплекс «Нагорный»",
+        "address": "Хабаровский район, село Воронежское-1",
+        "format": "Лыжные прогулки",
+        "description": "Лесные лыжни рядом с городом, где можно освоить классику или конёк, выбрать спокойный маршрут и размяться вдали от шума дорог. В комплексе предусмотрены раздевалки и прокат.",
+        "plan": "Уточните состояние трасс, прокат и погоду у комплекса перед поездкой.",
+        "access": "Данные о тарифах сезона 2026/27 и лицензированные фотографии пока не подтверждены.",
+        "source": "https://nagornyski.ru/",
+        "phone": "+7 (4212) 47-55-55",
+        "priceText": "Уточнить актуальный тариф сезона",
+        "category": "destination"
+      }
+    },
+    {
+      "kind": "destination",
+      "city": "khb",
+      "card": {
+        "region": "khb",
+        "pace": "Любой",
+        "photo": "",
+        "photos": [],
+        "photoCredit": "",
+        "checkedAt": "2026-12-22",
+        "priceCheckedAt": "",
+        "priceSource": "",
+        "isPublished": false,
+        "status": "draft",
+        "seasonStatus": "unknown",
+        "id": "sb78-khb-snegovik",
+        "name": "ГЛК «Снеговик»",
+        "address": "Хабаровский район, село Воронежское-1",
+        "format": "Горные лыжи / сноуборд",
+        "description": "Снежные склоны Воронежского — место для первых поворотов и уверенных спусков. Возьмите урок у инструктора, выберите лыжи или сноуборд и проведите день на свежем воздухе.",
+        "plan": "Проверьте открытие склонов и запланируйте экипировку, шлем и занятие с инструктором при необходимости.",
+        "access": "Шлем обязателен по правилам оператора. Прайс 2025/26 устарел — тариф сезона 2026/27 и права на фотографии необходимо проверить.",
+        "source": "https://www.ecopark-27.ru/news/glk-snegovik-telefon-dlya-informatsii-o-rabote-snegovika/",
+        "website": "https://ecopark-27.ru/snegovik/",
+        "phone": "+7 924 924-87-02",
+        "priceText": "Уточнить актуальный тариф сезона",
+        "category": "destination"
+      }
+    }
+  ]
+}
