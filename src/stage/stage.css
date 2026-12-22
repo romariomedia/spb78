@@ -921,3 +921,5 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 @media (max-width:350px){.stage-map-canvas{height:310px}.stage-map-mode{max-width:calc(100% - 72px)}}
 /* Tiled maps are not gallery images; square tiles must meet edge to edge. */
 .stage-map-canvas img.leaflet-tile{border-radius:0;max-width:none!important;max-height:none!important;object-fit:fill}
+/* Leaflet adds a higher-specificity touch rule after lazy loading its styles. */
+.stage-map-canvas .leaflet-container .leaflet-control-zoom a{width:44px!important;height:44px!important;min-width:44px;min-height:44px;line-height:44px!important;box-sizing:border-box}
