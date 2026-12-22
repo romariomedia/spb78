@@ -12,13 +12,13 @@ const dateText = (t: HomeTraining) => t.dateKey ? formatDayLabel(t.dateKey,train
 export type HomeActions<T extends HomeTraining> = {
   onRun:()=>void;onRoutes:()=>void;onCreate:()=>void;onTrainings:()=>void;onPlaces:()=>void;onEvents:()=>void;onProfile:()=>void;onTraining:(t:T)=>void;
 };
-export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;trainingState?:'loading'|'error'|'ready'}){
+export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,joinedIds,completed,runKm,trainingState='ready',placesLabel='Площадки',showUpcoming=true,showEventShortcut=true,...actions}:HomeActions<T>&{banner?:{custom?:boolean;title:string;body:string;image:string};avatar?:string;upcoming:T[];joinedIds:ReadonlySet<string>;completed:number|null;runKm:number|null;placesLabel?:string;showUpcoming?:boolean;showEventShortcut?:boolean;trainingState?:'loading'|'error'|'ready'}){
   const {onRun,onRoutes,onCreate,onTrainings,onPlaces,onEvents,onProfile,onTraining}=actions;
   const shortcuts = [
     {label:'Тренировки', icon:Dumbbell, action:onTrainings},
     {label:'Маршруты', icon:Route, action:onRoutes},
     {label:placesLabel, icon:MapPin, action:onPlaces},
-    {label:'События', icon:Ticket, action:onEvents},
+    ...(showEventShortcut?[{label:'События', icon:Ticket, action:onEvents}]:[]),
   ];
   return <div className="sb-elite-overview">
     <section className="sb-elite-hero" data-custom-copy={banner?.custom||undefined} aria-label={banner?.title||'SportBuddy78 — твой город, твой спорт, твои люди'}>
@@ -42,7 +42,7 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
     <div className="sb-elite-shortcuts" aria-label="Быстрые разделы">
       {shortcuts.map(({label,icon:Icon,action})=><button key={label} type="button" className="sb-elite-card sb-elite-shortcut" onClick={action}><Icon aria-hidden/><span>{label}</span></button>)}
     </div>
-    <section aria-labelledby="sb-home-upcoming-title" className="sb-elite-upcoming">
+    {showUpcoming&&<section aria-labelledby="sb-home-upcoming-title" className="sb-elite-upcoming">
       <div className="sb-elite-section-head"><h2 id="sb-home-upcoming-title">Ближайшие тренировки</h2><button type="button" onClick={onTrainings}>Все <ChevronRight size={16}/></button></div>
       {trainingState!=='ready'?<div className="sb-elite-card sb-elite-empty" role={trainingState==='error'?'alert':'status'}><CalendarPlus size={28}/><div><strong>{trainingState==='loading'?'Загружаем тренировки…':'Не удалось загрузить тренировки'}</strong><p>Откройте каталог тренировок.</p></div><button type="button" onClick={onTrainings}>Каталог <ChevronRight size={16}/></button></div>:upcoming.length ? <div className="sb-elite-training-grid">{upcoming.map(t=><button key={t.id} type="button" className="sb-elite-card sb-elite-training" onClick={()=>onTraining(t)}>
         <img alt="" loading="lazy" decoding="async" src={t.sport==='Бег'?'/elite/running-card.webp':'/elite/training-card.webp'} className="sb-elite-training-photo" title="Иллюстрация спортивной тренировки" />
@@ -53,7 +53,7 @@ export function EliteHomeView<T extends HomeTraining>({banner,avatar,upcoming,jo
           <p><Users size={13}/> {t.participantIds.length}/{t.participantsMax} {joinedIds.has(t.id) && <span className="sb-elite-joined">Вы записаны</span>}</p>
         </div><span className="sb-elite-training-arrow"><ChevronRight size={19}/></span>
       </button>)}</div> : <div className="sb-elite-card sb-elite-empty"><CalendarPlus size={28}/><div><strong>Пока нет ближайших тренировок</strong><p>Откройте каталог или организуйте свою.</p></div><button type="button" onClick={onTrainings}>Каталог <ChevronRight size={16}/></button></div>}
-    </section>
+    </section>}
   </div>;
 }
 

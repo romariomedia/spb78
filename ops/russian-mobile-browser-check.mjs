@@ -1,3 +1,4 @@
+import {defaultUiControls} from '../shared/app-ui-controls.js';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {readFileSync} from 'node:fs';
@@ -34,7 +35,7 @@ try{
   let curatedEnabled=false,referralEnabled=false;
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
-  let pulses=0;let contentLive=false;let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
+  let pulses=0;let contentLive=false;let uiControls=structuredClone(defaultUiControls);let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
   const oldGift={usage:{confirmed:false,revision:0,updatedAt:null},benefit:{summary:'Билет на согласованное спортивное событие',discountKind:null,discountValue:null},id:'12345678-1234-1234-1234-123456789071',fulfillment:{status:'awaiting',revision:0,actor:null,reason:null,message:null,updatedAt:launch},category:'ticket',title:'Контрольный подарок',description:'Условия синтетического теста',location:'Тестовая площадка',provider:'Тестовый организатор',redemptionInstructions:'Получите у тестового организатора',validUntil:until,code:'CLAIM-FIXTURE',dateEarned:launch};
   const newGift={...oldGift,category:'coupon',benefit:{summary:'Скидка на согласованное занятие для действующих клиентов',discountKind:'percent',discountValue:50},id:'12345678-1234-1234-1234-123456789072',title:'Тестовая награда за 7 тренировок',code:'CLAIM-TEST-7'};
   const otherId='12345678-1234-1234-1234-123456789021',otherPhoto='12345678-1234-1234-1234-123456789022';
@@ -55,7 +56,7 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
-    case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[]};break;
+    case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[],uiControls};break;
     case '/analytics/pulse':{
      const b=body();
      assert.deepEqual(Object.keys(b).sort(),['activeSeconds','seq','sessionId']);
@@ -338,6 +339,15 @@ try{
     const hero=page.locator('.sb-elite-hero[data-custom-copy]');
     await hero.getByText('ВЫБИРАЙ РИТМ').waitFor();
     assert.ok(await hero.evaluate(el=>el.scrollWidth<=el.clientWidth+1&&el.scrollHeight<=el.clientHeight+1),'Edited banner is clipped');
+    const upcoming=page.getByRole('heading',{name:'Ближайшие тренировки',exact:true});await upcoming.waitFor();
+    uiControls={revision:1,cities:{...uiControls.cities,khb:{...uiControls.cities.khb,homeUpcoming:false,rinks:false}}};
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await upcoming.waitFor({state:'hidden'});
+    await nav.getByRole('button',{name:'Город',exact:true}).click();
+    await page.locator('.sb-city-banner[data-category=places]').waitFor();assert.equal(await page.locator('.sb-city-banner[data-category=rinks]').count(),0);
+    uiControls={revision:2,cities:defaultUiControls.cities};
+    await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.locator('.sb-city-banner[data-category=rinks]').waitFor();
+    await nav.getByRole('button',{name:'Главная',exact:true}).click();await upcoming.waitFor();
+
    }
    const homeGuide=page.locator('[data-guide="home"]');
    const homeDismiss=homeGuide.getByRole('button',{name:'Понятно: Спорт. Люди. Город.',exact:true});

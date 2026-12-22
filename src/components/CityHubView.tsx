@@ -21,7 +21,7 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
  const [mapError,setMapError]=useState(false);
  const searchActive=normalizeCityQuery(query).length>=2;
  const available=CITY_CATEGORIES.filter(c=>(!enabledCategories||enabledCategories.includes(c.id))&&isCityCategoryAvailable(c.id,leisureEnabled)&&(city==='spb'||['places','trainers','events'].includes(c.id)||authoritative&&['leisure','rinks','recovery'].includes(c.id)));
- useEffect(()=>{setIndex(null);setFilter('all');},[leisureEnabled,city]);
+ useEffect(()=>{setIndex(null);setFilter('all');},[leisureEnabled,city,enabledCategories]);
  useEffect(()=>{if(!searchActive)setFilter('all');},[searchActive]);
  useEffect(()=>{
    if(view!=='catalog'||!searchActive||index)return;
@@ -36,7 +36,7 @@ export function CityHubView({city='spb',leisureEnabled,onOpen,loadIndex,loadVenu
    return()=>{active=false;};
  },[view,revision,loadVenues,city,renderMap]);
  const categoryMatches=available.filter(c=>matchesCityQuery(`${c.title} ${c.description} ${c.keywords}`,query));
- const results=useMemo(()=>index?citySearchResults(index.entries,query,filter).filter(r=>available.some(c=>c.id===r.category)&&(authoritative||inCity({address:r.subtitle},city))).slice(0,48):[],[index,query,filter,leisureEnabled,city,authoritative]);
+ const results=useMemo(()=>index?citySearchResults(index.entries,query,filter).filter(r=>available.some(c=>c.id===r.category)&&(authoritative||inCity({address:r.subtitle},city))).slice(0,48):[],[index,query,filter,leisureEnabled,city,authoritative,enabledCategories]);
  const mapped=useMemo(()=>venues.filter(v=>{if(!authoritative&&!inCity(v,city))return false;const r=venueCityEntry(v);return matchesCityQuery(`${r.title} ${r.subtitle} ${r.keywords}`,query);}),[venues,query,city,authoritative]);
  function retry(){setIndex(null);setRevision(v=>v+1);}
  return <section className="sb-city-hub" aria-label="Спортивный город">

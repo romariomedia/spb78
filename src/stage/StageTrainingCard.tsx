@@ -60,6 +60,7 @@ export function TrainingFacts({training:t,full=false}:{training:Training;full?:b
  return <span className={'stage-training-facts'+(full?' stage-training-facts-full':'')}>
   <span className="stage-training-fact"><CalendarDays size={19} aria-hidden="true"/><span className="stage-training-fact-copy"><span className="stage-training-fact-main stage-training-time"><span>{dateLabel(t.dateKey)}</span><span className="stage-training-time-hour">{t.time}</span></span>{full&&<span className="stage-training-fact-note">Местное время города</span>}</span></span>
   <span className="stage-training-fact"><MapPin size={19} aria-hidden="true"/><span className="stage-training-fact-copy"><span className="stage-training-fact-main">{place||city}</span>{full&&place&&<span className="stage-training-fact-note">{city}</span>}{secondary&&<span className="stage-training-address">{secondary}</span>}</span></span>
+  {t.isOfficial&&t.officialOrganizer&&<span className="stage-training-fact-note">Организатор: {t.officialOrganizer}</span>}
  </span>;
 }
 

@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -86,6 +86,16 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
  });
  if(systemDiagnostics)app.get('/diagnostics/dashboard',async(req,res)=>res.json(await systemDiagnostics.dashboard(tokenFrom(req))));
  if(storageMonitoring)app.get('/storage/dashboard',async(req,res)=>res.json(await storageMonitoring.dashboard(tokenFrom(req))));
+ if(uiControls){
+  app.get('/app-controls',async(req,res)=>res.json(await uiControls.get(tokenFrom(req))));
+  app.post('/app-controls',async(req,res)=>res.json(await uiControls.save(tokenFrom(req),req.body)));
+ }
+ if(officialTrainings){
+  app.post('/official-trainings/list',async(req,res)=>res.json(await officialTrainings.list(tokenFrom(req),req.body)));
+  app.post('/official-trainings/create',async(req,res)=>res.json(await officialTrainings.create(tokenFrom(req),req.body)));
+  app.post('/official-trainings/update',async(req,res)=>res.json(await officialTrainings.update(tokenFrom(req),req.body)));
+  app.post('/official-trainings/action',async(req,res)=>res.json(await officialTrainings.action(tokenFrom(req),req.body)));
+ }
  if(analytics)app.get('/analytics/dashboard',async(req,res)=>res.json(await analytics.dashboard(tokenFrom(req))));
  if(complaints){
   app.post('/reports/list',async(req,res)=>res.json(await complaints.list(tokenFrom(req),req.body)));

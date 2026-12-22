@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianOfficialTrainingAdmin} from '../../server/russian-admin-official-trainings.js';
+import {createRussianTrainingService} from '../../server/russian-trainings.js';
+import {trainingChangeRecipient} from '../../server/russian-training-push.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
+const pool=createRussianPostgresPool(),member=randomUUID(),other=randomUUID(),ids=[];let clock=Date.parse('2027-01-05T08:00:00Z');
+const now=()=>clock,admin=createRussianOfficialTrainingAdmin({pool,now,requireAdmin:async t=>t==='fixture'?{authorized:true,email:'official@example.test'}:null}),users=createRussianTrainingService({pool,now,requireCheckinChallenge:false});
+const spb={city:'spb',title:'Synthetic official session',sport:'Бег',description:'Synthetic controlled event',organizer:'SB78 fixture',dateKey:'2027-01-05',time:'12:00',address:'Санкт-Петербург, тестовое место',venueId:'',venueName:'',venueRentalConfirmed:false,lat:59.9386,lng:30.3141,capacity:2,participantGender:'any',level:'amateur'};
+const ok={confirmed:true,reason:'Synthetic verified training operation'};
+const act=(r,operation)=>admin.action('fixture',{id:r.id,revision:r.revision,operation,...ok});
+const deny=(promise,code)=>assert.rejects(promise,{code});
+try{
+ for(const uid of [member,other])await pool.query("INSERT INTO sb78.users(id,display_name,status,subscription_plan,raw_profile) VALUES($1,'Synthetic official member','active','free',$2::jsonb)",[uid,JSON.stringify({cityId:'spb'})]);
+ await deny(admin.list('ordinary',{}),'ADMIN_ACCESS_DENIED');
+ const request={requestId:randomUUID(),training:spb,repeatWeeks:2};
+ await deny(admin.create('ordinary',request),'ADMIN_ACCESS_DENIED');
+ await deny(admin.create('fixture',{...request,training:{...spb,lat:0,lng:0}}),'ADMIN_OFFICIAL_COORDINATES');
+ const {items:[first,second]}=await admin.create('fixture',request);ids.push(first.id,second.id);
+ assert.equal(first.status,'draft');assert.equal(second.dateKey,'2027-01-12');assert.equal(second.seriesId,first.seriesId);
+ assert.deepEqual((await admin.create('fixture',request)).items.map(r=>r.id),ids);
+ await deny(admin.create('fixture',{...request,training:{...spb,title:'Changed'}}),'ADMIN_OFFICIAL_STALE');
+ assert.ok(!(await users.list(member,{cityId:'spb'})).trainings.some(t=>t.id===first.id));
+ await deny(users.membership(member,{trainingId:first.id,joined:true}),'TRAINING_CLOSED');
+ await deny(admin.action('fixture',{id:first.id,revision:1,operation:'publish',reason:'No explicit confirmation'}),'ADMIN_INVALID_INPUT');
+ const published=await act(first,'publish');assert.equal(published.status,'published');
+ await deny(act(first,'publish'),'ADMIN_OFFICIAL_STALE');
+ const shown=(await users.list(member,{cityId:'spb',trainingId:first.id})).trainings[0];assert.equal(shown.isOfficial,true);assert.equal(shown.createdBy,null);assert.equal(shown.officialOrganizer,'SB78 fixture');assert.equal(shown.officialRevision,undefined);
+ await users.membership(member,{trainingId:first.id,joined:true});
+ await users.membership(other,{trainingId:first.id,joined:true});
+ await deny(admin.update('fixture',{id:first.id,revision:published.revision,training:{...spb,participantGender:'female'},...ok}),'ADMIN_OFFICIAL_CAPACITY');
+ const changed=await admin.update('fixture',{id:first.id,revision:published.revision,training:{...spb,time:'12:30'},...ok});
+ assert.equal(changed.joined,2);assert.equal(changed.time,'12:30');
+ const {rows:changeJobs}=await pool.query("SELECT * FROM sb78.push_outbox WHERE training_id=$1 AND kind='training_changed'",[first.id]);assert.equal(changeJobs.length,2);assert.ok(await trainingChangeRecipient(pool,changeJobs[0],clock));
+ await deny(users.complete(member,{trainingId:first.id}),'TRAINING_ACCESS_DENIED');
+ await deny(act(changed,'complete'),'ADMIN_OFFICIAL_SCHEDULE');
+ clock=Date.parse('2027-01-05T09:20:00Z');await users.checkin(member,{trainingId:first.id,lat:spb.lat,lng:spb.lng});
+ clock=Date.parse('2027-01-05T09:40:00Z');await deny(act(changed,'complete'),'ADMIN_OFFICIAL_SCHEDULE');
+ clock=Date.parse('2027-01-05T09:46:00Z');const done=await act(changed,'complete');assert.equal(done.status,'completed');assert.equal(done.checkedIn,1);
+ assert.equal((await users.list(member,{cityId:'spb',trainingId:first.id})).trainings[0].status,'completed');
+ await deny(users.credit(other,{trainingId:first.id,source:'participant-completion'}),'TRAINING_ACCESS_DENIED');
+ assert.equal((await users.credit(member,{trainingId:first.id,source:'participant-completion'})).total,1);
+ await deny(users.credit(member,{trainingId:first.id,source:'participant-completion'}),'TRAINING_ALREADY_CREDITED');
+ assert.equal((await users.messages(member,{trainingId:first.id})).archived,true);
+ const publishedSecond=await act(second,'publish');await users.membership(member,{trainingId:second.id,joined:true});const cancelled=await act(publishedSecond,'cancel');assert.equal(cancelled.status,'cancelled');
+ const {rows:[cancelJob]}=await pool.query("SELECT * FROM sb78.push_outbox WHERE training_id=$1 AND recipient_user_id=$2 AND kind='training_cancelled'",[second.id,member]);assert.ok(cancelJob);assert.ok(await trainingChangeRecipient(pool,cancelJob,clock));
+ assert.equal((await users.list(member,{cityId:'spb',trainingId:second.id})).trainings[0].status,'cancelled');
+ assert.equal((await users.messages(member,{trainingId:second.id})).archived,true);
+ const khb={...spb,city:'khb',lat:48.4802,lng:135.0719,address:'Хабаровск, тестовое место',dateKey:'2027-01-06',time:'12:00'};
+ const {items:[east]}=await admin.create('fixture',{requestId:randomUUID(),training:khb,repeatWeeks:1});ids.push(east.id);assert.equal(east.startsAt,'2027-01-06T02:00:00.000Z');
+ assert.equal((await admin.list('fixture',{city:'khb',status:'draft',after:null})).items.find(x=>x.id===east.id)?.id,east.id);
+ assert.ok((await pool.query("SELECT count(*)::int AS n FROM sb78.admin_audit WHERE entity_id=ANY($1::varchar[]) AND action LIKE 'official_training.%'",[ids])).rows[0].n>=8);
+ console.log('Official training admin: draft isolation, weekly recurrence, capacity, admin revisions, attendance, free credit, cancellation and targeted push verified');
+}finally{
+ for(const id of ids){await pool.query('DELETE FROM sb78.chats WHERE training_id=$1',[id]);await pool.query('DELETE FROM sb78.trainings WHERE id=$1',[id]);}
+ for(const uid of [member,other])await pool.query('DELETE FROM sb78.users WHERE id=$1',[uid]);await pool.end();
+}

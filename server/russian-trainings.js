@@ -23,7 +23,7 @@ function parseLocationEvidence(value){
 }
 const timeValue=v=>v instanceof Date?v.getTime():typeof v==='string'?Date.parse(v):NaN;
 const checkinInWindow=(start,at)=>Number.isFinite(start)&&Number.isFinite(at)&&at>=start-EARLY_CHECKIN&&at<=start+LATE_CHECKIN;
-const validAttendance=(start,checkin,end)=>checkinInWindow(start,checkin)&&Number.isFinite(end)&&end>=Math.max(start,checkin)+MIN_ATTENDANCE;
+export const validAttendance=(start,checkin,end)=>checkinInWindow(start,checkin)&&Number.isFinite(end)&&end>=Math.max(start,checkin)+MIN_ATTENDANCE;
 function distanceBetween(lat,lng,otherLat,otherLng){
  const rad=x=>x*Math.PI/180,a=Math.sin(rad(otherLat-lat)/2)**2+Math.cos(rad(lat))*Math.cos(rad(otherLat))*Math.sin(rad(otherLng-lng)/2)**2;
  return 6371000*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,a))));
@@ -47,16 +47,16 @@ export function normalizeTraining(input){
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
 async function user(db,uid,lock=false){const {rows}=await db.query("SELECT id,gender,raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active'"+(lock?' FOR UPDATE':''),[uid]);if(rows.length!==1||rows[0].raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);return rows[0];}
 async function members(db,id){return (await db.query("SELECT user_id FROM sb78.training_members WHERE training_id=$1 AND status='joined' ORDER BY joined_at,user_id",[id])).rows.map(r=>r.user_id);}
-async function syncChat(db,id,archive=false){
+export async function syncChat(db,id,archive=false){
  const chatId='training_'+id;
  await db.query("INSERT INTO sb78.chats(id,kind,training_id,source_payload) VALUES($1,'group',$2,'{}'::jsonb) ON CONFLICT(id) DO NOTHING",[chatId,id]);
  await db.query("INSERT INTO sb78.chat_members(chat_id,user_id) SELECT $1,user_id FROM sb78.training_members WHERE training_id=$2 AND status='joined' ON CONFLICT(chat_id,user_id) DO UPDATE SET left_at=NULL",[chatId,id]);
  await db.query("UPDATE sb78.chat_members SET left_at=now() WHERE chat_id=$1 AND left_at IS NULL AND NOT EXISTS (SELECT 1 FROM sb78.training_members m WHERE m.training_id=$2 AND m.user_id=chat_members.user_id AND m.status='joined')",[chatId,id]);
  if(archive)await db.query("UPDATE sb78.chats SET source_payload=source_payload || jsonb_build_object('archivedAt',now()),updated_at=now() WHERE id=$1",[chatId]);
 }
-const view=(r,participantIds)=>{const {ratings,requestFingerprint,...payload}=r.source_payload;return {...payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status};};
+const view=(r,participantIds)=>{const {ratings,requestFingerprint,officialRevision,officialSeriesId,officialPublishedAt,...payload}=r.source_payload;return {...payload,id:r.id,createdBy:r.owner_user_id,participantIds,isOfficial:r.organizer_type==='official',isCompleted:r.status==='completed',status:r.status};};
 async function eligibleCheckin(db,r,uid,at){
- if(r.status!=='active'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
+ if(r.status!=='active'||r.organizer_type==='official'&&r.source_payload.officialStatus!=='published'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
  const m=(await db.query("SELECT * FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[r.id,uid])).rows[0];
  if(!m)throw fail('TRAINING_ACCESS_DENIED',403);
  if(m.checked_in_at)throw fail('TRAINING_ALREADY_CHECKED_IN',409);
@@ -98,7 +98,7 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    WHERE t.id=$1 AND ((t.source_payload->>'cityId'=$2 AND u.raw_profile->>'cityId'=$2 AND t.status='active' AND t.starts_at>$4)
    OR (t.status IN ('active','cancelled','completed') AND EXISTS(SELECT 1 FROM sb78.training_members m WHERE m.training_id=t.id AND m.user_id=u.id AND m.status='joined')))
    AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb
-   AND ((t.organizer_type='official' AND t.source_payload->>'officialStatus'='published') OR (t.organizer_type='user' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)))`,[trainingId,cityId,uid,new Date(now())]);
+   AND ((t.organizer_type='official' AND ((t.status='active' AND t.source_payload->>'officialStatus'='published') OR (t.status IN ('completed','cancelled') AND t.source_payload->>'officialStatus' IN ('published','completed','cancelled')))) OR (t.organizer_type='user' AND o.status='active' AND o.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND NOT COALESCE(o.raw_profile->'blockedUserIds' ? u.id,false) AND NOT COALESCE(u.raw_profile->'blockedUserIds' ? o.id,false)))`,[trainingId,cityId,uid,new Date(now())]);
    return {trainings:t?[view(t,await members(pool,t.id))]:[]};
   }
   // Separate active and archive paths so the planner can use the appropriate

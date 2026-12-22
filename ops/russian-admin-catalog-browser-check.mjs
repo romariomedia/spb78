@@ -1,3 +1,4 @@
+import {defaultUiControls,parseUiCities} from '../shared/app-ui-controls.js';
 import assert from 'node:assert/strict';
 import {mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -17,6 +18,7 @@ try{
  const daily=Array.from({length:7},(_,i)=>({day:'2026-12-'+(10+i),registrations:i===6?6:0,dau:null,activeSeconds:null,sessions:null}));
  const report=(i,status)=>({id:i.toString(16).padStart(64,'0'),status,reason:'spam',source:'direct',reporterId:null,targetUserId:null,revision:1,createdAt:snapshotAt,updatedAt:snapshotAt});
  let analyticsReads=0,verificationAvailable=false,overviewReads=0;
+ let officialRows=[],officialWrites=0;let controls=structuredClone(defaultUiControls),controlWrites=0;
  const npdPayment={id:'c'.repeat(64),kind:'payment',provider:'yookassa',product:'premium',buyer:'individual',operationId:'fixture-payment',parentFactId:null,amountKopecks:79000,occurredAt:snapshotAt,receipt:null};
  let npdWrites=0;
  let presentation=[];let record=null,mutations=0,uploaded=0;
@@ -36,7 +38,16 @@ try{
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
    else if(endpoint==='/analytics/dashboard'){
     analyticsReads++;overviewReads++;assert.equal(req.method(),'GET');
-    data={generatedAt:snapshotAt,trackingStartedAt:null,coverageDays7d:0,timezone:'Europe/Moscow',daily,metrics:stats};
+    data={generatedAt:snapshotAt,trackingStartedAt:null,coverageDays7d:0,timezone:'Europe/Moscow',daily,metrics:stats,growth:{newBooked7d:4,newCredited7d:3,attended7d:6,repeated7d:2,due7d:5,held7d:3,officialUpcoming7d:7,officialDrafts:2}};
+   }else if(endpoint==='/app-controls'){
+    if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,controls.revision);assert.equal(b.confirmed,true);controls={revision:b.revision+1,cities:parseUiCities(b.cities)};controlWrites++;}data=controls;
+   }else if(endpoint==='/official-trainings/list'){
+    const b=req.postDataJSON();data={items:officialRows.filter(x=>x.city===b.city&&(b.status==='all'||x.status===b.status)),nextCursor:null};
+   }else if(endpoint==='/official-trainings/create'){
+    const b=req.postDataJSON();assert.equal(b.repeatWeeks,2);assert.equal(b.training.organizer,'Организатор теста');assert.equal(b.training.city,'spb');officialWrites++;
+    officialRows=Array.from({length:2},(_,i)=>{const dateKey=new Date(Date.parse(b.training.dateKey+'T00:00:00Z')+i*7*86400000).toISOString().slice(0,10);return {...b.training,dateKey,startsAt:new Date(dateKey+'T'+b.training.time+':00+03:00').toISOString(),id:'tr_fixture_'+i,status:'draft',revision:1,seriesId:b.requestId,joined:0,checkedIn:0,completedAt:null};});data={items:officialRows};
+   }else if(endpoint==='/official-trainings/action'){
+    const b=req.postDataJSON(),i=officialRows.findIndex(x=>x.id===b.id);assert.ok(i>=0);assert.equal(b.confirmed,true);assert.equal(b.revision,officialRows[i].revision);assert.ok(b.reason.length>=5);officialWrites++;officialRows[i]={...officialRows[i],status:b.operation==='publish'?'published':'cancelled',revision:b.revision+1};data=officialRows[i];
    }else if(endpoint==='/reports/list'){
     overviewReads++;const {status,cursor}=req.postDataJSON();assert.equal(cursor,null);
     const items=status==='new'?[]:Array.from({length:20},(_,i)=>report(i+1,status));
@@ -259,6 +270,31 @@ try{
  await page.setViewportSize({width:360,height:800});
  assert.ok(await npd.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'NPD registry overflows narrow screen');
  await npd.screenshot({path:join(out,'admin-npd-registry-360.png')});
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Тренировки',exact:true}).click();
+ const official=page.getByRole('region',{name:'Тренировки',exact:true});
+ await official.getByRole('heading',{name:'Официальные тренировки SB78'}).waitFor();
+ await official.getByRole('button',{name:'Новая тренировка'}).click();
+ await official.getByLabel('Название',{exact:true}).fill('Контрольное официальное занятие');await official.getByLabel('Ответственный организатор (публичное имя)',{exact:true}).fill('Организатор теста');
+ await official.getByLabel('Адрес и точка встречи',{exact:true}).fill('Санкт-Петербург, контрольный адрес');
+ await official.getByLabel('Дата',{exact:true}).fill(new Date(Date.now()+7*86400000).toISOString().slice(0,10));await official.getByLabel('Время (местное)',{exact:true}).fill('12:00');
+ await official.getByLabel('Широта',{exact:true}).fill('59.9386');await official.getByLabel('Долгота',{exact:true}).fill('30.3141');
+ await official.getByLabel('Повторять еженедельно',{exact:true}).selectOption('2');
+ await official.getByRole('button',{name:'Сохранить черновики'}).click();await official.getByText('Создано черновиков: 2. Опубликуйте только подтверждённые занятия.').waitFor();assert.equal(officialWrites,1);
+ await official.getByLabel('Причина изменения или подтверждение',{exact:true}).fill('Организатор подтвердил занятие');
+ await official.getByRole('button',{name:'Опубликовать тренировку'}).click();await official.getByRole('status').filter({hasText:'Опубликована'}).waitFor();assert.equal(officialWrites,2);assert.equal(officialRows[0].status,'published');
+ await official.getByLabel('Причина изменения или подтверждение',{exact:true}).fill('Контрольная отмена');await official.getByRole('button',{name:'Отменить тренировку'}).click();await official.getByRole('status').filter({hasText:'Отменена'}).waitFor();assert.equal(officialWrites,3);
+ assert.ok(await official.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Official calendar overflows narrow screen');await official.screenshot({path:join(out,'admin-official-training-360.png')});
+ console.log('PASS official calendar: repeated drafts, explicit publish, cancellation and narrow layout');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Управление приложением',exact:true}).click();
+ const controlPanel=page.getByRole('region',{name:'Управление приложением',exact:true});
+ await controlPanel.getByLabel('Катки',{exact:true}).uncheck();
+ await controlPanel.getByLabel('Город',{exact:true}).selectOption('khb');assert.equal(await controlPanel.getByLabel('Катки',{exact:true}).isChecked(),true);
+ await controlPanel.getByLabel('Причина изменения').fill('Контроль изменения видимости');
+ await controlPanel.getByRole('button',{name:'Опубликовать настройки'}).click();await controlPanel.getByRole('status').filter({hasText:'Настройки опубликованы'}).waitFor();
+ assert.equal(controlWrites,1);assert.equal(controls.cities.spb.rinks,false);assert.equal(controls.cities.khb.rinks,true);
+ assert.ok(await controlPanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Controls overflow narrow screen');
+ await controlPanel.screenshot({path:join(out,'admin-app-controls-360.png')});
+ console.log('PASS city-specific application controls and versioned publication');
  assert.deepEqual(errors,[]);
  console.log('PASS NPD registry evidence and responsive layout');
  console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');

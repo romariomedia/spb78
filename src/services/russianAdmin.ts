@@ -1,3 +1,4 @@
+import {parseUiControls,type UiControls} from '../../shared/app-ui-controls.js';
 import {parsePresentation,type Item as PresentationItem} from './presentation';
 import {parseBoxGoals} from './boxGoals';
 import {validReferralSettings} from '../../shared/referral-settings.js';
@@ -63,6 +64,18 @@ function reportRow(v:unknown):ReportRow{
 }
 export type AdminCityEvent={id:string;city:'spb'|'khb';revision:number;published:boolean;archived:boolean;card:Record<string,unknown>};
 export type AdminCityEventOperation='save'|'publish'|'content'|'reschedule'|'cancel';
+export type OfficialTrainingStatus='draft'|'published'|'completed'|'cancelled';
+export type OfficialTrainingDraft={city:'spb'|'khb';title:string;sport:string;description:string;organizer:string;dateKey:string;time:string;address:string;venueId:string;venueName:string;venueRentalConfirmed:boolean;lat:number;lng:number;capacity:number;participantGender:'any'|'male'|'female';level:'amateur'|'semi-pro'|'pro'};
+export type OfficialTrainingRow=OfficialTrainingDraft&{id:string;status:OfficialTrainingStatus;revision:number;seriesId:string|null;startsAt:string;joined:number;checkedIn:number;completedAt:string|null};
+function officialTrainingStatus(v:unknown):OfficialTrainingStatus{if(v!=='draft'&&v!=='published'&&v!=='completed'&&v!=='cancelled')throw invalid();return v;}
+function officialTrainingDraft(v:unknown):OfficialTrainingDraft{
+ const r=obj(v),city=r.city,participantGender=r.participantGender,level=r.level;
+ if(city!=='spb'&&city!=='khb'||participantGender!=='any'&&participantGender!=='male'&&participantGender!=='female'||level!=='amateur'&&level!=='semi-pro'&&level!=='pro')throw invalid();
+ const lat=num(r.lat),lng=num(r.lng),dateKey=str(r.dateKey,10),time=str(r.time,5),venueId=optionalText(r.venueId,120),venueRentalConfirmed=bool(r.venueRentalConfirmed);
+ if(lat>90||lng>180||!/^\d{4}-\d{2}-\d{2}$/.test(dateKey)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)||venueId&&!venueRentalConfirmed)throw invalid();
+ return {city,title:str(r.title,120),sport:str(r.sport,120),description:optionalText(r.description,2000),organizer:str(r.organizer,120),dateKey,time,address:str(r.address,300),venueId,venueName:optionalText(r.venueName,160),venueRentalConfirmed,lat,lng,capacity:integer(r.capacity,2,100),participantGender,level};
+}
+function officialTrainingRow(v:unknown):OfficialTrainingRow{const r=obj(v),d=officialTrainingDraft(r),status=officialTrainingStatus(r.status),joined=integer(r.joined,0,d.capacity),checkedIn=integer(r.checkedIn,0,joined),startsAt=date(r.startsAt),completedAt=optionalDate(r.completedAt);if((status==='completed')!==!!completedAt||Date.parse(startsAt)!==Date.parse(d.dateKey+'T'+d.time+':00'+(d.city==='spb'?'+03:00':'+10:00')))throw invalid();return {...d,id:id(r.id,160),status,revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER),seriesId:r.seriesId===null?null:uuid(r.seriesId),startsAt,joined,checkedIn,completedAt};}
 export type AdminPlaceType='venue'|'massage'|'destination'|'rink';
 export type AdminPlaceCity='spb'|'khb';
 export type AdminPlaceStatus='all'|'published'|'draft'|'archived';
@@ -427,6 +440,20 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const nextCursor=r.nextCursor===null?null:id(r.nextCursor);if(nextCursor&&nextCursor===after||new Set(items.map(x=>x.id)).size!==items.length)throw invalid();
    return {items,nextCursor};
   },
+  async officialTrainings(input:{city:'spb'|'khb';status:'all'|OfficialTrainingStatus;after:string|null},signal?:AbortSignal){
+   const r=await admin('/official-trainings/list',input,signal);if(!Array.isArray(r.items)||r.items.length>30)throw invalid();const items=r.items.map(officialTrainingRow),nextCursor=r.nextCursor===null?null:id(r.nextCursor,160);
+   if(items.some(x=>x.city!==input.city||input.status!=='all'&&x.status!==input.status)||new Set(items.map(x=>x.id)).size!==items.length||nextCursor&&nextCursor!==items.at(-1)?.id)throw invalid();return {items,nextCursor};
+  },
+  async createOfficialTrainings(input:{requestId:string;training:OfficialTrainingDraft;repeatWeeks:number},signal?:AbortSignal){
+   const r=await admin('/official-trainings/create',{requestId:uuid(input.requestId),training:officialTrainingDraft(input.training),repeatWeeks:integer(input.repeatWeeks,1,8)},signal);
+   if(!Array.isArray(r.items)||r.items.length!==input.repeatWeeks)throw invalid();const items=r.items.map(officialTrainingRow);if(items.some(x=>x.seriesId!==input.requestId||x.city!==input.training.city)||new Set(items.map(x=>x.id)).size!==items.length)throw invalid();return items;
+  },
+  async updateOfficialTraining(input:{id:string;revision:number;training:OfficialTrainingDraft;reason:string},signal?:AbortSignal){
+   const r=officialTrainingRow(await admin('/official-trainings/update',{id:id(input.id,160),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),training:officialTrainingDraft(input.training),reason:str(input.reason.trim(),300),confirmed:true},signal));if(r.id!==input.id||r.revision!==input.revision+1)throw invalid();return r;
+  },
+  async officialTrainingAction(input:{id:string;revision:number;operation:'publish'|'cancel'|'complete';reason:string},signal?:AbortSignal){
+   if(!['publish','cancel','complete'].includes(input.operation))throw invalid();const r=officialTrainingRow(await admin('/official-trainings/action',{id:id(input.id,160),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER),operation:input.operation,reason:str(input.reason.trim(),300),confirmed:true},signal));if(r.id!==input.id||r.revision!==input.revision+1||r.status!==({publish:'published',cancel:'cancelled',complete:'completed'} as const)[input.operation])throw invalid();return r;
+  },
   async cityEvents(input:{city?:'spb'|'khb';status:'all'|'draft'|'published'|'archived';after:string|null},signal?:AbortSignal){
    const r=await admin('/events/list',input,signal);if(!Array.isArray(r.items)||r.items.length>30)throw invalid();
    const items=r.items.map(adminCityEvent),nextCursor=r.nextCursor===null?null:id(r.nextCursor);
@@ -490,7 +517,8 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(r.timezone!=='Europe/Moscow'||!Array.isArray(r.daily)||r.daily.length!==7||m.realRevenue7dRub!==null)throw invalid();
    const daily=r.daily.map(v=>{const d=obj(v),day=str(d.day,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))throw invalid();return {day,registrations:count(d.registrations),dau:nullableCount(d.dau),activeSeconds:nullableCount(d.activeSeconds),sessions:nullableCount(d.sessions)};});
    if(daily.some((d,i)=>i>0&&d.day<=daily[i-1]!.day))throw invalid();
-   return {generatedAt:date(r.generatedAt),trackingStartedAt:optionalDate(r.trackingStartedAt),coverageDays7d:integer(r.coverageDays7d,0,7),daily,metrics:{accounts:count(m.accounts),activeAccounts:count(m.activeAccounts),premiumEntitlements:count(m.premiumEntitlements),betaFree:bool(m.betaFree),registrations7d:count(m.registrations7d),registrationsPrev7d:count(m.registrationsPrev7d),dau:nullableCount(m.dau),dauYesterday:nullableCount(m.dauYesterday),wau:nullableCount(m.wau),retentionD7:nullable(m.retentionD7),retentionCohort:count(m.retentionCohort),avgActiveMinutes7d:nullable(m.avgActiveMinutes7d),avgSessionMinutes7d:nullable(m.avgSessionMinutes7d),trainings7d:count(m.trainings7d),completedTrainingsUpdated7d:count(m.completedTrainingsUpdated7d),posts7d:count(m.posts7d),messages7d:count(m.messages7d),matchPairs7d:count(m.matchPairs7d),savedRuns7d:count(m.savedRuns7d),testVolume7dRub:num(m.testVolume7dRub),testManualReview7d:count(m.testManualReview7d),realRevenue7dRub:null}};
+   const growth=r.growth==null?null:(()=>{const x=obj(r.growth),g={newBooked7d:count(x.newBooked7d),newCredited7d:count(x.newCredited7d),attended7d:count(x.attended7d),repeated7d:count(x.repeated7d),due7d:count(x.due7d),held7d:count(x.held7d),officialUpcoming7d:count(x.officialUpcoming7d),officialDrafts:count(x.officialDrafts)};if(g.repeated7d>g.attended7d||g.held7d>g.due7d||g.newBooked7d>count(m.registrations7d)||g.newCredited7d>count(m.registrations7d))throw invalid();return g;})();
+   return {generatedAt:date(r.generatedAt),trackingStartedAt:optionalDate(r.trackingStartedAt),coverageDays7d:integer(r.coverageDays7d,0,7),growth,daily,metrics:{accounts:count(m.accounts),activeAccounts:count(m.activeAccounts),premiumEntitlements:count(m.premiumEntitlements),betaFree:bool(m.betaFree),registrations7d:count(m.registrations7d),registrationsPrev7d:count(m.registrationsPrev7d),dau:nullableCount(m.dau),dauYesterday:nullableCount(m.dauYesterday),wau:nullableCount(m.wau),retentionD7:nullable(m.retentionD7),retentionCohort:count(m.retentionCohort),avgActiveMinutes7d:nullable(m.avgActiveMinutes7d),avgSessionMinutes7d:nullable(m.avgSessionMinutes7d),trainings7d:count(m.trainings7d),completedTrainingsUpdated7d:count(m.completedTrainingsUpdated7d),posts7d:count(m.posts7d),messages7d:count(m.messages7d),matchPairs7d:count(m.matchPairs7d),savedRuns7d:count(m.savedRuns7d),testVolume7dRub:num(m.testVolume7dRub),testManualReview7d:count(m.testManualReview7d),realRevenue7dRub:null}};
   },
   async moderationUsers(input:{status:'all'|'active'|'suspended';search:string;cursor:string|null},signal?:AbortSignal){
    const r=await admin('/moderation/users',{...input,limit:20},signal);
@@ -567,6 +595,11 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    const value=parseFinanceCost(r);
    if(r.id!==input.id||value.revision!==input.revision+1||value.funding!==safe.funding||value.costKopecks!==safe.costKopecks||value.reason!==reason)throw invalid();
    return {id:input.id,...value,changed:bool(r.changed)};
+  },
+  async appControls(signal?:AbortSignal){return parseUiControls(await admin('/app-controls',null,signal));},
+  async saveAppControls(value:UiControls,reason:string,signal?:AbortSignal){
+   const safe=parseUiControls(value),r=parseUiControls(await admin('/app-controls',{...safe,confirmed:true,reason:str(reason.trim(),300)},signal));
+   if(r.revision!==safe.revision+1||JSON.stringify(r.cities)!==JSON.stringify(safe.cities))throw invalid();return r;
   },
   async presentation(signal?:AbortSignal){return parsePresentation(await admin('/presentation',null,signal));},
   async savePresentation(item:PresentationItem,reset:boolean,signal?:AbortSignal){

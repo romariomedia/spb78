@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowRight,CalendarDays,ChartNoAxesCombined,ClipboardList,Dumbbell,MapPin,MessageSquare,RefreshCw,ShieldCheck,Sparkles,Users,Wallet} from 'lucide-react';
 import type {RussianAdminClient} from '../services/russianAdmin';
 
-export type AdminSection='home'|'economy'|'finance'|'presentation'|'rewards'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'partners'|'analytics'|'storage'|'diagnostics';
+export type AdminSection='home'|'economy'|'finance'|'presentation'|'controls'|'rewards'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'trainings'|'partners'|'analytics'|'storage'|'diagnostics';
 export type AdminDestination={section:AdminSection;reportStatus?:'new'|'reviewing'};
 type Analytics=Awaited<ReturnType<RussianAdminClient['analytics']>>;
 type Queue={count:number;more:boolean};
@@ -19,9 +19,11 @@ const metrics=[
  {title:'Premium',hint:'Действующий срок, включая подарочный',key:'premiumEntitlements',icon:Sparkles},
 ] as const;
 const shortcuts=[
+ {title:'Официальные тренировки',hint:'Календарь, повторения и набор участников',section:'trainings',icon:Dumbbell},
  {title:'Редактировать афишу',hint:'События, карточки и афиши',section:'events',icon:CalendarDays},
  {title:'Редактировать места',hint:'Площадки, катки и места отдыха',section:'places',icon:MapPin},
  {title:'Управлять Premium',hint:'Тарифы и ручные начисления',section:'economy',icon:Wallet},
+ {title:'Управлять приложением',hint:'Витрины и блоки по городам без обновления APK',section:'controls',icon:Sparkles},
  {title:'Изменить оформление',hint:'Баннеры и тексты приложения',section:'presentation',icon:Sparkles},
  {title:'Модерировать контент',hint:'Аккаунты и публикации',section:'moderation',icon:ShieldCheck},
  {title:'Открыть награды',hint:'Настройки BOX и промокоды',section:'rewards',icon:ClipboardList},
@@ -72,6 +74,12 @@ export function AdminOverview({source,onExpired,onNavigate}:{source:RussianAdmin
     {metrics.map(({title,hint,key,icon:Icon})=><article key={key} className="sb-overview-metric"><Icon size={20} aria-hidden="true"/><h4>{title}</h4>
      <p className="sb-overview-value">{analytics.state==='ready'?count.format(analytics.data.metrics[key]):analytics.state==='unavailable'?'Нет данных':'…'}</p><p>{hint}</p></article>)}
    </div>
+  </div>
+  <div className="sb-overview-block" aria-label="Реальная активность">
+   <div className="sb-overview-heading"><h3>От регистрации к тренировке</h3><button className="sb-overview-link" type="button" onClick={()=>onNavigate({section:'trainings'})}>Календарь SB78 <ArrowRight size={16}/></button></div>
+   {analytics.state==='ready'&&analytics.data.growth?(()=>{const g=analytics.data.growth,m=analytics.data.metrics;return <><div className="sb-overview-metrics">
+    {[{label:'Новые с записью',value:g.newBooked7d,hint:`из ${m.registrations7d} регистраций за 7 дней`},{label:'Новые с зачётом',value:g.newCredited7d,hint:'Подтверждённая тренировка'}, {label:'Тренировались',value:g.attended7d,hint:'Уникальные участники за 7 дней'},{label:'Повторили',value:g.repeated7d,hint:'Два и более зачёта за 7 дней'},{label:'Состоялись',value:g.held7d,hint:`из ${g.due7d} прошедших по расписанию`},{label:'Официальные впереди',value:g.officialUpcoming7d,hint:`на 7 дней · черновиков ${g.officialDrafts}`}].map(t=><article className="sb-overview-metric" key={t.label}><h4>{t.label}</h4><p className="sb-overview-value">{count.format(t.value)}</p><p>{t.hint}</p></article>)}
+   </div><p className="sb-overview-feedback">Удержание D7: {m.retentionD7===null?'нет наблюдений':m.retentionD7.toLocaleString('ru-RU')+'%'} · зачёты из журнала тренировок, без тестовых/исключённых аккаунтов.</p></>})():<p className="sb-overview-feedback">{analytics.state==='loading'?'Загружаем показатели…':'Подробные показатели пока недоступны.'}</p>}
   </div>
   <div className="sb-overview-body">
    <div className="sb-overview-block"><h3>Требуют внимания</h3><ul className="sb-overview-list">
