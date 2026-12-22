@@ -29,6 +29,13 @@ test('grant retry uses original UUID after uncertain result',async()=>{
  await f.login();const input={userId:'owner',days:30,reason:'Synthetic grant'};
  await assert.rejects(f.client.grantPremium(input));assert.equal((await f.client.grantPremium(input)).created,false);assert.equal(keys[0],keys[1]);
 });
+test('grant retry retains UUID until the exact successful response is validated',async()=>{
+ let attempt=0;const keys=[];
+ const f=fixture({'/premium/grant':i=>{keys.push(JSON.parse(i.body).requestId);return ++attempt===1?json({userId:'owner',days:30,premiumUntil:'invalid',created:true}):json({userId:'owner',days:30,premiumUntil:at,created:attempt===3});}});
+ await f.login();const input={userId:'owner',days:30,reason:'Synthetic grant'};
+ await assert.rejects(f.client.grantPremium(input));assert.equal((await f.client.grantPremium(input)).created,false);assert.equal(keys[0],keys[1]);
+ assert.equal((await f.client.grantPremium(input)).created,true);assert.notEqual(keys[1],keys[2]);
+});
 test('logout discards an outstanding response and 401 clears current session',async()=>{
  let resolve;const pending=new Promise(r=>{resolve=r;});const f=fixture({'/premium/prices':()=>pending});await f.login();
  const result=f.client.premiumPrices();await new Promise(r=>setImmediate(r));await f.client.logout();resolve(json({monthlyRub:790,yearlyRub:5900,revision:1}));await assert.rejects(result,/Сессия администратора изменилась/);

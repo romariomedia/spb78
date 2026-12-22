@@ -24,6 +24,9 @@ try{
  let officialRows=[],officialWrites=0;let controls=structuredClone(defaultUiControls),controlWrites=0;let appHome=structuredClone(defaultAppHome),homeWrites=0;let sportsCatalog=structuredClone(defaultSportsCatalog),sportsWrites=0;let appLimits=structuredClone(defaultAppLimits),limitsWrites=0;
  const npdPayment={id:'c'.repeat(64),kind:'payment',provider:'yookassa',product:'premium',buyer:'individual',operationId:'fixture-payment',parentFactId:null,amountKopecks:79000,occurredAt:snapshotAt,receipt:null};
  let npdWrites=0;
+ const giftUser={id:'12345678-4321-1234-4321-123456789012',name:'Контрольный спортсмен',status:'active',suspended:false,verified:false,premiumUntil:null,createdAt:snapshotAt,revision:1};
+ let giftWrites=0,giftRequestId=null;
+
  let presentation=[];let record=null,recoveryRecord=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
  let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
@@ -65,6 +68,14 @@ try{
     overviewReads++;assert.equal(req.postDataJSON().status,'pending');
     if(!verificationAvailable){await route.fulfill({status:503,json:{error:'ADMIN_STAGE_UNAVAILABLE'}});return;}
     data={requests:[],nextCursor:null};
+   }else if(endpoint==='/premium/prices'){data={monthlyRub:790,yearlyRub:5900,revision:1};
+   }else if(endpoint==='/business/settings'){data={enabled:false,commercialLaunchAt:'2026-12-31T21:00:00Z',plans:['trainer','venue','massage'].map(subjectType=>({subjectType,label:subjectType,monthlyRub:1000,yearlyRub:10000,promotionRub:200,promotionDays:7,revision:1}))};
+   }else if(endpoint==='/business/crm'){data={metricsMeaning:'deduplicated_interactions_not_confirmed_sales',entries:[{subjectType:'venue',subjectId:'venue-fixture',label:'Контрольная площадка',ownerUserId:null,adminPaused:false,allowed:true,isPromoted:false,checkoutAvailable:false,activeUntil:null,promotedUntil:null,foundingCoachUntil:null,expiresSoon:false,metrics:{total30:{views:0,clicks:0,leads:0},clickRate30:0,conversion30:0},finance:{revenue30Rub:0,testVolume30Rub:0}}],nextCursor:null};
+   }else if(endpoint==='/moderation/users'){const b=req.postDataJSON();assert.equal(b.status,'active');assert.equal(b.search,'Контрольный спортсмен');assert.equal(b.cursor,null);data={items:[giftUser],nextCursor:null};
+   }else if(endpoint==='/premium/grant'){
+    const b=req.postDataJSON();assert.equal(b.userId,giftUser.id);assert.equal(b.days,30);assert.equal(b.reason,'Контрольное начисление');assert.ok(/^[a-f0-9-]{36}$/.test(b.requestId));giftWrites++;
+    if(giftWrites===1){giftRequestId=b.requestId;giftUser.premiumUntil='2027-02-01T21:00:00.000Z';await route.fulfill({status:503,json:{error:'ADMIN_STAGE_UNAVAILABLE'}});return;}
+    assert.equal(b.requestId,giftRequestId);data={userId:giftUser.id,days:30,premiumUntil:giftUser.premiumUntil,created:false};
    }else if(endpoint==='/finance/dashboard'){
     const {days}=req.postDataJSON();data={days,asOf:snapshotAt,since:new Date(Date.parse(snapshotAt)-days*86400000).toISOString(),realRevenueKopecks:null,payments:Object.fromEntries(['intents','pending','cancelled','fulfilled','manualReview','reviewCases','capturedCount','refundUnknown','testCapturedKopecks','observedRefundKopecks'].map(k=>[k,0])),box:Object.fromEntries(['externalIssued','premiumIssued','boxPremiumDays','knownCostCount','unknownCostCount','knownCostKopecks','openReports','outstanding','partnerOutstanding','anonymizedIssued'].map(k=>[k,0])),gifts:Object.fromEntries(['medalDaysIssued','medalDaysRedeemed','partnerDaysIssued','partnerDaysRedeemed','boxDaysRedeemed'].map(k=>[k,0]))};
    }else if(endpoint==='/finance/reviews'||endpoint==='/finance/costs'){data={items:[],nextCursor:null};}
@@ -364,6 +375,26 @@ try{
   await recoveryPanel.screenshot({path:join(out,'admin-recovery-'+width+'.png')});
  }
  console.log('PASS recovery categories and source-backed ratings');
+ await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Экономика',exact:true}).click();
+ const economy=page.getByRole('region',{name:'Экономика',exact:true}),gift=economy.getByRole('region',{name:'Ручное начисление Premium'});
+ await economy.getByRole('button',{name:'Управлять',exact:true}).click();
+ await economy.getByPlaceholder('Причина (обязательно)').fill('Черновик отдельной операции CRM');
+ assert.equal(await gift.getByRole('button',{name:'Найти аккаунт'}).isEnabled(),false);
+ await gift.getByLabel('Имя или точный ID аккаунта').fill('Контрольный спортсмен');
+ await gift.getByRole('button',{name:'Найти аккаунт'}).click();await gift.getByRole('button',{name:'Выбрать аккаунт'}).click();
+ await gift.getByText('Получатель: Контрольный спортсмен',{exact:true}).waitFor();
+ await gift.getByLabel('Подарочные дни').fill('731');await gift.getByLabel('Причина начисления').fill('Контрольное начисление');
+ assert.equal(await gift.getByRole('button',{name:'Начислить Premium',exact:true}).isEnabled(),false);
+ await gift.getByLabel('Подарочные дни').fill('30');await gift.getByRole('button',{name:'Начислить Premium',exact:true}).click();
+ await gift.getByRole('alert').filter({hasText:'Результат начисления не подтверждён'}).waitFor();
+ assert.ok(await gift.getByLabel('Подарочные дни').isDisabled());assert.ok(await gift.getByLabel('Причина начисления').isDisabled());
+ await gift.getByRole('button',{name:'Проверить повтором',exact:true}).click();
+ await gift.getByRole('status').filter({hasText:'повтор не добавил дней'}).waitFor();assert.equal(giftWrites,2);
+ assert.equal(await economy.getByPlaceholder('Причина (обязательно)').inputValue(),'Черновик отдельной операции CRM');
+ assert.equal(await gift.getByRole('button',{name:'Начислить Premium',exact:true}).count(),0);
+ for(const width of [320,360,900]){await page.setViewportSize({width,height:800});assert.ok(await gift.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Premium grant editor overflows at '+width);await gift.screenshot({path:join(out,'premium-grant-'+width+'.png')});}
+ console.log('PASS Premium account search, bounded input, same-key retry and independent CRM draft');
+
  assert.deepEqual(errors,[]);
  console.log('PASS NPD registry evidence and responsive layout');
  console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');

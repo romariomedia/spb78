@@ -232,13 +232,13 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   const epoch=generation,r=await call(path,body,s.token,epoch,signal,false,jpeg);check(epoch);
   if(current()!==s)throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');return r;
  }
- async function mutation(path:string,body:Record<string,unknown>,signal?:AbortSignal,keyField:'requestId'|'id'='requestId'){
+ async function mutation(path:string,body:Record<string,unknown>,signal?:AbortSignal,keyField:'requestId'|'id'='requestId',validate?:(response:Record<string,unknown>)=>void){
   if(!current())throw new RussianAdminError(401,'ADMIN_ACCESS_DENIED');
   const key=JSON.stringify([path,body]),epoch=generation;
   // Same payload retries keep the key after uncertain network/server failures.
   let requestId=pending.get(key);
   if(!requestId){if(pending.size>=40)throw Error('Слишком много неподтверждённых операций. Проверьте журнал.');requestId=uuid(crypto.randomUUID());pending.set(key,requestId);}
-  try{const r=await admin(path,{...body,[keyField]:requestId},signal);check(epoch);pending.delete(key);return r;}
+  try{const r=await admin(path,{...body,[keyField]:requestId},signal);check(epoch);validate?.(r);pending.delete(key);return r;}
   catch(e){if(epoch===generation&&e instanceof RussianAdminError&&[400,403,404,409].includes(e.status))pending.delete(key);throw e;}
  }
  return {
@@ -765,8 +765,11 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async premiumPrices(signal?:AbortSignal){return premiumPrices(await admin('/premium/prices',null,signal));},
   async savePremiumPrices(input:{monthlyRub:number;yearlyRub:number;revision:number},signal?:AbortSignal){const body=premiumPrices(input),next=premiumPrices(await admin('/premium/prices',body,signal));if(next.revision!==body.revision+1||next.monthlyRub!==body.monthlyRub||next.yearlyRub!==body.yearlyRub)throw invalid();return next;},
   async grantPremium(input:{userId:string;days:number;reason:string},signal?:AbortSignal){
-   const r=await mutation('/premium/grant',{userId:id(input.userId,128),days:integer(input.days,1,730),reason:str(input.reason.trim(),300)},signal);
-   if(r.userId!==input.userId||r.days!==input.days)throw invalid();return {premiumUntil:date(r.premiumUntil),created:bool(r.created)};
+   const verify=(r:Record<string,unknown>)=>{if(r.userId!==input.userId||r.days!==input.days)throw invalid();return {premiumUntil:date(r.premiumUntil),created:bool(r.created)};};
+   // A malformed success response also leaves the outcome uncertain; retain the
+   // idempotency key until all grant response fields are verified.
+   const r=await mutation('/premium/grant',{userId:id(input.userId,128),days:integer(input.days,1,730),reason:str(input.reason.trim(),300)},signal,'requestId',verify);
+   return verify(r);
   },
   async businessSettings(signal?:AbortSignal){return businessConfig(await admin('/business/settings',null,signal));},
   async setCommercialEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/business/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
