@@ -64,3 +64,43 @@ body{margin:0;min-width:320px}
 .sb-presentation input::file-selector-button{color:#c3fc38;font-weight:700;margin-right:10px}
 .sb-presentation fieldset>button:first-of-type:enabled{background:#c3fc38;color:#101610}
 .sb-presentation>p{margin-top:8px;font-size:14px;line-height:1.55}
+
+.sb-admin-content .sb-admin-nav{padding:9px;border:1px solid #29343c;background:#11171c;border-radius:16px;align-items:center}
+.sb-admin-nav .sb-profile-outline{padding:6px 12px;border-radius:10px;font-size:13px;font-weight:700}
+.sb-admin-nav .sb-profile-outline[aria-pressed=true]{background:#24331c}
+.sb-admin-nav .sb-admin-exit{margin-inline-start:auto}
+.sb-overview{display:grid;gap:14px;color:#f3f5f7;min-width:0}
+.sb-overview :is(h2,h3,h4,p,ul){margin:0}
+.sb-overview-hero{display:flex;align-items:end;justify-content:space-between;gap:16px;flex-wrap:wrap;border:1px solid #3b4e37;border-radius:20px;padding:clamp(16px,3vw,26px);background:radial-gradient(ellipse at 82% 0%,#27391f 0,transparent 65%),#151c1c}
+.sb-overview-hero h2{font-size:clamp(28px,5vw,44px);font-weight:850;line-height:1.16;margin-block:5px 7px}
+.sb-overview-hero p{font-size:14px;color:#c0cbd2}
+.sb-overview-hero .sb-overview-kicker{color:#c8f477;font-size:11px;font-weight:800;letter-spacing:.11em}
+.sb-overview-update{display:grid;gap:6px;max-width:100%}
+.sb-overview-update p,.sb-overview-feedback{font-size:12px;color:#c0cbd2}
+.sb-overview-button,.sb-overview-link{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;font-size:13px;font-weight:750}
+.sb-overview-button{padding:8px 12px;border:1px solid #57664a;border-radius:10px;background:#1a2319;color:#e4ffb9}
+.sb-overview-link{color:#c8f477;text-align:left}
+.sb-overview :is(button):hover:not(:disabled){filter:brightness(1.15)}
+.sb-overview-block{background:#12191f;border:1px solid #303b44;border-radius:17px;padding:clamp(12px,2vw,17px);min-width:0}
+.sb-overview-block h3{font-size:17px;font-weight:820;margin-bottom:12px}
+.sb-overview-heading{display:flex;align-items:baseline;justify-content:space-between;gap:0 12px;flex-wrap:wrap;margin-bottom:6px}
+.sb-overview-heading h3{margin:0}
+.sb-overview-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sb-overview-metric{min-width:0;padding:12px;border-radius:12px;background:#1a232a;border:1px solid #303e48}
+.sb-overview-metric svg{color:#b5ed47;margin-bottom:8px}
+.sb-overview-metric h4{font-size:13px;font-weight:740}
+.sb-overview-metric p{color:#b8c5ce;font-size:11px;line-height:1.45}
+.sb-overview-metric .sb-overview-value{color:#f3f5f7;font-size:clamp(18px,2.4vw,27px);font-weight:850;margin:2px 0 3px;font-variant-numeric:tabular-nums}
+.sb-overview-body{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:14px}
+.sb-overview-list,.sb-overview-shortcuts{display:grid;align-content:start;gap:7px;list-style:none;padding:0}
+.sb-overview-shortcuts{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sb-overview :is(.sb-overview-list,.sb-overview-shortcuts) button{width:100%;display:flex;align-items:center;gap:9px;text-align:left;min-height:57px;background:#192127;border:1px solid #34424c;border-radius:10px;padding:8px 10px}
+.sb-overview :is(.sb-overview-list,.sb-overview-shortcuts) button span:first-of-type{flex:1;min-width:0}
+.sb-overview :is(.sb-overview-list,.sb-overview-shortcuts) svg{flex:none;color:#b5ed47}
+.sb-overview :is(.sb-overview-list,.sb-overview-shortcuts) strong{display:block;font-size:13px;font-weight:780}
+.sb-overview :is(.sb-overview-list,.sb-overview-shortcuts) small{display:block;font-size:11px;color:#bcc8d0}
+.sb-overview-queue{flex:none;max-width:78px;font-size:12px;color:#d0dbe2;border-radius:7px;background:#26313a;padding:3px 6px;font-variant-numeric:tabular-nums}
+.sb-overview-queue[data-active=true]{background:#423122;color:#ffdfaf;font-weight:800}
+@media(max-width:850px){.sb-overview-body{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:660px){.sb-overview-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){.sb-overview-shortcuts{grid-template-columns:minmax(0,1fr)}.sb-admin-nav .sb-profile-outline{padding:5px 7px;font-size:12px}}

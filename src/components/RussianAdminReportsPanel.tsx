@@ -1,10 +1,10 @@
 import {useEffect,useRef,useState} from 'react';
 import {RussianAdminError,type RussianAdminClient,type ReportRow,type ReportStatus} from '../services/russianAdmin';
-type Props={source:RussianAdminClient;onExpired:()=>void;onGuardChange?:(blocked:boolean)=>void};
+type Props={initialStatus?:'new'|'reviewing';source:RussianAdminClient;onExpired:()=>void;onGuardChange?:(blocked:boolean)=>void};
 const labels:Record<string,string>={new:'Новая',reviewing:'На рассмотрении',resolved:'Решена',dismissed:'Отклонена',all:'Все',unsafe:'Небезопасное поведение',harassment:'Домогательства / оскорбления',spam:'Спам',fake:'Поддельный профиль',other:'Другое',no_show:'Неявка на подтверждённую встречу'};
 const field='w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-sm';
-export function RussianAdminReportsPanel({source,onExpired,onGuardChange}:Props){
- const [status,setStatus]=useState<ReportStatus|'all'>('new'),[cursor,setCursor]=useState<{id:string;createdAt:string}|null>(null),[rev,setRev]=useState(0);
+export function RussianAdminReportsPanel({source,onExpired,onGuardChange,initialStatus='new'}:Props){
+ const [status,setStatus]=useState<ReportStatus|'all'>(initialStatus),[cursor,setCursor]=useState<{id:string;createdAt:string}|null>(null),[rev,setRev]=useState(0);
  const [page,setPage]=useState<Awaited<ReturnType<RussianAdminClient['reports']>>|null>(null),[detail,setDetail]=useState<Awaited<ReturnType<RussianAdminClient['reportDetail']>>|null>(null);
  const [busy,setBusy]=useState(false),[note,setNote]=useState(''),[error,setError]=useState('');
  const [conflict,setConflict]=useState(false),[notice,setNotice]=useState('');
@@ -22,7 +22,7 @@ export function RussianAdminReportsPanel({source,onExpired,onGuardChange}:Props)
  function decide(next:Exclude<ReportStatus,'new'>){if(!detail||conflict||note.trim().length<5||!window.confirm('Сохранить решение по жалобе?'))return;const row=detail;void act(async s=>{await source.reviewReport(row,next,note,s);if(!s.aborted){setDetail(null);setNote('');setNotice('Решение сохранено. Очередь обновляется.');setRev(x=>x+1);}});}
  function moderate(){if(!detail?.cityModeration||conflict||note.trim().length<5)return;const row=detail,m=detail.cityModeration,hidden=!m.hidden;if(!window.confirm(hidden?'Скрыть сообщение у всех участников?':'Восстановить видимость сообщения?'))return;void act(async s=>{const next=await source.moderateCityMessage(row,m.revision,hidden,note,s);if(!s.aborted){setDetail(old=>old?.id===row.id?{...old,cityModeration:next}:old);setNote('');setNotice('Видимость сообщения изменена.');}});}
  return <section className="sb-elite-card p-4 space-y-3"><h2 className="text-xl font-black">Жалобы и неявки</h2><p className="text-xs text-slate-400">Закрытые материалы. Просмотр фиксируется в журнале. Обычные жалобы не блокируют аккаунт автоматически. Подтверждённые неявки учитываются по отдельной шкале. Перед решением проверьте факты и объяснение второй стороны.</p>
- <select className={field} disabled={busy} value={status} onChange={e=>{if(!mayLeave())return;setCursor(null);setStatus(e.target.value as typeof status);}}>{(['new','reviewing','resolved','dismissed','all'] as const).map(x=><option key={x} value={x}>{labels[x]}</option>)}</select>
+ <select className={field} aria-label="Статус жалобы" disabled={busy} value={status} onChange={e=>{if(!mayLeave())return;setCursor(null);setStatus(e.target.value as typeof status);}}>{(['new','reviewing','resolved','dismissed','all'] as const).map(x=><option key={x} value={x}>{labels[x]}</option>)}</select>
  <button className="sb-profile-outline" disabled={busy} onClick={()=>{if(mayLeave()){setError('');setRev(x=>x+1);}}}>Обновить</button>{error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
  {page?.items.length===0&&<p>Жалоб на этой странице нет.</p>}
  {page?.items.map(r=><article key={r.id} className="rounded-xl border border-slate-700 p-3 space-y-1"><strong>{labels[r.reason]}</strong><p className="text-xs">{r.source==='meeting'?'Подтверждённая встреча':r.source==='training'?'Чат тренировки':r.source==='city'?'Групповой чат':'Личный диалог'}</p><p className="text-xs">{labels[r.status]} · {new Date(r.createdAt).toLocaleString('ru-RU')}</p><p className="text-xs break-all">На аккаунт: {r.targetUserId??'Удалён'}</p><button className="sb-profile-outline" disabled={busy} onClick={()=>open(r)}>Рассмотреть</button></article>)}

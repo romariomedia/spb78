@@ -12,6 +12,11 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.SB
 try{
  const page=await browser.newPage({viewport:{width:900,height:850}});page.setDefaultTimeout(12000);
  const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const snapshotAt=new Date().toISOString();
+ const stats={accounts:24,activeAccounts:23,registrations7d:6,registrationsPrev7d:3,trainings7d:4,posts7d:9,premiumEntitlements:8,betaFree:true,dau:null,dauYesterday:null,wau:null,retentionD7:null,retentionCohort:0,avgActiveMinutes7d:null,avgSessionMinutes7d:null,completedTrainingsUpdated7d:2,messages7d:0,matchPairs7d:0,savedRuns7d:0,testVolume7dRub:0,testManualReview7d:0,realRevenue7dRub:null};
+ const daily=Array.from({length:7},(_,i)=>({day:'2026-12-'+(10+i),registrations:i===6?6:0,dau:null,activeSeconds:null,sessions:null}));
+ const report=(i,status)=>({id:i.toString(16).padStart(64,'0'),status,reason:'spam',source:'direct',reporterId:null,targetUserId:null,revision:1,createdAt:snapshotAt,updatedAt:snapshotAt});
+ let analyticsReads=0,verificationAvailable=false,overviewReads=0;
  let presentation=[];let record=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
  let boxPolicy={revision:1,trialDays:30,goals:[7,14,28],monthlyKopecks:0,spentKopecks:0,unknown:0,remainingKopecks:0};
@@ -27,7 +32,18 @@ try{
   else{
    assert.equal(req.headers().authorization,'Bearer '+token);
    if(endpoint==='/auth/session')data={authorized:true,email,expiresAt};
-   else if(endpoint==='/presentation'){
+   else if(endpoint==='/analytics/dashboard'){
+    analyticsReads++;overviewReads++;assert.equal(req.method(),'GET');
+    data={generatedAt:snapshotAt,trackingStartedAt:null,coverageDays7d:0,timezone:'Europe/Moscow',daily,metrics:stats};
+   }else if(endpoint==='/reports/list'){
+    overviewReads++;const {status,cursor}=req.postDataJSON();assert.equal(cursor,null);
+    const items=status==='new'?[]:Array.from({length:20},(_,i)=>report(i+1,status));
+    data={items,nextCursor:items.length?{id:items.at(-1).id,createdAt:snapshotAt}:null};
+   }else if(endpoint==='/verification/list'){
+    overviewReads++;assert.equal(req.postDataJSON().status,'pending');
+    if(!verificationAvailable){await route.fulfill({status:503,json:{error:'ADMIN_STAGE_UNAVAILABLE'}});return;}
+    data={requests:[],nextCursor:null};
+   }else if(endpoint==='/presentation'){
     if(req.method()==='POST'){
      const v=req.postDataJSON();assert.equal(v.confirmed,true);assert.equal(v.revision,presentation[0]?.revision??0);
      const item={slot:v.slot,revision:v.revision+1,title:v.title??null,body:v.body??null,tag:v.tag??null,photoId:null};
@@ -75,18 +91,49 @@ try{
   await route.fulfill({json:data});
  });
  await page.goto(origin);
+ assert.equal(overviewReads,0);
  await page.getByLabel('E-mail',{exact:true}).fill(email);
  await page.getByLabel('Пароль',{exact:true}).fill('fixture-password-not-real');
  await page.getByRole('button',{name:'Получить код',exact:true}).click();
  await page.getByLabel('Код из письма',{exact:true}).fill('1234');
  await page.getByRole('button',{name:'Подтвердить код',exact:true}).click();
- await page.getByRole('button',{name:'Каталоги',exact:true}).click();
+ const home=page.locator('.sb-overview');
+ await home.getByRole('heading',{name:'Главная',exact:true}).waitFor();
+ const queue=name=>home.getByRole('button',{name:new RegExp(name)});
+ await queue('Жалобы в работе').getByText('20+',{exact:true}).waitFor();
+ await queue('Новые жалобы').getByText('0',{exact:true}).waitFor();
+ await queue('Верификация').getByText('Нет данных',{exact:true}).waitFor();
+ assert.equal(overviewReads,4);assert.equal(analyticsReads,1);
+ await home.getByText('24',{exact:true}).waitFor();
+ verificationAvailable=true;
+ await home.getByRole('button',{name:'Обновить сводку'}).click();
+ await queue('Верификация').getByText('0',{exact:true}).waitFor();
+ assert.equal(analyticsReads,2);
+ for(const width of [320,360,412,900,1280]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await home.evaluate(el=>el.scrollWidth<=el.clientWidth+1),'Overview overflows at '+width);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'Page overflows at '+width);
+  if(width===360||width===1280)await page.screenshot({path:join(out,'admin-overview-'+width+'.png'),fullPage:true});
+ }
+ await queue('Жалобы в работе').click();
+ const reviewingPanel=page.getByRole('region',{name:'Жалобы',exact:true});
+ await reviewingPanel.getByRole('heading',{name:'Жалобы и неявки'}).waitFor();
+ assert.equal(await reviewingPanel.getByLabel('Статус жалобы',{exact:true}).inputValue(),'reviewing');
+ await reviewingPanel.getByRole('button',{name:'Рассмотреть',exact:true}).first().waitFor();
+ await page.getByRole('button',{name:'Главная',exact:true}).click();
+ await home.getByRole('button',{name:/Редактировать места/}).click();
+ await page.setViewportSize({width:900,height:850});
+
  await page.getByLabel('Тип каталога',{exact:true}).selectOption('rink');
  await page.getByLabel('Город каталога',{exact:true}).selectOption('khb');
  const button=name=>page.getByRole('button',{name,exact:true});
  const fill=(label,value)=>page.getByLabel(label,{exact:true}).fill(value);
  await button('Добавить карточку').click();
  await fill('Название','Контрольный каток');
+ await page.evaluate(()=>{const original=window.confirm;window.confirm=message=>{document.body.dataset.navPrompt=message;window.confirm=original;return false;};});
+ await button('Главная').click();
+ assert.match(await page.locator('body').getAttribute('data-nav-prompt'),/несохранённые изменения/);
+ assert.equal(await page.getByRole('region',{name:'Каталоги',exact:true}).locator('label').filter({hasText:/^Название/}).locator('textarea').inputValue(),'Контрольный каток');
  await button('Сохранить').click();
  await page.getByText('Карточка сохранена.',{exact:true}).waitFor();
  assert.equal(record.published,false);assert.equal(mutations,1);
@@ -189,6 +236,7 @@ try{
  assert.equal(await rate.inputValue(),'26,25');assert.equal(simulation.rateBps,2500);
  await page.screenshot({path:join(out,'admin-referral-settings-360.png'),fullPage:true});
  assert.deepEqual(errors,[]);
+ console.log('PASS admin overview: authenticated metrics, bounded queues, partial failure and retry, responsive layout and direct navigation');
  console.log('PASS referral settings exact percent, client validation, versioned save and immutable synthetic case on narrow admin UI');
  console.log('PASS ambassador preliminary review and non-payable simulation/refund on narrow admin UI');
  console.log('PASS admin catalogue draft, required publication fields, gallery upload and preview, published price/rating, archive, restore');
