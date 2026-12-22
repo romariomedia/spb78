@@ -919,3 +919,5 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .stage-map-popup small{color:#b6d2d6;font-size:11px;font-weight:700}.stage-map-popup strong{color:#f0f6f7;font-size:14px;font-weight:800;line-height:1.35}.stage-map-popup p{color:#c0cfd5;font-size:11px;line-height:1.4}
 .stage-city-map .stage-map-popup button{min-height:44px;font-size:12px;font-weight:800}
 @media (max-width:350px){.stage-map-canvas{height:310px}.stage-map-mode{max-width:calc(100% - 72px)}}
+/* Tiled maps are not gallery images; square tiles must meet edge to edge. */
+.stage-map-canvas img.leaflet-tile{border-radius:0;max-width:none!important;max-height:none!important;object-fit:fill}

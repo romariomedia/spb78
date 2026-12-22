@@ -1060,6 +1060,7 @@ try{
    await trainingMap.locator('img.leaflet-tile').first().waitFor({state:'attached'});
    assert.equal(await trainingMap.locator('img.leaflet-tile').first().getAttribute('referrerpolicy'),'origin');
    assert.match(await trainingMap.locator('.leaflet-tile-pane').evaluate(el=>getComputedStyle(el).filter),/invert/);
+   assert.equal(await trainingMap.locator('img.leaflet-tile').first().evaluate(el=>getComputedStyle(el).borderRadius),'0px','Square neighbouring street tiles must not show seams');
    assert.equal(await trainingMap.locator('.leaflet-marker-pane').evaluate(el=>getComputedStyle(el).filter),'none');
 
    await trainingMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
