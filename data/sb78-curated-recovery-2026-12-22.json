@@ -92,6 +92,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/waterfall-in-the-swimming-pool-6667430/",
           "priceSourceUrl": "https://www.pbwellnessclub.ru/spazone.html",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.944512,
+          "lng": 30.293509
         }
       }
     },
@@ -137,6 +141,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/elegant-modern-sauna-with-wooden-interiors-39912937/",
           "priceSourceUrl": "https://carelicaspa.ru/pricelist/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.762796,
+          "lng": 30.358813
         }
       }
     },
@@ -180,6 +188,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/cozy-spa-massage-table-with-candle-and-decor-35884499/",
           "priceSourceUrl": "https://myat-glad-massage.ru/sportivnyj-massazh",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.903034,
+          "lng": 30.313668
         }
       }
     },
@@ -224,6 +236,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/luxurious-spa-room-with-warm-lighting-35495081/",
           "priceSourceUrl": "https://zdravnicaspb.ru/uslugi/massazh.html",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.87565,
+          "lng": 30.327339
         }
       }
     },
@@ -267,6 +283,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/dug-out-training-pool-with-lane-floaters-8028466/",
           "priceSourceUrl": "https://directory.spb.ru/cp/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 60.00087,
+          "lng": 30.378777
         }
       }
     },
@@ -312,6 +332,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
           "priceSourceUrl": "https://so-spa-spb.ru/services/urban-wellness-zone/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.934917,
+          "lng": 30.308866
         }
       }
     },
@@ -356,6 +380,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/close-up-of-three-ice-cubes-on-wet-surface-34927441/",
           "priceSourceUrl": "https://broomssteam.ru/services",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.91498207,
+          "lng": 30.29649081
         }
       }
     },
@@ -401,6 +429,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/waterfall-in-the-swimming-pool-6667430/",
           "priceSourceUrl": "https://pulkovo.termoland.ru/services/klassicheskoe-parenie-pulkovo/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 59.819807,
+          "lng": 30.317252
         }
       }
     },
@@ -489,6 +521,10 @@
           "url": "https://nrcerm.ru/files/vypiska_licenziya_ot_13032025.pdf",
           "checkedAt": "2026-12-22",
           "verified": true
+        },
+        "coordinates": {
+          "lat": 60.001248,
+          "lng": 30.198315
         }
       }
     },
@@ -534,6 +570,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/luxurious-indoor-swimming-pool-in-modern-spa-center-35355284/",
           "priceSourceUrl": "https://volnabrosko.com/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.461646,
+          "lng": 135.081259
         }
       }
     },
@@ -582,6 +622,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/outdoor-swimming-pool-with-clean-water-5326898/",
           "priceSourceUrl": "https://open-pool.ru/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.480725,
+          "lng": 135.044464
         }
       }
     },
@@ -627,6 +671,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/jumping-block-against-rippled-pool-in-modern-building-7513420/",
           "priceSourceUrl": "https://basseynlimekhv.ru/ceny/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.501707,
+          "lng": 135.120866
         }
       }
     },
@@ -672,6 +720,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/luxurious-spa-room-with-warm-lighting-35495081/",
           "priceSourceUrl": "https://h2o-spa.ru/spa",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.508877,
+          "lng": 135.096549
         }
       }
     },
@@ -715,6 +767,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/rolled-towels-on-the-wooden-table-6186752/",
           "priceSourceUrl": "https://magma-yoga.ru/massazh",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.481692,
+          "lng": 135.061937
         }
       }
     },
@@ -759,6 +815,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/serene-spa-interior-with-massage-table-and-candle-35884502/",
           "priceSourceUrl": "https://khv-petra-komarova.grand-float.ru/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.485001,
+          "lng": 135.075636
         }
       }
     },
@@ -803,6 +863,10 @@
           "photoSourceUrl": "https://www.pexels.com/photo/cozy-spa-massage-table-with-candle-and-decor-35884499/",
           "priceSourceUrl": "https://chokospa.ru/",
           "priceCheckedAt": "2026-12-22"
+        },
+        "coordinates": {
+          "lat": 48.471073,
+          "lng": 135.071746
         }
       }
     },
@@ -846,6 +910,10 @@
           "checkedAt": "2026-12-22",
           "officialUrl": "https://nedraspa.ru/special-offers/ranee-bronirovanie-vip-syutov/",
           "photoSourceUrl": "https://www.pexels.com/photo/ice-cubes-on-water-14686155/"
+        },
+        "coordinates": {
+          "lat": 48.461646,
+          "lng": 135.081259
         }
       }
     },
@@ -889,6 +957,10 @@
           "url": "https://kcvmir.ru/files/docs/2025/08/6533da8730491596fdab7e6a9eeeccba.pdf",
           "checkedAt": "2026-12-22",
           "verified": true
+        },
+        "coordinates": {
+          "lat": 48.475594,
+          "lng": 135.079202
         }
       }
     },

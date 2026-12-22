@@ -1,7 +1,7 @@
 name: Public web and unsigned Android candidate
 on:
   push:
-    branches: [migration/russian-supabase-1]
+    branches: [migration/russian-supabase-1, release/dec22-web-admin]
     paths:
       - 'src/**'
       - 'shared/**'

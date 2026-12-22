@@ -5,6 +5,7 @@ import {createRussianPostgresPool} from '../../server/russian-postgres.js';
 import {seedRussianPlaces,createRussianPlaceCatalog} from '../../server/russian-place-catalog.js';
 if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
 const entries=JSON.parse(readFileSync(new URL('../../data/sb78-curated-recovery-2026-12-22.json',import.meta.url),'utf8')).places;
+assert.equal(entries.filter(e=>e.card.isPublished).length,19);assert.ok(entries.filter(e=>e.card.isPublished).every(e=>e.card.providerType==='salon'&&Number.isFinite(e.card.coordinates?.lat)&&Number.isFinite(e.card.coordinates?.lng)));assert.ok(entries.filter(e=>!e.card.isPublished).every(e=>!e.card.coordinates));
 const pool=createRussianPostgresPool(),uid=randomUUID(),service=createRussianPlaceCatalog({pool});
 try{
  const before=await seedRussianPlaces(pool,entries);assert.equal(before.wouldCreate,entries.length);
@@ -16,7 +17,7 @@ try{
   for(const entry of entries.filter(e=>e.city===city)){
    const row=page.items.find(r=>r.id===entry.id);
    if(!entry.card.isPublished){assert.equal(row,undefined);continue;}
-   assert.ok(row);assert.deepEqual(row.recoveryKinds,entry.card.recoveryKinds);assert.equal(row.research.rating,entry.card.research.rating);assert.deepEqual(row.media,entry.card.media);
+   assert.ok(row);assert.deepEqual(row.recoveryKinds,entry.card.recoveryKinds);assert.equal(row.research.rating,entry.card.research.rating);assert.deepEqual(row.media,entry.card.media);assert.deepEqual(row.coordinates,entry.card.coordinates);
    if(row.recoveryKinds.includes('hyperbaric'))assert.equal(row.medicalLicense.verified,true);
   }
  }
