@@ -1611,3 +1611,13 @@ p.sb-elite-card.sb-box-note{padding:12px;border-radius:12px;}
 .sb-profile-level-meter>span[data-earned="5"]{width:71.42857142857143%}
 .sb-profile-level-meter>span[data-earned="6"]{width:85.71428571428571%}
 .sb-profile-level-meter>span[data-earned="7"]{width:100%}
+
+/* Recovery category chips and cards also work with the migrated shell's
+   intentionally limited utility layer. Never require horizontal scrolling. */
+.sb-recovery-catalog{min-width:0;max-width:100%}
+.sb-recovery-filter-buttons{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px;min-width:0;max-width:100%}
+.sb-recovery-filter-buttons>button{flex:0 1 auto;min-width:0;max-width:100%;min-height:44px;padding:8px 11px;white-space:normal;overflow-wrap:anywhere;font-size:12px;font-weight:750;background:var(--sb-elite-surface);border:1px solid var(--sb-elite-border);border-radius:11px;color:var(--sb-elite-ink)}
+.sb-recovery-filter-buttons>button[aria-pressed=true]{color:#111b0b;background:var(--sb-elite-accent,#c4ff39);border-color:var(--sb-elite-accent,#c4ff39)}
+.sb-recovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;min-width:0;max-width:100%}
+.sb-recovery-grid>button{min-width:0;max-width:100%;overflow:hidden;text-align:left;overflow-wrap:anywhere}
+.sb-recovery-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}

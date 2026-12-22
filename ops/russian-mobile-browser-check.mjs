@@ -1134,6 +1134,9 @@ try{
    await page.getByText('Здесь появятся места восстановления',{exact:true}).waitFor();
    await page.getByRole('button',{name:'Назад в город'}).click();recoveryEnabled=true;
    await page.locator('.sb-city-banner[data-category=recovery]').click();
+   const recoveryFilters=page.getByRole('group',{name:'Категории восстановления'});
+   await recoveryFilters.getByRole('button',{name:'Холодные купели',exact:true}).waitFor();
+   assert.ok(await recoveryFilters.evaluate(el=>getComputedStyle(el).flexWrap==='wrap'&&el.scrollWidth<=el.clientWidth+2&&[...el.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=el.getBoundingClientRect().right+2&&b.getBoundingClientRect().height>=44)),'Recovery filters must wrap within the mobile viewport');
    await page.getByRole('button',{name:'Холодные купели',exact:true}).click();
    await page.getByText('NEDRA SPA',{exact:true}).waitFor();assert.equal(await page.getByText('Наутилус · Открытый бассейн',{exact:true}).count(),0);
    await page.getByText('NEDRA SPA',{exact:true}).click();
