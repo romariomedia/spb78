@@ -1036,6 +1036,16 @@ try{
    await trainingMap.locator('.stage-map-pin').click();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).waitFor();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Контрольная тренировка',exact:true}).waitFor();
+   assert.ok(await trainingMap.locator('.stage-map-pin').evaluate(el=>el.getBoundingClientRect().width>=44),'Map marker must be easy to touch');
+   assert.ok(await trainingMap.locator('.leaflet-control-zoom-in').evaluate(el=>el.getBoundingClientRect().width>=40),'Map zoom control must be easy to touch');
+   const contrast=await trainingMap.locator('.stage-map-popup').evaluate(el=>{
+    const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number), lum=values=>values.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
+    const background=lum(rgb(getComputedStyle(el.closest('.leaflet-popup-content-wrapper')).backgroundColor));
+    return [...el.querySelectorAll('strong,small,p')].map(n=>{const foreground=lum(rgb(getComputedStyle(n).color));return (Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05);});
+   });
+   assert.ok(contrast.length&&contrast.every(x=>x>=4.5),'Map popups must have readable contrast '+JSON.stringify(contrast));
+   await trainingMap.locator('.stage-map-canvas').screenshot({path:join(out,width+'-activity-map-popup.png')});
+
    await trainingMap.locator('.leaflet-popup-close-button').click();
    await sportFilter.selectOption('Баскетбол');
    await trainingMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
@@ -1045,9 +1055,13 @@ try{
    await trainingDetail.getByRole('button',{name:'К тренировкам',exact:true}).click();
    await trainingMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
    assert.equal(await sportFilter.inputValue(),'Баскетбол');
+   assert.ok(await trainingMap.locator('.stage-map-tiles').evaluate(el=>el.getBoundingClientRect().bottom<=el.parentElement.querySelector('.stage-map-canvas').getBoundingClientRect().top),'Tile opt-in must be before map');
    await trainingMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
    await trainingMap.locator('img.leaflet-tile').first().waitFor({state:'attached'});
    assert.equal(await trainingMap.locator('img.leaflet-tile').first().getAttribute('referrerpolicy'),'origin');
+   assert.match(await trainingMap.locator('.leaflet-tile-pane').evaluate(el=>getComputedStyle(el).filter),/invert/);
+   assert.equal(await trainingMap.locator('.leaflet-marker-pane').evaluate(el=>getComputedStyle(el).filter),'none');
+
    await trainingMap.getByText('Подложка частично недоступна. Метки остаются на схеме.',{exact:true}).waitFor();
    await check('activity-training-map');
    await listView.click();
@@ -1071,6 +1085,13 @@ try{
    await cityMap.locator('.stage-map-pin').first().waitFor();
    assert.ok(await cityMap.locator('.stage-map-canvas').evaluate(el=>el.getBoundingClientRect().height>=300));
    await check('city-map-training-filter');
+   assert.ok(await cityMap.locator('.stage-map-tiles').evaluate(el=>el.getBoundingClientRect().bottom<=el.parentElement.querySelector('.stage-map-canvas').getBoundingClientRect().top));
+   assert.ok(await cityMap.locator('.stage-map-pin>span svg').first().isVisible(),'Distinct category pictogram');
+   await cityMap.locator('.stage-map-pin').first().click();
+   await cityMap.getByRole('button',{name:'Открыть карточку',exact:true}).waitFor();
+   await cityMap.locator('.stage-map-canvas').screenshot({path:join(out,width+'-city-map-popup.png')});
+   await cityMap.locator('.leaflet-popup-close-button').click();
+
    await cityMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
    await cityMap.locator('img.leaflet-tile').first().waitFor({state:'attached'});
    assert.equal(await cityMap.locator('img.leaflet-tile').first().getAttribute('referrerpolicy'),'origin');

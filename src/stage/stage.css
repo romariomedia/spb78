@@ -876,7 +876,7 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .stage-city-pin-events{--pin:#ff8ea6;}
 .stage-city-pin-recovery{--pin:#69dec7;}
 .stage-city-pin-trainers{--pin:#adc0d6;}
-.stage-map-canvas .leaflet-tile-pane{filter:saturate(.82);}
+.stage-map-canvas .leaflet-tile-pane{filter:invert(.88) hue-rotate(180deg) saturate(.72) brightness(.98) contrast(.96);}
 .stage-map-pin>span{box-shadow:0 2px 8px #0008,0 0 0 3px color-mix(in srgb,var(--pin) 24%,transparent);}
 .stage-map-pin:focus-visible>span{outline:2px solid #fff;outline-offset:3px;}
 @media(prefers-reduced-motion:no-preference){
@@ -891,3 +891,31 @@ button.stage-ascent-road-level{width:100%;padding:4px 0;background:transparent;b
 .sb-tour-city-tag span{display:flex;flex-direction:column;gap:1px}.sb-tour-city-tag small{font-size:10px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
 .sb-photo-credit{display:block;color:#9ca3af;font-size:10px;overflow-wrap:anywhere;line-height:1.35;padding:0 3px}
 .sb-photo-credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+/* Map presentation follows the app's charcoal/lime identity. The tile filter
+   applies only to street imagery; markers, labels in popups and controls are untouched. */
+.stage-map-canvas{border-color:color-mix(in srgb,var(--accent) 18%,var(--line));box-shadow:0 10px 24px #0005;height:clamp(310px,46dvh,460px)}
+.stage-map-canvas .leaflet-container{background-color:#0d171e!important;background-image:radial-gradient(ellipse at 50% 45%,#20303960,transparent 70%),linear-gradient(90deg,#9eb5bf11 1px,transparent 1px),linear-gradient(#9eb5bf11 1px,transparent 1px);background-size:auto,30px 30px,30px 30px}
+.stage-map-mode{display:grid;gap:2px;max-width:calc(100% - 76px);padding:7px 10px;border:1px solid #71859655;background:#0d171eea;box-shadow:0 3px 12px #0005;line-height:1.2;font-family:inherit}
+.stage-map-mode b{font-size:11px;color:#ebf1f3;overflow-wrap:anywhere}.stage-map-mode small{color:#b4c6cc;font-size:10px;font-weight:600}
+.stage-map-tiles{padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--surface);gap:8px;min-width:0}
+.stage-map-tiles p{font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.stage-city-map .stage-map-load{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;background:#c4ff39;color:#111a0b;font-weight:800;border-color:#c4ff39}
+.stage-map-canvas .leaflet-bar{border:1px solid #53656e!important;border-radius:12px;box-shadow:0 4px 14px #0007;overflow:hidden}
+.stage-map-canvas .leaflet-bar a{background:#121d24;color:#eaf1f3;border-color:#3a4c55;width:42px;height:42px;line-height:42px;font-size:23px}
+.stage-map-canvas .leaflet-bar a:hover,.stage-map-canvas .leaflet-bar a:focus-visible{background:#26343d;color:#c4ff39}
+.stage-map-canvas .leaflet-bar a.leaflet-disabled{background:#152027;color:#73858c}
+.stage-map-canvas .leaflet-control-scale-line{color:#e4edf0;background:#111b23df;border-color:#b3c5cd;text-shadow:none;font-size:10px}
+.stage-map-canvas .leaflet-control-attribution{background:#111b23ed;color:#d4e0e5;font-size:10px;line-height:1.4;padding:2px 4px;max-width:100%;white-space:normal}
+.stage-map-canvas .leaflet-control-attribution a{color:#c6e4ee;text-decoration:underline}
+.stage-map-pin{display:grid;place-items:center;min-width:0}
+.stage-map-pin>span{width:34px;height:34px;border:2px solid #101a21;font-size:14px;color:#101a21;box-shadow:0 2px 9px #000a,0 0 0 3px color-mix(in srgb,var(--pin) 24%,transparent)}
+.stage-map-pin svg{display:block;flex:none}.stage-map-pin:focus-visible>span{outline-offset:4px}
+.stage-map-canvas .leaflet-popup-content-wrapper,.stage-map-canvas .leaflet-popup-tip{background:#132027!important;color:#edf3f5!important;border-color:#53656e!important;box-shadow:0 9px 24px #0008!important}
+.stage-map-canvas .leaflet-popup-tip{border-radius:2px!important}
+.stage-map-canvas .leaflet-popup-content{margin:14px 20px 14px 13px}
+.stage-map-canvas .leaflet-popup-close-button{color:#d8e6e9!important;width:30px!important;height:30px!important;line-height:30px!important;font-size:20px!important}
+.stage-map-popup>div+div{padding-top:10px;border-top:1px solid #53656e66}
+.stage-map-popup small{color:#b6d2d6;font-size:11px;font-weight:700}.stage-map-popup strong{color:#f0f6f7;font-size:14px;font-weight:800;line-height:1.35}.stage-map-popup p{color:#c0cfd5;font-size:11px;line-height:1.4}
+.stage-city-map .stage-map-popup button{min-height:44px;font-size:12px;font-weight:800}
+@media (max-width:350px){.stage-map-canvas{height:310px}.stage-map-mode{max-width:calc(100% - 72px)}}

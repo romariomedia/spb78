@@ -1,11 +1,12 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {ChevronRight,MapPin} from 'lucide-react';
+import {ChevronRight,Compass,MapPin} from 'lucide-react';
 import {MapContainer,Marker,Popup,ScaleControl,TileLayer,useMap} from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {CITIES,type CityId} from '../../shared/cities.js';
 import type {RussianModules} from '../services/russianModules';
 import {validatedCityPoint} from './stageCityPoints';
+import {stageMapMarker} from './stageMapVisual';
 
 type Training=Awaited<ReturnType<RussianModules['trainings']['list']>>[number];
 type Group={position:[number,number];trainings:Training[]};
@@ -44,7 +45,7 @@ export default function StageTrainingMap({city,trainings,disabled,onOpen}:{city:
  const {groups,unpinned}=useMemo(()=>groupTrainings(trainings,city),[trainings,city]);
  const points=useMemo(()=>groups.map(g=>g.position).sort((a,b)=>a[0]-b[0]||a[1]-b[1]),[groups]);
  const markers=useMemo(()=>groups.map(g=>({...g,icon:L.divIcon({
-  className:'stage-map-pin stage-training-map-pin',html:'<span>'+(g.trainings.length>1?g.trainings.length:'●')+'</span>',iconSize:[32,32],iconAnchor:[16,16]
+  className:'stage-map-pin stage-training-map-pin',html:stageMapMarker('trainings',g.trainings.length),iconSize:[44,44],iconAnchor:[22,22]
  })})),[groups]);
  const pinned=trainings.length-unpinned.length;
  const {lat,lng}=CITIES[city].center;
@@ -52,6 +53,13 @@ export default function StageTrainingMap({city,trainings,disabled,onOpen}:{city:
  return <section className="stage-city-map stage-training-map" aria-label="Карта тренировок">
   <div className="stage-map-count" role="status">На карте: {pinned} из {trainings.length}</div>
   {pinned>0&&<>
+   {!testApk&&<div className="stage-map-tiles" aria-label="Картографическая подложка">{tiles?<>
+    <button type="button" onClick={()=>{setTiles(false);setTileError(false);}}>Отключить внешнюю карту</button>
+    {tileError&&<p role="status">Подложка частично недоступна. Метки остаются на схеме.</p>}
+   </>:<>
+    <p>Если загрузить карту улиц, OpenStreetMap получит IP, адрес сайта без пути и область просмотра.</p>
+    <button type="button" className="stage-map-load" onClick={()=>{setTileError(false);setTiles(true);}}><Compass size={17} aria-hidden/>Загрузить карту улиц</button>
+   </>}</div>}
    <div className="stage-map-canvas">
     <MapContainer key={city} center={[lat,lng]} zoom={11} minZoom={5} maxZoom={18} scrollWheelZoom={false} zoomAnimation={false} markerZoomAnimation={false} fadeAnimation={false}>
      {tiles&&!testApk&&<TileLayer url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" referrerPolicy="origin" attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>' eventHandlers={{tileerror:()=>setTileError(true)}}/>}
@@ -64,15 +72,8 @@ export default function StageTrainingMap({city,trainings,disabled,onOpen}:{city:
       </div>)}</div></Popup>
      </Marker>)}
     </MapContainer>
-    <span className="stage-map-mode">{tiles&&!tileError&&!testApk?'OpenStreetMap':'Схема по координатам'}</span>
+    <span className="stage-map-mode"><b>{CITIES[city].name}</b><small>{tiles&&!tileError&&!testApk?'OpenStreetMap':'Схема по координатам'}</small></span>
    </div>
-   {!testApk&&<div className="stage-map-tiles">{tiles?<>
-    <button type="button" onClick={()=>{setTiles(false);setTileError(false);}}>Отключить внешнюю карту</button>
-    {tileError&&<p role="status">Подложка частично недоступна. Метки остаются на схеме.</p>}
-   </>:<>
-    <p>Если загрузить карту улиц, OpenStreetMap получит IP, адрес сайта без пути и область просмотра.</p>
-    <button type="button" onClick={()=>{setTileError(false);setTiles(true);}}>Загрузить карту улиц</button>
-   </>}</div>}
   </>}
   {unpinned.length>0&&<div className="stage-map-results"><h4>Тренировки без метки на карте</h4>
    {unpinned.map(t=><button type="button" disabled={disabled} key={t.id} onClick={()=>onOpen(t)}>
