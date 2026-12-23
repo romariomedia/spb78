@@ -16,5 +16,6 @@ CREATE TABLE IF NOT EXISTS sb78.partner_applications (
 CREATE INDEX IF NOT EXISTS partner_applications_owner_idx ON sb78.partner_applications(owner_user_id,created_at DESC,id);
 CREATE INDEX IF NOT EXISTS partner_applications_status_idx ON sb78.partner_applications(status,created_at DESC,id);
 REVOKE ALL ON sb78.partner_applications FROM PUBLIC,anon,authenticated,service_role,sb78_runtime;
-GRANT SELECT,INSERT,UPDATE ON sb78.partner_applications TO sb78_runtime;
+GRANT SELECT,INSERT ON sb78.partner_applications TO sb78_runtime;
+GRANT UPDATE(status,response,subject_id,revision,updated_at) ON sb78.partner_applications TO sb78_runtime;
 COMMIT;
