@@ -172,3 +172,27 @@ test('recovery limits are per recipient and independent of regular login',()=>{
  assert.throws(()=>b.credential('/auth/reset',email),{status:429});
  b.credential('/auth/login',email);b.credential('/auth/recover','other@example.test');
 });
+
+test('public poster bursts do not occupy large-media slots, while the global small-image cap remains bounded',async t=>{
+ const pending=[];
+ const gateway=createRussianProductionGateway({productionCandidate:true,ingressKey:ingress,productionKey:key,fetchImpl:async(url)=>{
+  if(url.includes('/catalog/photos/'))return await new Promise(resolve=>pending.push(()=>resolve(new Response('asset',{headers:{'Content-Type':'image/webp'}}))));
+  return new Response('{}',{headers:{'Content-Type':'application/json'}});
+ }});
+ const port=await listen(t,gateway);
+ const waitFor=async n=>{for(let i=0;i<200&&pending.length<n;i++)await new Promise(r=>setTimeout(r,5));assert.equal(pending.length,n);};
+ const image=i=>'/catalog-photos/asset-'+i.toString(16).padStart(64,'0')+'.webp';
+ const requests=[];
+ try{
+  // Browser loads six catalogue posters at once, from each of two clients.
+  for(let i=0;i<12;i++)requests.push(send(port,image(i),{headers:{...edge,'X-SB78-Client-IP':i<6?'192.0.2.1':'192.0.2.2'}}));
+  await waitFor(12);
+  const retry=await send(port,image(12),{headers:{...edge,'X-SB78-Client-IP':'192.0.2.3'}});
+  assert.equal(retry.status,429);
+  // Normal API and expensive upload remain independent of small-image slots.
+  const offer=await send(port,'/api/auth/offer',{headers:edge});assert.equal(offer.status,200);
+  assert.equal((await send(port,'/api/images/upload/avatar',{method:'POST',headers:{...edge,...bearer,Origin:PRODUCTION_ORIGIN,'Content-Type':'image/jpeg'},body:'fixture'})).status,200);
+ }finally{for(const release of pending)release();await Promise.all(requests);}
+ assert.ok((await Promise.all(requests)).every(r=>r.status===200));
+ const again=send(port,image(13),{headers:edge});await waitFor(13);pending.at(-1)();assert.equal((await again).status,200);
+});

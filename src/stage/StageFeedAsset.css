@@ -1,0 +1,7 @@
+.sb-feed-post-media .stage-feed-asset{width:100%;min-width:0}
+.sb-feed-post-media .stage-feed-asset-status{min-height:145px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;padding:20px;text-align:center;color:var(--sb-elite-text-muted,#a5b0bc)}
+.sb-feed-post-media .stage-feed-asset-status p{margin:0;font-size:13px;line-height:1.4}
+.sb-feed-post-media .stage-feed-asset-status button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.stage-feed-asset-spinner{animation:stage-feed-asset-loading 1.1s linear infinite;color:var(--sb-elite-accent,#caff38)}
+@keyframes stage-feed-asset-loading{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.stage-feed-asset-spinner{animation:none}}

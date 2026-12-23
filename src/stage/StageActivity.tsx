@@ -180,7 +180,8 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
     <button type="button" aria-pressed={trainingView==='map'} onClick={()=>setTrainingView('map')}><MapIcon size={17} aria-hidden/>Карта</button>
    </div>
   </div>
-  {loaded&&!filtered.length?<EliteActivityEmpty title="Нет тренировок" description="По выбранным условиям ничего не найдено." onReset={resetTrainingFilters}/>:
+  {loaded&&!filtered.length&&<EliteActivityEmpty title="Нет тренировок" description="По выбранным условиям ничего не найдено." onReset={resetTrainingFilters}/>}
+  {
    trainingView==='map'?loaded?<Suspense fallback={<p role="status">Загрузка карты…</p>}>
     <StageTrainingMap city={city} trainings={filtered} disabled={busy} onOpen={t=>{open(t);window.scrollTo(0,0);}}/>
    </Suspense>:busy?<p role="status">Загрузка тренировок…</p>:null:

@@ -320,9 +320,21 @@ try{
     await plans.getByRole('button',{name:'Оплата недоступна'}).first().waitFor();
     await check('web-premium');
     curatedEnabled=true;
+    // The renderer is shared with production. Exercise its production-only
+    // automatic street map policy, while intercepting all tile requests.
+    await page.evaluate(()=>{let marker=document.querySelector('meta[name="sb78-build-scope"]');if(!marker){marker=document.createElement('meta');marker.name='sb78-build-scope';document.head.append(marker);}marker.content='migrated-production';});
+    let visibleTileRequests=0;
+    await page.route('https://tile.openstreetmap.org/**',async route=>{assert.match(new URL(route.request().url()).pathname,/^\/\d+\/\d+\/\d+\.png$/);visibleTileRequests++;await route.fulfill({status:200,contentType:'image/png',body:png});});
     await nav.getByRole('button',{name:'Город',exact:true}).click();
     await page.getByRole('button',{name:'Карта',exact:true}).click();
     const webMap=page.locator('.stage-city-map');
+    await webMap.locator('img.leaflet-tile-loaded').first().waitFor();
+    assert.ok(visibleTileRequests>0,'Street tiles must load on opening the production map without a second click');
+    assert.ok(await webMap.locator('.leaflet-control-attribution').getByText('OpenStreetMap contributors').isVisible());
+    await webMap.getByRole('button',{name:'Отключить внешнюю карту',exact:true}).click();
+    await webMap.locator('img.leaflet-tile').first().waitFor({state:'detached'});
+    await webMap.getByRole('button',{name:'Загрузить карту улиц',exact:true}).click();
+    await webMap.locator('img.leaflet-tile-loaded').first().waitFor();
     await webMap.getByRole('button',{name:/Катки 1/}).click();
     await webMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
     await webMap.locator('.stage-map-pin').first().waitFor();await check('web-city-map');
@@ -688,8 +700,9 @@ try{
    await composer.getByRole('button',{name:'Опубликовать',exact:true}).click();
    await composer.waitFor({state:'hidden'});
    const photoPost=page.locator('article.sb-feed-post').filter({hasText:'Контрольная фотография'});
-   await photoPost.waitFor();assert.equal(feedUploads,1);assert.equal(feedReads,0);
-   await photoPost.getByRole('button',{name:'Показать фото',exact:true}).click();
+   await photoPost.waitFor();assert.equal(feedUploads,1);
+   await photoPost.scrollIntoViewIfNeeded();
+   assert.equal(await photoPost.getByRole('button',{name:'Показать фото',exact:true}).count(),0);
    await page.waitForFunction(()=>{const img=document.querySelector('img[alt="Фото публикации"]');return img?.src.startsWith('blob:')&&img.complete&&img.naturalWidth===64;});
    assert.equal(feedReads,1);
    await check('feed-photo');
@@ -1155,6 +1168,11 @@ try{
    assert.ok(await recoveryFilters.evaluate(el=>getComputedStyle(el).flexWrap==='wrap'&&el.scrollWidth<=el.clientWidth+2&&[...el.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=el.getBoundingClientRect().right+2&&b.getBoundingClientRect().height>=44)),'Recovery filters must wrap within the mobile viewport');
    await page.getByRole('button',{name:'Холодные купели',exact:true}).click();
    await page.getByText('NEDRA SPA',{exact:true}).waitFor();assert.equal(await page.getByText('Наутилус · Открытый бассейн',{exact:true}).count(),0);
+   const recoveryCard=page.locator('.sb-recovery-list-card').filter({hasText:'NEDRA SPA'});
+   assert.ok(await recoveryCard.locator('.sb-city-price').evaluate(el=>getComputedStyle(el).display==='grid'&&getComputedStyle(el).backgroundColor!=='rgba(0, 0, 0, 0)'));
+   assert.ok(await recoveryCard.getByRole('link',{name:'Позвонить',exact:true}).isVisible());
+   assert.ok(await recoveryCard.locator('.sb-city-rating').isVisible());
+   await check('curated-khb-recovery-list');
    await page.getByText('NEDRA SPA',{exact:true}).click();
    const recoveryDialog=page.getByRole('dialog',{name:'NEDRA SPA'});
    await recoveryDialog.getByText('Холодовые процедуры имеют противопоказания.',{exact:false}).waitFor();await recoveryDialog.getByRole('link',{name:'Читать отзывы'}).waitFor();

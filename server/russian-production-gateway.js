@@ -46,12 +46,12 @@ export function createRussianProductionGateway(options={}){
  const root=canonicalUiDist(dist);
  const app=express();app.disable('x-powered-by');app.disable('etag');app.set('trust proxy',false);
  const budget=createProductionBudget({secret:ingressKey,now});
- let active=0,large=0;const clients=new Map();
- function reserve(req,res,isLarge=false){
+ let active=0,large=0,smallImages=0;const clients=new Map();
+ function reserve(req,res,isLarge=false,isSmallImage=false){
   const ip=productionClientAddress(res.locals.clientIP),n=clients.get(ip)||0;
-  if(active>=24||n>=8||isLarge&&large>=2){res.set('Retry-After','5');error(res,429,'PRODUCTION_BUSY');return false;}
-  active++;if(isLarge)large++;clients.set(ip,n+1);
-  let done=false;const release=()=>{if(done)return;done=true;active--;if(isLarge)large--;const left=(clients.get(ip)||1)-1;if(left)clients.set(ip,left);else clients.delete(ip);};
+  if(active>=24||n>=8||isLarge&&large>=2||isSmallImage&&smallImages>=12){res.set('Retry-After','5');error(res,429,'PRODUCTION_BUSY');return false;}
+  active++;if(isLarge)large++;if(isSmallImage)smallImages++;clients.set(ip,n+1);
+  let done=false;const release=()=>{if(done)return;done=true;active--;if(isLarge)large--;if(isSmallImage)smallImages--;const left=(clients.get(ip)||1)-1;if(left)clients.set(ip,left);else clients.delete(ip);};
   res.once('finish',release);res.once('close',release);return true;
  }
  app.use((req,res,next)=>{
@@ -71,7 +71,9 @@ export function createRussianProductionGateway(options={}){
  app.use(async(req,res,next)=>{
   const path=publicAssetUpstream(req.path);if(!path)return next();
   if(req.method!=='GET'||req.originalUrl!==req.path)return error(res,404,'NOT_FOUND');
-  if(!payBudget(res,path)||!reserve(req,res,true))return;
+  // Public WebP assets are independently capped at 512 KiB, unlike uploads/video.
+  // Allow a normal six-image browser burst while retaining global/per-IP budgets.
+  if(!payBudget(res,path)||!reserve(req,res,false,true))return;
   res.set('Cross-Origin-Resource-Policy','cross-origin');cors(res,req.get('origin'));
   const d=deadline(res,10000);
   try{

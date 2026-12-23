@@ -1,0 +1,84 @@
+/* The migrated UI must not depend on utility classes for its geometry,
+   media or tap targets. The shared recovery view also supports legacy themes. */
+.sb-recovery-catalog,.sb-recovery-detail{--bg:var(--sb-elite-ground,#0b0e12);--surface:var(--sb-elite-surface,#14191f);--line:var(--sb-elite-border,#313944);--accent:var(--sb-elite-accent,#b5ed47)}
+:where(.sb-recovery-catalog,.sb-recovery-detail,.sb-city-event-card,.sb-city-trainer-catalog){min-width:0;max-width:100%;overflow-wrap:anywhere}
+.sb-recovery-catalog,.sb-recovery-detail,.sb-city-trainer-catalog{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.sb-recovery-intro{display:grid;gap:7px;padding:17px;border-radius:20px;border:1px solid var(--line);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 10%,var(--surface)),var(--surface))}
+.sb-recovery-intro svg{color:var(--accent)}
+.sb-recovery-intro h3{margin:0;font-size:23px;font-weight:850;line-height:1.15}
+.sb-recovery-intro p{font-size:13px;line-height:1.55;color:var(--sb-elite-muted)}
+.sb-recovery-filter-buttons{display:flex;flex-wrap:wrap;gap:6px}
+.sb-recovery-filter-buttons button{font-size:12px;min-height:44px;padding:8px 10px}
+.sb-recovery-filter-buttons button[aria-pressed=true]{color:#111509;background:var(--accent);border-color:var(--accent);font-weight:850}
+.sb-recovery-catalog>input{width:100%;min-height:46px}
+.sb-recovery-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:14px;align-items:start}
+.sb-recovery-list-card,.stage-content .sb-city-event-card,.sb-city-event-card{padding:0;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--surface);text-align:left;min-width:0}
+.sb-recovery-list-card .sb-city-cover-button{display:block;width:100%;padding:0;border:0;border-radius:0;background:transparent;overflow:hidden}
+.sb-recovery-cover,.sb-city-event-poster{position:relative;isolation:isolate;width:100%;aspect-ratio:16/10;overflow:hidden;background:var(--bg)}
+.sb-recovery-cover img,.stage-content .sb-city-event-poster img,.sb-city-event-poster img{display:block;width:100%;height:100%;max-height:none;object-fit:cover;border-radius:0}
+.stage-content .sb-city-event-poster img,.sb-city-event-poster img{object-fit:contain}
+.sb-recovery-photo-label{position:absolute;top:10px;left:10px;background:#0b1018d9;color:#fff;font-size:10px;font-weight:700;border-radius:8px;padding:6px 9px}
+.sb-city-image-fallback{display:grid;justify-items:center;align-content:center;gap:8px;height:100%;color:var(--sb-elite-muted);font-size:12px}
+.sb-city-list-body{display:grid;grid-template-columns:minmax(0,1fr);gap:11px;padding:14px}
+.sb-city-name-row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.sb-city-name-row h4{font-size:18px;font-weight:850;line-height:1.25;margin:0;min-width:0}
+.sb-city-rating{border:1px solid #ffd27c55;background:var(--bg);color:#ffd27c;font-size:13px;padding:5px 8px;border-radius:9px;white-space:nowrap}
+.sb-city-rating-source{display:grid;gap:3px;font-size:12px;color:var(--sb-elite-muted)}
+.sb-city-rating-source small{font-size:10px;color:var(--sb-elite-muted)}
+.sb-city-list-body .sb-catalog-meta,.sb-recovery-detail .sb-catalog-meta,.sb-city-event-info .sb-catalog-meta{font-size:13px;line-height:1.4;margin:0;display:flex;gap:7px;align-items:flex-start}
+.sb-city-list-body .sb-catalog-list-description{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;line-height:1.55;color:var(--sb-elite-muted);margin:0}
+.sb-city-price{display:grid;gap:5px;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.sb-city-price small,.sb-city-price h4{font-size:11px;font-weight:750;color:var(--sb-elite-muted);margin:0}
+.sb-city-price strong,.sb-recovery-detail .sb-city-price p{font-size:15px;line-height:1.5;color:var(--accent);font-weight:800;white-space:pre-line}
+.sb-city-price a{font-size:12px;line-height:1.5;color:var(--accent)}
+.sb-city-list-body .sb-city-main-action,.sb-recovery-detail .sb-city-main-action,.sb-city-trainer-catalog .sb-city-main-action,.stage-directory .sb-city-main-action{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--accent);border:1px solid var(--accent);color:#101509;font-size:13px;font-weight:850;min-height:46px;padding:9px 12px;border-radius:12px;width:100%;text-decoration:none}
+.sb-city-main-action svg{flex:none}
+.sb-recovery-catalog .sb-catalog-contact-grid,.sb-recovery-detail .sb-catalog-contact-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.sb-recovery-catalog .sb-catalog-contact,.sb-recovery-detail .sb-catalog-contact{display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;min-width:0;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--sb-elite-ink);font-size:12px;font-weight:800;text-decoration:none}
+.sb-recovery-catalog .sb-catalog-contact-primary,.sb-recovery-detail .sb-catalog-contact-primary{color:#101509;background:var(--accent);border-color:var(--accent)}
+.sb-recovery-catalog .sb-catalog-phone,.sb-recovery-detail .sb-catalog-phone{font-size:12px;text-align:center;color:var(--sb-elite-muted)}
+.sb-recovery-detail .sb-recovery-media{display:grid;gap:8px;min-width:0}
+.sb-recovery-detail .sb-recovery-media>p{font-size:11px;line-height:1.45;color:var(--sb-elite-muted)}
+.sb-recovery-detail .sb-catalog-gallery{height:auto;min-height:0;aspect-ratio:16/10;width:100%;position:relative;overflow:hidden;isolation:isolate;border-radius:14px;background:var(--bg)}
+.sb-recovery-detail .sb-catalog-gallery img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.sb-recovery-detail .sb-catalog-gallery-prev,.sb-recovery-detail .sb-catalog-gallery-next{position:absolute;top:50%;transform:translateY(-50%);z-index:2;display:grid;place-items:center;min-height:44px;width:44px;padding:0;border:1px solid #ffffff44;background:#0b1018bf;color:white;border-radius:50%}
+.sb-recovery-detail .sb-catalog-gallery-dots{position:absolute;bottom:0;inset-inline:0;display:flex;justify-content:center;z-index:2}
+.sb-recovery-detail .sb-catalog-gallery-dots button{display:grid;place-items:center;min-height:44px;width:26px;padding:0;border:0;background:transparent}
+.sb-recovery-detail .sb-catalog-story,.sb-city-trainer-catalog .sb-catalog-story{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.sb-recovery-detail .sb-catalog-story .sb-catalog-lead,.sb-city-trainer-catalog .sb-catalog-story .sb-catalog-lead{font-size:15px;line-height:1.55;font-weight:800;border-left:3px solid var(--accent);padding-left:10px}
+.sb-recovery-detail .sb-catalog-story-body,.sb-city-trainer-catalog .sb-catalog-story-body{font-size:13px;line-height:1.65;color:var(--sb-elite-muted)}
+.sb-city-research{display:grid;gap:7px;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--bg);font-size:13px;line-height:1.55}
+.sb-city-research p:first-child{color:#ffd27c;font-weight:800}
+.sb-city-research a{color:var(--accent);min-height:44px;display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.sb-city-event-card{display:grid;gap:12px;padding-bottom:13px!important;margin-block:0 12px}
+.stage-directory .sb-city-event-card{margin-block:0}
+.sb-city-event-top,.sb-city-event-info{display:grid;gap:9px;min-width:0}
+.sb-city-event-info{padding:0 14px}
+.sb-city-event-info h4{font-size:19px;font-weight:850;line-height:1.25;margin:0}
+.sb-city-event-info .sb-city-event-league{font-size:11px;font-weight:850;letter-spacing:.09em;color:var(--accent)}
+.sb-city-event-date{color:var(--sb-elite-ink)!important;font-weight:800;background:var(--bg);border-radius:9px;padding:9px}
+.sb-city-event-fallback{height:100%;padding:16px;display:grid;align-content:center;justify-items:start;gap:7px;background:linear-gradient(135deg,#151b14,#131a20 65%,#354811);border-left:4px solid #c4ff39;color:#fff}
+.sb-city-event-fallback svg,.sb-city-event-fallback span,.sb-city-event-fallback small{color:#c4ff39;font-size:12px;font-weight:800}
+.sb-city-event-fallback strong{font-size:clamp(17px,5vw,25px);line-height:1.15;overflow-wrap:anywhere}
+.sb-city-event-info .sb-city-event-participants{display:flex;align-items:center;gap:8px;width:fit-content;padding:6px 9px;min-height:42px;font-size:12px;font-weight:600;background:var(--bg);border-color:var(--line)}
+.sb-city-event-avatars{display:flex;align-items:center;gap:2px}
+.sb-city-event-avatars:empty{display:none}
+.sb-city-event-description{margin:0 14px;padding:9px 11px;background:var(--bg);border:1px solid var(--line);border-radius:10px;font-size:13px;line-height:1.55;color:var(--sb-elite-muted)}
+.sb-city-event-description summary{font-weight:750;cursor:pointer;color:var(--sb-elite-ink);min-height:30px}
+.sb-city-event-description p{margin:6px 0}
+.sb-city-event-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:0 14px}
+.sb-city-event-card .sb-city-event-actions :is(a,button,span){display:flex;align-items:center;justify-content:center;gap:6px;text-align:center;min-height:46px;min-width:0;font-size:12px;line-height:1.25;border:1px solid var(--line);background:var(--bg);color:var(--sb-elite-ink);border-radius:11px;font-weight:800;text-decoration:none;padding:7px}
+.sb-city-event-card .sb-city-event-actions button{background:var(--accent);border-color:var(--accent);color:#101509}
+.sb-city-event-actions svg{flex:none;width:15px;height:15px}
+.sb-city-event-card .sb-city-event-actions span{color:var(--sb-elite-muted);font-weight:500}
+.sb-recovery-detail .sb-catalog-gallery-count,.sb-recovery-detail .sb-catalog-gallery-illustration{position:absolute;z-index:2;top:10px;color:#fff;background:#0b1018d9;border-radius:8px;font-size:11px;padding:5px 8px}
+.sb-recovery-detail .sb-catalog-gallery-count{right:10px}
+.sb-recovery-detail .sb-catalog-gallery-illustration{left:10px}
+.sb-recovery-detail .sb-catalog-gallery-dots button span{width:7px;height:7px;border-radius:50%;background:#ffffff80}
+.sb-recovery-detail .sb-catalog-gallery-dots button[aria-current=true] span{width:17px;background:#fff;border-radius:8px}
+@media(min-width:640px){.sb-recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sb-city-trainer-catalog .sb-city-list-body h3{margin:0;font-size:19px;font-weight:850}
+.sb-city-trainer-catalog fieldset{display:grid;gap:12px;min-width:0}
+.sb-city-trainer-catalog fieldset label{display:grid;gap:6px;font-size:13px;font-weight:750}
+.sb-city-name-row .sb-city-name-link{display:block;text-align:left;min-height:44px;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font:inherit;line-height:inherit;width:100%;overflow-wrap:anywhere}
+.sb-city-name-row .sb-city-name-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
