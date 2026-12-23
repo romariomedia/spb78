@@ -157,7 +157,7 @@ function ambassadorSimulation(v:unknown){const r=obj(v);if(r.simulation!==true||
 function premiumPrices(v:unknown){const r=obj(v);return {monthlyRub:integer(r.monthlyRub,1,100000),yearlyRub:integer(r.yearlyRub,1,100000),revision:integer(r.revision,1,Number.MAX_SAFE_INTEGER)};}
 function businessConfig(v:unknown){
  const r=obj(v);if(!Array.isArray(r.plans)||r.plans.length!==3)throw invalid();
- const plans=r.plans.map(value=>{const p=obj(value);if(p.promotionDays!==7)throw invalid();return {subjectType:subject(p.subjectType),label:str(p.label,180),monthlyRub:integer(p.monthlyRub,1,1000000),yearlyRub:integer(p.yearlyRub,1,10000000),promotionRub:integer(p.promotionRub,1,1000000),revision:integer(p.revision,1,Number.MAX_SAFE_INTEGER)};});
+ const plans=r.plans.map(value=>{const p=obj(value);if(p.promotionDays!==7)throw invalid();return {subjectType:subject(p.subjectType),label:str(p.label,180),monthlyRub:integer(p.monthlyRub,1,1000000),yearlyRub:integer(p.yearlyRub,1,10000000),npdMonthlyRub:integer(p.npdMonthlyRub??p.monthlyRub,1,1000000),npdYearlyRub:integer(p.npdYearlyRub??p.yearlyRub,1,10000000),promotionRub:integer(p.promotionRub,1,1000000),revision:integer(p.revision,1,Number.MAX_SAFE_INTEGER)};});
  if(new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
  return {enabled:bool(r.enabled),commercialLaunchAt:date(r.commercialLaunchAt),plans};
 }
@@ -787,9 +787,9 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   },
   async businessSettings(signal?:AbortSignal){return businessConfig(await admin('/business/settings',null,signal));},
   async setCommercialEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/business/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
-  async saveBusinessPrices(input:{subjectType:AdminSubject;monthlyRub:number;yearlyRub:number;promotionRub:number;revision:number},signal?:AbortSignal){
-   const body={subjectType:subject(input.subjectType),monthlyRub:integer(input.monthlyRub,1,1000000),yearlyRub:integer(input.yearlyRub,1,10000000),promotionRub:integer(input.promotionRub,1,1000000),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER)};
-   const r=await admin('/business/prices',body,signal);if(r.subject_type!==body.subjectType||r.monthly_rub!==body.monthlyRub||r.yearly_rub!==body.yearlyRub||r.promotion_rub!==body.promotionRub||r.revision!==body.revision+1)throw invalid();return true;
+  async saveBusinessPrices(input:{subjectType:AdminSubject;monthlyRub:number;yearlyRub:number;npdMonthlyRub:number;npdYearlyRub:number;promotionRub:number;revision:number},signal?:AbortSignal){
+   const body={subjectType:subject(input.subjectType),monthlyRub:integer(input.monthlyRub,1,1000000),yearlyRub:integer(input.yearlyRub,1,10000000),npdMonthlyRub:integer(input.npdMonthlyRub,1,input.monthlyRub),npdYearlyRub:integer(input.npdYearlyRub,1,input.yearlyRub),promotionRub:integer(input.promotionRub,1,1000000),revision:integer(input.revision,1,Number.MAX_SAFE_INTEGER)};
+   const r=await admin('/business/prices',body,signal);if(r.subject_type!==body.subjectType||r.monthly_rub!==body.monthlyRub||r.yearly_rub!==body.yearlyRub||r.npd_monthly_rub!==body.npdMonthlyRub||r.npd_yearly_rub!==body.npdYearlyRub||r.promotion_rub!==body.promotionRub||r.revision!==body.revision+1)throw invalid();return true;
   },
   async crm(input:{search?:string;subjectType?:AdminSubject|'all';cursor?:Cursor|null}={},signal?:AbortSignal){
    const r=await admin('/business/crm',{limit:20,search:input.search??'',subjectType:input.subjectType??'all',cursor:input.cursor??null},signal);

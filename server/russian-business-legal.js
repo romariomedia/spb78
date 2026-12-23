@@ -1,3 +1,4 @@
+import {samePartnerIdentity} from '../shared/partner-entity.js';
 import {BUSINESS_OFFER_VERSION,LEGAL_VERSION,sanitizeBusinessLegalProfile,publicBusinessLegalProfile,requireBusinessLegalProfile,buildBusinessContractSnapshot,renderBusinessContractRtf} from './business-legal.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uidOk=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
@@ -15,6 +16,10 @@ function profileOf(r){
 async function readProfile(db,uid,lock=false){
  const {rows:[r]}=await db.query('SELECT * FROM sb78.business_legal_profiles WHERE user_id=$1'+(lock?' FOR UPDATE':''),[uid]);return r;
 }
+async function verifyApprovedIdentity(db,uid,profile){
+ const {rows:[r]}=await db.query("SELECT details FROM sb78.partner_applications WHERE owner_user_id=$1 AND status='approved' AND details ? 'entityType' ORDER BY updated_at DESC LIMIT 1",[uid]);
+ if(r&&!samePartnerIdentity(r.details,profile))throw fail('SOCIAL_PARTNER_ENTITY_CONFLICT',409);
+}
 function view(r){return {profile:publicBusinessLegalProfile(profileOf(r)),revision:r?.revision??0,updatedAt:r?.updated_at??null,offerVersion:BUSINESS_OFFER_VERSION,legalVersion:LEGAL_VERSION};}
 function parseProfile(p){
  if(!p||typeof p!=='object'||Array.isArray(p)||Object.keys(p).some(k=>!Object.hasOwn(fields,k)||typeof p[k]!=='string'||p[k].length>fields[k]||/[\u0000-\u001f\u007f]/.test(p[k])))throw fail('SOCIAL_INVALID_INPUT');
@@ -29,6 +34,7 @@ export async function prepareBusinessLegalSnapshot(db,uid,{offerAccepted,offerVe
  const r=await readProfile(db,uid,true);
  if(!r||r.revision!==profileRevision)throw fail('SOCIAL_BUSINESS_PROFILE_STALE',409);
  let profile;try{profile=requireBusinessLegalProfile(profileOf(r));}catch{throw fail('SOCIAL_BUSINESS_PROFILE_REQUIRED',409);}
+ await verifyApprovedIdentity(db,uid,profile);
  return {legalProfileSnapshot:profile,profileRevision:r.revision,offerVersion:BUSINESS_OFFER_VERSION,legalVersion:LEGAL_VERSION,offerAcceptedAt:new Date(at).toISOString()};
 }
 /** Private transaction helper for the future verified-payment fulfillment path.
@@ -56,6 +62,7 @@ export function createRussianBusinessLegal({pool}={}){
     await active(db,uid,true);
     const old=await readProfile(db,uid,true);
     if((old?.revision??0)!==input.revision)throw fail('SOCIAL_BUSINESS_PROFILE_STALE',409);
+    await verifyApprovedIdentity(db,uid,p);
     const {rows:[r]}=await db.query('INSERT INTO sb78.business_legal_profiles(user_id,entity_type,legal_name,inn,ogrn,address,email,phone,representative,basis,revision) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,1) ON CONFLICT(user_id) DO UPDATE SET entity_type=EXCLUDED.entity_type,legal_name=EXCLUDED.legal_name,inn=EXCLUDED.inn,ogrn=EXCLUDED.ogrn,address=EXCLUDED.address,email=EXCLUDED.email,phone=EXCLUDED.phone,representative=EXCLUDED.representative,basis=EXCLUDED.basis,revision=sb78.business_legal_profiles.revision+1,updated_at=now() RETURNING *',[uid,p.entityType,p.legalName,p.inn,p.ogrn,p.address,p.email,p.phone,p.representative,p.basis]);
     return {...view(r),ok:true};
    });

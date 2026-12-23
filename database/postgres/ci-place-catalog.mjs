@@ -26,6 +26,8 @@ try{
  assert.equal((await crm.record(b,event)).counted,true);
  assert.equal((await business.register('fixture',{subjectType:'venue',subjectId:id,label:card.name,ownerUserId:a,confirmedListing:true})).bound,true);
  await business.setEnabled('fixture',{enabled:true});
+ assert.ok(await find(),'Free business pilot remains visible even when enabled');
+ clock=Date.parse('2027-03-31T00:00:00+03:00');
  assert.equal(await find(),undefined);
  await business.mutate('fixture',{subjectType:'venue',subjectId:id,operation:'grant',days:30,reason:'Synthetic grant',requestId:randomUUID()});
  assert.ok(await find());
@@ -65,6 +67,7 @@ try{
  const savedPrivate=await admin.mutate('fixture',{subjectType:'massage',subjectId:privateId,city:'spb',revision:0,operation:'save',card:privateCard,confirmedPublicConsent:true});
  assert.equal(savedPrivate.published,true);
  assert.equal((await pool.query("SELECT after_snapshot FROM sb78.admin_audit WHERE entity_id=$1 AND action='place.save'",[privateId])).rows[0].after_snapshot.confirmedPublicConsent,true);
+ clock=Date.parse('2027-01-02T00:00:00+03:00');
  const ownId='partner-'+randomUUID();
  await seedRussianPlaces(pool,[{type:'venue',id:ownId,city:'spb',card:{...card,isPublished:false}}],{apply:true});
  await business.register('fixture',{subjectType:'venue',subjectId:ownId,label:card.name,ownerUserId:a,confirmedListing:true});
@@ -94,10 +97,14 @@ try{
  assert.equal((await ownPhotos.list(a,'venue',ownId)).items[0].attached,true);
  await business.setEnabled('fixture',{enabled:true});
  assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),true);
- assert.equal((await pool.query('SELECT complimentary_until,promoted_until FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2',['venue',ownId])).rows[0].complimentary_until.toISOString(),'2027-03-31T21:00:00.000Z');
- clock=Date.parse('2027-04-01T00:00:00+03:00');
+ assert.equal((await pool.query('SELECT complimentary_until,promoted_until FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2',['venue',ownId])).rows[0].complimentary_until.toISOString(),'2027-03-30T21:00:00.000Z');
+ clock=Date.parse('2027-03-31T00:00:00+03:00');
  assert.equal(await russianPlaceVisible(pool,'venue',ownId,clock),false);
- await assert.rejects(self.save(a,{...edit,revision:published.revision}),{code:'SOCIAL_PARTNER_PILOT_CLOSED'});
+ const expired=(await self.list(a)).items.find(x=>x.subjectId===ownId);assert.ok(expired.editable);assert.equal(expired.visibility,'expired');
+ const afterPilot=await self.save(a,{...edit,revision:expired.revision,changes:{priceText:'1900'}});assert.equal(afterPilot.card.priceText,'1900');assert.equal(afterPilot.visibility,'expired');
+ await business.mutate('fixture',{subjectType:'venue',subjectId:ownId,operation:'pause',reason:'Synthetic moderation pause',requestId:randomUUID()});
+ await assert.rejects(self.save(a,{...edit,revision:afterPilot.revision}),{code:'SOCIAL_ACCESS_DENIED'});
+ assert.equal((await self.list(a)).items.find(x=>x.subjectId===ownId).visibility,'paused');
  assert.equal((await self.list(a)).pilotActive,false);
  await business.setEnabled('fixture',{enabled:false});
  console.log('Place catalogue import, archive, ownership, city visibility and CRM integration passed');

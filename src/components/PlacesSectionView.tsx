@@ -1,3 +1,4 @@
+import {useStageVisibleRefresh} from '../stage/useStageVisibleRefresh';
 import {stageImage} from '../stage/deviceTestImage';
 import {PartnerCatalogVideo} from './PartnerCatalogVideo';
 import {CatalogPhotoGallery} from './CatalogPhotoGallery';
@@ -157,6 +158,11 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
       document.body.style.overflow = previousOverflow;
     };
   }, [isOpen,initialVenueId,selectionMode,city,catalogSource,reload]);
+
+  useStageVisibleRefresh(isOpen&&authoritative&&!catalogLoading&&!catalogError,catalogSource.scopeKey+':venues:'+city,60000,async signal=>{
+    const next=await catalogSource.loadVenues(city,signal);if(signal.aborted)return;
+    setCatalog(next);setSelected(old=>old?next.find(v=>v.id===old.id)??null:null);
+  });
 
   useEffect(() => {
     if (!isOpen) { setSelected(null); setNetwork(null); }

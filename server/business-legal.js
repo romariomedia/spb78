@@ -1,3 +1,4 @@
+import {partnerInnLength} from '../shared/partner-entity.js';
 export const LEGAL_VERSION = '2026-10-26';
 export const BUSINESS_OFFER_VERSION = 'SB78-B2B-2026-10-26';
 
@@ -32,7 +33,7 @@ export function sanitizeBusinessLegalProfile(input={}){
     entityType,
     legalName:clean(input.legalName,220),
     inn:digits(input.inn,12),
-    ogrn:digits(input.ogrn,15),
+    ogrn:entityType==='self_employed'?'':digits(input.ogrn,15),
     address:clean(input.address,300),
     email:email(input.email),
     phone:clean(input.phone,40),
@@ -46,7 +47,7 @@ export function businessLegalProfileErrors(profile={}){
   const errors=[];
   if(!BUSINESS_ENTITY_TYPES.includes(p.entityType))errors.push('Выберите статус заказчика.');
   if(p.legalName.length<5)errors.push('Укажите полное имя или наименование заказчика.');
-  if(!/^\d{10}$|^\d{12}$/.test(p.inn))errors.push('ИНН должен содержать 10 или 12 цифр.');
+  if(BUSINESS_ENTITY_TYPES.includes(p.entityType)&&p.inn.length!==partnerInnLength(p.entityType))errors.push('ИНН должен содержать '+partnerInnLength(p.entityType)+' цифр для выбранного статуса.');
   if(!p.email)errors.push('Укажите корректный e-mail для договора и кассового чека.');
   if(p.entityType==='ip'&&!/^\d{15}$/.test(p.ogrn))errors.push('Для ИП укажите ОГРНИП из 15 цифр.');
   if(p.entityType==='legal_entity'&&!/^\d{13}$/.test(p.ogrn))errors.push('Для юридического лица укажите ОГРН из 13 цифр.');

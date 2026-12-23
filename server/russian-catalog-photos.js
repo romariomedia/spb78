@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import {createHash} from 'node:crypto';
-import {russianPlaceVisible,PARTNER_SELF_SERVICE_FROM,PARTNER_SELF_SERVICE_UNTIL,partnerOnboardingDraft} from './russian-place-catalog.js';
+import {russianPlaceVisible} from './russian-place-catalog.js';
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const idOk=id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id);
 const path=id=>'/catalog-photos/asset-'+id+'.webp';
@@ -61,10 +61,8 @@ export function createRussianCatalogPhotos({pool,requireAdmin,now=Date.now}={}){
 export function createRussianPartnerPhotos({pool,now=Date.now}={}){
  async function scope(db,uid,type,id,lock=false){
   if(!['venue','massage'].includes(type)||typeof id!=='string'||!/^[A-Za-z0-9_:-]{1,180}$/.test(id))throw fail('SOCIAL_INVALID_INPUT');
-  const at=now();
-  const {rows:[r]}=await db.query("SELECT b.owner_user_id,b.admin_paused,c.archived,c.published,c.subject_id FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) JOIN sb78.users u ON u.id=b.owner_user_id WHERE b.subject_type=$1 AND b.subject_id=$2 AND b.owner_user_id=$3 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE OF b,c':''),[type,id,uid]);
+  const {rows:[r]}=await db.query("SELECT b.owner_user_id,b.admin_paused,c.archived FROM sb78.business_listing_accounts b JOIN sb78.place_catalog c USING(subject_type,subject_id) JOIN sb78.users u ON u.id=b.owner_user_id WHERE b.subject_type=$1 AND b.subject_id=$2 AND b.owner_user_id=$3 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb"+(lock?' FOR UPDATE OF b,c':''),[type,id,uid]);
   if(!r||r.admin_paused||r.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
-  if((at<PARTNER_SELF_SERVICE_FROM||at>=PARTNER_SELF_SERVICE_UNTIL)&&!partnerOnboardingDraft(r,at))throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
  }
  return Object.freeze({
   async list(uid,type,subjectId){

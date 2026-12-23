@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {COMMERCIAL_LAUNCH_AT,addCalendarMonths} from './business-billing.js';
 import {BUSINESS_OFFER_VERSION} from './business-legal.js';
 import {prepareBusinessLegalSnapshot,insertBusinessContract} from './russian-business-legal.js';
-import {resolveRussianBusinessSubject} from './russian-business.js';
+import {resolveRussianBusinessSubject,russianBusinessPrice} from './russian-business.js';
 import {validPaymentId} from './payment-config.js';
 const LAUNCH=Date.parse(COMMERCIAL_LAUNCH_AT),DAY=86400000,PRODUCT='sportbuddy78_business_stage',RETRY=23*3600000;
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
@@ -98,7 +98,7 @@ export function createRussianBusinessPayments({pool,provider,fiscal,enabled=fals
     const promotion=purpose==='promotion';
     if(promotion&&end(s)<Math.max(at,ms(s.promoted_until))+7*DAY)throw fail('PAYMENT_BUSINESS_ACCESS_REQUIRED',409);
     if(old)return old;
-    const {rows:[price]}=await db.query('SELECT * FROM sb78.business_prices WHERE subject_type=$1 FOR SHARE',[type]);
+    const price=await russianBusinessPrice(db,type,uid);
     const rub=promotion?price?.promotion_rub:interval==='monthly'?price?.monthly_rub:price?.yearly_rub;
     if(rub!==expectedPriceRub||price.revision!==pricingRevision)throw fail('PAYMENT_PRICE_CHANGED',409);
     const legal=await prepareBusinessLegalSnapshot(db,uid,{offerAccepted,offerVersion,profileRevision},at);

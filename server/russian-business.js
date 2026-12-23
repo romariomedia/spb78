@@ -1,3 +1,5 @@
+import {businessPilotActive,BUSINESS_FREE_UNTIL} from '../shared/business-pilot.js';
+import {samePartnerIdentity} from '../shared/partner-entity.js';
 import {randomUUID,createHash} from 'node:crypto';
 import {COMMERCIAL_LAUNCH_AT,DEFAULT_BILLING_CONFIG} from './business-billing.js';
 import {verifiedRussianTrainer} from './russian-trainers.js';
@@ -12,15 +14,25 @@ const iso=v=>v?new Date(v).toISOString():null;
 const txt=(v,n)=>typeof v==='string'&&v.trim().length<=n?v.trim():'';
 const tx=async(pool,fn)=>{const db=await pool.connect();try{await db.query('BEGIN');const value=await fn(db);await db.query('COMMIT');return value;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}};
 const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true;
+const priceSelect='SELECT p.subject_type,t.monthly_rub,t.yearly_rub,t.npd_monthly_rub,t.npd_yearly_rub,p.promotion_rub,p.revision FROM sb78.business_prices p JOIN sb78.business_listing_tariffs t USING(subject_type)';
+export async function verifiedNpdBusiness(db,uid){
+ const {rows:[row]}=await db.query("SELECT a.details,l.entity_type,l.legal_name,l.inn,l.ogrn FROM sb78.partner_applications a JOIN sb78.business_legal_profiles l ON l.user_id=a.owner_user_id WHERE a.owner_user_id=$1 AND a.status='approved' ORDER BY a.updated_at DESC,a.id DESC LIMIT 1",[uid]);
+ return !!row&&(row.details.entityType==='self_employed'||row.details.entityType==='ip'&&row.details.npd===true)&&samePartnerIdentity(row.details,{entityType:row.entity_type,legalName:row.legal_name,inn:row.inn,ogrn:row.ogrn});
+}
+export async function russianBusinessPrice(db,type,uid){
+ const {rows:[price]}=await db.query(priceSelect+' WHERE p.subject_type=$1 FOR SHARE OF p,t',[type]);
+ if(price&&await verifiedNpdBusiness(db,uid))return {...price,monthly_rub:price.npd_monthly_rub,yearly_rub:price.npd_yearly_rub};
+ return price;
+}
 export async function russianBusinessConfig(db){
  const {rows:[s]}=await db.query("SELECT commercial_enabled FROM sb78.business_listing_settings WHERE id='main'");
  if(!s)throw fail('SOCIAL_NOT_CONFIGURED',503);
- const {rows}=await db.query('SELECT * FROM sb78.business_prices ORDER BY subject_type');
+ const {rows}=await db.query(priceSelect+' ORDER BY p.subject_type');
  if(rows.length!==3)throw fail('SOCIAL_NOT_CONFIGURED',503);
- return {enabled:s.commercial_enabled,commercialLaunchAt:COMMERCIAL_LAUNCH_AT,plans:rows.map(r=>({subjectType:r.subject_type,label:DEFAULT_BILLING_CONFIG.plans[r.subject_type].label,monthlyRub:r.monthly_rub,yearlyRub:r.yearly_rub,promotionRub:r.promotion_rub,promotionDays:7,revision:r.revision}))};
+ return {enabled:s.commercial_enabled,commercialLaunchAt:COMMERCIAL_LAUNCH_AT,plans:rows.map(r=>({subjectType:r.subject_type,label:DEFAULT_BILLING_CONFIG.plans[r.subject_type].label,monthlyRub:r.monthly_rub,yearlyRub:r.yearly_rub,npdMonthlyRub:r.npd_monthly_rub,npdYearlyRub:r.npd_yearly_rub,promotionRub:r.promotion_rub,promotionDays:7,revision:r.revision}))};
 }
 export function projectRussianBusiness(r,enabled,at){
- const commercial=enabled&&at>=LAUNCH,activeUntil=Math.max(ms(r.paid_until),ms(r.complimentary_until),ms(r.founding_coach_until));
+ const commercial=enabled&&at>=LAUNCH,activeUntil=Math.max(ms(r.paid_until),ms(r.complimentary_until),ms(r.founding_coach_until),businessPilotActive(at)&&(r.owner_user_id||r.subject_type==='trainer')?Date.parse(BUSINESS_FREE_UNTIL):0);
  const eligible=r.subject_type==='trainer'?r.verified===true:true;
  const allowed=eligible&&!r.admin_paused&&(!commercial||(!r.owner_user_id&&r.subject_type!=='trainer')||activeUntil>at);
  return {subjectType:r.subject_type,subjectId:r.subject_id,label:r.label,ownerUserId:r.owner_user_id,activeUntil:activeUntil?new Date(activeUntil).toISOString():null,paidUntil:iso(r.paid_until),complimentaryUntil:iso(r.complimentary_until),foundingCoachUntil:iso(r.founding_coach_until),promotedUntil:iso(r.promoted_until),adminPaused:!!r.admin_paused,allowed,isPromoted:allowed&&ms(r.promoted_until)>at,checkoutAvailable:false};
@@ -44,7 +56,8 @@ export function createRussianBusinessService({pool,now=Date.now}={}){
   const cfg=await russianBusinessConfig(pool),at=now();
   const {rows}=await pool.query('SELECT * FROM sb78.business_listing_accounts WHERE owner_user_id=$1 ORDER BY subject_type,subject_id',[uid]);
   if(verifiedRussianTrainer(u.raw_profile))rows.unshift(await resolveRussianBusinessSubject(pool,'trainer',uid));
-  return {...cfg,commercialOpen:cfg.enabled&&at>=LAUNCH,checkoutAvailable:false,subscriptions:rows.map(r=>projectRussianBusiness(r,cfg.enabled,at))};
+  const npd=await verifiedNpdBusiness(pool,uid);
+  return {...cfg,tariffCategory:npd?'npd':'business',plans:cfg.plans.map(p=>({...p,standardMonthlyRub:p.monthlyRub,standardYearlyRub:p.yearlyRub,monthlyRub:npd?p.npdMonthlyRub:p.monthlyRub,yearlyRub:npd?p.npdYearlyRub:p.yearlyRub})),commercialOpen:cfg.enabled&&at>=LAUNCH,checkoutAvailable:false,subscriptions:rows.map(r=>projectRussianBusiness(r,cfg.enabled,at))};
  }});
 }
 export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
@@ -56,8 +69,11 @@ export function createRussianBusinessAdmin({pool,requireAdmin,now=Date.now}={}){
   async prices(token,input={}){
    const email=await authorize(token),{subjectType,monthlyRub,yearlyRub,promotionRub,revision}=input;
    if(!types.includes(subjectType)||!Number.isSafeInteger(revision)||revision<1||![[monthlyRub,1000000],[yearlyRub,10000000],[promotionRub,1000000]].every(([v,max])=>Number.isSafeInteger(v)&&v>=1&&v<=max))throw fail('ADMIN_INVALID_INPUT');
-   return tx(pool,async db=>{const {rows:[old]}=await db.query('SELECT * FROM sb78.business_prices WHERE subject_type=$1 FOR UPDATE',[subjectType]);if(old?.revision!==revision)throw fail('ADMIN_BUSINESS_STALE',409);
-    const {rows:[next]}=await db.query('UPDATE sb78.business_prices SET monthly_rub=$2,yearly_rub=$3,promotion_rub=$4,revision=revision+1 WHERE subject_type=$1 RETURNING *',[subjectType,monthlyRub,yearlyRub,promotionRub]);await audit(db,email,'business.prices',subjectType,old,next);return next;});
+   return tx(pool,async db=>{const {rows:[old]}=await db.query(priceSelect+' WHERE p.subject_type=$1 FOR UPDATE OF p,t',[subjectType]);if(old?.revision!==revision)throw fail('ADMIN_BUSINESS_STALE',409);
+    const npdMonthlyRub=input.npdMonthlyRub??old.npd_monthly_rub,npdYearlyRub=input.npdYearlyRub??old.npd_yearly_rub;
+    if(![[npdMonthlyRub,monthlyRub],[npdYearlyRub,yearlyRub]].every(([v,max])=>Number.isSafeInteger(v)&&v>=1&&v<=max))throw fail('ADMIN_INVALID_INPUT');
+    await db.query('UPDATE sb78.business_listing_tariffs SET monthly_rub=$2,yearly_rub=$3,npd_monthly_rub=$4,npd_yearly_rub=$5 WHERE subject_type=$1',[subjectType,monthlyRub,yearlyRub,npdMonthlyRub,npdYearlyRub]);
+    const {rows:[base]}=await db.query('UPDATE sb78.business_prices SET monthly_rub=$2,yearly_rub=$3,promotion_rub=$4,revision=revision+1 WHERE subject_type=$1 RETURNING *',[subjectType,monthlyRub,yearlyRub,promotionRub]);const next={...base,npd_monthly_rub:npdMonthlyRub,npd_yearly_rub:npdYearlyRub};await audit(db,email,'business.prices',subjectType,old,next);return next;});
   },
   async register(token,input={}){
    const email=await authorize(token),{subjectType,subjectId,ownerUserId}=input,label=txt(input.label,160);

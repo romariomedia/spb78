@@ -60,7 +60,9 @@ try{
  await pool.query('INSERT INTO sb78.trainer_listing_entitlements(trainer_user_id,admin_paused) VALUES($1,true)',[a]);
  assert.equal((await ids({})).includes(a),false);
  await pool.query('UPDATE sb78.trainer_listing_entitlements SET admin_paused=false WHERE trainer_user_id=$1',[a]);
- clock=Date.parse('2027-01-01T00:00:00+03:00');
+ clock=Date.parse('2027-03-30T23:59:59+03:00');
+ assert.equal((await ids({})).includes(a),true);
+ clock=Date.parse('2027-03-31T00:00:00+03:00');
  assert.equal((await ids({})).includes(a),false);
  await pool.query('UPDATE sb78.trainer_listing_entitlements SET founding_coach_until=$2,promoted_until=$2 WHERE trainer_user_id=$1',[a,new Date(clock+86400000)]);
  assert.equal((await catalogue.list(b,{})).trainers.find(x=>x.id===a).personalTrainer.isPromoted,true);

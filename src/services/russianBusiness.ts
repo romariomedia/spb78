@@ -8,10 +8,10 @@ import {createRussianSessionTransport,RussianClientError,type RussianClientSessi
 export type PartnerVideoDraft={id:string;mediaType:'video';mimeType:'video/mp4';purpose:'partner-video';bytes:number};
 export type PartnerLibraryVideo=PartnerVideoDraft&{createdAt:string;detachedAt:string|null};
 export type PartnerLibraryPhoto={id:string;path:string;width:number;height:number;bytes:number;createdAt:string;detachedAt:string|null;attached:boolean};
-export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean;mayPublish?:boolean};
+export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean;mayPublish?:boolean;visibility?:'visible'|'draft'|'expired'|'paused'|'archived'};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
 export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
-export type BusinessPlan={subjectType:BusinessSubjectType;label:string;monthlyRub:number;yearlyRub:number;promotionRub:number;promotionDays:7;revision:number};
+export type BusinessPlan={subjectType:BusinessSubjectType;label:string;monthlyRub:number;yearlyRub:number;standardMonthlyRub?:number;standardYearlyRub?:number;npdMonthlyRub?:number;npdYearlyRub?:number;promotionRub:number;promotionDays:7;revision:number};
 export type BusinessEntry={subjectType:BusinessSubjectType;subjectId:string;label:string;ownerUserId:string;activeUntil:string|null;paidUntil:string|null;complimentaryUntil:string|null;foundingCoachUntil:string|null;promotedUntil:string|null;adminPaused:boolean;allowed:boolean;isPromoted:boolean;expiresSoon:boolean;series:BusinessMetricRow[];metrics:BusinessMetricSummary;finance:{revenue30Rub:number;testVolume30Rub:number;testManualReview30:number}};
 export type CrmCursor={subjectType:BusinessSubjectType;subjectId:string};
 export type ContractCursor={createdAt:string;id:string};
@@ -68,7 +68,8 @@ export function partnerCardVideoIds(card:Record<string,unknown>):string[]{
 function partnerCard(v:unknown):PartnerCard{
  const r=obj(v);if(r.subjectType!=='venue'&&r.subjectType!=='massage')throw invalid();
  const card=obj(r.card),revision=number(r.revision);if(!revision||typeof card.name!=='string'||!card.name.trim())throw invalid();
- partnerCardVideoIds(card);return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable),mayPublish:r.mayPublish===undefined?undefined:bool(r.mayPublish)};
+ const visibility=r.visibility;if(visibility!==undefined&&!['visible','draft','expired','paused','archived'].includes(String(visibility)))throw invalid();
+ partnerCardVideoIds(card);return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable),mayPublish:r.mayPublish===undefined?undefined:bool(r.mayPublish),visibility:visibility as PartnerCard['visibility']};
 }
 export function createRussianBusinessClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  const api=createRussianSessionTransport({session,request});
@@ -88,13 +89,13 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    const r=await get('/business/state',signal);
    const checkoutAvailable=bool(r.checkoutAvailable),commercialOpen=bool(r.commercialOpen),enabled=bool(r.enabled);
    if(checkoutAvailable&&(!commercialOpen||!enabled))throw invalid();
-   const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
+   const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),standardMonthlyRub:p.standardMonthlyRub===undefined?undefined:number(p.standardMonthlyRub,1000000),standardYearlyRub:p.standardYearlyRub===undefined?undefined:number(p.standardYearlyRub,10000000),npdMonthlyRub:p.npdMonthlyRub===undefined?undefined:number(p.npdMonthlyRub,1000000),npdYearlyRub:p.npdYearlyRub===undefined?undefined:number(p.npdYearlyRub,10000000),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
    if(plans.length!==3||new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
    const subscriptions=arr(r.subscriptions??(checkoutAvailable?null:[]),1000).map(v=>{const x=obj(v);
     if(x.ownerUserId!==uid)throw invalid();return {subjectType:type(x.subjectType),subjectId:id(x.subjectId),label:str(x.label,180),adminPaused:bool(x.adminPaused),allowed:bool(x.allowed),checkoutAvailable:bool(x.checkoutAvailable)};
    });
    if(new Set(subscriptions.map(x=>x.subjectType+':'+x.subjectId)).size!==subscriptions.length||subscriptions.some(x=>x.checkoutAvailable&&(!checkoutAvailable||x.adminPaused)))throw invalid();
-   return {enabled,commercialOpen,commercialLaunchAt:date(r.commercialLaunchAt),plans,subscriptions,checkoutAvailable};
+   return {enabled,commercialOpen,tariffCategory:r.tariffCategory==='npd'?'npd' as const:'business' as const,commercialLaunchAt:date(r.commercialLaunchAt),plans,subscriptions,checkoutAvailable};
  }
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,
@@ -167,7 +168,7 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
   async cards(signal?:AbortSignal){
    const r=await get('/business/cards',signal),items=arr(r.items,100).map(partnerCard);
    const pilotFrom=date(r.pilotFrom),pilotUntil=date(r.pilotUntil),pilotActive=bool(r.pilotActive);
-   if(Date.parse(pilotUntil)<=Date.parse(pilotFrom)||new Set(items.map(x=>x.subjectType+':'+x.subjectId)).size!==items.length||!pilotActive&&items.some(x=>x.editable&&x.mayPublish!==false))throw invalid();
+   if(Date.parse(pilotUntil)<=Date.parse(pilotFrom)||new Set(items.map(x=>x.subjectType+':'+x.subjectId)).size!==items.length||r.selfService!==true&&!pilotActive&&items.some(x=>x.editable&&x.mayPublish!==false))throw invalid();
    return {items,pilotFrom,pilotUntil,pilotActive,photoLibraryEnabled:r.photoLibraryEnabled===true,videoDraftsEnabled:r.videoDraftsEnabled===true,videoPublicationEnabled:r.videoDraftsEnabled===true&&r.videoPublicationEnabled===true};
   },
   async saveCard(row:PartnerCard,changes:Record<string,unknown>,published:boolean,signal?:AbortSignal){

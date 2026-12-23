@@ -9,11 +9,13 @@ import {
   BUSINESS_OFFER_VERSION,buildBusinessContractSnapshot,businessLegalProfileReady,renderBusinessContractRtf
 } from '../server/business-legal.js';
 
-test('business billing stays closed before 2027 even when admin switch is on',()=>{
+test('business billing stays closed throughout the free pilot even when admin switch is on',()=>{
   const config=sanitizeBillingConfig({enabled:true,plans:DEFAULT_BILLING_CONFIG.plans});
   assert.equal(config.commercialLaunchAt,COMMERCIAL_LAUNCH_AT);
   assert.equal(billingIsOpen(config,Date.parse('2026-12-31T20:59:59Z')),false);
-  assert.equal(billingIsOpen(config,Date.parse('2026-12-31T21:00:00Z')),true);
+  assert.equal(billingIsOpen(config,Date.parse('2026-12-31T21:00:00Z')),false);
+  assert.equal(billingIsOpen(config,Date.parse('2027-03-30T20:59:59Z')),false);
+  assert.equal(billingIsOpen(config,Date.parse('2027-03-30T21:00:00Z')),true);
 });
 
 test('business billing config keeps editable ruble prices within safe limits',()=>{
@@ -156,7 +158,7 @@ function fixture(){
 }
 
 test('trainer can buy a business month after launch and webhook activates exactly one entitlement',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   const created=await f.request(createPayment,{subjectType:'trainer',subjectId:'athlete',interval:'monthly',requestId:'business-request-123456',offerAccepted:true,offerVersion:BUSINESS_OFFER_VERSION});
   assert.equal(created.statusCode,200);
@@ -170,7 +172,7 @@ test('trainer can buy a business month after launch and webhook activates exactl
   assert.equal(first.statusCode,200);
   const sub=f.data.get('businessSubscriptions/trainer:athlete');
   assert.equal(sub.lastPaymentId,'business-payment-1');
-  assert.equal(sub.activeUntil,'2027-03-01T12:00:00.000Z');
+  assert.equal(sub.activeUntil,'2027-05-01T12:00:00.000Z');
   assert.equal(f.data.get('payments/business-payment-1').processed,true);
   assert.ok(f.data.has('billingLedger/yookassa:business-payment-1'));
   assert.ok(f.data.has('businessContracts/business-payment-1'));
@@ -179,16 +181,16 @@ test('trainer can buy a business month after launch and webhook activates exactl
 
   const second=await f.request(webhook,event);
   assert.equal(second.statusCode,200);
-  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').activeUntil,'2027-03-01T12:00:00.000Z');
+  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').activeUntil,'2027-05-01T12:00:00.000Z');
 });
 
 
 test('admin-paused business listing cannot create a YooKassa payment',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   f.data.set('businessSubscriptions/trainer:athlete',{
     subjectType:'trainer',subjectId:'athlete',subjectLabel:'Coach',ownerUserId:'athlete',
-    activeUntil:'2027-04-01T12:00:00.000Z',paidUntil:'2027-04-01T12:00:00.000Z',
+    activeUntil:'2027-06-01T12:00:00.000Z',paidUntil:'2027-06-01T12:00:00.000Z',
     adminPaused:true,adminPausedReason:'moderation'
   });
   const created=await f.request(createPayment,{subjectType:'trainer',subjectId:'athlete',interval:'monthly',requestId:'paused-payment-123456',offerAccepted:true,offerVersion:BUSINESS_OFFER_VERSION});
@@ -198,11 +200,11 @@ test('admin-paused business listing cannot create a YooKassa payment',async t=>{
 });
 
 test('paid promotion activates for seven days exactly once',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   f.data.set('businessSubscriptions/trainer:athlete',{
     subjectType:'trainer',subjectId:'athlete',subjectLabel:'Coach',ownerUserId:'athlete',
-    activeUntil:'2027-04-01T12:00:00.000Z',paidUntil:'2027-04-01T12:00:00.000Z'
+    activeUntil:'2027-06-01T12:00:00.000Z',paidUntil:'2027-06-01T12:00:00.000Z'
   });
   const created=await f.request(createPayment,{
     subjectType:'trainer',subjectId:'athlete',purpose:'promotion',interval:'',requestId:'promotion-request-123456',offerAccepted:true,offerVersion:BUSINESS_OFFER_VERSION
@@ -219,16 +221,16 @@ test('paid promotion activates for seven days exactly once',async t=>{
   });
   const event={event:'payment.succeeded',object:{id:'business-payment-1'}};
   assert.equal((await f.request(webhook,event)).statusCode,200);
-  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').promotedUntil,'2027-02-08T12:00:00.000Z');
+  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').promotedUntil,'2027-04-08T12:00:00.000Z');
   assert.equal(f.data.get('billingLedger/yookassa:business-payment-1').eventType,'promotion_payment');
 
   assert.equal((await f.request(webhook,event)).statusCode,200);
-  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').promotedUntil,'2027-02-08T12:00:00.000Z');
+  assert.equal(f.data.get('businessSubscriptions/trainer:athlete').promotedUntil,'2027-04-08T12:00:00.000Z');
 });
 
 
 test('business checkout requires explicit current offer acceptance',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   const response=await f.request(createPayment,{
     subjectType:'trainer',subjectId:'athlete',interval:'monthly',requestId:'missing-offer-123456'
@@ -239,7 +241,7 @@ test('business checkout requires explicit current offer acceptance',async t=>{
 });
 
 test('business checkout requires complete legal requisites',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   f.data.delete('businessLegalProfiles/athlete');
   const response=await f.request(createPayment,{
@@ -251,7 +253,7 @@ test('business checkout requires complete legal requisites',async t=>{
 });
 
 test('business checkout fails closed when fiscalization is not configured',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   delete process.env.YOOKASSA_RECEIPT_MODE;
   const response=await f.request(createPayment,{
@@ -263,11 +265,11 @@ test('business checkout fails closed when fiscalization is not configured',async
 });
 
 test('all paid business placements fail closed until ad marking is enabled',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   f.data.set('businessSubscriptions/trainer:athlete',{
     subjectType:'trainer',subjectId:'athlete',subjectLabel:'Coach',ownerUserId:'athlete',
-    activeUntil:'2027-04-01T12:00:00.000Z',paidUntil:'2027-04-01T12:00:00.000Z'
+    activeUntil:'2027-06-01T12:00:00.000Z',paidUntil:'2027-06-01T12:00:00.000Z'
   });
   delete process.env.SB_AD_MARKING_READY;
   const response=await f.request(createPayment,{
@@ -288,15 +290,15 @@ test('legal profile validation and generated contract preserve immutable payment
       id:'pay-legal-1',paymentId:'pay-legal-1',product:'business_subscription',
       ownerUserId:'owner-1',subjectType:'trainer',subjectId:'trainer-1',subjectLabel:'Тренер',
       interval:'monthly',months:1,amount:'500.00',currency:'RUB',
-      offerAcceptedAt:'2027-02-01T12:00:00.000Z',
+      offerAcceptedAt:'2027-04-01T12:00:00.000Z',
       legalProfileSnapshot:{
         entityType:'self_employed',legalName:'Иванов Иван Иванович',inn:'781234567890',ogrn:'',
         address:'Санкт-Петербург',email:'ivanov@example.ru'
       }
     },
-    serviceStart:'2027-02-01T12:00:00.000Z',
-    serviceUntil:'2027-03-01T12:00:00.000Z',
-    createdAt:new Date('2027-02-01T12:00:00.000Z')
+    serviceStart:'2027-04-01T12:00:00.000Z',
+    serviceUntil:'2027-05-01T12:00:00.000Z',
+    createdAt:new Date('2027-04-01T12:00:00.000Z')
   });
   assert.equal(contract.amountRub,500);
   assert.equal(contract.contractVersion,BUSINESS_OFFER_VERSION);
@@ -309,7 +311,7 @@ test('legal profile validation and generated contract preserve immutable payment
 
 
 test('all paid business services fail closed until legal compliance gate is enabled',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   delete process.env.SB_LEGAL_COMPLIANCE_READY;
   const response=await f.request(createPayment,{
@@ -322,17 +324,17 @@ test('all paid business services fail closed until legal compliance gate is enab
 
 
 test('late business payment after owner change is quarantined and never rewrites the new owner',async t=>{
-  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-02-01T12:00:00Z')});
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2027-04-01T12:00:00Z')});
   const f=fixture();
   f.data.set('businessSubscriptions/venue:venue-1',{
     subjectType:'venue',subjectId:'venue-1',subjectLabel:'Venue',
-    ownerUserId:'new-owner',activeUntil:'2027-04-01T12:00:00.000Z',paidUntil:'2027-04-01T12:00:00.000Z'
+    ownerUserId:'new-owner',activeUntil:'2027-06-01T12:00:00.000Z',paidUntil:'2027-06-01T12:00:00.000Z'
   });
   f.data.set('payments/business-payment-1',{
     product:'business_subscription',ownerUserId:'old-owner',
     subjectType:'venue',subjectId:'venue-1',subjectLabel:'Venue',
     interval:'monthly',months:1,amount:'1000.00',currency:'RUB',
-    processed:false,createdAt:'2027-01-31T12:00:00.000Z'
+    processed:false,createdAt:'2027-03-31T12:00:00.000Z'
   });
   f.setProviderMode('webhook');
   f.setRemote({
@@ -347,7 +349,7 @@ test('late business payment after owner change is quarantined and never rewrites
   assert.equal(response.statusCode,200);
   const subscription=f.data.get('businessSubscriptions/venue:venue-1');
   assert.equal(subscription.ownerUserId,'new-owner');
-  assert.equal(subscription.activeUntil,'2027-04-01T12:00:00.000Z');
+  assert.equal(subscription.activeUntil,'2027-06-01T12:00:00.000Z');
   const payment=f.data.get('payments/business-payment-1');
   assert.equal(payment.processed,true);
   assert.equal(payment.fulfillmentStatus,'owner_changed_manual_review');

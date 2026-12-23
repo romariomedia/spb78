@@ -66,3 +66,11 @@ test('gym sport has distinct mapped branches without invented ratings or partner
     // Unknown branch photos must not borrow another club's cover.
   }
 });
+
+test('owner-managed prices never fall back to stale seeded or expired tariffs',()=>{
+ const venue=SPB_VENUES.find(v=>v.id==='sosnovka-park');
+ const edited={...venue,priceManagedByPartner:true,priceText:'1 700 ₽ / час',priceValidThrough:'2020-01-01',priceSource:'https://example.test/obsolete'};
+ assert.equal(venuePrice(edited).text,'1 700 ₽ / час');
+ assert.equal(venuePrice(edited).sourceUrl,undefined);
+ assert.equal(venuePrice({...edited,priceText:''}).text,'Цена по запросу');
+});

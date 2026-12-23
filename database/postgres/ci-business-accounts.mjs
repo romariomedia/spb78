@@ -13,7 +13,7 @@ const state=async()=> (await api.state(a)).subscriptions.find(x=>x.subjectId===i
 try{
  for(const uid of [a,b])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic business user','active')",[uid]);
  const cfg=await admin.settings('fixture');
- assert.deepEqual(cfg.plans.map(x=>[x.subjectType,x.monthlyRub,x.yearlyRub,x.promotionRub]),[['massage',1500,15000,799],['trainer',500,5000,299],['venue',1000,10000,599]]);
+ assert.deepEqual(cfg.plans.map(x=>[x.subjectType,x.monthlyRub,x.yearlyRub,x.promotionRub]),[['massage',990,9900,799],['trainer',990,9900,299],['venue',990,9900,599]]);
  await assert.rejects(admin.register('user',listing),{code:'ADMIN_ACCESS_DENIED'});
  await assert.rejects(admin.register('fixture',{...listing,confirmedListing:false}),{code:'ADMIN_INVALID_INPUT'});
  assert.equal((await admin.register('fixture',listing)).created,true);

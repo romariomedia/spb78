@@ -1,5 +1,6 @@
+import {BUSINESS_FREE_UNTIL} from '../shared/business-pilot.js';
 export const BUSINESS_SUBJECT_TYPES = Object.freeze(['trainer','venue','massage']);
-export const COMMERCIAL_LAUNCH_AT = '2027-01-01T00:00:00+03:00';
+export const COMMERCIAL_LAUNCH_AT = BUSINESS_FREE_UNTIL;
 
 export const DEFAULT_BILLING_CONFIG = Object.freeze({
   enabled: false,
