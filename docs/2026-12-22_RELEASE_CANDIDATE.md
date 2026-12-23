@@ -85,3 +85,16 @@ independent and unchanged. The isolated test gateway is not exposed.
 - The APK protocol above is fixed; a compatible server implementation needs no
   Android rebuild, but the live payment adapter and landing route are **not
   implemented or enabled** in this candidate.
+
+## Web-only Android download
+The migrated production website exposes the stable same-origin download link
+`/downloads/sportbuddy78.apk` on the signed-out entry screen and in Profile.
+Native Capacitor and isolated stage clients never render it. The web release is
+independent of an already signed APK; do not rebuild or increment Android merely
+for these controls. Before deploying the web build, install the exact CI-verified,
+signed APK in a dedicated web-download directory outside rotating release trees.
+Nginx must serve only the exact stable APK path, with APK MIME, an attachment
+filename, no-store, and no directory listing, preserving existing legacy routes.
+Verify the served bytes against the signed build's SHA-256 before switching the
+web gateway. Subsequent Android releases replace the verified file atomically;
+the web link stays unchanged. Distribute only after operator review of the APK.

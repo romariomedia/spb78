@@ -2,6 +2,7 @@ import {daysLabel} from '../services/boxGoals';
 import {Activity,ArrowLeft,Users,Route,Eye,EyeOff,Mail,Lock,MapPin,Calendar,HeartPulse} from 'lucide-react';
 import {PasswordRecovery} from './PasswordRecovery';
 import {EntryBrand} from './EntryBrand';
+import {WebAndroidDownload} from './WebAndroidDownload';
 import {isBetaActive} from '../../shared/access-policy.js';
 import {LEGAL_DOCUMENTS} from '../lib/legal';
 
@@ -71,6 +72,7 @@ export function RussianAuthScreen({auth,incomingReferral=null}:{auth:RussianAuth
           <div className="sb-entry-pill-row" aria-label="Возможности">
             <span><Users size={16}/> Люди</span><span><Activity size={16}/> Активность</span><span><Route size={16}/> Маршруты</span>
           </div>
+          <WebAndroidDownload/>
         </section>
    {guest?<section className="sb-entry-form space-y-3">
     <p className="sb-entry-eyebrow">Знакомство с сервисом</p>
