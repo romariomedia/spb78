@@ -1,5 +1,6 @@
 import {inCity,type CityId} from '../../shared/cities.js';
-import {TrainerLevelBadge,TrainerLevelGuide} from './TrainerLevelBadge';
+import {TrainerPortraitCard,TrainerPortraitCarousel} from './TrainerPortraitCarousel';
+import {TrainerLevelGuide} from './TrainerLevelBadge';
 import {TrainerBookingModal} from './TrainerBookingModal';
 import {createPortal} from 'react-dom';
 import { useEffect, useRef, useState } from 'react';
@@ -49,12 +50,7 @@ export function PersonalTrainers({onSelectUser,refreshKey,userId,onBooked,initia
       {error&&<p role="alert" className="text-sm text-rose-300">{error}</p>}
       {busy&&<p role="status" className="text-sm text-slate-400">Загружаем тренеров…</p>}
       {!busy&&!error&&!localItems.length&&<p className="rounded-2xl bg-slate-950 p-4 text-sm text-slate-300">В этой категории пока нет доступных тренеров. Вы тренер? Подайте заявку в профиле через Спортивный ID.</p>}
-      <div className="grid gap-3 sm:grid-cols-2">{localItems.map(user=><article key={user.id} className="space-y-3 rounded-2xl border border-slate-700 bg-slate-950 p-4">
-        <button disabled={selecting} onClick={()=>void select(user)} className="flex w-full items-start gap-3 text-left"><AvatarImage src={user.avatar} alt={user.name} width={56} height={56} className="h-14 w-14 shrink-0 rounded-xl object-cover"/><span className="min-w-0"><span className="block break-words font-semibold text-white">{user.name}</span><span className="mt-2 flex flex-wrap items-center gap-2"><TrainerLevelBadge level={user.personalTrainer?.trainerLevel}/>{user.personalTrainer?.isPromoted&&<span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-400/10 px-2 py-1 text-[9px] font-black text-fuchsia-200">🚀 В приоритете</span>}</span><span className="mt-2 block text-sm text-slate-200">{user.personalTrainer?.sports.join(' · ')}</span><span className="mt-1 block text-xs text-slate-400">{districtLabel(user.districtId)||user.locationName}</span><span className="mt-2 block text-xs text-lime-300">Посмотреть профиль →</span></span></button>
-        <p className="text-xl font-bold text-lime-300">{user.personalTrainer?.hourlyRate?`${user.personalTrainer.hourlyRate.toLocaleString('ru-RU')} ₽ / 60 мин`:'Стоимость ещё не указана'}</p>
-        {user.personalTrainer?.serviceDescription&&<p className="line-clamp-3 break-words text-sm text-slate-300">{user.personalTrainer.serviceDescription}</p>}
-        {user.id!==userId&&<button disabled={!user.personalTrainer?.hourlyRate} onClick={()=>{void trackBusinessEvent('trainer',user.id,'click','booking');setBooking(user);}} className="min-h-12 w-full rounded-xl bg-lime-300 p-3 font-bold text-slate-950 disabled:opacity-40">Записаться к тренеру</button>}
-      </article>)}</div>
+      {localItems.length>0&&<TrainerPortraitCarousel count={localItems.length} resetKey={level+':'+city}>{localItems.map(user=><TrainerPortraitCard key={user.id} name={user.name} sports={user.personalTrainer?.sports??[]} location={districtLabel(user.districtId)||user.locationName} level={user.personalTrainer?.trainerLevel} promoted={user.personalTrainer?.isPromoted} hourlyRate={user.personalTrainer?.hourlyRate} cover={user.avatar?<AvatarImage src={user.avatar} alt="" loading="lazy" decoding="async"/>:undefined} onOpen={()=>void select(user)} disabled={selecting} booking={user.id!==userId?{disabled:!user.personalTrainer?.hourlyRate,onClick:()=>{void trackBusinessEvent('trainer',user.id,'click','booking');setBooking(user);}}:undefined}/>)}</TrainerPortraitCarousel>}
       {booking&&createPortal(<TrainerBookingModal key={booking.id} trainer={booking} onClose={()=>setBooking(null)} onCreated={onBooked}/>,document.body)}
       {cursor&&<button disabled={busy} onClick={()=>void load(true)} className="w-full rounded-xl border border-slate-700 p-3 text-sm text-lime-300">Загрузить ещё</button>}
       <button disabled={busy} onClick={()=>void load()} className="flex items-center gap-2 text-sm text-slate-400"><RefreshCw size={14}/>Обновить</button>

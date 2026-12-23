@@ -21,7 +21,11 @@ function project(row){
  const groups=row.consent_groups;
  if(!Array.isArray(groups)||!groups.includes('trainer'))return null;
  const result={id:row.id,publicConsentVersion:PUBLIC_DISSEMINATION_VERSION,personalTrainer:{...trainer,isPromoted:row.promoted===true}};
- if(groups.includes('identity'))result.name=row.display_name||'Спортсмен';
+ if(groups.includes('identity')){
+  result.name=row.display_name||'Спортсмен';
+  const avatar=row.raw_profile?.avatarAssetId;
+  if(typeof avatar==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(avatar))result.avatarAssetId=avatar;
+ }
  if(groups.includes('location'))result.locationName=row.location_name||'';
  return result;
 }

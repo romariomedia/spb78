@@ -42,7 +42,7 @@ export function createRussianTrainerClient(options:RussianClientOptions){
    const r=await post('/sport-id/trainers',{trainerLevel,cursor,limit:24},signal),trainers=array(r.trainers,24,v=>{
     const x=object(v),t=trainer(x.personalTrainer);
     if(x.publicConsentVersion!==PUBLIC_DISSEMINATION_VERSION||t.status!=='verified'||trainerLevel!=='all'&&t.trainerLevel!==trainerLevel)throw invalidSocial();
-    return {id:identifier(x.id),name:x.name===undefined?undefined:string(x.name,180),locationName:x.locationName===undefined?undefined:string(x.locationName,220,true),personalTrainer:{...t,isPromoted:boolean(object(x.personalTrainer).isPromoted)}};
+    return {id:identifier(x.id),name:x.name===undefined?undefined:string(x.name,180),avatarAssetId:x.avatarAssetId===undefined?undefined:uuid(x.avatarAssetId),locationName:x.locationName===undefined?undefined:string(x.locationName,220,true),personalTrainer:{...t,isPromoted:boolean(object(x.personalTrainer).isPromoted)}};
    }),nextCursor=r.nextCursor===null?null:string(r.nextCursor,512);
    if(nextCursor&&(!/^[A-Za-z0-9_-]+$/.test(nextCursor)||nextCursor===cursor)||new Set(trainers.map(x=>x.id)).size!==trainers.length)throw invalidSocial();return {trainers,nextCursor};
   },

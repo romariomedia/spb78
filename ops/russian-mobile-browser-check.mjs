@@ -60,6 +60,11 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
+    case '/business/state':data={enabled:false,commercialOpen:false,commercialLaunchAt:'2027-03-30T21:00:00Z',checkoutAvailable:false,tariffCategory:partnerCabinet?'npd':'business',plans:['trainer','venue','massage'].map(subjectType=>({subjectType,label:subjectType,monthlyRub:partnerCabinet?490:990,yearlyRub:partnerCabinet?4900:9900,standardMonthlyRub:990,standardYearlyRub:9900,npdMonthlyRub:490,npdYearlyRub:4900,promotionRub:299,promotionDays:7,revision:1})),subscriptions:[]};break;
+    case '/sport-id/trainers':{
+     const trainers=Array.from({length:5},(_,i)=>({id:'trainer-fixture-'+i,name:i===0?'Александр Александрович Петров':'Тренер '+(i+1),locationName:'Санкт-Петербург, Приморский район',...(i===0?{avatarAssetId:asset}:{}),publicConsentVersion:version,personalTrainer:{enabled:true,status:'verified',trainerLevel:i%2?'start':'pro',sports:['Бег','Футбол'],verifiedAt:launch,hourlyRate:2500+i*100,serviceDescription:'Индивидуальные тренировки, техника бега и общая физическая подготовка.',isPromoted:i===0}}));
+     data={trainers:trainers.filter(t=>body().trainerLevel==='all'||t.personalTrainer.trainerLevel===body().trainerLevel),nextCursor:null};break;
+    }
     case '/business/applications':{
      if(req.method()==='POST'){const {requestId,subjectType,city,confirmed,...details}=body();assert.equal(confirmed,true);const row={id:requestId,subjectType,city,details,status:'pending',revision:1,subjectId:null,response:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};partnerApplications=[row];data=row;}
      else data={cabinet:partnerCabinet,items:partnerApplications};break;
@@ -904,6 +909,24 @@ try{
    await page.getByText('Хабаровск · новый город',{exact:true}).waitFor();
    await page.locator('[data-guide="city"].is-expanded').waitFor();
    await check('city');
+   await page.locator('.sb-city-banner[data-category=trainers]').click();
+   const trainerTrack=page.getByRole('region',{name:'Карусель тренеров'});
+   await trainerTrack.waitFor();await trainerTrack.scrollIntoViewIfNeeded();
+   await page.waitForFunction(()=>document.querySelector('.sb-trainer-portrait img')?.naturalWidth>0);
+   assert.equal(await trainerTrack.locator('.sb-trainer-portrait').count(),5);
+   const portraitGeometry=await trainerTrack.evaluate(el=>({scroll:el.scrollWidth,client:el.clientWidth,ratio:[...el.querySelectorAll('.sb-trainer-portrait')].map(card=>{const r=card.getBoundingClientRect();return Math.abs(r.width/r.height-9/16);}),cta:[...el.querySelectorAll('.sb-trainer-portrait-open')].every(b=>b.getBoundingClientRect().height>=44)}));
+   assert.ok(portraitGeometry.scroll>portraitGeometry.client&&portraitGeometry.ratio.every(x=>x<.02)&&portraitGeometry.cta,JSON.stringify(portraitGeometry));
+   await check('trainer-carousel');
+   await page.getByRole('button',{name:'Следующий тренер'}).click();
+   await page.waitForFunction(()=>document.querySelector('.sb-trainer-carousel-track').scrollLeft>20);
+   await page.getByRole('button',{name:'Pro · II',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelectorAll('.sb-trainer-portrait').length===3);
+   await trainerTrack.getByRole('button',{name:'Карточка тренера'}).first().click();
+   await page.getByText('Стоимость занятия',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Отправить заявку',exact:true}).waitFor();
+   await check('trainer-detail');
+   await page.getByRole('button',{name:'К каталогу',exact:true}).click();
+   await page.getByRole('button',{name:'Назад в город',exact:true}).click();
    const places=page.locator('.stage-places');
    await page.locator('.sb-city-banner[data-category=places]').click();
    await places.getByText('В этом городе пока нет опубликованных площадок.').waitFor();

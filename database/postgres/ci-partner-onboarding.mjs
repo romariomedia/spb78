@@ -51,7 +51,7 @@ try{
  const privateApp=await user.submit(a,{...payload,requestId:randomUUID(),subjectType:'massage',recoveryKind:'massage',providerType:'private',publicConsent:true});
  const privateApproved=await admin.review('fixture',{...decision,id:privateApp.id});const privateDraft=(await cards.list(a)).items.find(x=>x.subjectId===privateApproved.subjectId);assert.equal(privateDraft.card.providerType,'private');assert.equal(privateDraft.mayPublish,true);
  const recoveryPhoto=await photos.upload(a,'massage',privateDraft.subjectId,png,'image/png');
- const recoveryPublished=await cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:privateDraft.revision,changes:{priceText:'3000 ₽',phone:'+7 900 000 00 01',media:[{type:'image',url:recoveryPhoto.path}]},published:true});
+ const recoveryPublished=await cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:privateDraft.revision,changes:{priceText:'3000 ₽',phone:'+7 900 000 00 01',bookingUrl:'tel:+79000000001',media:[{type:'image',url:recoveryPhoto.path}]},published:true});
  await cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:recoveryPublished.revision,changes:{priceText:'3500 ₽'},published:true});
  const recoveryVisible=(await places.list(b,{subjectType:'massage',city:'khb',limit:100})).items.find(x=>x.id===privateDraft.subjectId);
  assert.equal(recoveryVisible.priceText,'3500 ₽');
