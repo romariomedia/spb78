@@ -25,7 +25,7 @@ import {createRussianOfficialTrainingAdmin} from '../server/russian-admin-offici
 import {createRussianModerationAdmin} from '../server/russian-moderation-admin.js';
 import {createRussianPlaceAdmin} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrmAdmin} from '../server/russian-business-crm.js';
-import {createRussianBusinessAdmin} from '../server/russian-business.js';
+import {createRussianBusinessAdmin,russianBusinessConfig} from '../server/russian-business.js';
 import {createRussianNpdAdmin} from '../server/russian-npd-admin.js';
 import {createRussianFinanceAdmin} from '../server/russian-finance-admin.js';
 import {createRussianRewardsAdmin} from '../server/russian-rewards.js';
@@ -58,7 +58,7 @@ try{
  const npd=finance?createRussianNpdAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(finance){if(!premium||!rewards)throw Error('FINANCE_REQUIRES_PREMIUM_AND_REWARDS');await pool.query('SELECT 1 FROM sb78.box_cost_events LIMIT 1');}
  const business=process.env.SB_RUSSIAN_BUSINESS_STAGE_ENABLED==='yes'?createRussianBusinessAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
- if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
+ if(business){await russianBusinessConfig(pool);await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');}
  const businessCrm=process.env.SB_RUSSIAN_BUSINESS_CRM_STAGE_ENABLED==='yes'?createRussianBusinessCrmAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(businessCrm&&!business)throw Error('CRM_REQUIRES_BUSINESS');
  const partners=process.env.SB_RUSSIAN_PARTNERS_STAGE_ENABLED==='yes'?createRussianPartnerAdmin({pool,requireAdmin:auth.requireAdmin}):undefined;

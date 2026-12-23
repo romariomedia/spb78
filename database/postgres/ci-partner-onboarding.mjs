@@ -37,10 +37,17 @@ try{
  const saved=await cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:card.revision,changes:{priceText:'1000 ₽'},published:false});assert.equal(saved.card.priceText,'1000 ₽');
  const photos=createRussianPartnerPhotos({pool,now}),png=await sharp({create:{width:200,height:200,channels:3,background:'#395b21'}}).png().toBuffer();
  const photo=await photos.upload(a,'venue',card.subjectId,png,'image/png');
- const published=await cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:saved.revision,changes:{phone:'+7 900 000 00 00',photos:[photo.path]},published:true});assert.equal(published.visibility,'visible');
+ const ready={subjectType:'venue',subjectId:card.subjectId,revision:saved.revision,changes:{phone:'+7 900 000 00 00',photos:[photo.path]},published:true};
+ await assert.rejects(cards.save(a,ready),{code:'SOCIAL_PARTNER_POINT_REQUIRED'});
+ await assert.rejects(cards.save(a,{...ready,changes:{...ready.changes,coordinates:{lat:59.94,lng:30.31}}}),{code:'SOCIAL_PARTNER_INVALID_POINT'});
+ const pinned={lat:48.48,lng:135.07};
+ const published=await cards.save(a,{...ready,changes:{...ready.changes,coordinates:pinned}});assert.equal(published.visibility,'visible');
+ await assert.rejects(cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:published.revision,changes:{priceText:''},published:true}),{code:'SOCIAL_PARTNER_CARD_INCOMPLETE'});
+ await assert.rejects(cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:published.revision,changes:{photos:[]},published:true}),{code:'SOCIAL_PARTNER_CARD_INCOMPLETE'});
+ await assert.rejects(cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:published.revision,changes:{coordinates:null},published:true}),{code:'SOCIAL_PARTNER_POINT_REQUIRED'});
  const changed=await cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:published.revision,changes:{priceText:'1700 ₽'},published:true});
  const visible=(await places.list(b,{subjectType:'venue',city:'khb',limit:100})).items.find(x=>x.id===card.subjectId);
- assert.equal(visible.priceText,'1700 ₽');assert.equal(visible.priceManagedByPartner,true);assert.equal(changed.visibility,'visible');
+ assert.deepEqual(visible.coordinates,pinned);assert.equal(visible.priceText,'1700 ₽');assert.equal(visible.priceManagedByPartner,true);assert.equal(changed.visibility,'visible');
 
  await assert.rejects(cards.save(b,{subjectType:'venue',subjectId:card.subjectId,revision:changed.revision,changes:{},published:false}),{code:'SOCIAL_ACCESS_DENIED'});
  const second=await user.submit(b,{...payload,requestId:randomUUID()});
@@ -50,10 +57,18 @@ try{
  assert.deepEqual(acl,{anon:false,authenticated:false,runtime_delete:false});
  const privateApp=await user.submit(a,{...payload,requestId:randomUUID(),subjectType:'massage',recoveryKind:'massage',providerType:'private',publicConsent:true});
  const privateApproved=await admin.review('fixture',{...decision,id:privateApp.id});const privateDraft=(await cards.list(a)).items.find(x=>x.subjectId===privateApproved.subjectId);assert.equal(privateDraft.card.providerType,'private');assert.equal(privateDraft.mayPublish,true);
+ await assert.rejects(cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:privateDraft.revision,changes:{coordinates:pinned},published:false}),{code:'SOCIAL_PARTNER_INVALID_POINT'});
  const recoveryPhoto=await photos.upload(a,'massage',privateDraft.subjectId,png,'image/png');
  const recoveryPublished=await cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:privateDraft.revision,changes:{priceText:'3000 ₽',phone:'+7 900 000 00 01',bookingUrl:'tel:+79000000001',media:[{type:'image',url:recoveryPhoto.path}]},published:true});
  await cards.save(a,{subjectType:'massage',subjectId:privateDraft.subjectId,revision:recoveryPublished.revision,changes:{priceText:'3500 ₽'},published:true});
  const recoveryVisible=(await places.list(b,{subjectType:'massage',city:'khb',limit:100})).items.find(x=>x.id===privateDraft.subjectId);
  assert.equal(recoveryVisible.priceText,'3500 ₽');
+ const salonApp=await user.submit(a,{...payload,requestId:randomUUID(),subjectType:'massage',recoveryKind:'spa',providerType:'salon',publicConsent:false});
+ const salonApproved=await admin.review('fixture',{...decision,id:salonApp.id});const salonDraft=(await cards.list(a)).items.find(x=>x.subjectId===salonApproved.subjectId);
+ const salonPhoto=await photos.upload(a,'massage',salonDraft.subjectId,png,'image/png');
+ const salonChanges={priceText:'4500 ₽',phone:'+7 900 000 00 01',bookingUrl:'tel:+79000000001',media:[{type:'image',url:salonPhoto.path}]};
+ await assert.rejects(cards.save(a,{subjectType:'massage',subjectId:salonDraft.subjectId,revision:salonDraft.revision,changes:salonChanges,published:true}),{code:'SOCIAL_PARTNER_POINT_REQUIRED'});
+ const salonPublished=await cards.save(a,{subjectType:'massage',subjectId:salonDraft.subjectId,revision:salonDraft.revision,changes:{...salonChanges,coordinates:pinned},published:true});
+ assert.deepEqual(salonPublished.card.coordinates,pinned);assert.equal(salonPublished.visibility,'visible');
  console.log('Partner onboarding: authenticated private application, idempotency, operator review, ownership, private draft, prelaunch editing and rejection verified.');
 }finally{await pool.end();}

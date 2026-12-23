@@ -8,7 +8,7 @@ import {createRussianSessionTransport,RussianClientError,type RussianClientSessi
 export type PartnerVideoDraft={id:string;mediaType:'video';mimeType:'video/mp4';purpose:'partner-video';bytes:number};
 export type PartnerLibraryVideo=PartnerVideoDraft&{createdAt:string;detachedAt:string|null};
 export type PartnerLibraryPhoto={id:string;path:string;width:number;height:number;bytes:number;createdAt:string;detachedAt:string|null;attached:boolean};
-export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean;mayPublish?:boolean;visibility?:'visible'|'draft'|'expired'|'paused'|'archived'};
+export type PartnerCard={subjectType:'venue'|'massage';subjectId:string;city?:'spb'|'khb';requiredComplete?:boolean;revision:number;card:Record<string,unknown>;published:boolean;editable:boolean;mayPublish?:boolean;visibility?:'visible'|'draft'|'expired'|'paused'|'archived'};
 export type LegalDraft=Omit<BusinessLegalProfile,'ready'|'errors'>;
 export type LegalState={profile:BusinessLegalProfile;revision:number;offerVersion:string;legalVersion:string};
 export type BusinessPlan={subjectType:BusinessSubjectType;label:string;monthlyRub:number;yearlyRub:number;standardMonthlyRub?:number;standardYearlyRub?:number;npdMonthlyRub?:number;npdYearlyRub?:number;promotionRub:number;promotionDays:7;revision:number};
@@ -69,7 +69,8 @@ function partnerCard(v:unknown):PartnerCard{
  const r=obj(v);if(r.subjectType!=='venue'&&r.subjectType!=='massage')throw invalid();
  const card=obj(r.card),revision=number(r.revision);if(!revision||typeof card.name!=='string'||!card.name.trim())throw invalid();
  const visibility=r.visibility;if(visibility!==undefined&&!['visible','draft','expired','paused','archived'].includes(String(visibility)))throw invalid();
- partnerCardVideoIds(card);return {subjectType:r.subjectType,subjectId:id(r.subjectId),revision,card,published:bool(r.published),editable:bool(r.editable),mayPublish:r.mayPublish===undefined?undefined:bool(r.mayPublish),visibility:visibility as PartnerCard['visibility']};
+ if(r.city!==undefined&&r.city!=='spb'&&r.city!=='khb')throw invalid();
+ partnerCardVideoIds(card);return {subjectType:r.subjectType,subjectId:id(r.subjectId),city:r.city,requiredComplete:r.requiredComplete===undefined?undefined:bool(r.requiredComplete),revision,card,published:bool(r.published),editable:bool(r.editable),mayPublish:r.mayPublish===undefined?undefined:bool(r.mayPublish),visibility:visibility as PartnerCard['visibility']};
 }
 export function createRussianBusinessClient({uid,sessionId,session,request}:{uid:string;sessionId:string;session:()=>Promise<RussianClientSession|null>;request:RussianTransport}){
  const api=createRussianSessionTransport({session,request});
@@ -174,7 +175,7 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
   async saveCard(row:PartnerCard,changes:Record<string,unknown>,published:boolean,signal?:AbortSignal){
    if('partnerVideoIds' in changes)partnerCardVideoIds(changes);
    const next=partnerCard(await post('/business/cards/save',{subjectType:row.subjectType,subjectId:id(row.subjectId),revision:number(row.revision),changes,published},signal));
-   if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||next.revision!==row.revision+1||next.published!==published||'partnerVideoIds' in changes&&JSON.stringify(partnerCardVideoIds(next.card))!==JSON.stringify(changes.partnerVideoIds))throw invalid();
+   if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||row.city!==undefined&&next.city!==row.city||next.revision!==row.revision+1||next.published!==published||'partnerVideoIds' in changes&&JSON.stringify(partnerCardVideoIds(next.card))!==JSON.stringify(changes.partnerVideoIds))throw invalid();
    return next;
   },
   async configuration(signal?:AbortSignal){return configuration(signal);},

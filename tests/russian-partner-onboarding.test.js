@@ -68,3 +68,11 @@ test('discount eligibility requires operator-approved NPD status matching privat
  row={...row,inn:'123456789999'};assert.equal(await verifiedNpdBusiness(db,'owner'),false);
  row=null;assert.equal(await verifiedNpdBusiness(db,'owner'),false);
 });
+
+test('public business pins must be in the approved city; invalid, blank and cross-city coordinates fail closed',async()=>{
+ const {validPartnerCityPoint}=await import('../shared/partner-city-point.js');
+ assert.equal(validPartnerCityPoint('spb',{lat:59.94,lng:30.31}),true);
+ assert.equal(validPartnerCityPoint('khb',{lat:48.48,lng:135.07}),true);
+ for(const p of [{lat:59.94,lng:30.31},{lat:0,lng:0},{lat:NaN,lng:135.07},{lat:'48.48',lng:135.07},null])assert.equal(validPartnerCityPoint('khb',p),false);
+ assert.equal(validPartnerCityPoint('other',{lat:48.48,lng:135.07}),false);
+});

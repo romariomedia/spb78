@@ -7,7 +7,7 @@ import {createRussianPlaceCatalog,russianPlaceVisible,createRussianPartnerCardSe
 import {createRussianBusinessCrm} from '../server/russian-business-crm.js';
 import {createRussianBusinessPayments} from '../server/russian-business-payments.js';
 import {createRussianBusinessLegal} from '../server/russian-business-legal.js';
-import {createRussianBusinessService} from '../server/russian-business.js';
+import {createRussianBusinessService,russianBusinessConfig} from '../server/russian-business.js';
 import {createRussianPremiumPayments,createRussianYooKassaTestProvider} from '../server/russian-premium-payments.js';
 import {createRussianRewards} from '../server/russian-rewards.js';
 import {createRussianPremiumService} from '../server/russian-premium.js';
@@ -126,7 +126,7 @@ try{
   payments=createRussianPremiumPayments({pool,provider,enabled:true});
  }
  const business=process.env.SB_RUSSIAN_BUSINESS_STAGE_ENABLED==='yes'?createRussianBusinessService({pool}):undefined;
- if(business)await pool.query('SELECT 1 FROM sb78.business_prices LIMIT 1');
+ if(business){await russianBusinessConfig(pool);await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');}
  const businessLegal=business?createRussianBusinessLegal({pool}):undefined;
  if(businessLegal)await pool.query('SELECT revision FROM sb78.business_legal_profiles LIMIT 1');
  let businessPayments;

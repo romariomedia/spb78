@@ -33,6 +33,8 @@ export class RussianClientError extends Error{
    SOCIAL_PARTNER_APPLICATION_LIMIT:'У вас уже есть несколько заявок на проверке. Дождитесь решения администратора.',
    SOCIAL_PARTNER_APPLICATION_CONFLICT:'Заявка уже существует или изменилась. Обновите список.',
    SOCIAL_PARTNER_CARD_INCOMPLETE:'Заполните описание, стоимость, контакты и добавьте фото перед публикацией.',
+   SOCIAL_PARTNER_POINT_REQUIRED:'Отметьте расположение объекта на карте перед публикацией.',
+   SOCIAL_PARTNER_INVALID_POINT:'Выберите точку объекта в заявленном городе. Частные специалисты не публикуют координаты.',
    SOCIAL_PARTNER_PILOT_CLOSED:'Самостоятельная публикация доступна в пилотный период.',
    SOCIAL_ACCESS_DENIED:'Анкета или действие больше недоступны. Обновите список.',
    REFERRAL_DISABLED:'Программа приглашений сейчас отключена.',

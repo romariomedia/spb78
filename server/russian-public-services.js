@@ -6,7 +6,7 @@ import {createRussianCatalogPhotos,createRussianPartnerPhotos} from './russian-c
 import {createRussianPlaceCatalog,russianPlaceVisible,createRussianPartnerCardService} from './russian-place-catalog.js';
 import {createRussianBusinessCrm} from './russian-business-crm.js';
 import {createRussianBusinessLegal} from './russian-business-legal.js';
-import {createRussianBusinessService} from './russian-business.js';
+import {createRussianBusinessService,russianBusinessConfig} from './russian-business.js';
 import {createRussianRewards} from './russian-rewards.js';
 import {createRussianPremiumService} from './russian-premium.js';
 import {createRussianRunService} from './russian-runs.js';
@@ -60,6 +60,7 @@ export async function publicServices(config,productionKey){
   await pool.query('SELECT review_state FROM sb78.ambassador_applications LIMIT 0');
   await pool.query('SELECT revision FROM sb78.presentation LIMIT 0');
   await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');
+  await russianBusinessConfig(pool); // fail closed if migration 084/tariffs are absent
   const media=createRussianMediaService({pool,storage});
   const referrals=createRussianReferralService({pool});
   const registration=createFreshRegistrationService({pool,auth,secret:env.SB_REGISTRATION_INTENT_SECRET,referrals});

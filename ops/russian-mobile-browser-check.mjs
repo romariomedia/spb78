@@ -36,7 +36,7 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false,referralEnabled=false,recoveryEnabled=false;
-  let partnerApplications=[],partnerCabinet=false,partnerCard={subjectType:'venue',subjectId:'partner-fixture',revision:1,published:true,editable:true,mayPublish:true,visibility:'visible',card:{name:'Синтетический клуб',description:'Спортивный клуб для тестирования.',priceText:'900 ₽',sports:['Баскетбол'],amenities:[],phone:'+7 900 000 00 00',address:'Тестовый адрес 12',photos:[]}};
+  let partnerApplications=[],partnerCabinet=false,partnerCard={subjectType:'venue',subjectId:'partner-fixture',city:'khb',requiredComplete:false,revision:1,published:true,editable:true,mayPublish:true,visibility:'visible',card:{name:'Синтетический клуб',description:'Спортивный клуб для тестирования.',priceText:'900 ₽',sports:['Баскетбол'],amenities:[],phone:'+7 900 000 00 00',address:'Тестовый адрес 12',photos:[]}};
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
   let pulses=0;let contentLive=false;let uiControls=structuredClone(defaultUiControls);let appHome=structuredClone(defaultAppHome);let sportsCatalog=structuredClone(defaultSportsCatalog);let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
@@ -70,7 +70,7 @@ try{
      else data={cabinet:partnerCabinet,items:partnerApplications};break;
     }
     case '/business/cards':assert.ok(partnerCabinet);if(req.method()==='GET'){data={items:[partnerCard],selfService:true,pilotFrom:'2027-01-01T00:00:00+03:00',pilotUntil:'2027-03-31T00:00:00+03:00',pilotActive:false,videoPublicationEnabled:false};break;}throw Error('wrong method');
-    case '/business/cards/save':{const input=body();assert.equal(input.subjectId,partnerCard.subjectId);assert.equal(input.revision,partnerCard.revision);assert.equal(input.changes.priceText,'1500 ₽ / час');partnerCard={...partnerCard,revision:partnerCard.revision+1,card:{...partnerCard.card,...input.changes},published:input.published};data=partnerCard;break;}
+    case '/business/cards/save':{const input=body();assert.equal(input.subjectId,partnerCard.subjectId);assert.equal(input.revision,partnerCard.revision);assert.equal(input.changes.priceText,'1500 ₽ / час');assert.deepEqual(input.changes.coordinates,{lat:48.48,lng:135.07});partnerCard={...partnerCard,revision:partnerCard.revision+1,card:{...partnerCard.card,...input.changes},published:input.published};data=partnerCard;break;}
     case '/business/dashboard':assert.ok(partnerCabinet);data={entries:[],nextCursor:null,generatedAt:new Date().toISOString(),metricsMeaning:'deduplicated_interactions_not_confirmed_sales'};break;
     case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[],uiControls,appHome,sportsCatalog};break;
     case '/analytics/pulse':{
@@ -351,6 +351,16 @@ try{
     await webMap.getByRole('button',{name:/Катки 1/}).click();
     await webMap.getByText('На карте: 1 из 1',{exact:true}).waitFor();
     await webMap.locator('.stage-map-pin').first().waitFor();await check('web-city-map');
+    await page.getByRole('button',{name:'Каталог',exact:true}).click();
+    await page.locator('.sb-city-banner[data-category=trainers]').click();
+    const webTrainerTrack=page.getByRole('region',{name:'Карусель тренеров'});
+    await webTrainerTrack.waitFor();await webTrainerTrack.scrollIntoViewIfNeeded();
+    await page.waitForFunction(()=>document.querySelector('.sb-trainer-portrait img')?.naturalWidth>0);
+    assert.equal(await webTrainerTrack.locator('.sb-trainer-portrait').count(),5);
+    assert.ok(await webTrainerTrack.evaluate(e=>[...e.querySelectorAll('.sb-trainer-portrait')].every(c=>{const r=c.getBoundingClientRect();return Math.abs(r.width/r.height-9/16)<.02;})));
+    await check('web-trainer-carousel');
+    await webTrainerTrack.getByRole('button',{name:'Карточка тренера'}).first().click();await page.getByRole('button',{name:'Отправить заявку',exact:true}).waitFor();await check('web-trainer-detail');
+
     await nav.getByRole('button',{name:'Главная',exact:true}).click();
     await page.getByText('Твой момент — первый',{exact:true}).waitFor();
     await exitToLogin();
@@ -451,7 +461,7 @@ try{
     assert.equal(await page.getByRole('navigation',{name:'Разделы кабинета'}).count(),0);
     await check('partner-application-pending');
     partnerCabinet=true;partnerApplications=partnerApplications.map(x=>({...x,status:'approved',subjectId:'partner-'+x.id,revision:2,response:'Проверено'}));
-    await page.getByRole('button',{name:'Обновить статус'}).click();
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
     await page.getByRole('heading',{name:'Кабинет партнёра'}).waitFor();
     await page.getByRole('navigation',{name:'Разделы кабинета'}).waitFor();
     const partnerGuide=page.getByRole('dialog',{name:'SPORTBUDDY78 BUSINESS'});await partnerGuide.waitFor();await partnerGuide.getByRole('button',{name:'Цены',exact:true}).click();
@@ -460,9 +470,13 @@ try{
     await page.getByRole('navigation',{name:'Разделы кабинета'}).getByRole('button',{name:'Карточки',exact:true}).click();
     await page.getByRole('button',{name:'Редактировать →'}).click();
     await page.getByLabel('Стоимость услуг',{exact:false}).fill('1500 ₽ / час');
+    await page.getByLabel('Широта',{exact:true}).fill('48.48');await page.getByLabel('Долгота',{exact:true}).fill('135.07');
+    await page.getByRole('button',{name:'Выбрать точку на карте'}).click();await page.locator('.sb-business .leaflet-marker-icon').waitFor();
+    await check('partner-location-marker');
+    await page.getByRole('button',{name:'Свернуть карту'}).click();
     await page.getByRole('button',{name:'Сохранить изменения',exact:true}).click();
     await page.getByText('Изменения сохранены в карточке городского каталога.',{exact:true}).waitFor();
-    assert.equal(partnerCard.card.priceText,'1500 ₽ / час');
+    assert.equal(partnerCard.card.priceText,'1500 ₽ / час');assert.deepEqual(partnerCard.card.coordinates,{lat:48.48,lng:135.07});
     await check('partner-price-saved');
     await page.getByRole('button',{name:'К профилю',exact:true}).click();
     await page.getByRole('button',{name:/Кабинет партнёра/}).waitFor();

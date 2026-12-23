@@ -100,3 +100,5 @@
 .sb-partner-guide{gap:13px}.sb-partner-guide-art{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px;border-radius:20px;min-height:126px;background:linear-gradient(125deg,#151b14,#1b2630 62%,#435b12);border:1px solid #caff3855;color:#f5f7f3}.sb-partner-guide-art svg{color:#caff38;flex:none}.sb-partner-guide-art h3{font-size:clamp(22px,6vw,30px);margin-top:7px}.sb-partner-guide-art .sb-business-eyebrow{color:#caff38}
 .sb-partner-guide-progress{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:4px}.sb-partner-guide-progress button{min-height:32px;padding:0;border:0;border-radius:6px;background:var(--business-line)}.sb-partner-guide-progress button[aria-current=step]{background:var(--business-accent)}
 .sb-partner-guide .sb-business-surface p{font-size:15px;line-height:1.55}.sb-partner-guide-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.sb-business-location-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0}
+.sb-business-location-fields label,.sb-business-location-fields input{min-width:0;width:100%}

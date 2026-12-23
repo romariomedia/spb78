@@ -1,3 +1,4 @@
+import {validPartnerCityPoint} from '../shared/partner-city-point.js';
 import {BUSINESS_FREE_FROM,BUSINESS_FREE_UNTIL,businessPilotActive} from '../shared/business-pilot.js';
 import {catalogPhotos} from '../shared/catalog-photos.js';
 import {normalizeCityDirectoryCard} from '../shared/city-directory-policy.js';
@@ -195,7 +196,7 @@ export function createRussianPlaceAdmin({pool,requireAdmin}={}){
 
 export const PARTNER_SELF_SERVICE_FROM=Date.parse(BUSINESS_FREE_FROM);
 export const PARTNER_SELF_SERVICE_UNTIL=Date.parse(BUSINESS_FREE_UNTIL);
-const partnerFields={venue:['name','description','phone','hours','priceText','website','sports','amenities','photos'],massage:['name','description','services','priceText','hours','phone','bookingUrl','media']};
+const partnerFields={venue:['name','description','phone','hours','priceText','website','sports','amenities','photos','coordinates'],massage:['name','description','services','priceText','hours','phone','bookingUrl','media','coordinates']};
 const partnerPilot=businessPilotActive;
 export function partnerCardAvailability(row,commercial,at){
  const paused=!!row.admin_paused,archived=!!row.archived,editable=!paused&&!archived;
@@ -211,7 +212,7 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
   const {rows:[u]}=await db.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1'+(lock?' FOR UPDATE':''),[uid]);
   if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
  }
- const view=(r,at,commercial)=>({subjectType:r.subject_type,subjectId:r.subject_id,revision:r.revision,card:r.card,published:r.published,...partnerCardAvailability(r,commercial,at)});
+ const view=(r,at,commercial)=>({subjectType:r.subject_type,subjectId:r.subject_id,city:r.city,requiredComplete:r.onboarding_approved===true,revision:r.revision,card:r.card,published:r.published,...partnerCardAvailability(r,commercial,at)});
  return Object.freeze({
   async list(uid){
    await account(pool,uid);
@@ -229,6 +230,8 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
     const {rows:[old]}=await db.query("SELECT c.*,EXISTS(SELECT 1 FROM sb78.partner_applications a WHERE a.status='approved' AND a.subject_type=c.subject_type AND a.subject_id=c.subject_id AND a.owner_user_id=$3 AND c.subject_id='partner-'||a.id::text) AS onboarding_approved,EXISTS(SELECT 1 FROM sb78.partner_applications a WHERE a.status='approved' AND a.subject_type=c.subject_type AND a.subject_id=c.subject_id AND a.owner_user_id=$3 AND a.details->>'publicConsent'='true') AS private_consent FROM sb78.place_catalog c WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE OF c",[type,id,uid]);
     if(!old||old.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
     if(old.revision!==revision)throw fail('SOCIAL_PARTNER_STALE',409);
+    const fixedLocation=type==='venue'||old.card.providerType==='salon';
+    if(Object.hasOwn(changes,'coordinates')&&(!fixedLocation||changes.coordinates!==null&&!validPartnerCityPoint(old.city,changes.coordinates)))throw fail('SOCIAL_PARTNER_INVALID_POINT');
     // Existing attachments can be reordered. New images must belong to this exact card and owner.
     async function ownPhoto(url){
      const asset=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(typeof url==='string'?url:'')?.[1];
@@ -253,9 +256,10 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
     // Private practitioner consent remains an administrator-controlled publication prerequisite.
     if(type==='massage'&&old.card.providerType==='private'&&published&&!old.published&&old.card.privatePartnerApproved!==true&&!old.private_consent)throw fail('SOCIAL_PARTNER_REVIEW_REQUIRED',409);
     let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
-    if(published&&!old.published&&old.onboarding_approved){
+    if(published&&old.onboarding_approved){
      const imageCount=type==='venue'?normalized.photos.length:normalized.media.filter(m=>m.type==='image').length;
      if(!normalized.priceText||normalized.description?.length<10||!normalized.description||!imageCount||!(normalized.phone||(type==='venue'?normalized.website:normalized.bookingUrl)))throw fail('SOCIAL_PARTNER_CARD_INCOMPLETE',409);
+     if(fixedLocation&&!validPartnerCityPoint(old.city,normalized.coordinates))throw fail('SOCIAL_PARTNER_POINT_REQUIRED',409);
     }
     const card={...old.card,isPublished:published};
     if(type==='massage'&&old.card.providerType==='private'&&(old.published||old.private_consent))card.privatePartnerApproved=true;
