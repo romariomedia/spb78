@@ -36,7 +36,7 @@ test('wrong login and stale response never deliver an entitlement',async()=>{
  assert.equal((await f.client.redeem({...user,id:'b'},code)).ok,false);
 });
 test('malformed or inconsistent server state fails closed',async()=>{
- await assert.rejects(fixture({'/premium/state':()=>json({...premium,checkoutAvailable:true})}).client.snapshot());
+ await assert.rejects(fixture({'/premium/state':()=>json({...premium,checkoutAvailable:'true'})}).client.snapshot());
  await assert.rejects(fixture({'/rewards/state':()=>json({...box,premium:false})}).client.snapshot());
  assert.deepEqual((await fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[]})}).client.snapshot()).box.availableBoxTiers,[]);
  await assert.rejects(fixture({'/rewards/state':()=>json({...box,availableBoxTiers:[7,7]})}).client.snapshot());
@@ -105,4 +105,19 @@ test('BOX goals use period rules without changing permanent claim and stock keys
   const g=fixture({'/rewards/state':()=>json({...state,boxGoals:goals})});
   await assert.rejects(g.client.snapshot());
  }
+});
+
+test('checkout is remote controlled, checks rate and only accepts a first-party expiring handoff',async()=>{
+ const id='12345678-1234-1234-1234-123456789012',link='https://sportbuddy78.pro/pay/'+'a'.repeat(64),expiresAt=new Date(Date.now()+60000).toISOString();
+ const enabled={...premium,checkoutAvailable:true};
+ const handler=i=>{assert.deepEqual(JSON.parse(i.body),{product:'premium',plan:'monthly',amountRub:790,pricingRevision:1,requestId:id});return json({requestId:id,currency:'RUB',amountRub:790,url:link,expiresAt});};
+ const f=fixture({'/premium/state':()=>json(enabled),'/checkout/start':handler});
+ assert.equal((await f.client.premium()).checkoutAvailable,true);
+ assert.equal((await f.client.prepareCheckout('monthly',790,1,id)).url,link);
+ await assert.rejects(f.client.prepareCheckout('monthly',1,1,id),/Тариф изменился/);
+ const off=fixture();await assert.rejects(off.client.prepareCheckout('monthly',790,1,id),/недоступна/);
+ assert.ok(off.calls.every(c=>c[1]==='GET'));
+ const bad=fixture({'/premium/state':()=>json(enabled),'/checkout/start':()=>json({requestId:id,currency:'RUB',amountRub:790,url:'https://evil.test/pay/'+'a'.repeat(64),expiresAt})});
+ await assert.rejects(bad.client.prepareCheckout('monthly',790,1,id));
+ await assert.rejects(fixture({'/premium/state':()=>json({...enabled,betaFree:true})}).client.premium());
 });

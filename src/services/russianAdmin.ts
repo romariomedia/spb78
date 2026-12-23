@@ -599,6 +599,15 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(r.id!==input.id||value.revision!==input.revision+1||value.funding!==safe.funding||value.costKopecks!==safe.costKopecks||value.reason!==reason)throw invalid();
    return {id:input.id,...value,changed:bool(r.changed)};
   },
+  async checkoutSettings(signal?:AbortSignal){
+   const r=await admin('/checkout/settings',null,signal);
+   return {revision:integer(r.revision,0,2147483647),premium:bool(r.premium),business:bool(r.business),providerReady:bool(r.providerReady)};
+  },
+  async saveCheckoutSettings(input:{revision:number;premium:boolean;business:boolean},signal?:AbortSignal){
+   const r=await admin('/checkout/settings',{revision:integer(input.revision,0,2147483646),premium:bool(input.premium),business:bool(input.business),confirmed:true},signal);
+   if(r.revision!==input.revision+1||r.premium!==input.premium||r.business!==input.business)throw invalid();
+   return {revision:integer(r.revision,1,2147483647),premium:bool(r.premium),business:bool(r.business),providerReady:bool(r.providerReady)};
+  },
   async appLimits(signal?:AbortSignal){return parseAppLimits(await admin('/app-limits',null,signal));},
   async saveAppLimits(value:AppLimits,reason:string,signal?:AbortSignal){
    const safe=parseAppLimits(value),r=parseAppLimits(await admin('/app-limits',{...safe,confirmed:true,reason:str(reason.trim(),300)},signal));

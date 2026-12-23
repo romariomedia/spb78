@@ -1,3 +1,4 @@
+import {CheckoutAction} from './CheckoutAction';
 import {BoxAnalyticsPanel} from './BoxAnalyticsPanel';
 import './partnerCabinet.css';
 import {LayoutDashboard,Store,ChartNoAxesCombined,FileText,Megaphone,RefreshCw,ArrowRight} from 'lucide-react';
@@ -76,8 +77,18 @@ function BusinessView({source}:{source:Source}){
   {tab==='overview'&&<div className="sb-business-stack"><div className="sb-business-surface sb-business-intro"><div><p className="sb-business-eyebrow">МОИ РАЗМЕЩЕНИЯ</p><h3>Управляйте своим бизнесом</h3><p className="sb-business-muted">Обновляйте карточки и фотографии, проверяйте оформление перед публикацией.</p></div><button className="sb-business-primary" onClick={()=>show('cards')}>Мои карточки <ArrowRight size={17}/></button></div><div className="sb-business-surface"><div className="sb-business-heading"><h3>Результаты за 30 дней</h3><button className="sb-business-link" onClick={()=>show('analytics')}>Подробнее</button></div>{loading?<p role="status" className="sb-business-muted">Загружаем показатели…</p>:totals?<><div className="sb-business-kpis">{([['Просмотры',totals.views],['Переходы',totals.clicks],['Лиды',totals.leads]] as const).map(([label,n])=><div key={label}><small>{label}</small><strong>{n.toLocaleString('ru-RU')}</strong></div>)}</div><p className="sb-business-muted">{crm?.nextCursor?'Показатели первых 20 размещений.':'Показатели ваших размещений.'} Взаимодействия, не подтверждённые продажи.</p></>:<p className="sb-business-muted">Показатели пока недоступны.</p>}</div><div className="sb-business-surface"><h3>Реклама и продвижение</h3><p className="sb-business-muted">Рекламные интеграции согласовываются отдельно. Самостоятельная публикация рекламы недоступна.</p><button className="sb-business-link" onClick={()=>show('ads')}>Условия размещения <ArrowRight size={15}/></button></div></div>}
   {cardsVisited&&<div hidden={tab!=='cards'} className="sb-business-surface"><PartnerCardsPanel source={source} active={tab==='cards'} onBusyChange={setCardBusy}/></div>}
   {adsVisited&&<div hidden={tab!=='ads'} className="sb-business-surface"><PartnerAdPanel source={source} active={tab==='ads'} onBusyChange={setAdBusy}/></div>}
-  {tab==='ads'&&<div className="sb-business-surface"><h3>Тарифы базового размещения</h3><p className="sb-business-muted">Тарифы не являются ценами рекламных интеграций. Оплата пока не подключена.</p>
+  {tab==='ads'&&<div className="sb-business-surface"><h3>Тарифы базового размещения</h3><p className="sb-business-muted">Тарифы не являются ценами рекламных интеграций. {cfg?.checkoutAvailable?'Оплата через защищённую страницу; статус размещения обновляется после подтверждения.':'Оплата пока не подключена.'}</p>
   {cfg&&<div className="space-y-2"><h4 className="font-bold">Тарифы</h4>{cfg.plans.map(p=><div key={p.subjectType} className="rounded-xl border border-slate-700 p-3"><strong>{p.label}</strong><p className="text-sm">{money(p.monthlyRub)} / месяц · {money(p.yearlyRub)} / год</p><p className="text-xs text-slate-400">Продвижение на 7 дней: {money(p.promotionRub)}</p></div>)}</div>}
+  {cfg?.checkoutAvailable&&<div className="space-y-3"><h4 className="font-bold">Оплата моих размещений</h4>
+   {!cfg.subscriptions.some(row=>row.checkoutAvailable)&&<p className="sb-business-muted">Нет размещений, доступных для оплаты. Обратитесь к администратору.</p>}
+   {cfg.subscriptions.filter(row=>row.checkoutAvailable&&!row.adminPaused).map(row=>{
+    const price=cfg.plans.find(p=>p.subjectType===row.subjectType);if(!price)return null;
+    return <article className="rounded-xl border border-slate-700 p-3 space-y-3 min-w-0" key={row.subjectType+':'+row.subjectId}><strong className="break-words">{row.label}</strong>
+     {([{plan:'monthly',amount:price.monthlyRub,label:'30 дней'},{plan:'yearly',amount:price.yearlyRub,label:'365 дней'},{plan:'promotion',amount:price.promotionRub,label:'Продвижение · 7 дней'}] as const).filter(p=>p.plan!=='promotion'||row.allowed).map(t=>
+      <CheckoutAction key={t.plan+':'+price.revision} amountRub={t.amount} label={t.label+' · '+money(t.amount)} prepare={(id,signal)=>source.prepareCheckout(row.subjectType,row.subjectId,t.plan,t.amount,price.revision,id,signal)} onReturn={refresh}/>)}
+    </article>;
+   })}
+  </div>}
   </div>}
   {tab==='analytics'&&<div className="sb-business-surface"><PartnerAnalyticsPanel entries={crm?.entries??null} loading={loading} generatedAt={crm?.generatedAt??null} hasMore={!!crm?.nextCursor} hasPrevious={!!crmCursor} onFirst={()=>setCrmCursor(null)} onNext={()=>{if(crm?.nextCursor)setCrmCursor(crm.nextCursor);}}/></div>}
   {tab==='analytics'&&<div className="sb-business-surface"><BoxAnalyticsPanel mode="partner" source={source} revision={revision}/></div>}

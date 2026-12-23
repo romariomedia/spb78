@@ -89,3 +89,19 @@ test('BOX analytics uses the authenticated session and refuses inconsistent aggr
  const bad=fixture({'/rewards/partner-analytics':()=>json({...analyticsFixture,groups:analyticsFixture.groups.map((g,i)=>i===0?{...g,unlinkedIssued:1}:g)})});
  await assert.rejects(bad.client.boxAnalytics(30));
 });
+
+test('business checkout uses server rates, own nonpaused placement and ready legal details',async()=>{
+ const id='12345678-1234-1234-1234-123456789012',link='https://sportbuddy78.pro/pay/'+'b'.repeat(64);
+ const state={enabled:true,commercialOpen:true,commercialLaunchAt:at,checkoutAvailable:true,plans:['venue','trainer','massage'].map(subjectType=>({subjectType,label:subjectType,monthlyRub:500,yearlyRub:5000,promotionRub:100,promotionDays:7,revision:1})),subscriptions:[{...entry,checkoutAvailable:true}]};
+ const result={requestId:id,currency:'RUB',amountRub:500,url:link,expiresAt:new Date(Date.now()+60000).toISOString()};
+ const f=fixture({'/business/state':()=>json(state),'/checkout/start':i=>{assert.deepEqual(JSON.parse(i.body),{product:'business',plan:'monthly',subjectType:'venue',subjectId:'venue-1',amountRub:500,pricingRevision:1,requestId:id});return json(result);}});
+ assert.equal((await f.client.configuration()).subscriptions[0].checkoutAvailable,true);
+ assert.equal((await f.client.prepareCheckout('venue','venue-1','monthly',500,1,id)).url,link);
+ await assert.rejects(f.client.prepareCheckout('venue','wrong','monthly',500,1,id));
+ const other=fixture({'/business/state':()=>json({...state,subscriptions:[{...entry,ownerUserId:'b',checkoutAvailable:true}]})});
+ await assert.rejects(other.client.configuration());
+ const paused=fixture({'/business/state':()=>json({...state,subscriptions:[{...entry,adminPaused:true,checkoutAvailable:false}]})});
+ await assert.rejects(paused.client.prepareCheckout('venue','venue-1','monthly',500,1,id));
+ const missing=fixture({'/business/state':()=>json(state),'/business/legal-profile':()=>json({...legal,profile:{...profile,ready:false}})});
+ await assert.rejects(missing.client.prepareCheckout('venue','venue-1','monthly',500,1,id),/реквизиты/);
+});

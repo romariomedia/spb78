@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
             registerPlugin(SessionVaultPlugin.class);
         }
         registerPlugin(RunGpsPlugin.class);
+        registerPlugin(CheckoutBrowserPlugin.class);
         registerPlugin(TrainingLocationPlugin.class);
         registerPlugin(RunningRecorderPlugin.class);
         super.onCreate(savedInstanceState);

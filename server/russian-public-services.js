@@ -1,3 +1,4 @@
+import {createRussianCheckout} from './russian-checkout.js';
 import {createRussianStories} from './russian-stories.js';
 import {createRussianFeedPartners} from './russian-feed-partners.js';
 import {createRussianCatalogPhotos,createRussianPartnerPhotos} from './russian-catalog-photos.js';
@@ -70,6 +71,8 @@ export async function publicServices(config,productionKey){
   }):null;
   if(env.SB_PUSH_ENCRYPTION_KEY)await pool.query('SELECT token_ciphertext FROM sb78.push_devices LIMIT 0');
   if(env.SB_ANALYTICS_EXCLUDE_EMAIL)await pool.query('SELECT session_states FROM sb78.analytics_daily LIMIT 0');
+  const premium=createRussianPremiumService({pool}),business=createRussianBusinessService({pool}),businessLegal=createRussianBusinessLegal({pool});
+  const checkout=createRussianCheckout({pool,premium,business,businessLegal}); // no provider before live activation
   const app=createRussianProductionApi({
    productionCandidate:true,productionKey,pool,auth,registration,referrals,media,sportId,
    social:createRussianSocialService({pool,allowImages:true,allowVideos:true}),
@@ -79,10 +82,10 @@ export async function publicServices(config,productionKey){
    trainings:createRussianTrainingService({pool,requireCheckinChallenge:true,verifyAppAttestation}),
    friends:createRussianFriendService({pool}),directChats:createRussianDirectChatService({pool}),
    matches:createRussianMatchService({pool}),runs:createRussianRunService({pool}),
-   premium:createRussianPremiumService({pool}),rewards:createRussianRewards({pool,sportId,testPayments:false}),
+   premium,checkout,rewards:createRussianRewards({pool,sportId,testPayments:false}),
    evidence:createRussianSportEvidence({pool,media}),trainer:createRussianTrainerService({pool}),
    trainerCatalog:createRussianTrainerCatalog({pool}),trainerBookings:createRussianTrainerBookings({pool}),
-   business:createRussianBusinessService({pool}),businessLegal:createRussianBusinessLegal({pool}),
+   business,businessLegal,
    businessCrm:createRussianBusinessCrm({pool,pepper:env.SB_BUSINESS_METRIC_PEPPER,placeVisible:russianPlaceVisible}),
    partnerCards:createRussianPartnerCardService({pool,allowVideos:false}),
    partnerPhotos:createRussianPartnerPhotos({pool}),partnerAds:createRussianPartnerAdRequests({pool}),

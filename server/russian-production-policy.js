@@ -71,6 +71,7 @@ export function createProductionBudget({secret,now=Date.now,maxKeys=16384}={}){
    const client=productionClientAddress(ip);if(!client)throw Error('PRODUCTION_CLIENT_INVALID');
    const rules=[['request-ip',client,180,MINUTE],['request-global','all',1800,MINUTE]];
    if(path==='/auth/recover'||path==='/auth/reset'||path==='/auth/register'||path==='/auth/login'||path==='/auth/confirm')rules.push(['credentials-ip',client,16,MINUTE],['credentials-global','all',240,MINUTE]);
+   if(path==='/checkout/start')rules.push(['checkout-ip',client,10,MINUTE],['checkout-global','all',120,MINUTE]);
    if(path==='/auth/refresh')rules.push(['refresh-ip',client,30,MINUTE]);
    take(rules);
   },

@@ -1,3 +1,4 @@
+import {checkoutRequest,checkoutHandoff} from '../../shared/checkout-handoff.js';
 import {parseBoxGoals} from './boxGoals';
 import {parseBoxBenefit} from '../lib/boxReview';
 import type {UserProfile,PromoCode,RewardItem,BoxFulfillmentReason} from '../lib/types';
@@ -5,7 +6,7 @@ import {parseBoxFulfillment,isFulfillmentReason,parseBoxUsage} from '../lib/boxF
 import type {RedeemResult} from './promo';
 import {createRussianSessionTransport,RussianClientError,type RussianClientSession,type RussianTransport} from './russianSessionTransport';
 import {isPremiumPriceRub,premiumAmountString} from '../../shared/premium-pricing.js';
-export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:false};
+export type PremiumState={beta:boolean;active:boolean;premiumUntil?:string;effectiveUntil?:string;betaEndsAt:string;monthlyRub:number;yearlyRub:number;pricingRevision:number;checkoutAvailable:boolean};
 export type BoxState={boxGoals:number[];boxTrialDays:number;boxClockOffsetMs?:number;boxEligibleUntil?:string;boxWelcomeUntil?:string;claimedBoxTiers:number[];rewardItems:RewardItem[];totalWorkouts:number;boxEnabled:boolean;premium:boolean;launchAt:string;availableBoxTiers?:number[]};
 const invalid=()=>Error('Некорректный ответ сервера.');
 const obj=(v:unknown):Record<string,unknown>=>{if(!v||typeof v!=='object'||Array.isArray(v))throw invalid();return v as Record<string,unknown>;};
@@ -53,12 +54,12 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
  const checkUser=async(user:UserProfile)=>{if(user.id!==uid)throw Error('Аккаунт изменился.');await api.requireSession(uid,sessionId);};
  async function premium(signal?:AbortSignal):Promise<PremiumState>{
   const r=await get('/premium/state',signal);
-  if(!Array.isArray(r.plans)||r.plans.length!==2||r.checkoutAvailable!==false)throw invalid();
+  if(!Array.isArray(r.plans)||r.plans.length!==2)throw invalid();
   const plans=r.plans.map(obj),m=plans.find(p=>p.plan==='monthly'),y=plans.find(p=>p.plan==='yearly');
   if(!m||!y||m.days!==30||y.days!==365||m.currency!=='RUB'||y.currency!=='RUB'||!isPremiumPriceRub(m.rubles)||!isPremiumPriceRub(y.rubles)||m.amount!==premiumAmountString(m.rubles)||y.amount!==premiumAmountString(y.rubles))throw invalid();
-  const active=bool(r.active),beta=bool(r.betaFree);
-  if(r.subscriptionPlan!==(active?'premium':'free')||beta&&!active)throw invalid();
-  return {active,beta,premiumUntil:optionalDate(r.premiumUntil),effectiveUntil:optionalDate(r.effectiveUntil),betaEndsAt:date(r.betaEndsAt),monthlyRub:m.rubles as number,yearlyRub:y.rubles as number,pricingRevision:integer(r.pricingRevision,1,Number.MAX_SAFE_INTEGER),checkoutAvailable:false};
+  const active=bool(r.active),beta=bool(r.betaFree),checkoutAvailable=bool(r.checkoutAvailable);
+  if(r.subscriptionPlan!==(active?'premium':'free')||beta&&(!active||checkoutAvailable))throw invalid();
+  return {active,beta,premiumUntil:optionalDate(r.premiumUntil),effectiveUntil:optionalDate(r.effectiveUntil),betaEndsAt:date(r.betaEndsAt),monthlyRub:m.rubles as number,yearlyRub:y.rubles as number,pricingRevision:integer(r.pricingRevision,1,Number.MAX_SAFE_INTEGER),checkoutAvailable};
  }
  async function box(signal?:AbortSignal):Promise<BoxState>{
   const r=await get('/rewards/state',signal);
@@ -78,6 +79,13 @@ export function createRussianEconomyClient({uid,sessionId,session,request}:{uid:
  }
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,premium,box,loadCodes,
+  async prepareCheckout(plan:'monthly'|'yearly',amountRub:number,pricingRevision:number,requestId:string,signal?:AbortSignal){
+   const input=checkoutRequest({product:'premium',plan,amountRub,pricingRevision,requestId}),p=await premium(signal);
+   if(!p.checkoutAvailable||p.beta)throw Error('Оплата пока недоступна.');
+   if(p.pricingRevision!==pricingRevision||(plan==='monthly'?p.monthlyRub:p.yearlyRub)!==amountRub)throw Error('Тариф изменился. Обновите данные.');
+   const result=checkoutHandoff(await post('/checkout/start',input,signal),input);
+   await api.requireSession(uid,sessionId);if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');return result;
+  },
   async snapshot(signal?:AbortSignal){
    const [p,b]=await Promise.all([premium(signal),box(signal)]);
    await api.requireSession(uid,sessionId);

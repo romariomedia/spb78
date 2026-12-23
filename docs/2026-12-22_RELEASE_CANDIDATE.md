@@ -44,3 +44,44 @@ The existing city and training maps retain opt-in OpenStreetMap street tiles, ad
 
 ## Final release checks: public Android and recovery map
 All 19 published recovery records now carry verified public address-level coordinates, documented in `docs/2026-12-22_RECOVERY_COORDINATES.md`; two hidden medical drafts stay unpinned. The existing city map groups entries sharing a coordinate and opens the selected recovery card. Disposable DB checks confirm normalization and public coordinate round-trip. Browser tests select the Khabarovsk recovery map and both cards in the same mall, then open the exact selected card. The existing unsigned production Android CI workflow now runs on the release candidate branch too, without signing credentials. Do not equate its unsigned build check with device acceptance. In a production-profile 360 px preview compare the same marker with street tiles off and on (actual streets, legible labels and OSM attribution), confirm no request before consent, and exercise training in SPb and recovery in Khabarovsk, zoom, card open/back and list fallback; the closed Android VPN/offline builds intentionally cannot validate real tiles. Repeat on the single final signed candidate before RuStore. No VPS config, data or payment mode is changed by these source updates.
+
+## APK-stable checkout bridge (v52)
+Premium monthly/yearly and business listing monthly/yearly/promotion now read strict
+boolean server capabilities, request a current-price order with an idempotency UUID
+via authenticated `POST /api/checkout/start`, then offer an explicit second click
+to open only `https://sportbuddy78.pro/pay/<64 lowercase hex>`. The Android bridge
+opens the external system browser and independently validates that URL; it never
+passes a session token, provider domain, card data or a payment success back into
+the app. Orders are not deemed paid by navigation, and the user may refresh their
+server state after returning. No dependency or database schema change.
+
+The production service intentionally uses a **null checkout provider**. Both
+availability flags are therefore false even if prior settings somehow say true.
+The administrator's Economy panel reads real readiness and persists separately
+audited, revision-checked launch/stop flags in the existing protected presentation
+table. Enabling is rejected unless a provider is actually ready. BOX remains
+independent and unchanged. The isolated test gateway is not exposed.
+
+### Server-only activation work after merchant approval
+- Register the reviewed live checkout adapter (production only, never reuse the
+  isolated Robokassa test service or test credentials). Wire its readiness into
+  the operator admin and public API; leave both launch flags false.
+- Adapter must transactionally validate price revision, ownership, suspension,
+  business legal/offer acceptance and product eligibility, reserve a unique
+  idempotent order, and return a short-lived first-party URL, amount, RUB,
+  requestId and expiry. No client-supplied amount or entitlement is authoritative.
+- Implement the first-party `/pay/<token>` landing endpoint server-side. It must
+  be unguessable and short-lived, forbid open redirects, never expose session
+  tokens, suppress URL/token logging and referrers, display the exact purchase
+  terms before the provider page, and safely support browser cancellation.
+- Reconcile only the cryptographically validated provider result/callback with an
+  atomic idempotent entitlement and ledger update; preserve NPD receipt status
+  separately and reconcile refunds. Test mismatch, replay, duplicate callback,
+  stale prices, paused listing, interrupted checkout and actual receipt.
+- Only after a successful isolated rehearsal and live merchant/receipt readiness,
+  explicit operator approval is needed to enable new payment creation. Turning
+  off new purchases must not block settlement or refunds of existing orders.
+  Declare the chosen external payment solution in RuStore Console before publishing.
+- The APK protocol above is fixed; a compatible server implementation needs no
+  Android rebuild, but the live payment adapter and landing route are **not
+  implemented or enabled** in this candidate.

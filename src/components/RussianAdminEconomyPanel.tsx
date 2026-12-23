@@ -1,3 +1,4 @@
+import {RussianAdminCheckout} from './RussianAdminCheckout';
 import {RussianAdminAppLimits} from './RussianAdminAppLimits';
 import {RussianAdminSportsCatalog} from './RussianAdminSportsCatalog';
 import {RussianAdminAppHome} from './RussianAdminAppHome';
@@ -143,7 +144,7 @@ function Economy({source,onLogout,onExpired,onGuardChange}:EconomyProps&{onGuard
  function refreshSettings(){if(busy||settingsLoading)return;if(dirty&&!window.confirm('Загрузить актуальные тарифы и отказаться от несохранённых правок?'))return;setError('');setNotice('');setSettingsRev(n=>n+1);setRev(n=>n+1);}
  return <section className="sb-elite-card p-4 space-y-4">
   <header className="flex items-center justify-between"><div><p className="text-xs text-lime-300">АДМИНИСТРИРОВАНИЕ</p><h2 className="text-xl font-black">Экономика и CRM</h2></div><button className="sb-profile-outline" onClick={()=>{if(!protectedEdit||window.confirm('Выйти без сохранения изменений?'))onLogout();}}>Выйти</button></header>
-  <p className="text-xs text-slate-400">Изолированная миграционная версия. Реальная оплата не подключена.</p>
+  <RussianAdminCheckout source={source} onExpired={onExpired} disabled={busy||settingsLoading}/>
   {error&&<p role="alert" className="text-rose-300">{error}</p>}{notice&&<p role="status" className="text-lime-300">{notice}</p>}
   <button className="sb-profile-outline" disabled={busy||settingsLoading} onClick={refreshSettings}>Обновить</button>{settingsLoading&&<p role="status">Загрузка тарифов…</p>}{dirty&&<p className="text-xs text-amber-300">Есть несохранённые тарифы</p>}
   {prices&&<div className="space-y-2"><h3 className="font-bold">Тарифы Premium</h3><fieldset disabled={busy||settingsLoading} className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2"><label className="text-xs">30 дней, ₽<input className={field} type="number" min={1} value={prices.monthlyRub} onChange={e=>setPrices({...prices,monthlyRub:Number(e.target.value)})}/></label><label className="text-xs">365 дней, ₽<input className={field} type="number" min={1} value={prices.yearlyRub} onChange={e=>setPrices({...prices,yearlyRub:Number(e.target.value)})}/></label></fieldset><button className="sb-elite-action" disabled={busy||settingsLoading||!premiumDirty||stale.includes('premium')} onClick={()=>void saveTariff('premium',async signal=>{const next=await source.savePremiumPrices(prices,signal);if(!signal.aborted){setPrices(next);setBasePrices(next);}})}>Сохранить тарифы</button></div>}

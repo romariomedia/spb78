@@ -1,3 +1,4 @@
+import {checkoutRequest,checkoutHandoff,type CheckoutPlan,type CheckoutSubject} from '../../shared/checkout-handoff.js';
 import {parseBoxAnalytics,type BoxAnalyticsDays} from '../lib/boxAnalytics';
 import {partnerPeriod} from './partnerAnalytics';
 import {parseAdRequest,adId,type AdFormat} from './partnerAdRequests';
@@ -38,7 +39,7 @@ function legal(v:unknown):LegalState{
 }
 function entry(v:unknown,uid:string):BusinessEntry{
  const r=obj(v),m=obj(r.metrics),f=obj(r.finance);
- if(r.ownerUserId!==uid||r.checkoutAvailable!==false)throw invalid();
+ if(r.ownerUserId!==uid||typeof r.checkoutAvailable!=='boolean')throw invalid();
  const series=arr(r.series,30).map(v=>{const x=obj(v),day=str(x.day,10);if(!/^\d{4}-\d{2}-\d{2}$/.test(day)||!Number.isFinite(Date.parse(day)))throw invalid();return {day,...counts(x)};});
  if(series.length!==30||series.some((x,i)=>i>0&&Date.parse(x.day)-Date.parse(series[i-1]!.day)!==86400000))throw invalid();
  const month=partnerPeriod(series,30),week=partnerPeriod(series,7),total30=counts(m.total30),total7=counts(m.total7);
@@ -81,6 +82,18 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    if(!r.ok){const data=r.headers.get('content-type')?.includes('application/json')?obj(await r.json()):{};await check();throw new RussianClientError(r.status,typeof data.error==='string'?data.error:'UNAVAILABLE');}
    const result=await parse(r);await check();return result;
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+ }
+ async function configuration(signal?:AbortSignal){
+   const r=await get('/business/state',signal);
+   const checkoutAvailable=bool(r.checkoutAvailable),commercialOpen=bool(r.commercialOpen),enabled=bool(r.enabled);
+   if(checkoutAvailable&&(!commercialOpen||!enabled))throw invalid();
+   const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
+   if(plans.length!==3||new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
+   const subscriptions=arr(r.subscriptions??(checkoutAvailable?null:[]),1000).map(v=>{const x=obj(v);
+    if(x.ownerUserId!==uid)throw invalid();return {subjectType:type(x.subjectType),subjectId:id(x.subjectId),label:str(x.label,180),adminPaused:bool(x.adminPaused),allowed:bool(x.allowed),checkoutAvailable:bool(x.checkoutAvailable)};
+   });
+   if(new Set(subscriptions.map(x=>x.subjectType+':'+x.subjectId)).size!==subscriptions.length||subscriptions.some(x=>x.checkoutAvailable&&(!checkoutAvailable||x.adminPaused)))throw invalid();
+   return {enabled,commercialOpen,commercialLaunchAt:date(r.commercialLaunchAt),plans,subscriptions,checkoutAvailable};
  }
  return {
   scopeKey:'supabase:'+uid+':'+sessionId,
@@ -157,13 +170,16 @@ export function createRussianBusinessClient({uid,sessionId,session,request}:{uid
    if(next.subjectId!==row.subjectId||next.subjectType!==row.subjectType||next.revision!==row.revision+1||next.published!==published||'partnerVideoIds' in changes&&JSON.stringify(partnerCardVideoIds(next.card))!==JSON.stringify(changes.partnerVideoIds))throw invalid();
    return next;
   },
-  async configuration(signal?:AbortSignal){
-   const r=await get('/business/state',signal);
-   if(r.checkoutAvailable!==false)throw invalid();
-   const plans=arr(r.plans,3).map(v=>{const p=obj(v);if(p.promotionDays!==7)throw invalid();const plan:BusinessPlan={subjectType:type(p.subjectType),label:str(p.label,180),monthlyRub:number(p.monthlyRub,1000000),yearlyRub:number(p.yearlyRub,10000000),promotionRub:number(p.promotionRub,1000000),promotionDays:7,revision:number(p.revision)};if(!plan.monthlyRub||!plan.yearlyRub||!plan.promotionRub||!plan.revision)throw invalid();return plan;});
-   if(plans.length!==3||new Set(plans.map(p=>p.subjectType)).size!==3)throw invalid();
-   return {enabled:bool(r.enabled),commercialOpen:bool(r.commercialOpen),commercialLaunchAt:date(r.commercialLaunchAt),plans,checkoutAvailable:false as const};
+  async configuration(signal?:AbortSignal){return configuration(signal);},
+  async prepareCheckout(subjectType:CheckoutSubject,subjectId:string,plan:CheckoutPlan,amountRub:number,pricingRevision:number,requestId:string,signal?:AbortSignal){
+   const input=checkoutRequest({product:'business',subjectType,subjectId,plan,amountRub,pricingRevision,requestId}),cfg=await configuration(signal);
+   const row=cfg.subscriptions.find(x=>x.subjectType===subjectType&&x.subjectId===subjectId),price=cfg.plans.find(x=>x.subjectType===subjectType);
+   if(!cfg.checkoutAvailable||!cfg.commercialOpen||!row?.checkoutAvailable||row.adminPaused||!price||plan==='promotion'&&!row.allowed)throw Error('Оплата пока недоступна для размещения.');
+   if(price.revision!==pricingRevision||(plan==='monthly'?price.monthlyRub:plan==='yearly'?price.yearlyRub:price.promotionRub)!==amountRub)throw Error('Тариф изменился. Обновите данные.');
+   const legalState=legal(await get('/business/legal-profile',signal));if(!legalState.profile.ready)throw Error('Заполните реквизиты в разделе «Документы».');
+   const result=checkoutHandoff(await post('/checkout/start',input,signal),input);await api.requireSession(uid,sessionId);if(signal?.aborted)throw new DOMException('Запрос отменён','AbortError');return result;
   },
+
   async boxAnalytics(days:BoxAnalyticsDays,signal?:AbortSignal){
    if(![7,30,90].includes(days))throw invalid();
    return parseBoxAnalytics(await post('/rewards/partner-analytics',{days},signal),days,true);

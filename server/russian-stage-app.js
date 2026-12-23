@@ -46,7 +46,7 @@ export function createRussianProductionApi(options={}){
  if(options.productionCandidate!==true||!options.pool||!options.auth||!options.registration||options.stageKey!==undefined||options.allowedEmail!==undefined||options.payments!==undefined||options.businessPayments!==undefined)throw Error('PRODUCTION_CANDIDATE_CONFIG_REQUIRED');
  return createRussianAccountApp(options,createProductionAccountPolicy({productionKey:options.productionKey,now:options.now}));
 }
-function createRussianAccountApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals},policy){
+function createRussianAccountApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,checkout,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals},policy){
  const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
  app.use(policy.guard);
  const allowEmail=policy.allowEmail;
@@ -120,7 +120,7 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
    res.type('application/rtf').send(file.bytes);
   });
  }
- if(business)app.get('/business/state',async(req,res)=>res.json(await business.state((await account(tokenFrom(req))).uid)));
+ if(business)app.get('/business/state',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid;res.json(policy.production&&checkout?await checkout.businessState(uid):await business.state(uid));});
  if(payments){
   const subject=async req=>(await account(tokenFrom(req))).uid;
   app.post('/premium/checkout-test',async(req,res)=>res.json(await payments.checkout(await subject(req),req.body)));
@@ -136,7 +136,8 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   app.post('/rewards/fulfillment',async(req,res)=>res.json(await rewards.fulfillment(await subject(req),req.body)));
   app.post('/rewards/box',async(req,res)=>res.json(await rewards.open(await subject(req),req.body)));
  }
- if(premium)app.get('/premium/state',async(req,res)=>res.json(await premium.state((await account(tokenFrom(req))).uid)));
+ if(premium)app.get('/premium/state',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid;res.json(policy.production&&checkout?await checkout.premiumState(uid):await premium.state(uid));});
+ if(policy.production)app.post('/checkout/start',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid;if(!checkout)throw stageError('PAYMENT_CHECKOUT_UNAVAILABLE',503);res.json(await checkout.start(uid,req.body));});
  app.get('/health',async(req,res)=>{
   await pool.query('SELECT 1 FROM sb78.users LIMIT 1');
   await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');

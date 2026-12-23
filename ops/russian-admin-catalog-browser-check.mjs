@@ -68,6 +68,7 @@ try{
     overviewReads++;assert.equal(req.postDataJSON().status,'pending');
     if(!verificationAvailable){await route.fulfill({status:503,json:{error:'ADMIN_STAGE_UNAVAILABLE'}});return;}
     data={requests:[],nextCursor:null};
+   }else if(endpoint==='/checkout/settings'){data={revision:0,premium:false,business:false,providerReady:false};
    }else if(endpoint==='/premium/prices'){data={monthlyRub:790,yearlyRub:5900,revision:1};
    }else if(endpoint==='/business/settings'){data={enabled:false,commercialLaunchAt:'2026-12-31T21:00:00Z',plans:['trainer','venue','massage'].map(subjectType=>({subjectType,label:subjectType,monthlyRub:1000,yearlyRub:10000,promotionRub:200,promotionDays:7,revision:1}))};
    }else if(endpoint==='/business/crm'){data={generatedAt:snapshotAt,metricsMeaning:'deduplicated_interactions_not_confirmed_sales',entries:[{subjectType:'venue',subjectId:'venue-fixture',label:'Контрольная площадка',ownerUserId:null,adminPaused:false,allowed:true,isPromoted:false,checkoutAvailable:false,activeUntil:null,promotedUntil:null,foundingCoachUntil:null,expiresSoon:false,metrics:{total30:{views:0,clicks:0,leads:0},clickRate30:0,conversion30:0},finance:{revenue30Rub:0,testVolume30Rub:0}}],nextCursor:null};
@@ -376,7 +377,7 @@ try{
  }
  console.log('PASS recovery categories and source-backed ratings');
  await page.getByRole('navigation',{name:'Разделы администратора'}).getByRole('button',{name:'Экономика',exact:true}).click();
- const economy=page.getByRole('region',{name:'Экономика',exact:true}),gift=economy.getByRole('region',{name:'Ручное начисление Premium'});
+ const economy=page.getByRole('region',{name:'Экономика',exact:true});await economy.getByText('Платёжный шлюз не готов. Новые платежи заблокированы.',{exact:true}).waitFor();await economy.getByRole('button',{name:'Разрешить оплату',exact:true}).first().waitFor();assert.equal(await economy.getByRole('button',{name:'Разрешить оплату',exact:true}).first().isEnabled(),false);const gift=economy.getByRole('region',{name:'Ручное начисление Premium'});
  await economy.getByRole('button',{name:'Управлять',exact:true}).click();
  await economy.getByPlaceholder('Причина (обязательно)').fill('Черновик отдельной операции CRM');
  assert.equal(await gift.getByRole('button',{name:'Найти аккаунт'}).isEnabled(),false);

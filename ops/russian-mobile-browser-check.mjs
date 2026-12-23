@@ -96,6 +96,7 @@ try{
      data={progress:sportState.progress,medals:sportState.medals,streak:sportState.progress.cycleDays,rewardGiven,promoted:false,newTier:'gold',promo:null};break;
     }
     case '/premium/state':data=premiumState;break;
+    case '/checkout/start':{const q=body();assert.equal(premiumState.checkoutAvailable,true);assert.equal(q.product,'premium');assert.equal(q.plan,'monthly');assert.equal(q.amountRub,850);assert.equal(q.pricingRevision,2);data={requestId:q.requestId,amountRub:q.amountRub,currency:'RUB',url:'https://sportbuddy78.pro/pay/'+'a'.repeat(64),expiresAt:new Date(Date.now()+60000).toISOString()};break;}
     case '/rewards/state':data={...(width===320?{boxTrialDays:35,boxGoals:[5,16,31]}:{}),boxAsOf:trialTransition&&trialReads++>0?'2027-01-15T00:00:02.000Z':'2027-01-15T00:00:00.000Z',boxEligibleUntil:until,boxWelcomeUntil:trialTransition&&trialReads===1?'2027-01-15T00:00:01.500Z':null,claimedBoxTiers:boxClaimed?[7,14]:[14],rewardItems:boxClaimed?[newGift,oldGift]:[oldGift],totalWorkouts:14,boxEnabled:true,premium:true,boxPaidUntil:until,launchAt:launch,availableBoxTiers:boxReady&&!boxClaimed?[7]:[]};break;
     case '/rewards/fulfillment':{
      const input=body();assert.equal(input.id,oldGift.id);assert.equal(input.revision,oldGift.fulfillment.revision);
@@ -309,6 +310,14 @@ try{
     await plans.getByText('850 ₽',{exact:true}).waitFor();
     await plans.getByText(new Intl.NumberFormat('ru-RU').format(6400)+' ₽',{exact:true}).waitFor();
     assert.equal(await plans.getByText('790 ₽',{exact:true}).count(),0);
+    assert.equal(await plans.getByRole('button',{name:'Оплата недоступна'}).first().isEnabled(),false);
+    premiumState={...premiumState,checkoutAvailable:true};await page.getByRole('button',{name:'Обновить',exact:true}).click();
+    await plans.getByRole('button',{name:'Оформить Premium'}).first().click();
+    await plans.getByRole('button',{name:'Открыть страницу оплаты'}).waitFor();
+    await plans.getByText('К оплате: 850 ₽.',{exact:false}).waitFor();await check('web-premium-checkout');
+    // No browser transition or real payment is performed by this fixture.
+    premiumState={...premiumState,checkoutAvailable:false};await page.getByRole('button',{name:'Обновить',exact:true}).click();
+    await plans.getByRole('button',{name:'Оплата недоступна'}).first().waitFor();
     await check('web-premium');
     curatedEnabled=true;
     await nav.getByRole('button',{name:'Город',exact:true}).click();

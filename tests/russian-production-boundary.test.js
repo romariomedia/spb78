@@ -67,6 +67,7 @@ test('public API rejects direct access, spoofing, raw media, admin and test chec
   assert.equal((await send(port,path,{method,headers:internal})).status,404,path);
  }
  assert.equal((await send(port,'/auth/me',{headers:internal})).status,401);
+ assert.equal((await send(port,'/checkout/start',{method:'POST',headers:{...internal,'Content-Type':'application/json'},body:'{}'})).status,401);
  const h=await send(port,'/health',{headers:internal});assert.equal(h.status,200);assert.deepEqual(h.json(),{status:'ok',scope:'russian-production-api-candidate',production:false,candidate:true});
  seen.length=0;
  const r=await send(port,'/auth/confirm',{method:'POST',headers:{...internal,'Content-Type':'application/json'},body:payload({email,intentId:uid,tokenHash:'x'.repeat(40)})});assert.equal(r.status,400);assert.equal(r.json().error,'PRODUCTION_OTP_ONLY');assert.deepEqual(seen,[]);
@@ -88,6 +89,7 @@ test('gateway permits exact web and app CORS, registration, and only the reviewe
  assert.equal((await send(port,'/api/auth/register',{method:'POST',headers:{...edge,'Content-Type':'application/json'},body:'{}'})).status,403);
  assert.equal((await send(port,'/api/auth/register',{method:'POST',headers:{...edge,...post,Origin:'https://evil.test'},body:'{}'})).status,403);
  assert.equal((await send(port,'/api/auth/me',{headers:edge})).status,401);
+ assert.equal((await send(port,'/api/checkout/start',{method:'POST',headers:{...edge,...post},body:'{}'})).status,401);
  assert.equal(calls.length,0);
  const pre=await send(port,'/api/auth/register',{method:'OPTIONS',headers:{...edge,Origin:PRODUCTION_WEBVIEW_ORIGIN,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type,x-sb78-ui'}});
  assert.equal(pre.status,204);assert.equal(pre.headers['access-control-allow-origin'],PRODUCTION_WEBVIEW_ORIGIN);assert.equal(pre.headers['access-control-allow-credentials'],undefined);
