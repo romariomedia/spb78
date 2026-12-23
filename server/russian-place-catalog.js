@@ -194,13 +194,15 @@ export const PARTNER_SELF_SERVICE_FROM=Date.parse('2027-01-01T00:00:00+03:00');
 export const PARTNER_SELF_SERVICE_UNTIL=Date.parse('2027-04-01T00:00:00+03:00');
 const partnerFields={venue:['name','description','phone','hours','priceText','website','amenities','photos'],massage:['name','description','services','priceText','hours','phone','bookingUrl','media']};
 const partnerPilot=at=>at>=PARTNER_SELF_SERVICE_FROM&&at<PARTNER_SELF_SERVICE_UNTIL;
+export const partnerOnboardingDraft=(row,at)=>at<PARTNER_SELF_SERVICE_FROM&&!row.published&&/^partner-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(row.subject_id);
+
 export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=false}={}){
  async function account(db,uid,lock=false){
   if(!idOk(uid))throw fail('SOCIAL_INVALID_INPUT');
   const {rows:[u]}=await db.query('SELECT status,raw_profile FROM sb78.users WHERE id=$1'+(lock?' FOR UPDATE':''),[uid]);
   if(!active(u))throw fail('SOCIAL_ACCESS_DENIED',403);
  }
- const view=(r,at)=>({subjectType:r.subject_type,subjectId:r.subject_id,revision:r.revision,card:r.card,published:r.published,editable:partnerPilot(at)&&!r.admin_paused&&!r.archived});
+ const view=(r,at)=>({subjectType:r.subject_type,subjectId:r.subject_id,revision:r.revision,card:r.card,published:r.published,editable:(partnerPilot(at)||partnerOnboardingDraft(r,at))&&!r.admin_paused&&!r.archived,mayPublish:partnerPilot(at)&&!r.admin_paused&&!r.archived});
  return Object.freeze({
   async list(uid){
    await account(pool,uid);
@@ -211,12 +213,13 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
    const {subjectType:type,subjectId:id,revision,changes,published}=input??{};
    if(!types.includes(type)||!idOk(id)||!Number.isSafeInteger(revision)||revision<1||typeof published!=='boolean'||!changes||typeof changes!=='object'||Array.isArray(changes)||Object.keys(changes).some(k=>!partnerFields[type].includes(k)&&!(allowVideos&&k==='partnerVideoIds')))throw fail('SOCIAL_INVALID_INPUT');
    return tx(pool,async db=>{
-    const at=now();if(!partnerPilot(at))throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
+    const at=now();
     await account(db,uid,true);
     const {rows:[b]}=await db.query('SELECT * FROM sb78.business_listing_accounts WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
     if(!b||b.owner_user_id!==uid||b.admin_paused)throw fail('SOCIAL_ACCESS_DENIED',403);
     const {rows:[old]}=await db.query('SELECT * FROM sb78.place_catalog WHERE subject_type=$1 AND subject_id=$2 FOR UPDATE',[type,id]);
     if(!old||old.archived)throw fail('SOCIAL_ACCESS_DENIED',403);
+    if(!partnerPilot(at)&&!(partnerOnboardingDraft(old,at)&&!published))throw fail('SOCIAL_PARTNER_PILOT_CLOSED',403);
     if(old.revision!==revision)throw fail('SOCIAL_PARTNER_STALE',409);
     // Existing attachments can be reordered. New images must belong to this exact card and owner.
     async function ownPhoto(url){
@@ -242,6 +245,10 @@ export function createRussianPartnerCardService({pool,now=Date.now,allowVideos=f
     // Private practitioner consent remains an administrator-controlled publication prerequisite.
     if(type==='massage'&&old.card.providerType==='private'&&published&&!old.published)throw fail('SOCIAL_PARTNER_REVIEW_REQUIRED',409);
     let normalized;try{normalized=normalizePlaceCard(type,{...old.card,...changes,isPublished:published});}catch{throw fail('SOCIAL_INVALID_INPUT');}
+    if(published&&!old.published&&/^partner-[a-f0-9-]{36}$/.test(id)){
+     const imageCount=type==='venue'?normalized.photos.length:normalized.media.filter(m=>m.type==='image').length;
+     if(!normalized.priceText||normalized.description?.length<10||!normalized.description||!imageCount||!(normalized.phone||(type==='venue'?normalized.website:normalized.bookingUrl)))throw fail('SOCIAL_PARTNER_CARD_INCOMPLETE',409);
+    }
     const card={...old.card,isPublished:published};
     for(const k of Object.keys(changes)){if(k==='partnerVideoIds')card[k]=[...changes[k]];else if(Object.hasOwn(normalized,k))card[k]=normalized[k];else delete card[k];}
     if(type==='venue'&&card.priceText!==old.card.priceText)for(const k of ['priceSource','priceNote','priceValidThrough'])delete card[k];

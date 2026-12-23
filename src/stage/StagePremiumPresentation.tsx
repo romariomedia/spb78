@@ -11,7 +11,7 @@ export function PremiumArtwork({kind}:{kind:RewardArtworkKind}){
  return <div className={'stage-reward-photo stage-reward-'+kind} style={rewardArtworkStyle(kind)??{backgroundImage:`url(${rewards})`}} role="img" aria-label="Иллюстрация формата награды"/>;
 }
 export function PremiumToolbar({busy,onBack,onBusiness,onRefresh}:{busy:boolean;onBack:()=>void;onBusiness:()=>void;onRefresh:()=>void}){
- return <div className="stage-premium-toolbar"><button disabled={busy} onClick={onBack}><ArrowLeft size={18}/> К профилю</button><button disabled={busy} onClick={onBusiness}>Кабинет партнёра</button><button disabled={busy} onClick={onRefresh} aria-label="Обновить" title="Обновить"><RefreshCw size={18}/></button></div>;
+ return <div className="stage-premium-toolbar"><button disabled={busy} onClick={onBack}><ArrowLeft size={18}/> К профилю</button><button disabled={busy} onClick={onBusiness}>Для бизнеса</button><button disabled={busy} onClick={onRefresh} aria-label="Обновить" title="Обновить"><RefreshCw size={18}/></button></div>;
 }
 export function PremiumPresentation({p,goals,days,busy,prepareCheckout,onRefresh}:{p:Premium;goals:number[];days:number;busy:boolean;prepareCheckout:(plan:'monthly'|'yearly',amount:number,revision:number,requestId:string,signal:AbortSignal)=>Promise<CheckoutHandoff>;onRefresh:()=>void}){
  const status=p.beta?'Бесплатный доступ в бета-версии':p.active?'Подписка активна':'Подписка не активна';

@@ -36,6 +36,7 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false,referralEnabled=false,recoveryEnabled=false;
+  let partnerApplications=[],partnerCabinet=false;
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
   let pulses=0;let contentLive=false;let uiControls=structuredClone(defaultUiControls);let appHome=structuredClone(defaultAppHome);let sportsCatalog=structuredClone(defaultSportsCatalog);let posts=[],comments=[],created=0,boxReady=false,boxClaimed=false,boxRequests=0,trialTransition=false,trialReads=0;
@@ -59,6 +60,11 @@ try{
    const body=()=>req.postDataJSON();
    let data;
    switch(path){
+    case '/business/applications':{
+     if(req.method()==='POST'){const {requestId,subjectType,city,confirmed,...details}=body();assert.equal(confirmed,true);const row={id:requestId,subjectType,city,details,status:'pending',revision:1,subjectId:null,response:'',createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};partnerApplications=[row];data=row;}
+     else data={cabinet:partnerCabinet,items:partnerApplications};break;
+    }
+    case '/business/dashboard':assert.ok(partnerCabinet);data={entries:[],nextCursor:null,generatedAt:new Date().toISOString(),metricsMeaning:'deduplicated_interactions_not_confirmed_sales'};break;
     case '/presentation':data={items:contentLive?[{slot:'tour.activity',revision:1,tag:'Активность',title:'Новый пульт на старте',body:'Начни с выбора активности.'},{slot:'banner.home',revision:1,title:'СПОРТ В ГОРОДЕ\nВЫБИРАЙ РИТМ',body:'Находи свою команду и выбирай занятия рядом.'}]:[],uiControls,appHome,sportsCatalog};break;
     case '/analytics/pulse':{
      const b=body();
@@ -409,6 +415,31 @@ try{
    await gate.waitFor({state:'hidden'});
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
+   if(width===360){
+    assert.equal(await page.getByRole('button',{name:/Кабинет партнёра/}).count(),0);
+    await page.getByRole('button',{name:/Для бизнеса/}).click();
+    await page.getByRole('heading',{name:'Как стать партнёром'}).waitFor();
+    assert.equal(await page.getByRole('navigation',{name:'Разделы кабинета'}).count(),0);
+    await page.getByRole('button',{name:'Подать заявку'}).click();
+    await page.getByLabel('Название бизнеса').fill('Синтетический клуб');
+    await page.getByLabel('Адрес',{exact:true}).fill('Тестовый адрес 12');
+    await page.getByLabel('Виды спорта (через запятую)').fill('Баскетбол');
+    await page.getByLabel('Краткое описание').fill('Спортивный клуб для тестирования.');
+    await page.getByLabel('Телефон или e-mail для связи с вами').fill('fixture@example.test');
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button',{name:'Отправить заявку'}).click();
+    await page.getByText('На проверке',{exact:true}).waitFor();
+    assert.equal(await page.getByRole('navigation',{name:'Разделы кабинета'}).count(),0);
+    await check('partner-application-pending');
+    partnerCabinet=true;partnerApplications=partnerApplications.map(x=>({...x,status:'approved',subjectId:'partner-'+x.id,revision:2,response:'Проверено'}));
+    await page.getByRole('button',{name:'Обновить статус'}).click();
+    await page.getByRole('heading',{name:'Кабинет партнёра'}).waitFor();
+    await page.getByRole('navigation',{name:'Разделы кабинета'}).waitFor();
+    await check('partner-application-approved');
+    await page.getByRole('button',{name:'К профилю',exact:true}).click();
+    await page.getByRole('button',{name:/Кабинет партнёра/}).waitFor();
+    await page.getByRole('button',{name:/Пригласить друзей/}).waitFor();
+   }
    const gold=page.getByRole('region',{name:'Золотой цикл'});
    await gold.getByText('Дни входа: 19 / 25',{exact:true}).waitFor();
    await gold.getByText('Подтверждённые тренировки: 10 / 14',{exact:true}).waitFor();

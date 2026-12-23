@@ -89,6 +89,9 @@ test('gateway permits exact web and app CORS, registration, and only the reviewe
  assert.equal((await send(port,'/api/auth/register',{method:'POST',headers:{...edge,'Content-Type':'application/json'},body:'{}'})).status,403);
  assert.equal((await send(port,'/api/auth/register',{method:'POST',headers:{...edge,...post,Origin:'https://evil.test'},body:'{}'})).status,403);
  assert.equal((await send(port,'/api/auth/me',{headers:edge})).status,401);
+ assert.equal((await send(port,'/api/business/applications',{headers:edge})).status,401);
+ assert.equal((await send(port,'/api/business/applications',{method:'POST',headers:{...edge,...post},body:'{}'})).status,401);
+ assert.equal((await send(port,'/api/partners/applications/list',{method:'POST',headers:{...edge,...post,...bearer},body:'{}'})).status,404);
  assert.equal((await send(port,'/api/checkout/start',{method:'POST',headers:{...edge,...post},body:'{}'})).status,401);
  assert.equal(calls.length,0);
  const pre=await send(port,'/api/auth/register',{method:'OPTIONS',headers:{...edge,Origin:PRODUCTION_WEBVIEW_ORIGIN,'Access-Control-Request-Method':'POST','Access-Control-Request-Headers':'content-type,x-sb78-ui'}});

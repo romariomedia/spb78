@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
+import {createRussianPostgresPool} from '../../server/russian-postgres.js';
+import {createRussianPartnerOnboarding,createRussianPartnerOnboardingAdmin} from '../../server/russian-partner-onboarding.js';
+import {createRussianPartnerCardService,createRussianPlaceCatalog} from '../../server/russian-place-catalog.js';
+if(process.env.SB_MIGRATION_CI!=='yes')throw Error('Disposable CI only');
+const pool=createRussianPostgresPool(),a=randomUUID(),b=randomUUID(),now=()=>Date.parse('2026-12-23T12:00Z');
+const user=createRussianPartnerOnboarding({pool,now}),admin=createRussianPartnerOnboardingAdmin({pool,now,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'admin@example.test'}:null}),cards=createRussianPartnerCardService({pool,now}),places=createRussianPlaceCatalog({pool,now});
+try{
+ for(const uid of [a,b])await pool.query("INSERT INTO sb78.users(id,display_name,status) VALUES($1,'Synthetic applicant','active')",[uid]);
+ const payload={requestId:randomUUID(),subjectType:'venue',city:'khb',name:'Synthetic sports site',address:'Synthetic address',description:'Synthetic listing description',services:'Football, basketball',contact:'PRIVATE@example.test',website:'https://example.test',confirmed:true,recoveryKind:null};
+ assert.equal((await user.status(a)).cabinet,false);await assert.rejects(user.requireCabinet(a),{code:'SOCIAL_PARTNER_REVIEW_REQUIRED'});
+ const first=await user.submit(a,payload);assert.equal(first.status,'pending');assert.deepEqual(await user.submit(a,payload),first);
+ assert.equal((await user.status(a)).cabinet,false);assert.equal((await user.status(b)).items.length,0);
+ await assert.rejects(user.submit(b,payload),{code:'SOCIAL_PARTNER_APPLICATION_CONFLICT'});
+ await assert.rejects(admin.list('wrong'),{code:'ADMIN_ACCESS_DENIED'});
+ const decision={id:first.id,revision:1,decision:'approved',response:'Synthetic approval confirmed',confirmedOwnership:true};
+ await assert.rejects(admin.review('fixture',{...decision,confirmedOwnership:false}),{code:'ADMIN_INVALID_INPUT'});
+ const accepted=await admin.review('fixture',decision);assert.equal(accepted.status,'approved');const {rows:[entitlement]}=await pool.query('SELECT complimentary_until FROM sb78.business_listing_accounts WHERE subject_id=$1',[accepted.subjectId]);assert.equal(new Date(entitlement.complimentary_until).toISOString(),'2027-03-31T21:00:00.000Z');assert.equal((await user.status(a)).cabinet,true);assert.equal((await user.status(b)).cabinet,false);
+ await assert.rejects(admin.review('fixture',decision),{code:'ADMIN_PARTNER_APPLICATION_STALE'});
+ const list=await cards.list(a);const card=list.items.find(x=>x.subjectId===accepted.subjectId);assert.ok(card&&card.editable&&!card.mayPublish&&!card.published);assert.ok(!JSON.stringify(card.card).includes('PRIVATE@example.test'));
+ assert.ok(!(await places.list(b,{subjectType:'venue',city:'khb'})).items.some(x=>x.id===accepted.subjectId));
+ await assert.rejects(cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:card.revision,changes:{},published:true}),{code:'SOCIAL_PARTNER_PILOT_CLOSED'});
+ const saved=await cards.save(a,{subjectType:'venue',subjectId:card.subjectId,revision:card.revision,changes:{priceText:'1000 ₽'},published:false});assert.equal(saved.card.priceText,'1000 ₽');
+ await assert.rejects(cards.save(b,{subjectType:'venue',subjectId:card.subjectId,revision:saved.revision,changes:{},published:false}),{code:'SOCIAL_ACCESS_DENIED'});
+ const second=await user.submit(b,{...payload,requestId:randomUUID()});
+ await assert.rejects(admin.review('fixture',{...decision,id:second.id,existingSubjectId:accepted.subjectId}),{code:'ADMIN_PARTNER_APPLICATION_CONFLICT'});
+ await admin.review('fixture',{id:second.id,revision:1,decision:'declined',response:'Synthetic refusal',confirmedOwnership:false});assert.equal((await user.status(b)).cabinet,false);
+ const {rows:[acl]}=await pool.query("SELECT has_table_privilege('anon','sb78.partner_applications','SELECT') AS anon,has_table_privilege('authenticated','sb78.partner_applications','SELECT') AS authenticated,has_table_privilege('sb78_runtime','sb78.partner_applications','DELETE') AS runtime_delete");
+ assert.deepEqual(acl,{anon:false,authenticated:false,runtime_delete:false});
+ console.log('Partner onboarding: authenticated private application, idempotency, operator review, ownership, private draft, prelaunch editing and rejection verified.');
+}finally{await pool.end();}

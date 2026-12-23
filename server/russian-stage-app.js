@@ -46,7 +46,7 @@ export function createRussianProductionApi(options={}){
  if(options.productionCandidate!==true||!options.pool||!options.auth||!options.registration||options.stageKey!==undefined||options.allowedEmail!==undefined||options.payments!==undefined||options.businessPayments!==undefined)throw Error('PRODUCTION_CANDIDATE_CONFIG_REQUIRED');
  return createRussianAccountApp(options,createProductionAccountPolicy({productionKey:options.productionKey,now:options.now}));
 }
-function createRussianAccountApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,checkout,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals},policy){
+function createRussianAccountApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,checkout,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,partnerOnboarding,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals},policy){
  const app=express();app.disable('x-powered-by');app.set('trust proxy',false);
  app.use(policy.guard);
  const allowEmail=policy.allowEmail;
@@ -78,6 +78,17 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   app.get('/partners/campaign-images/:campaignId/:assetId',async(req,res)=>res.type('image/webp').send(await feedPartners.readImage(req.params.campaignId,req.params.assetId)));
  }
  if(cityDirectory)app.post('/city/catalog',async(req,res)=>res.json(await cityDirectory.list((await account(tokenFrom(req))).uid,req.body)));
+ if(partnerOnboarding){
+  app.get('/business/applications',async(req,res)=>res.json(await partnerOnboarding.status((await account(tokenFrom(req))).uid)));
+  app.post('/business/applications',async(req,res)=>res.json(await partnerOnboarding.submit((await account(tokenFrom(req))).uid,req.body)));
+  // Read-only subscription discovery and public catalogue metrics remain
+  // available to ordinary accounts. The working cabinet requires an owned
+  // listing or verified trainer; all object-level checks still apply.
+  app.use('/business',async(req,res,next)=>{
+   if(['/state','/event','/applications'].includes(req.path))return next();
+   await partnerOnboarding.requireCabinet((await account(tokenFrom(req))).uid);next();
+  });
+ }
  if(partnerAds){
   app.get('/business/ad-requests',async(req,res)=>res.json(await partnerAds.list((await account(tokenFrom(req))).uid)));
   app.post('/business/ad-requests/create',async(req,res)=>res.json(await partnerAds.create((await account(tokenFrom(req))).uid,req.body)));

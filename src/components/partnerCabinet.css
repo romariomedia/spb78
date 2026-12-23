@@ -91,3 +91,9 @@
 .sb-business-video-row>div{display:grid;gap:4px}
 .sb-business-video-player{display:grid;gap:8px;padding:10px;border:1px solid var(--business-line);border-radius:14px;background:var(--business-ground)}
 .sb-business-video-player video{width:100%;max-height:360px;object-fit:contain;background:#000}
+.sb-partner-steps{display:grid;gap:12px}
+.sb-partner-steps>div{display:flex;align-items:flex-start;gap:12px;padding:12px;border:1px solid var(--business-line);border-radius:12px;background:var(--business-ground)}
+.sb-partner-steps svg{width:24px;height:24px;flex:none;color:var(--business-accent)}
+.sb-partner-steps span{display:grid;gap:5px;min-width:0}.sb-partner-steps small{font-size:12px;line-height:1.55;color:var(--business-muted)}
+.sb-partner-access fieldset{display:grid;gap:12px;min-width:0}.sb-partner-access fieldset label{display:grid;gap:6px;min-width:0}.sb-partner-access fieldset label.check{display:flex;align-items:flex-start;gap:9px}
+.sb-partner-access fieldset input:not([type=checkbox]),.sb-partner-access fieldset textarea,.sb-partner-access fieldset select{width:100%;min-width:0}

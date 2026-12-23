@@ -141,6 +141,7 @@ jobs:
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/081_ambassador_review_simulations.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/082_box_policy.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/083_presentation.sql
+          docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/084_partner_onboarding.sql
             docker exec -i "$PG_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d postgres < "$RUNNER_TEMP/sb78-catalog.sql" > "$RUNNER_TEMP/sb78-catalog-$pass.jsonl"
             node --input-type=module - "$RUNNER_TEMP/sb78-catalog-$pass.jsonl" <<'NODE' > "$RUNNER_TEMP/sb78-pass-$pass.json"
           import {readFileSync} from 'node:fs';
@@ -256,6 +257,7 @@ jobs:
           node database/postgres/ci-stories.mjs
           node database/postgres/ci-partners.mjs
           node database/postgres/ci-partner-ad-requests.mjs
+          node database/postgres/ci-partner-onboarding.mjs
           node database/postgres/ci-campaign-images.mjs
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-campaign-retirement.sql
           docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d postgres < database/postgres/ci-campaign-video-retirement.sql

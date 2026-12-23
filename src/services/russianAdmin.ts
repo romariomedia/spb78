@@ -1,3 +1,4 @@
+import {parsePartnerApplication,parseAdminPartnerApplications,type PartnerApplicationStatus,type PartnerApplicationCursor} from './partnerOnboarding';
 import {parseAppLimits,type AppLimits} from '../../shared/app-limits.js';
 import {parseSportsCatalog,type SportsCatalog} from '../../shared/app-sports-catalog.js';
 import {parseAppHome,type AppHome} from '../../shared/app-home.js';
@@ -389,6 +390,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
   async campaignImagePreview(campaignId:string,assetId:string,signal?:AbortSignal){
    const r=await admin('/partners/campaign-images/preview',{campaignId:id(campaignId),id:hex64(assetId)},signal,'webp');
    if(!(r.blob instanceof Blob)||r.blob.size>524288)throw invalid();return r.blob;
+  },
+  async partnerApplications(status:PartnerApplicationStatus,after:PartnerApplicationCursor|null=null,signal?:AbortSignal){return parseAdminPartnerApplications(await admin('/partners/applications/list',{status,after},signal));},
+  async reviewPartnerApplication(input:{id:string;revision:number;decision:'approved'|'declined';response:string;confirmedOwnership:boolean;existingSubjectId:string|null},signal?:AbortSignal){
+   const r=parsePartnerApplication(await admin('/partners/applications/review',input,signal));if(r.id!==input.id||r.status!==input.decision||r.revision!==input.revision+1)throw invalid();return r;
   },
   async partnerAdRequests(status:AdStatus|'all',after:AdCursor|null,signal?:AbortSignal){
    const r=await admin('/partners/ad-requests/list',{status,after},signal);

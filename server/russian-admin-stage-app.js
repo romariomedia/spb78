@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerOnboarding,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -124,6 +124,10 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/moderation/suspension',async(req,res)=>res.json(await moderation.setSuspension(tokenFrom(req),req.body)));
   app.post('/moderation/posts',async(req,res)=>res.json(await moderation.posts(tokenFrom(req),req.body)));
   app.post('/moderation/post-visibility',async(req,res)=>res.json(await moderation.setPostHidden(tokenFrom(req),req.body)));
+ }
+ if(partnerOnboarding){
+  app.post('/partners/applications/list',async(req,res)=>res.json(await partnerOnboarding.list(tokenFrom(req),req.body)));
+  app.post('/partners/applications/review',async(req,res)=>res.json(await partnerOnboarding.review(tokenFrom(req),req.body)));
  }
  if(partnerAds){
   app.post('/partners/ad-requests/list',async(req,res)=>res.json(await partnerAds.list(tokenFrom(req),req.body)));

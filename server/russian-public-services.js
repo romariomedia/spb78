@@ -1,3 +1,4 @@
+import {createRussianPartnerOnboarding} from './russian-partner-onboarding.js';
 import {createRussianCheckout} from './russian-checkout.js';
 import {createRussianStories} from './russian-stories.js';
 import {createRussianFeedPartners} from './russian-feed-partners.js';
@@ -58,6 +59,7 @@ export async function publicServices(config,productionKey){
   await pool.query('SELECT revision FROM sb78.box_policy LIMIT 1');
   await pool.query('SELECT review_state FROM sb78.ambassador_applications LIMIT 0');
   await pool.query('SELECT revision FROM sb78.presentation LIMIT 0');
+  await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');
   const media=createRussianMediaService({pool,storage});
   const referrals=createRussianReferralService({pool});
   const registration=createFreshRegistrationService({pool,auth,secret:env.SB_REGISTRATION_INTENT_SECRET,referrals});
@@ -87,7 +89,7 @@ export async function publicServices(config,productionKey){
    trainerCatalog:createRussianTrainerCatalog({pool}),trainerBookings:createRussianTrainerBookings({pool}),
    business,businessLegal,
    businessCrm:createRussianBusinessCrm({pool,pepper:env.SB_BUSINESS_METRIC_PEPPER,placeVisible:russianPlaceVisible}),
-   partnerCards:createRussianPartnerCardService({pool,allowVideos:false}),
+   partnerCards:createRussianPartnerCardService({pool,allowVideos:false}),partnerOnboarding:createRussianPartnerOnboarding({pool}),
    partnerPhotos:createRussianPartnerPhotos({pool}),partnerAds:createRussianPartnerAdRequests({pool}),
    feedPartners:createRussianFeedPartners({pool,allowManagedImages:false,allowManagedVideos:false}),
    places:createRussianPlaceCatalog({pool,allowPartnerVideos:false}),catalogPhotos:createRussianCatalogPhotos({pool}),

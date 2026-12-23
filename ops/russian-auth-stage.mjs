@@ -2,6 +2,7 @@
 import {createRussianStories} from '../server/russian-stories.js';
 import {createRussianFeedPartners} from '../server/russian-feed-partners.js';
 import {createRussianCatalogPhotos,createRussianPartnerPhotos} from '../server/russian-catalog-photos.js';
+import {createRussianPartnerOnboarding} from '../server/russian-partner-onboarding.js';
 import {createRussianPlaceCatalog,russianPlaceVisible,createRussianPartnerCardService} from '../server/russian-place-catalog.js';
 import {createRussianBusinessCrm} from '../server/russian-business-crm.js';
 import {createRussianBusinessPayments} from '../server/russian-business-payments.js';
@@ -167,7 +168,7 @@ try{
  if(partnerVideoEnabled&&(!partnerCards||!media||!videoEnabled))throw Error('PARTNER_VIDEOS_REQUIRE_PRIVATE_MEDIA_AND_VIDEO');
  if(partnerVideoPublication&&!partnerVideoEnabled)throw Error('PARTNER_VIDEO_PUBLICATION_REQUIRES_VIDEO_DRAFTS');
  const partnerVideos=partnerVideoEnabled?createRussianPartnerVideos({pool,media,allowPublication:partnerVideoPublication}):undefined;
- const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
+ const app=createRussianStageApp({pool,auth,registration,social,media,images,videos,trainings,friends,directChats,pushDevices,matches,sportId,evidence,trainer,trainerCatalog,trainerBookings,runs,premium,rewards,payments,business,businessLegal,businessPayments,businessCrm,partnerCards,partnerPhotos,partnerVideos,partnerAds,partnerOnboarding:partnerCards?createRussianPartnerOnboarding({pool}):undefined,places,catalogPhotos,cityDirectory,cityMeetings,feedPartners,stories,complaints,analytics,referrals,stageKey:process.env.SB_STAGE_OPERATOR_KEY,allowedEmail:process.env.SB_STAGE_ALLOWED_EMAIL});
  await pool.query('SELECT 1 FROM sb78.registration_intents LIMIT 1');
  const server=createServer(app);
  server.on('error',()=>{console.error('STAGE_LISTEN_FAILED');process.exitCode=1;void pool.end();});

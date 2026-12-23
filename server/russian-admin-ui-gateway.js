@@ -8,7 +8,7 @@ const posts=new Set(['/checkout/settings','/app-limits','/app-sports','/app-home
  '/reports/list','/reports/detail','/reports/moderate-message','/reports/review',
  '/official-trainings/list','/official-trainings/create','/official-trainings/update','/official-trainings/action',
  '/moderation/users','/moderation/suspension','/moderation/posts','/moderation/post-visibility',
- '/partners/list','/partners/ad-requests/list','/partners/ad-requests/review','/partners/media-inventory','/partners/draft-media/summary','/partners/draft-media/list','/partners/campaign-media/retirement-history',
+ '/partners/list','/partners/applications/list','/partners/applications/review','/partners/ad-requests/list','/partners/ad-requests/review','/partners/media-inventory','/partners/draft-media/summary','/partners/draft-media/list','/partners/campaign-media/retirement-history',
  '/partners/campaign-images/list','/partners/campaign-images/cover','/partners/campaign-images/archive-status','/partners/campaign-images/confirm-archive','/partners/campaign-images/retirement-history','/partners/campaign-images/summary','/partners/campaign-images/preview',
  '/partners/campaign-videos/list','/partners/campaign-videos/select','/partners/campaign-videos/archive-status','/partners/campaign-videos/confirm-archive','/partners/campaign-videos/summary','/partners/campaign-videos/preview',
  '/places/list','/places/mutate','/events/list','/events/mutate','/catalog/photos/preview','/business/crm','/business/settings','/business/prices','/business/register','/business/mutate',
