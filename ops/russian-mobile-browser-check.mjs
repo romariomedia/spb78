@@ -335,7 +335,7 @@ try{
     await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();await check('web-profile');
     referralEnabled=true;trialTransition=width===360;
     await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
-    const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();await webReferral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await webReferral.getByText(/Для нового приглашения.*минимум 3 разных фотографий/).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await webReferral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');await webReferral.getByRole('button',{name:'Показать QR-код'}).click();await webReferral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('web-referral-qr');await webReferral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('web-referral-progress');
+    const webReferral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await webReferral.getByText('9 / 10',{exact:true}).waitFor();await webReferral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await webReferral.getByText('3+ уникальных фото',{exact:true}).waitFor();await webReferral.getByText('4 дня с медалью',{exact:true}).waitFor();assert.equal(await webReferral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await webReferral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');await webReferral.getByRole('button',{name:'Показать QR-код'}).click();await webReferral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('web-referral-qr');await webReferral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('web-referral-progress');
     const plans=page.locator('.stage-premium-plans');
     await plans.getByText('790 ₽',{exact:true}).waitFor();
     // Simulate an administrator changing tariffs on the server, no rebuilt web or APK assets.
@@ -552,6 +552,17 @@ try{
    await invitePanel.getByRole('button',{name:'Повторить загрузку'}).click();
    await invitePanel.getByText('Реферальная программа сейчас отключена. Персональные коды и бонусы пока недоступны.').waitFor();
    await invitePanel.getByText('ПРЕДВАРИТЕЛЬНЫЕ УСЛОВИЯ · НЕ АКТИВНЫ',{exact:true}).waitFor();
+   await invitePanel.getByRole('region',{name:'Бонус за приглашение'}).waitFor();
+   await invitePanel.getByRole('region',{name:'Условия подтверждения'}).waitFor();
+   await invitePanel.getByRole('region',{name:'Амбассадорская программа'}).waitFor();
+   assert.equal(await invitePanel.locator('.stage-referral-hero[data-preview=true]').count(),1);
+   assert.equal(await invitePanel.locator('.stage-referral-hero-number strong').textContent(),'365');
+   assert.equal(await invitePanel.locator('.stage-referral-benefit-grid>div').count(),2);
+   assert.equal(await invitePanel.locator('.stage-referral-visual-steps li').count(),3);
+   assert.equal(await invitePanel.getByRole('progressbar').count(),0);
+   assert.equal(await invitePanel.getByRole('button',{name:'Подать заявку'}).count(),0);
+   assert.ok(await invitePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'disabled referral horizontal overflow');
+
    assert.equal(await invitePanel.getByText('Всего начислено Premium',{exact:true}).count(),0);
    assert.equal(await invitePanel.getByRole('button',{name:'Получить код приглашения'}).count(),0);
    assert.equal(referralCodeWrites,0);
@@ -583,7 +594,7 @@ try{
     assert.equal(trialReads,2);assert.equal(boxRequests,0);
     trialTransition=false;
    }
-   const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();await referral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await referral.getByText(/Для нового приглашения.*минимум 3 разных фотографий/).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByRole('button',{name:'Поделиться приглашением'}).count(),0);await referral.getByRole('button',{name:'Показать QR-код'}).click();await referral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('referral-qr');await referral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('referral-progress');
+   const referral=page.getByRole('region',{name:'Приглашения и амбассадоры'});await referral.getByText('9 / 10',{exact:true}).waitFor();await referral.getByText(/По вашим условиям: минимум 2 разных фото, 3 дня/).waitFor();await referral.getByText('3+ уникальных фото',{exact:true}).waitFor();await referral.getByText('4 дня с медалью',{exact:true}).waitFor();assert.equal(await referral.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);assert.equal(await referral.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');assert.equal(await referral.getByRole('button',{name:'Поделиться приглашением'}).count(),0);await referral.getByRole('button',{name:'Показать QR-код'}).click();await referral.getByRole('img',{name:'QR-код приглашения'}).waitFor();await check('referral-qr');await referral.getByRole('button',{name:'Скрыть QR-код'}).click();await check('referral-progress');
    await page.locator('.stage-premium-hero').getByText('Подписка активна',{exact:true}).waitFor();
    await page.getByText('Публикации и истории',{exact:true}).waitFor();
    await page.getByText('Больше взаимных симпатий',{exact:true}).waitFor();

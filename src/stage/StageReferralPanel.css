@@ -1,44 +1,128 @@
-/* Explicit scoped layout for the production bundle, which cannot rely on Tailwind utilities. */
+/* Explicit, scoped and responsive in the migrated public bundle (no Tailwind dependency). */
 .stage-app .stage-referral-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;max-width:100%;padding:14px;color:var(--sb-elite-ink);overflow-wrap:anywhere;}
-.stage-referral-panel p{font-size:13px;line-height:1.55;color:var(--sb-elite-muted);margin:0;}
+.stage-referral-panel :is(p,h3,h4,h5,ol){margin:0;}
+.stage-referral-panel p{font-size:13px;line-height:1.55;color:var(--sb-elite-muted);}
 .stage-referral-panel p[role=alert]{color:#ffb4b4;}
 .stage-referral-panel p[role=status]{color:var(--sb-elite-ink);}
-.stage-referral-heading{display:grid;grid-template-columns:46px minmax(0,1fr);gap:10px;align-items:center;}
+.stage-referral-heading{display:grid;grid-template-columns:46px minmax(0,1fr);gap:11px;align-items:center;}
 .stage-referral-heading>span{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--bg);border:1px solid var(--line);color:var(--accent);}
-.stage-referral-heading h3,.stage-referral-block h4{margin:0;font-size:18px;font-weight:850;line-height:1.25;color:var(--sb-elite-ink);}
+.stage-referral-heading small,.stage-referral-kicker{display:block;color:var(--accent);font:700 10px/1.35 'SB Exo 2',sans-serif;letter-spacing:.075em;}
+.stage-referral-heading h3{margin:2px 0;font:italic 900 clamp(23px,5.8vw,31px)/1.15 'SB Exo 2',sans-serif;color:var(--sb-elite-ink);}
 .stage-referral-heading p{margin-top:4px;}
-.stage-referral-block{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);}
-.stage-referral-goal-title,.stage-referral-progress-label{display:flex;align-items:center;gap:8px;min-width:0;}
-.stage-referral-goal-title svg{color:var(--accent);flex:none;}
-.stage-referral-progress-label{justify-content:space-between;font-size:13px;}
-.stage-referral-progress-label strong{white-space:nowrap;}
-.stage-referral-panel progress{width:100%;max-width:100%;height:12px;accent-color:var(--accent);}
-.stage-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
-.stage-referral-stats>div{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
-.stage-referral-stats strong{color:var(--accent);font-size:19px;}
-.stage-app .stage-referral-panel input{min-width:0;width:100%;max-width:100%;}
+.stage-referral-preview-label{padding:0 2px;}
+.stage-referral-block{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:16px;background:var(--bg);}
+.stage-referral-block h4{display:flex;align-items:center;gap:8px;margin:0;font-size:17px;font-weight:850;line-height:1.3;color:var(--sb-elite-ink);}
+.stage-referral-block h4>svg,.stage-referral-status>svg{flex:none;color:var(--accent);}
+.stage-referral-status{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);padding:12px;border-radius:14px;background:var(--bg);}
+.stage-referral-status[data-state=disabled]{border-color:color-mix(in srgb,#e9af42 48%,var(--line));}
+.stage-referral-status[data-state=disabled]>svg{color:#e9af42;}
+.stage-referral-status strong{display:block;font-size:14px;color:var(--sb-elite-ink);margin-bottom:3px;}
+.stage-referral-status p{color:var(--sb-elite-ink);}
+
+/* Single signature reward card for preview and active modes; no fake balance in preview. */
+.stage-referral-hero{position:relative;display:grid;gap:13px;min-width:0;overflow:hidden;padding:15px 13px;border:1px solid #536c2b;border-radius:20px;background:radial-gradient(ellipse at 98% 20%,#2d4619 0%,transparent 62%),linear-gradient(145deg,#172315,#0b100b 65%);color:#f5f9ec;}
+.stage-referral-hero::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(124deg,transparent 0 42px,#d1ff6c09 43px 44px);opacity:.85;}
+.stage-referral-hero>*{position:relative;min-width:0;}
+.stage-referral-hero-top{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}
+.stage-referral-hero-kicker{display:inline-flex;align-items:center;gap:4px;font:700 9px/1.3 'SB Exo 2',sans-serif;letter-spacing:.06em;color:#d4fc86;}
+.stage-referral-hero-badge{font:800 9px/1.2 'SB Exo 2',sans-serif;letter-spacing:.03em;padding:5px 7px;border-radius:999px;border:1px solid #709a37;background:#203613;color:#d3fc83;text-align:center;}
+.stage-referral-hero[data-preview=true] .stage-referral-hero-badge{background:#332b18;border-color:#96733d;color:#ffdc91;}
+.stage-referral-hero-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(43px,13vw,72px);gap:4px;align-items:center;}
+.stage-referral-panel .stage-referral-hero-overline{font:800 10px/1.3 'SB Exo 2',sans-serif;letter-spacing:.07em;color:#c0cfb7;}
+.stage-referral-hero-number{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap;color:#d4ff58;margin:2px 0;}
+.stage-referral-hero-number small{font:900 11px/1 'SB Exo 2',sans-serif;align-self:flex-start;margin-top:8px;}
+.stage-referral-hero-number strong{font:italic 900 clamp(43px,13vw,70px)/.95 'SB Exo 2',sans-serif;letter-spacing:-.05em;white-space:nowrap;}
+.stage-referral-hero-number span{font:800 10px/1.2 'SB Exo 2',sans-serif;letter-spacing:.045em;}
+.stage-referral-panel .stage-referral-hero-sub{font-size:13px;font-weight:750;color:#f5f9ec;line-height:1.38;}
+.stage-referral-hero-gift{display:grid;place-items:center;aspect-ratio:1;border:1px solid #6b9139;border-radius:20px;background:linear-gradient(145deg,#344d18,#172511);color:#d4ff58;transform:rotate(-5deg);}
+.stage-referral-hero-gift svg{width:63%;height:63%;transform:rotate(5deg);}
+.stage-referral-hero-route{display:grid;grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);align-items:center;gap:7px;}
+.stage-referral-hero-route>svg{color:#c8f05e;}
+.stage-referral-hero-route>span{min-width:0;min-height:77px;display:grid;align-content:start;gap:4px;border:1px solid #425832;background:#0e160d99;border-radius:12px;padding:8px;}
+.stage-referral-hero-route>span>svg{color:#d4ff58;}
+.stage-referral-hero-route b{font-size:14px;line-height:1.25;color:#fafcf5;}
+.stage-referral-hero-route small{font-size:10px;color:#c7d4be;line-height:1.3;}
+.stage-referral-panel .stage-referral-hero-note{border-top:1px solid #43583a;padding-top:10px;font-size:11px;line-height:1.45;color:#c7d4be;}
+
+/* Small cards, large readable numbers and a compact checklist instead of paragraphs. */
+.stage-referral-benefit-grid,.stage-referral-rate-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.stage-referral-benefit-grid>div,.stage-referral-rate-grid>div{min-width:0;display:grid;align-content:start;gap:5px;padding:12px 10px;border:1px solid color-mix(in srgb,var(--accent) 32%,var(--line));border-radius:13px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 9%,var(--surface)),var(--surface));}
+.stage-referral-benefit-grid>div>span{display:flex;align-items:center;gap:6px;font-size:14px;font-weight:800;}
+.stage-referral-benefit-grid svg{color:var(--accent);flex:none;}
+.stage-referral-benefit-grid small,.stage-referral-rate-grid small{font:700 10px/1.3 'SB Exo 2',sans-serif;color:var(--sb-elite-muted);letter-spacing:.035em;}
+.stage-referral-benefit-grid strong,.stage-referral-rate-grid strong{font:italic 900 clamp(28px,9vw,42px)/1 'SB Exo 2',sans-serif;color:var(--accent);letter-spacing:-.03em;overflow-wrap:normal;}
+.stage-referral-rate-grid strong>span{font-size:.64em;}
+.stage-referral-rate-grid p{font-size:11px;line-height:1.35;}
+.stage-referral-rule{display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);min-width:0;}
+.stage-referral-rule>svg{color:var(--accent);flex:none;margin-top:1px;}
+.stage-referral-rule strong{display:block;font-size:13px;line-height:1.35;margin-bottom:3px;}
+.stage-referral-rule p{font-size:12px;line-height:1.45;}
+.stage-referral-success{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));}
+.stage-referral-deadline{display:flex;align-items:center;gap:10px;border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--surface));padding:11px;border-radius:13px;}
+.stage-referral-deadline svg{color:var(--accent);flex:none;}
+.stage-referral-deadline strong{display:block;font:italic 900 22px/1.1 'SB Exo 2',sans-serif;color:var(--accent);}
+.stage-referral-deadline small{display:block;margin-top:3px;font-size:11px;line-height:1.35;color:var(--sb-elite-muted);}
+.stage-referral-visual-steps{list-style:none;padding:0;display:grid;gap:8px;}
+.stage-referral-visual-steps li{display:grid;grid-template-columns:48px minmax(0,1fr);gap:10px;align-items:start;min-width:0;padding:11px 9px;border:1px solid var(--line);border-radius:13px;background:var(--surface);}
+.stage-referral-step-icon{display:grid;place-items:center;gap:3px;padding:7px 3px;border-radius:12px;background:var(--bg);color:var(--accent);border:1px solid var(--line);}
+.stage-referral-step-icon>b{font:800 9px/1 'SB Exo 2',sans-serif;letter-spacing:.05em;}
+.stage-referral-visual-steps h5{font-size:14px;line-height:1.3;margin:0 0 4px;color:var(--sb-elite-ink);}
+.stage-referral-visual-steps p{font-size:12px;line-height:1.43;}
+.stage-referral-step-chip{display:inline-block;margin-top:7px;padding:4px 7px;border-radius:8px;background:color-mix(in srgb,var(--accent) 9%,var(--bg));border:1px solid color-mix(in srgb,var(--accent) 32%,var(--line));color:var(--accent);font-size:11px;font-weight:750;}
+.stage-referral-details{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:0 10px;}
+.stage-referral-details>summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;min-height:44px;cursor:pointer;font-size:12px;font-weight:750;line-height:1.35;color:var(--sb-elite-ink);}
+.stage-referral-details>summary::-webkit-details-marker{display:none;}
+.stage-referral-details>summary>svg{flex:none;color:var(--accent);}
+.stage-referral-details[open]>summary>svg{transform:rotate(180deg);}
+.stage-referral-details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:9px;}
+.stage-referral-details>p,.stage-referral-details>div{padding-bottom:10px;}
+.stage-referral-details>div p+p{margin-top:8px;}
+
+/* Live statistics and actions use server-provided values only. */
+.stage-referral-share{border-color:color-mix(in srgb,var(--accent) 47%,var(--line));background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--accent) 9%,var(--bg)),var(--bg) 72%);}
+.stage-referral-panel label{display:grid;gap:5px;font-size:12px;font-weight:750;min-width:0;}
+.stage-app .stage-referral-panel input{min-width:0;width:100%;max-width:100%;font-size:12px;}
+.stage-app .stage-referral-panel input.stage-referral-code{font-family:monospace;font-size:clamp(10px,3vw,14px);font-weight:750;letter-spacing:.02em;}
 .stage-app .stage-referral-panel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;white-space:normal;text-align:center;line-height:1.25;}
 .stage-referral-panel button svg{flex:none;color:var(--accent);}
+.stage-app .stage-referral-panel button.stage-referral-primary:not(:disabled){background:var(--accent);border-color:var(--accent);color:#121909;font-weight:850;}
+.stage-referral-panel button.stage-referral-primary:not(:disabled) svg{color:#121909;}
 .stage-referral-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;}
-.stage-referral-qr{display:grid;justify-items:center;gap:8px;text-align:center;}
+.stage-referral-qr{display:grid;justify-items:center;gap:8px;text-align:center;padding:10px;border:1px solid var(--line);border-radius:13px;background:var(--surface);}
 .stage-referral-qr svg{display:block;width:min(205px,100%);height:auto;border-radius:12px;}
-
-/* Premium referral dashboard: actionable invite first, explicit funnel and staged rules. */
-.stage-referral-heading small,.stage-referral-kicker{color:var(--accent);font:700 10px/1.3 'SB Exo 2',sans-serif;letter-spacing:.08em;}
-.stage-referral-heading h3{font:italic 900 clamp(23px,5.8vw,31px)/1.15 'SB Exo 2',sans-serif;}
-.stage-referral-share{border-color:color-mix(in srgb,var(--accent) 47%,var(--line));background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--accent) 9%,var(--bg)),var(--bg) 72%);}
-.stage-referral-block h4{display:flex;align-items:center;gap:8px;line-height:1.3;}
-.stage-referral-block h4 svg,.stage-referral-status svg{flex:none;color:var(--accent);}
-.stage-referral-status{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);padding:12px;border-radius:14px;background:var(--bg);}
-.stage-referral-status p{color:var(--sb-elite-ink);}
-.stage-referral-stats>div{min-width:0;}
-.stage-referral-stat-earned{grid-column:1/-1;display:flex;align-items:center;gap:9px;}
+.stage-referral-progress-label{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:8px;min-width:0;}
+.stage-referral-progress-label strong{white-space:nowrap;color:var(--accent);font-weight:850;}
+.stage-referral-panel progress{width:100%;max-width:100%;height:12px;accent-color:var(--accent);}
+.stage-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.stage-referral-stats>div{min-width:0;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+.stage-referral-stats strong{color:var(--accent);font:italic 900 24px/1.15 'SB Exo 2',sans-serif;}
+.stage-referral-stats p{font-size:11px;line-height:1.35;margin-top:5px;}
+.stage-referral-stats>div[data-kind=pending] strong{color:#e1ad45;}
+.stage-referral-stats>div[data-kind=expired] strong{color:var(--sb-elite-muted);}
+.stage-referral-stat-earned{grid-column:1/-1;display:flex;align-items:center;gap:10px;border-color:color-mix(in srgb,var(--accent) 42%,var(--line))!important;}
 .stage-referral-stat-earned>svg{color:var(--accent);flex:none;}
-.stage-referral-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;}
-.stage-referral-steps li{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:start;gap:9px;}
-.stage-referral-steps li>b{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;background:var(--surface);color:var(--accent);border:1px solid var(--line);}
-.stage-referral-steps li strong{font-size:13px;}
-.stage-referral-steps li p{margin-top:3px;}
+.stage-referral-panel .stage-referral-progress-note{padding:10px;border-radius:10px;background:var(--surface);font-size:12px;}
+
+/* Ambassador is a separate gold-toned module; the money program is never presented as live. */
+.stage-referral-ambassador{border-color:color-mix(in srgb,#d8b260 38%,var(--line));}
+.stage-referral-ambassador-head{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:10px;}
+.stage-referral-ambassador-mark{display:grid;place-items:center;width:48px;height:48px;border-radius:14px;background:linear-gradient(145deg,#52401b,#21190e);border:1px solid #98763a;color:#ffda8b;}
+.stage-referral-ambassador-head .stage-referral-kicker{color:var(--sb-elite-muted);}
+.stage-referral-ambassador-head h4{margin:3px 0;}
+.stage-referral-rates-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;font-size:13px;}
+.stage-referral-rates-heading>span{font:700 9px/1.3 'SB Exo 2',sans-serif;color:#f6cb78;background:#342819;padding:4px 7px;border:1px solid #604b2d;border-radius:999px;}
+.stage-referral-rate-grid>div{border-color:color-mix(in srgb,#d8b260 40%,var(--line));background:linear-gradient(145deg,color-mix(in srgb,#d8b260 10%,var(--surface)),var(--surface));}
+.stage-referral-rate-grid strong{color:var(--sb-elite-ink);}
 .stage-referral-ambassador-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
-.stage-referral-ambassador-flow span{display:grid;justify-items:center;gap:5px;padding:8px 2px;text-align:center;border:1px solid var(--line);border-radius:10px;font-size:10px;color:var(--sb-elite-muted);}
-.stage-referral-ambassador-flow span[data-done=true]{border-color:var(--accent);color:var(--accent);}
+.stage-referral-ambassador-flow>span{display:grid;justify-items:center;align-content:start;gap:5px;padding:9px 3px;text-align:center;border:1px solid var(--line);border-radius:11px;font-size:10px;line-height:1.3;color:var(--sb-elite-muted);min-width:0;}
+.stage-referral-ambassador-flow>span>b{color:var(--sb-elite-ink);font-size:11px;}
+.stage-referral-ambassador-flow>span>small{font-size:9px;}
+.stage-referral-ambassador-flow>span[data-done=true]{border-color:var(--accent);color:var(--accent);}
+.stage-referral-inactive-action{display:flex;align-items:center;gap:8px;padding:10px;border:1px dashed var(--line);border-radius:11px;color:var(--sb-elite-muted);font-size:12px;line-height:1.4;}
+.stage-referral-inactive-action svg{flex:none;}
+.stage-referral-money-note{display:flex;align-items:flex-start;gap:8px;padding:10px;border:1px solid #785c33;border-radius:11px;background:color-mix(in srgb,#d6a64c 8%,var(--bg));}
+.stage-referral-money-note>svg{flex:none;color:#ca9d4c;}
+.stage-referral-money-note>p{font-size:11px;line-height:1.45;}
+.stage-referral-panel .stage-referral-application-status{border:1px solid var(--line);border-radius:11px;background:var(--surface);padding:10px;}
+@media (max-width:360px){.stage-app .stage-referral-panel{padding:10px;gap:12px;}.stage-referral-block{padding:11px;gap:10px;}.stage-referral-hero{padding:12px 10px;}.stage-referral-visual-steps li{grid-template-columns:41px minmax(0,1fr);gap:8px;}.stage-referral-hero-route{gap:5px;}.stage-referral-hero-route>span{padding:7px;}.stage-referral-hero-number{gap:4px;}}
+@media (min-width:620px){.stage-referral-hero{padding:20px;}.stage-referral-hero-main{grid-template-columns:minmax(0,1fr) 86px;}.stage-referral-hero-number strong{font-size:72px;}.stage-referral-block{padding:17px;}.stage-referral-hero-route>span{padding:12px;}}

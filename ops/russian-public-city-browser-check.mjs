@@ -200,10 +200,23 @@ try{
    referralMode='disabled';await invitePanel.getByRole('button',{name:'Повторить загрузку'}).tap();
    await invitePanel.getByText('Реферальная программа сейчас отключена. Персональные коды и бонусы пока недоступны.').waitFor();
    await invitePanel.getByText('ПРЕДВАРИТЕЛЬНЫЕ УСЛОВИЯ · НЕ АКТИВНЫ',{exact:true}).waitFor();
+   const previewHero=invitePanel.locator('.stage-referral-hero[data-preview=true]');
+   await previewHero.waitFor();assert.equal(await previewHero.locator('.stage-referral-hero-number strong').textContent(),'365');
+   assert.equal(await invitePanel.locator('.stage-referral-benefit-grid>div>strong').allTextContents().then(x=>x.join(',')),'+7,+7');
+   assert.equal(await invitePanel.locator('.stage-referral-visual-steps li').count(),3);
+   assert.deepEqual(await invitePanel.locator('.stage-referral-rate-grid strong').allTextContents(),['25%','30%']);
+   assert.equal(await invitePanel.getByRole('progressbar').count(),0);
+   assert.equal(await invitePanel.getByRole('button',{name:'Подать заявку'}).count(),0);
+   assert.ok(await invitePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'disabled referral horizontal overflow');
+   await previewHero.scrollIntoViewIfNeeded();await shot('invite-preview-hero');
+   await invitePanel.getByRole('region',{name:'Условия подтверждения'}).scrollIntoViewIfNeeded();await shot('invite-preview-qualification');
+   await invitePanel.getByRole('region',{name:'Амбассадорская программа'}).scrollIntoViewIfNeeded();await shot('invite-preview-ambassador');
+
    assert.equal(await invitePanel.getByText('Всего начислено Premium',{exact:true}).count(),0);
    assert.equal(await invitePanel.getByRole('button',{name:'Получить код приглашения'}).count(),0);assert.equal(referralWrites,0);
    await shot('invite-disabled');
    referralMode='enabled';await invitePanel.getByRole('button',{name:'Проверить доступность'}).tap();
+   await invitePanel.locator('.stage-referral-hero[data-preview=false]').waitFor();
    await invitePanel.getByRole('button',{name:'Получить код приглашения'}).tap();
    assert.equal(await invitePanel.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');assert.equal(referralWrites,1);
    assert.equal(await invitePanel.getByLabel('Ссылка приглашения').inputValue(),origin+'/invite?ref='+referralCode);
