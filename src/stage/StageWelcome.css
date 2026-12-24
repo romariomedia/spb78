@@ -1,0 +1,37 @@
+/* Tour slides form a phone-first portrait card, independently of utility CSS. */
+.sb-stage-modal-overlay>[role=dialog]:has(.sb-tour){width:min(calc(100% - 12px),420px);max-width:420px;max-height:94dvh;border-radius:24px;}
+.sb-stage-modal-overlay>[role=dialog]:has(.sb-tour) .sb-stage-modal-header{padding:10px 14px;}
+.sb-stage-modal-overlay>[role=dialog]:has(.sb-tour) .sb-stage-modal-body{padding:10px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;}
+.sb-stage-modal-overlay .sb-stage-modal-footer:has(.sb-tour-controls){display:block;padding:10px 12px max(10px,env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--bg);}
+.sb-tour{gap:10px;min-width:0;}
+.sb-tour-slide{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px;aspect-ratio:9/16;min-width:0;max-width:100%;padding:10px;border:1px solid var(--line);border-radius:20px;background:radial-gradient(ellipse at 25% 0%,color-mix(in srgb,var(--accent) 7%,var(--surface)),var(--surface) 62%);overflow-wrap:anywhere;}
+.sb-tour-slide:not([data-slide=medals],[data-slide=summit]){align-content:space-between;}
+.sb-tour .sb-tour-city-art{height:clamp(190px,32dvh,260px);aspect-ratio:auto;border-radius:14px;}
+.sb-tour-slide[data-slide=medals] .sb-tour-city-art,.sb-tour-slide[data-slide=summit] .sb-tour-city-art{height:clamp(132px,20dvh,188px);}
+.sb-tour .sb-tour-city-art>img{display:block;max-height:none;width:100%;height:100%;object-fit:cover;object-position:center;}
+.sb-tour .sb-tour-city-scrim{background:linear-gradient(0deg,rgba(5,10,16,.92) 0%,rgba(5,10,16,.24) 42%,transparent 76%);}
+.sb-tour .sb-tour-city-tag{left:12px;bottom:12px;}
+.sb-tour-copy{display:grid;gap:5px;}
+.sb-tour .sb-tour-copy h2{font-size:clamp(24px,5.8vw,30px);margin:2px 0 0;}
+.sb-tour .sb-tour-copy p{margin:0;}
+.sb-tour .sb-tour-link{width:100%;justify-content:space-between;background:color-mix(in srgb,var(--accent) 10%,var(--bg));}
+.sb-tour-reward-info{display:grid;gap:10px;min-width:0;}
+.sb-tour-medal-list{display:grid;gap:6px;}
+.sb-tour-medal-list>div{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:8px;padding:8px;border:1px solid var(--line);background:var(--bg);border-radius:12px;}
+.sb-tour-medal-list>div[data-tier=bronze]>svg{color:#c58a5f;}
+.sb-tour-medal-list>div[data-tier=silver]>svg{color:#b9d4e3;}
+.sb-tour-medal-list>div[data-tier=gold]>svg{color:#edc35a;}
+.sb-tour-medal-list>div div{display:grid;gap:3px;}
+.sb-tour-medal-list span,.sb-tour-summit-grid span{font-size:11px;line-height:1.35;color:var(--sb-elite-muted)}
+.sb-tour-medal-list b{font-size:13px;white-space:nowrap;color:var(--accent);}
+.sb-tour-reward-info p{font-size:12px;line-height:1.5;margin:0;}
+.sb-tour-summit-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.sb-tour-summit-grid>div{display:grid;justify-items:start;gap:4px;padding:9px;border:1px solid var(--line);border-radius:12px;background:var(--bg);}
+.sb-tour-summit-grid svg{color:var(--accent)}
+.sb-tour-summit-grid b{font:italic 900 25px 'SB Exo 2',sans-serif;}
+.sb-tour-summit-prize{display:grid;gap:5px;padding:12px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent) 60%,var(--line));}
+.sb-tour-summit-prize strong{font-size:14px;color:var(--accent);}
+@media(max-width:360px){.sb-tour-slide{padding:8px;gap:9px}.sb-tour .sb-tour-city-art{height:clamp(175px,28dvh,215px)}.sb-tour-slide[data-slide=medals] .sb-tour-city-art,.sb-tour-slide[data-slide=summit] .sb-tour-city-art{height:clamp(110px,18dvh,145px)}}
+@media(min-width:768px){.sb-tour .sb-tour-city-art{height:172px;}.sb-tour-slide{aspect-ratio:auto;min-height:455px;}}
+
+@media(max-width:360px){.sb-tour-slide[data-slide=summit] .sb-tour-city-art{height:112px}.sb-tour-slide[data-slide=summit] .sb-tour-reward-info{gap:7px}.sb-tour-slide[data-slide=summit] .sb-tour-summit-prize{padding:9px}}

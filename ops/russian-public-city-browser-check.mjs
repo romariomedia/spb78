@@ -35,7 +35,7 @@ try{
   const profile={id:uid,name:'Тестовый Атлет',cityId:city,bio:'',sports:[],isVerified:false,publicationEligible:false,rating:0,gender:'male'};
   const dateKey=new Intl.DateTimeFormat('sv-SE',{timeZone:CITIES[city].timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const event={id:'fixture-public-event-'+city,title:'Контрольный спортивный матч',description:'Синтетическое событие для проверки публичной сборки.',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Контрольная арена',address:CITIES[city].name+', тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey,time:'19:00',startsAt:Date.parse(dateKey+'T19:00:00'+CITIES[city].offset),status:'published'};
-  await page.addInitScript(({uid})=>{localStorage.setItem('sb78:tour:v1:'+uid,'seen');},{uid});
+  await page.addInitScript(({uid})=>{localStorage.setItem('sb78:tour:v2:'+uid,'seen');},{uid});
   page.on('pageerror',e=>errors.push(e.stack||e.message));
   await context.route('**/*',async route=>{
    const request=route.request(),u=new URL(request.url());
@@ -60,7 +60,7 @@ try{
     case '/profile/consent':data={ok:true,version,consent:{active:false,version,groups:[],grantedAt:'',revokedAt:''}};break;
     case '/images/profile':data={avatarAssetId:null,portfolioAssetIds:[],revision:0};break;
     case '/premium/state':data=premium;break;
-    case '/sport-id/state':data=sport;break;
+    case '/sport-id/state':data={...sport,ascent:{medals:32,workouts:14,level:5,eligible:false,rewardEnabled:false,reward:null}};break;
     case '/sport-id/claim':data={progress:{...sport.progress,lastClaimDayKey:new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())},medals:sport.medals,streak:1,rewardGiven:false,promoted:false,newTier:'gold',promo:null};break;
     case '/trainings/home':case '/trainings/list':data={trainings:[]};break;
     case '/trainings/weekly-credits':data={complete:true,knownCompleted:0,completed:0,since:'2026-12-10T00:00:00Z',asOf:'2026-12-17T00:00:00Z'};break;
@@ -173,8 +173,18 @@ try{
    await embeddedBack.tap();await homeCard.waitFor();assert.equal(await homeEvents.locator('.stage-directory').count(),0);
    await homeCard.getByRole('button',{name:'Подробнее: '+event.title}).tap();await embeddedDetail.waitFor();await page.waitForTimeout(380);await page.keyboard.press('Escape');await homeCard.waitFor();
    await page.waitForTimeout(380);await page.keyboard.press('Escape');await homeEvents.locator('.stage-home-events-panel').waitFor({state:'hidden'});
+   if(width===320){
+    await page.getByRole('button',{name:'Обзор SportBuddy78'}).tap();const welcome=page.getByRole('dialog',{name:'Обзор SportBuddy78'});await welcome.waitFor();
+    assert.equal(await welcome.locator('.sb-tour-slide').evaluate(el=>getComputedStyle(el).aspectRatio),'9 / 16');await shot('overview-9x16');
+    for(let i=0;i<6;i++)await welcome.getByRole('button',{name:'Далее',exact:true}).tap();await welcome.getByText('Одна медаль за вход в день по московскому времени.').waitFor();await welcome.getByText('25 из 30 дней + 14 подтверждённых тренировок',{exact:true}).waitFor();await shot('overview-medals');
+    await welcome.getByRole('button',{name:'Далее',exact:true}).tap();await welcome.getByText('Твоя вершина · уровень 30').waitFor();assert.ok(await welcome.getByText(/100 дней Premium и мерч SB78/).isVisible());await shot('overview-summit');await welcome.getByRole('button',{name:'Готово'}).tap();await welcome.waitFor({state:'hidden'});
+   }
    // The live public UI must remain informative even when referrals are not yet enabled.
    await nav.getByRole('button',{name:'Профиль',exact:true}).tap();
+   if(width===320||width===360&&city==='spb'){
+    const ascent=page.getByRole('region',{name:'Спортивный прогресс'});await ascent.waitFor();assert.equal(await ascent.locator('.stage-ascent-marker').getAttribute('data-level'),'5');
+    await ascent.getByRole('progressbar',{name:'Тренировки до следующего уровня'}).waitFor();await ascent.getByRole('button',{name:'Вершина, уровень 30'}).tap();const goal=page.getByRole('dialog',{name:'Профи · Уровень 30'});await goal.getByText('Подтверждённых тренировок · 100',{exact:true}).waitFor();await modalUsable(goal);await shot('summit-details');await close(goal);
+   }
    await page.getByRole('button',{name:/Пригласить друзей/}).tap();
    const invitePanel=page.getByRole('region',{name:'Приглашения и амбассадоры'});
    await invitePanel.getByText('Не удалось загрузить программу приглашений. Проверьте подключение и повторите.').waitFor();

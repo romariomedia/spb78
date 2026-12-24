@@ -11,6 +11,7 @@ import {createRussianRewards} from './russian-rewards.js';
 import {createRussianPremiumService} from './russian-premium.js';
 import {createRussianRunService} from './russian-runs.js';
 import {createRussianSportIdService} from './russian-sport-id.js';
+import {verifyAscentSchema} from './russian-ascent.js';
 import {createRussianSportEvidence} from './russian-sport-evidence.js';
 import {createRussianTrainerService} from './russian-trainers.js';
 import {createRussianTrainerBookings} from './russian-trainer-bookings.js';
@@ -61,6 +62,7 @@ export async function publicServices(config,productionKey){
   await pool.query('SELECT revision FROM sb78.presentation LIMIT 0');
   await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');
   await russianBusinessConfig(pool); // fail closed if migration 084/tariffs are absent
+  await verifyAscentSchema(pool); // migration 085; no partially working reward system
   const media=createRussianMediaService({pool,storage});
   const referrals=createRussianReferralService({pool,linkMode:'public'});
   const registration=createFreshRegistrationService({pool,auth,secret:env.SB_REGISTRATION_INTENT_SECRET,referrals});

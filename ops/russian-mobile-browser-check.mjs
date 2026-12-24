@@ -1,3 +1,4 @@
+import {ascentLevel} from '../shared/ascent-policy.js';
 import {defaultSportsCatalog} from '../shared/app-sports-catalog.js';
 import {defaultAppHome} from '../shared/app-home.js';
 import {defaultUiControls} from '../shared/app-ui-controls.js';
@@ -31,7 +32,8 @@ try{
   await page.addInitScript(()=>{const Native=window.AudioContext;window.__sb78AudioContexts=[];
    if(Native)window.AudioContext=class extends Native{constructor(...args){super(...args);window.__sb78AudioContexts.push(this);}};
   });
-  const sportState=structuredClone(sport);let medalRequests=0;
+  const sportState=structuredClone(sport);let medalRequests=0,ascentWorkoutsOverride=null,ascentEnabled=false,ascentReward=null,ascentClaims=0;
+  const ascentState=()=>{const workouts=ascentWorkoutsOverride??sportState.totalWorkouts,level=ascentLevel(sportState.medals,workouts);return {medals:sportState.medals,workouts,level,eligible:level===30,rewardEnabled:ascentEnabled,reward:ascentReward};};
   let premiumState=structuredClone(premium);
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
@@ -103,7 +105,8 @@ try{
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
     case '/referrals/state':if(referralFailure){await route.fulfill({status:503,json:{error:'REFERRAL_UNAVAILABLE'}});return;}data=referralState();break;
     case '/referrals/code':assert.equal(req.method(),'POST');assert.deepEqual(body(),{});assert.equal(referralEnabled,true);referralCodeWrites++;referralCode='SB78R-0123456789ABCDEFABCD';data=referralState();break;
-    case '/sport-id/state':data=sportState;break;
+    case '/sport-id/state':data={...sportState,ascent:ascentState()};break;
+    case '/sport-id/ascent/claim':assert.deepEqual(req.postDataJSON(),{});assert.equal(ascentState().eligible,true);assert.equal(ascentEnabled,true);ascentClaims++;ascentReward??={grantedAt:'2027-01-02T00:00:00Z',premiumUntil:'2027-04-12T00:00:00Z',merchStatus:'pending'};data={ascent:ascentState(),premiumUntil:ascentReward.premiumUntil};break;
     case '/sport-id/claim':{
      assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;
      const day=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -282,6 +285,8 @@ try{
    await tourDialog.locator('img').evaluate(img=>img.decode());
    assert.ok((await tourDialog.locator('img').getAttribute('src')).includes('/elite/cities/khb-activity.webp'));
    await tourDialog.getByText('Хабаровск',{exact:true}).waitFor();
+   assert.ok(await tourDialog.locator('.sb-tour-controls').getByText('1 / 8',{exact:true}).isVisible());
+   assert.ok(await tourDialog.evaluate(el=>{const close=el.querySelector('[aria-label="Закрыть"]').getBoundingClientRect(),next=el.querySelector('.sb-tour-controls button:last-child').getBoundingClientRect();return close.top>=0&&close.bottom<=innerHeight&&next.top>=0&&next.bottom<=innerHeight;}),'Tour controls remain on-screen');
    await check('welcome-dock');
    if(width===320||width===1440){
     for(let i=1;i<=5;i++){
@@ -290,6 +295,18 @@ try{
     }
     await tourDialog.getByText('Три цели для старта').waitFor();
     await check('welcome-box');
+    await tourDialog.getByRole('button',{name:'Далее',exact:true}).click();
+    await tourDialog.getByText('Одна медаль за вход в день по московскому времени.').waitFor();
+    for(const tier of ['Бронза','Серебро','Золото'])await tourDialog.getByText(tier,{exact:true}).waitFor();
+    await tourDialog.getByText('25 из 30 дней + 14 подтверждённых тренировок',{exact:true}).waitFor();
+    await tourDialog.getByText(/Подарочные дни не засчитываются для BOX/).waitFor();
+    await check('welcome-medals');
+    await tourDialog.getByRole('button',{name:'Далее',exact:true}).click();
+    await tourDialog.getByText('Твоя вершина · уровень 30').waitFor();
+    await tourDialog.getByText('203',{exact:true}).waitFor();
+    await tourDialog.getByText('100',{exact:true}).waitFor();
+    await tourDialog.getByText(/100 дней Premium и мерч SB78/).waitFor();
+    await check('welcome-summit');
     await tourDialog.getByRole('button',{name:'Готово'}).click();
    }else await tourDialog.getByRole('button',{name:'Закрыть'}).click();
    await tourDialog.waitFor({state:'hidden'});
@@ -497,21 +514,28 @@ try{
    await page.locator('.stage-ascent-map').scrollIntoViewIfNeeded();
    await page.waitForFunction(()=>{const img=document.querySelector('.stage-ascent-map img');return img?.complete&&img.naturalWidth>0;});
    assert.equal(await page.locator('.stage-ascent-marker').getAttribute('data-level'),'5');
-   assert.equal(await page.locator('.stage-ascent-next progress').getAttribute('value'),'5');
-   assert.equal(await page.locator('.stage-ascent-next progress').getAttribute('max'),'7');
+   assert.equal(await page.getByRole('progressbar',{name:'Медали до следующего уровня'}).getAttribute('value'),'5');
+   assert.equal(await page.getByRole('progressbar',{name:'Медали до следующего уровня'}).getAttribute('max'),'7');
    await page.locator('.stage-ascent-map').screenshot({path:join(out,width+'-profile-ascent-map.png')});
    await page.getByRole('button',{name:'Все 30 уровней',exact:true}).click();
    assert.equal(await page.locator('.stage-ascent-road-level').count(),30);
    await page.locator('.stage-ascent-road-level').filter({has:page.getByText('Уровень 6',{exact:true})}).click();
    const goal=page.getByRole('dialog',{name:'Любитель · Уровень 6'});
-   await goal.getByText('У тебя 33 мед. · Осталось 2 мед.',{exact:true}).waitFor();
+   await goal.getByText('33 / 35 · Осталось 2 мед.',{exact:true}).waitFor();await goal.getByText('Подтверждённых тренировок · 7',{exact:true}).waitFor();await goal.getByText('14 / 7 · Выполнено',{exact:true}).waitFor();
    await goal.getByRole('button',{name:'Закрыть'}).click();
    await page.getByRole('button',{name:'Вершина, уровень 30'}).click();
-   await page.getByText('Медалей за вход для уровня · 203').waitFor();
+   await page.getByText('Медалей за вход для уровня · 203').waitFor();await page.getByText('Подтверждённых тренировок · 100',{exact:true}).waitFor();
    await check('profile-level-goal');
    await page.getByRole('dialog').getByRole('button',{name:'Закрыть'}).click();
    await check('profile-ascent-road');
    await page.getByRole('button',{name:'Свернуть маршрут',exact:true}).click();
+   if(width===360){
+    const prior=structuredClone(sportState);sportState.medals=203;sportState.progress.totals.gold=203-sportState.progress.totals.bronze-sportState.progress.totals.silver;ascentEnabled=true;ascentWorkoutsOverride=99;
+    await nav.getByRole('button',{name:'Главная',exact:true}).click();await nav.getByRole('button',{name:'Профиль',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.stage-ascent-marker')?.getAttribute('data-level')==='29');
+    assert.equal(await page.getByRole('button',{name:'Получить награду вершины'}).count(),0);await page.getByText('Ещё 1 трен.',{exact:true}).waitFor();
+    ascentWorkoutsOverride=100;await nav.getByRole('button',{name:'Главная',exact:true}).click();await nav.getByRole('button',{name:'Профиль',exact:true}).click();await page.getByRole('button',{name:'Получить награду вершины'}).click();await page.getByText(/100 дней начислено/).waitFor();await page.getByText('Мерч: Ожидает подготовки.',{exact:true}).waitFor();assert.equal(ascentClaims,1);assert.equal(await page.getByRole('button',{name:'Получить награду вершины'}).count(),0);await check('profile-ascent-summit-award');
+    Object.assign(sportState,prior);ascentWorkoutsOverride=null;ascentEnabled=false;ascentReward=null;await nav.getByRole('button',{name:'Главная',exact:true}).click();await nav.getByRole('button',{name:'Профиль',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.stage-ascent-marker')?.getAttribute('data-level')==='5');
+   }
    await page.locator('.stage-profile-partner').scrollIntoViewIfNeeded();
    assert.ok(await page.locator('.stage-profile-partner').isEnabled());
    assert.ok(await page.locator('.stage-profile-bookings').isEnabled());

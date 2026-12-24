@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import {Activity,ArrowRight,CalendarDays,ChartNoAxesCombined,ClipboardList,Dumbbell,MapPin,MessageSquare,RefreshCw,ShieldCheck,Sparkles,Users,Wallet} from 'lucide-react';
 import type {RussianAdminClient} from '../services/russianAdmin';
 
-export type AdminSection='home'|'economy'|'finance'|'presentation'|'controls'|'appHome'|'sports'|'limits'|'rewards'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'trainings'|'partners'|'analytics'|'storage'|'diagnostics';
+export type AdminSection='home'|'economy'|'finance'|'presentation'|'controls'|'appHome'|'sports'|'limits'|'rewards'|'ascent'|'referrals'|'verification'|'moderation'|'reports'|'places'|'events'|'trainings'|'partners'|'analytics'|'storage'|'diagnostics';
 export type AdminDestination={section:AdminSection;reportStatus?:'new'|'reviewing'};
 type Analytics=Awaited<ReturnType<RussianAdminClient['analytics']>>;
 type Queue={count:number;more:boolean};
@@ -30,6 +30,7 @@ const shortcuts=[
  {title:'Изменить оформление',hint:'Баннеры и тексты приложения',section:'presentation',icon:Sparkles},
  {title:'Модерировать контент',hint:'Аккаунты и публикации',section:'moderation',icon:ShieldCheck},
  {title:'Открыть награды',hint:'Настройки BOX и промокоды',section:'rewards',icon:ClipboardList},
+ {title:'Награда вершины',hint:'100 дней Premium и выдача фирменного мерча',section:'ascent',icon:ClipboardList},
 ] as const;
 
 export function AdminOverview({source,onExpired,onNavigate}:{source:RussianAdminClient;onExpired:()=>void;onNavigate:(destination:AdminDestination)=>void}){

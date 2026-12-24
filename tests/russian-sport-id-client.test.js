@@ -32,3 +32,19 @@ test('booking decision keeps exact version and does not create fake match',async
  const p=(await f.trainer.bookings('trainer')).requests[0];
  await assert.rejects(f.trainer.decide(p,'cancel'));const result=await f.trainer.decide(p,'accept');assert.equal(result.hourlyRate,1500);assert.equal(result.status,'accepted');assert.equal('matchIds' in result,false);
 });
+
+test('Summit state requires both confirmed lifetime totals and only accepts a server-issued reward',async()=>{
+ const tierProgress={...progress,totals:{bronze:7,silver:7,gold:189},hasWorkoutEver:true};
+ const base={profile,progress:tierProgress,medals:203,totalWorkouts:999,premiumUntil:null};
+ let ascent={medals:203,workouts:99,level:29,eligible:false,rewardEnabled:true,reward:null};
+ let claimResponse={ascent,premiumUntil:at};
+ const f=fixture({'/sport-id/state':()=>json({...base,ascent}),'/sport-id/ascent/claim':req=>{assert.deepEqual(JSON.parse(req.body),{});return json(claimResponse);}});
+ assert.equal((await f.id.state()).ascent.level,29);assert.equal((await f.id.state()).ascent.workouts,99);
+ assert.equal((await f.id.claimAscent()).ascent.reward,null);
+ ascent={...ascent,level:30};await assert.rejects(f.id.state());
+ ascent={...ascent,workouts:100,eligible:true,reward:null};assert.equal((await f.id.state()).ascent.level,30);
+ const reward={grantedAt:at,premiumUntil:'2027-04-12T00:00:00Z',merchStatus:'pending'};claimResponse={ascent:{...ascent,reward},premiumUntil:reward.premiumUntil};
+ assert.deepEqual((await f.id.claimAscent()).ascent.reward,reward);
+ claimResponse={...claimResponse,ascent:{...ascent,reward:{...reward,merchStatus:'free-money'}}};await assert.rejects(f.id.claimAscent());
+ ascent={...ascent,medals:202,level:29,eligible:false};await assert.rejects(f.id.state());
+});

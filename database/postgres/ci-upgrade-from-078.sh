@@ -61,7 +61,7 @@ test ! -s "$tmp/missing"
 sql sb78_upgrade_ci <<'SQL'
 DO $$ BEGIN
  IF NOT EXISTS (SELECT 1 FROM sb78.box_policy WHERE revision=1 AND trial_days=30 AND first_goal=7 AND second_goal=14 AND third_goal=28 AND monthly_kopecks=0)
- OR EXISTS (SELECT 1 FROM sb78.presentation) THEN RAISE EXCEPTION 'UNEXPECTED_RELEASE_DEFAULTS'; END IF;
+ OR EXISTS (SELECT 1 FROM sb78.presentation) OR NOT EXISTS (SELECT 1 FROM sb78.ascent_settings WHERE id=1 AND NOT enabled) OR EXISTS (SELECT 1 FROM sb78.ascent_rewards) THEN RAISE EXCEPTION 'UNEXPECTED_RELEASE_DEFAULTS'; END IF;
 END $$;
 SQL
 sql sb78_upgrade_ci < "$RUNNER_TEMP/sb78-catalog.sql" > "$tmp/after.catalog"

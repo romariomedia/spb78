@@ -38,7 +38,7 @@ async function fixture(t,{omitRewards=false,omitReferrals=false}={}){
   [3011,createRussianStageApp({pool,allowedEmail:'synthetic@example.test',stageKey:userStageKey,
    ...serviceOptions('auth registration social images videos stories matches friends directChats trainings cityDirectory cityMeetings places sportId trainer trainerCatalog trainerBookings runs premium feedPartners business businessCrm businessLegal partnerCards partnerAds'),
    ...(!omitRewards?{rewards:protectedService}:{}),...(!omitReferrals?{referrals:protectedService}:{})})],
-  [3012,createRussianAdminStageApp({stageKey:adminStageKey,...serviceOptions('auth verification moderation complaints analytics storageMonitoring systemDiagnostics partners partnerAds campaignImages campaignVideos places events business businessCrm premium finance'),...(!omitRewards?{rewards:protectedService}:{}),...(!omitReferrals?{referrals:protectedService}:{})})],
+  [3012,createRussianAdminStageApp({stageKey:adminStageKey,...serviceOptions('auth verification moderation complaints analytics storageMonitoring systemDiagnostics partners partnerAds campaignImages campaignVideos places events business businessCrm premium finance ascent'),...(!omitRewards?{rewards:protectedService}:{}),...(!omitReferrals?{referrals:protectedService}:{})})],
   [3013,createRussianUiGateway({stageKey:userStageKey,fetchImpl:async()=>{calls.push('user_gateway_forward');throw Error('UNEXPECTED_UPSTREAM');}})],
   [3014,createRussianAdminUiGateway({stageKey:adminStageKey,fetchImpl:async()=>{calls.push('admin_gateway_forward');throw Error('UNEXPECTED_UPSTREAM');}})]
  ];
@@ -53,7 +53,7 @@ test('real stage APIs/gateways reject anonymous access on all required routes, w
  const result=await collectStageReadiness({...keys,fetchImpl:f.fetchImpl});
  assert.deepEqual(result.results.filter(x=>x.outcome!=='pass'),[]);
  assert.equal(result.routeChecksPassed,true);assert.equal(result.releaseReady,false);
- assert.equal(result.passed,result.total);assert.equal(result.total,150);
+ assert.equal(result.passed,result.total);assert.equal(result.total,160);
  assert.deepEqual(f.calls,[]);
  assert.ok(!JSON.stringify(result).includes(userStageKey));
  assert.ok(!JSON.stringify(result).includes(adminStageKey));

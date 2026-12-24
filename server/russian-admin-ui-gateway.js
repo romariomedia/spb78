@@ -1,7 +1,7 @@
 import express from 'express';
 import {resolve} from 'node:path';
 const host='127.0.0.1:3014',origin='http://'+host,upstream='http://127.0.0.1:3012';
-const gets=new Set(['/checkout/settings','/app-limits','/app-sports','/app-home','/app-controls','/presentation','/auth/session','/analytics/dashboard','/storage/dashboard','/diagnostics/dashboard','/business/settings','/rewards/state','/premium/prices','/referrals/settings','/referrals/simulations']);
+const gets=new Set(['/checkout/settings','/app-limits','/app-sports','/app-home','/app-controls','/presentation','/auth/session','/analytics/dashboard','/storage/dashboard','/diagnostics/dashboard','/business/settings','/rewards/state','/premium/prices','/referrals/settings','/referrals/simulations','/ascent/state']);
 const posts=new Set(['/checkout/settings','/app-limits','/app-sports','/app-home','/app-controls','/presentation',
  '/auth/request-otp','/auth/verify-otp','/auth/revoke',
  '/verification/list','/verification/review','/verification/evidence',
@@ -12,6 +12,7 @@ const posts=new Set(['/checkout/settings','/app-limits','/app-sports','/app-home
  '/partners/campaign-images/list','/partners/campaign-images/cover','/partners/campaign-images/archive-status','/partners/campaign-images/confirm-archive','/partners/campaign-images/retirement-history','/partners/campaign-images/summary','/partners/campaign-images/preview',
  '/partners/campaign-videos/list','/partners/campaign-videos/select','/partners/campaign-videos/archive-status','/partners/campaign-videos/confirm-archive','/partners/campaign-videos/summary','/partners/campaign-videos/preview',
  '/places/list','/places/mutate','/events/list','/events/mutate','/catalog/photos/preview','/business/crm','/business/settings','/business/prices','/business/register','/business/mutate',
+ '/ascent/list','/ascent/settings','/ascent/merch',
  '/rewards/integrity/list','/rewards/integrity/review','/rewards/partner-quality/list','/rewards/partner-quality/update','/rewards/analytics','/rewards/settings','/rewards/policy','/rewards/stock','/rewards/stock/list','/rewards/stock/withdraw','/rewards/stock/review','/rewards/fulfillment/list','/rewards/fulfillment/update','/rewards/promo','/premium/prices','/referrals/settings','/referrals/applications','/referrals/review','/referrals/simulations','/referrals/simulation-refund','/premium/grant','/finance/dashboard','/finance/reviews','/finance/costs','/finance/costs/record','/finance/npd/list','/finance/npd/record'
 ]);
 const login=new Set(['/auth/request-otp','/auth/verify-otp']);

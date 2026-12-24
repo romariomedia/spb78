@@ -8,7 +8,7 @@ const tokenFrom=req=>{
 };
 const errors=new Set([400,401,403,404,409,410,413,429,503]);
 /** Separate loopback-only administrator stage. Never mount on the user API. */
-export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerOnboarding,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey,now=Date.now}={}){
+export function createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerOnboarding,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,ascent,stageKey,now=Date.now}={}){
  if(!auth||!verification||typeof stageKey!=='string'||!/^[a-f0-9]{64}$/.test(stageKey))throw fail('ADMIN_STAGE_CONFIG_REQUIRED',503);
  const key=Buffer.from(stageKey),app=express();
  app.disable('x-powered-by');app.set('trust proxy',false);
@@ -151,6 +151,12 @@ export function createRussianAdminStageApp({auth,verification,evidence,premium,r
   app.post('/business/prices',async(req,res)=>res.json(await business.prices(tokenFrom(req),req.body)));
   app.post('/business/register',async(req,res)=>res.json(await business.register(tokenFrom(req),req.body)));
   app.post('/business/mutate',async(req,res)=>res.json(await business.mutate(tokenFrom(req),req.body)));
+ }
+ if(ascent){
+  app.get('/ascent/state',async(req,res)=>res.json(await ascent.state(tokenFrom(req))));
+  app.post('/ascent/list',async(req,res)=>res.json(await ascent.list(tokenFrom(req),req.body)));
+  app.post('/ascent/settings',async(req,res)=>res.json(await ascent.setEnabled(tokenFrom(req),req.body)));
+  app.post('/ascent/merch',async(req,res)=>res.json(await ascent.setMerch(tokenFrom(req),req.body)));
  }
  if(rewards){
   app.get('/presentation',async(req,res)=>res.json(await rewards.presentation(tokenFrom(req))));

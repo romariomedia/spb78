@@ -1,0 +1,12 @@
+export const ASCENT_TRAINING_THRESHOLDS:readonly number[];
+export const ASCENT_WORKOUTS:readonly number[];
+export const ASCENT_MEDALS_PER_LEVEL:7;
+export const ASCENT_MAX_LEVEL:number;
+export const ASCENT_PREMIUM_DAYS:100;
+export type AscentLevel={readonly level:number;readonly medals:number;readonly workouts:number};
+export const ASCENT_LEVELS:readonly AscentLevel[];
+export const ASCENT_TARGET:AscentLevel;
+export function ascentRequirement(level:number):{medals:number;workouts:number};
+export function ascentLevel(medals:number,workouts:number):number;
+export type AscentMerchStatus='pending'|'ready'|'fulfilled';
+export type AscentState={medals:number;workouts:number;level:number;eligible:boolean;rewardEnabled:boolean;reward:{grantedAt:string;premiumUntil:string;merchStatus:AscentMerchStatus}|null};

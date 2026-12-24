@@ -3,6 +3,7 @@ import {sanitizeSportPassportDraft,levelLabel} from './sport-passport.js';
 import {randomUUID} from 'node:crypto';
 import {confirmedMedalProgress,grantMedalReward,medalDay,totalMedals} from './russian-medal-progress.js';
 import {BETA_END} from '../shared/access-policy.js';
+import {confirmedAscent,grantAscent} from './russian-ascent.js';
 const PUBLIC_VERSION='SB78-SPORT-ID-PUBLIC-2026-10-26';
 
 const fail=(code,status)=>Object.assign(Error(code),{code,status});
@@ -93,10 +94,20 @@ export function createRussianSportIdService({pool,now=Date.now}){
    await db.query('BEGIN');
    const {rows:[u]}=await db.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' FOR SHARE",[uid]);
    if(!u||u.raw_profile?.isSuspended===true)throw fail('SOCIAL_ACCESS_DENIED',403);
-   const raw=u.raw_profile||{},progress=await confirmedMedalProgress(db,uid,now());
+   const raw=u.raw_profile||{},at=now(),progress=await confirmedMedalProgress(db,uid,at),ascent=await confirmedAscent(db,uid,at,raw);
    const draft=raw.sportPassport||{},sports=Array.isArray(raw.sports)?raw.sports:[];
    const profile=sanitizeSportPassportDraft({...draft,mainSport:sports.includes(draft.mainSport)?draft.mainSport:'',publicEnabled:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION,publicSlug:draft.publicConsent?.active===true&&draft.publicConsent?.version===PUBLIC_VERSION?draft.publicSlug:''},sports);
-   const result={profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)},progress,medals:totalMedals(progress),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until};
+   const result={profile:{...verifiedProfile(profile,raw),levelLabel:levelLabel(profile.level)},progress,medals:totalMedals(progress),totalWorkouts:Number(raw.totalWorkouts||0),premiumUntil:u.premium_until,ascent};
+   await db.query('COMMIT');return result;
+  }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
+ },async ascentClaim(uid,input={}){
+  if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).length)throw fail('SOCIAL_INVALID_INPUT',400);
+  const db=await pool.connect();
+  try{
+   await db.query('BEGIN');
+   const {rows:[u]}=await db.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
+   if(!u||u.raw_profile?.isSuspended===true||u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
+   const result=await grantAscent(db,uid,now(),u);
    await db.query('COMMIT');return result;
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  },async rewards(uid){
@@ -125,19 +136,20 @@ export function createRussianSportIdService({pool,now=Date.now}){
   const db=await pool.connect();
   try{
    await db.query('BEGIN');
-   const {rows:[u]}=await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
+   const {rows:[u]}=await db.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid]);
    if(!u||u.raw_profile?.isSuspended===true||u.raw_profile?.isDemo===true)throw fail('SOCIAL_ACCESS_DENIED',403);
    const at=now(),today=medalDay(at),before=await confirmedMedalProgress(db,uid,at),tier=before.tier;
    const inserted=await db.query('INSERT INTO sb78.daily_medal_claims(user_id,claim_day,tier,created_at) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING claim_day',[uid,today,tier,new Date(at)]);
-   if(!inserted.rowCount){await db.query('COMMIT');return {progress:before,medals:totalMedals(before),streak:before.cycleDays,rewardGiven:false,promoted:false,newTier:tier,promo:null};}
+   if(!inserted.rowCount){const {ascent,premiumUntil}=await grantAscent(db,uid,at,u);await db.query('COMMIT');return {progress:before,medals:totalMedals(before),streak:before.cycleDays,rewardGiven:false,promoted:false,newTier:tier,promo:null,ascent,premiumUntil};}
    let next=await confirmedMedalProgress(db,uid,at),promo=null;
    promo=await grantMedalReward(db,uid,at,next);
    if(promo)next=await confirmedMedalProgress(db,uid,at);
    const medals=totalMedals(next);
    // Profile fields are a display cache, never an input to economic entitlement.
    await db.query('UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1',[uid,JSON.stringify({medalProgress:next,totalDailyMedals:medals,dailyMedalStreak:next.cycleDays,medalTier:next.tier,lastClaimedDate:today,lastLoginTimestamp:at})]);
+   const {ascent,premiumUntil}=await grantAscent(db,uid,at,u);
    await db.query('COMMIT');
-   return {progress:next,medals,streak:next.cycleDays,rewardGiven:true,tierEarned:tier,promoted:next.tier!==tier,newTier:next.tier,promo};
+   return {progress:next,medals,streak:next.cycleDays,rewardGiven:true,tierEarned:tier,promoted:next.tier!==tier,newTier:next.tier,promo,ascent,premiumUntil};
   }catch(e){await db.query('ROLLBACK');throw e;}finally{db.release();}
  }};
 }

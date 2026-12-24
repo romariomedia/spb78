@@ -274,6 +274,7 @@ function createRussianAccountApp({pool,auth,registration,social,media,images,vid
   app.get('/sport-id/rewards',async(req,res)=>res.json(await sportId.rewards((await account(tokenFrom(req))).uid)));
   app.post('/sport-id/redeem',async(req,res)=>res.json(await sportId.redeem((await account(tokenFrom(req))).uid,req.body)));
   app.post('/sport-id/claim',async(req,res)=>{const uid=(await account(tokenFrom(req))).uid,result=await sportId.claim(uid);await afterReferral(uid);res.json(result);});
+  app.post('/sport-id/ascent/claim',async(req,res)=>res.json(await sportId.ascentClaim((await account(tokenFrom(req))).uid,req.body)));
  }
  if(matches){
   const subject=async req=>(await account(tokenFrom(req))).uid;

@@ -1,3 +1,4 @@
+import {ascentLevel,ASCENT_MAX_LEVEL} from '../../shared/ascent-policy.js';
 import {createRussianSessionTransport,RussianClientError} from './russianSessionTransport';
 import {object,string,boolean,count,number,timestamp,nullableDate,array,invalidSocial,type RussianClientOptions} from './russianSocialValues';
 export const PASSPORT_PUBLIC_VERSION='SB78-SPORT-ID-PUBLIC-2026-10-26';
@@ -33,6 +34,16 @@ function progress(v:unknown){
  const r=object(v);return {tier:tier(r.tier),cycleDays:count(r.cycleDays),cycleWorkouts:count(r.cycleWorkouts),totals:totals(r.totals),cyclesCompleted:totals(r.cyclesCompleted),lastClaimDayKey:r.lastClaimDayKey==null?null:day(r.lastClaimDayKey),lastWorkoutDayKey:r.lastWorkoutDayKey==null?null:day(r.lastWorkoutDayKey),hasWorkoutEver:boolean(r.hasWorkoutEver??false)};
 }
 const medalCount=(p:ReturnType<typeof progress>)=>tiers.reduce((s,t)=>s+p.totals[t],0);
+export type AscentMerchStatus='pending'|'ready'|'fulfilled';
+export type AscentState={medals:number;workouts:number;level:number;eligible:boolean;rewardEnabled:boolean;reward:{grantedAt:string;premiumUntil:string;merchStatus:AscentMerchStatus}|null};
+export function parseAscentState(value:unknown):AscentState{
+ const r=object(value),medals=count(r.medals),workouts=count(r.workouts),level=number(count(r.level),1,ASCENT_MAX_LEVEL),eligible=boolean(r.eligible),rewardEnabled=boolean(r.rewardEnabled);
+ if(level!==ascentLevel(medals,workouts)||eligible&&level!==ASCENT_MAX_LEVEL)throw invalidSocial();
+ const raw=r.reward===null?null:object(r.reward);let reward:AscentState['reward']=null;
+ if(raw){const merchStatus=raw.merchStatus;if(merchStatus!=='pending'&&merchStatus!=='ready'&&merchStatus!=='fulfilled')throw invalidSocial();const grantedAt=timestamp(raw.grantedAt),premiumUntil=timestamp(raw.premiumUntil);if(Date.parse(premiumUntil)<=Date.parse(grantedAt)||level!==ASCENT_MAX_LEVEL)throw invalidSocial();reward={grantedAt,premiumUntil,merchStatus};}
+ return {medals,workouts,level,eligible,rewardEnabled,reward};
+}
+
 const rewardCode=(v:unknown)=>{const s=string(v,19);if(!/^SB-[A-F0-9]{16}$/.test(s))throw invalidSocial();return s;};
 export function evidenceInput(input:EvidenceInput,trainer=false){
  const ids=array(input.evidenceIds,5,uuid),officialUrl=string(input.officialUrl??'',1500,true).trim(),note=string(input.note??'',800,true).trim();
@@ -51,7 +62,8 @@ export function createRussianSportIdClient(options:RussianClientOptions){
  const get=async(path:string,signal?:AbortSignal)=>object(await api.get(uid,sessionId,path,signal));
  const post=async(path:string,body:Record<string,unknown>,signal?:AbortSignal)=>object(await api.post(uid,sessionId,path,body,signal));
  return Object.freeze({
-  async state(signal?:AbortSignal){const r=await get('/sport-id/state',signal),p=progress(r.progress),medals=count(r.medals);if(medalCount(p)!==medals)throw invalidSocial();return {profile:passport(r.profile),progress:p,medals,totalWorkouts:count(r.totalWorkouts),premiumUntil:nullableDate(r.premiumUntil)};},
+  async state(signal?:AbortSignal){const r=await get('/sport-id/state',signal),p=progress(r.progress),medals=count(r.medals);if(medalCount(p)!==medals)throw invalidSocial();const ascent=r.ascent===undefined?null:parseAscentState(r.ascent);if(ascent&&ascent.medals!==medals)throw invalidSocial();return {profile:passport(r.profile),progress:p,medals,totalWorkouts:count(r.totalWorkouts),premiumUntil:nullableDate(r.premiumUntil),ascent};},
+  async claimAscent(signal?:AbortSignal){const r=await post('/sport-id/ascent/claim',{},signal),ascent=parseAscentState(r.ascent),premiumUntil=nullableDate(r.premiumUntil);if(ascent.reward&&!premiumUntil||!ascent.reward&&ascent.eligible&&ascent.rewardEnabled)throw invalidSocial();return {ascent,premiumUntil};},
   async save(input:PassportDraft,signal?:AbortSignal){return passport((await post('/sport-id/profile',draft(input),signal)).profile);},
   async publication(enabled:boolean,confirmed=false,signal?:AbortSignal){
    if(typeof enabled!=='boolean'||enabled&&confirmed!==true)throw Error('Подтвердите отдельное согласие на публичный паспорт.');

@@ -22,7 +22,7 @@ const routes=Object.freeze({
   ['trainings','POST','/trainings/list'],['training_chat','POST','/trainings/inbox'],
   ['training_credits','GET','/trainings/weekly-credits'],['city','POST','/city/catalog'],
   ['city_meetings','POST','/city/meetings/list'],['places','POST','/places/list'],
-  ['sport_id','GET','/sport-id/state'],['trainer_catalog','POST','/sport-id/trainers'],
+  ['sport_id','GET','/sport-id/state'],['ascent_claim','POST','/sport-id/ascent/claim'],['trainer_catalog','POST','/sport-id/trainers'],
   ['trainer_cabinet','GET','/sport-id/trainer'],['trainer_bookings','POST','/sport-id/trainer/bookings/list'],
   ['run','GET','/run/courses'],['premium','GET','/premium/state'],
   ['box','GET','/rewards/state'],['promos','GET','/rewards/promos'],
@@ -41,7 +41,7 @@ const routes=Object.freeze({
   ['campaign_videos','POST','/partners/campaign-videos/list'],['places','POST','/places/list'],
   ['events','POST','/events/list'],['business','GET','/business/settings'],
   ['business_crm','POST','/business/crm'],['premium','GET','/premium/prices'],
-  ['rewards','GET','/rewards/state'],['box_stock','POST','/rewards/stock/list'],
+  ['rewards','GET','/rewards/state'],['ascent_state','GET','/ascent/state'],['ascent_list','POST','/ascent/list'],['ascent_settings','POST','/ascent/settings'],['ascent_merch','POST','/ascent/merch'],['box_stock','POST','/rewards/stock/list'],
   ['box_fulfillment','POST','/rewards/fulfillment/list'],['box_partner_quality','POST','/rewards/partner-quality/list'],
   ['training_integrity','POST','/rewards/integrity/list'],['finance','POST','/finance/dashboard'],
   ['referrals_settings','GET','/referrals/settings'],['referrals_applications','POST','/referrals/applications'],['referrals_simulations','GET','/referrals/simulations']

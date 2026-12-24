@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import {createRussianAscentAdmin,verifyAscentSchema} from '../server/russian-ascent.js';
 import {createRussianCheckoutAdmin} from '../server/russian-checkout.js';
 import {createRussianUiControlsAdmin,createRussianAppHomeAdmin,createRussianSportsCatalogAdmin,createRussianAppLimitsAdmin} from '../server/russian-presentation.js';
 import {createRussianReferralAdmin} from '../server/russian-referrals.js';
@@ -95,7 +96,9 @@ try{
  const storageMonitoring=process.env.SB_RUSSIAN_STORAGE_MONITORING_STAGE_ENABLED==='yes'?createRussianStorageMonitoring({pool,requireAdmin:auth.requireAdmin}):undefined;
  if(storageMonitoring)await pool.query('SELECT 1 FROM sb78.maintenance_status LIMIT 1');
  const systemDiagnostics=process.env.SB_RUSSIAN_SYSTEM_DIAGNOSTICS_STAGE_ENABLED==='yes'?createRussianSystemDiagnostics({pool,requireAdmin:auth.requireAdmin,userStageKey:process.env.SB_STAGE_OPERATOR_KEY,adminStageKey:stageKey}):undefined;
- const app=createRussianAdminStageApp({auth,verification,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerOnboarding:business&&places?createRussianPartnerOnboardingAdmin({pool,requireAdmin:auth.requireAdmin}):undefined,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
+ await verifyAscentSchema(pool);
+ const ascent=createRussianAscentAdmin({pool,requireAdmin:auth.requireAdmin});
+ const app=createRussianAdminStageApp({auth,verification,ascent,evidence,premium,rewards,finance,npd,business,businessCrm,partners,partnerAds,partnerOnboarding:business&&places?createRussianPartnerOnboardingAdmin({pool,requireAdmin:auth.requireAdmin}):undefined,partnerMedia,partnerDraftInventory,campaignImages,campaignVideos,campaignMediaHistory,places,events,catalogPhotos,officialTrainings,uiControls,appHome,sportsCatalog,appLimits,checkoutAdmin,moderation,complaints,analytics,storageMonitoring,systemDiagnostics,referrals,stageKey});
  await pool.query('SELECT 1 FROM sb78.admin_otp_state LIMIT 1');
  await pool.query('SELECT 1 FROM sb78.admin_sessions LIMIT 1');
  await smtp.verify();

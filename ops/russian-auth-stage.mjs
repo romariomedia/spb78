@@ -13,6 +13,7 @@ import {createRussianRewards} from '../server/russian-rewards.js';
 import {createRussianPremiumService} from '../server/russian-premium.js';
 import {createRussianRunService} from '../server/russian-runs.js';
 import {createRussianSportIdService} from '../server/russian-sport-id.js';
+import {verifyAscentSchema} from '../server/russian-ascent.js';
 import {createRussianSportEvidence} from '../server/russian-sport-evidence.js';
 import {createRussianTrainerService} from '../server/russian-trainers.js';
 import {createRussianTrainerBookings} from '../server/russian-trainer-bookings.js';
@@ -84,6 +85,7 @@ try{
  if(pushDevices)await pool.query('SELECT 1 FROM sb78.push_devices LIMIT 1');
  const sportId=process.env.SB_RUSSIAN_SPORT_ID_STAGE_ENABLED==='yes'?createRussianSportIdService({pool}):undefined;
  if(sportId)await pool.query('SELECT 1 FROM sb78.daily_medal_claims LIMIT 1');
+ if(sportId||trainings)await verifyAscentSchema(pool);
  let evidence;
  if(process.env.SB_RUSSIAN_EVIDENCE_STAGE_ENABLED==='yes'){
   if(!sportId||!media)throw Error('EVIDENCE_REQUIRES_MEDIA_AND_SPORT_ID');

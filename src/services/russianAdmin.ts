@@ -33,6 +33,11 @@ export type CampaignVideoSummary=CampaignImageSummary;
 export type CampaignImageSummary={count:number;bytes:number;quotaBytes:number;graceDays:number;asOf:string;states:Record<CampaignStorageState,{count:number;bytes:number}>;automaticDeletion:false};
 export type AdminPartnerRow={id:string;name:string;offerTitle:string;priority:number;status:'draft'|'expired'|'scheduled'|'active'|'review';startsAt:string;endsAt:string;isAdvertising:boolean;complianceReady:boolean;visible:boolean};
 export type AdminSubject='trainer'|'venue'|'massage';
+export type AscentMerchStatus='pending'|'ready'|'fulfilled';
+export type AdminAscentItem={userId:string;name:string;grantedAt:string;premiumUntil:string;merchStatus:AscentMerchStatus;updatedAt:string};
+export type AdminAscentState={enabled:boolean;updatedAt:string;items:AdminAscentItem[];nextCursor:string|null};
+function ascentItem(v:unknown):AdminAscentItem{const r=obj(v),merchStatus=r.merchStatus;if(merchStatus!=='pending'&&merchStatus!=='ready'&&merchStatus!=='fulfilled')throw invalid();const grantedAt=date(r.grantedAt),premiumUntil=date(r.premiumUntil),updatedAt=date(r.updatedAt);if(Date.parse(premiumUntil)<=Date.parse(grantedAt)||Date.parse(updatedAt)<Date.parse(grantedAt))throw invalid();return {userId:id(r.userId,128),name:str(r.name,160),grantedAt,premiumUntil,merchStatus,updatedAt};}
+function ascentPage(r:Record<string,unknown>):AdminAscentState{if(!Array.isArray(r.items)||r.items.length>100)throw invalid();const items=r.items.map(ascentItem);if(new Set(items.map(x=>x.userId)).size!==items.length)throw invalid();return {enabled:bool(r.enabled),updatedAt:date(r.updatedAt),items,nextCursor:r.nextCursor===null?null:str(r.nextCursor,512)};}
 export type AdminOperation='grant'|'promote'|'founding'|'pause'|'resume';
 export type VerificationStatus='all'|'pending'|'approved'|'rejected'|'revoked'|'cancelled';
 export type ClaimType='all'|'rank'|'achievement'|'trainer';
@@ -655,6 +660,10 @@ export function createRussianAdminClient({request,now=Date.now}:{request:Russian
    if(result.revision!==input.revision+1)throw invalid();
    return result;
   },
+  async ascentState(signal?:AbortSignal){return ascentPage(await admin('/ascent/state',null,signal));},
+  async ascentList(cursor:string,signal?:AbortSignal){return ascentPage(await admin('/ascent/list',{cursor:str(cursor,512)},signal));},
+  async setAscentEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/ascent/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return {enabled,updatedAt:date(r.updatedAt)};},
+  async setAscentMerch(userId:string,status:Exclude<AscentMerchStatus,'pending'>,signal?:AbortSignal){if(status!=='ready'&&status!=='fulfilled')throw invalid();const r=ascentItem(await admin('/ascent/merch',{userId:id(userId,128),status},signal));if(r.userId!==userId||r.merchStatus!==status)throw invalid();return r;},
   async setBoxEnabled(enabled:boolean,signal?:AbortSignal){const r=await admin('/rewards/settings',{enabled:bool(enabled)},signal);if(r.enabled!==enabled)throw invalid();return enabled;},
   async listFulfillment(input:{status:BoxFulfillmentStatus|'all';cursor:string|null;searchCode:string|null;partnerOwnerId?:string|null},signal?:AbortSignal){
    if(!['all','awaiting','needs_help','received'].includes(input.status)||input.searchCode!==null&&!/^CLAIM-[A-F0-9]{24}$/.test(input.searchCode))throw invalid();

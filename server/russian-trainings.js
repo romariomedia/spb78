@@ -2,6 +2,7 @@ import {readAppLimits} from './russian-presentation.js';
 import {createHash,randomUUID,randomBytes} from 'node:crypto';
 import {recordTrainingSignal,inspectTrainingCredit} from './russian-training-integrity.js';
 import {confirmedMedalProgress,grantMedalReward} from './russian-medal-progress.js';
+import {grantAscent} from './russian-ascent.js';
 import {enqueueTrainingPush,enqueueTrainingChange} from './russian-training-push.js';
 import {CITIES,cityFromPoint,trainingStart,trainingDay} from '../shared/cities.js';
 import {validateDistrictId,getDistrict} from '../shared/districts.js';
@@ -340,7 +341,7 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    if(r.status!=='completed'||r.source_payload.dateKey!==trainingDay(r.source_payload,at))throw fail('TRAINING_CLOSED',409);
    const m=(await db.query("SELECT checked_in_at FROM sb78.training_members WHERE training_id=$1 AND user_id=$2 AND status='joined'",[trainingId,uid])).rows[0];
    if(!m?.checked_in_at||(source==='organizer-completion')!==(r.owner_user_id===uid))throw fail('TRAINING_ACCESS_DENIED',403);
-   const u=(await db.query("SELECT raw_profile FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
+   const u=(await db.query("SELECT raw_profile,premium_until FROM sb78.users WHERE id=$1 AND status='active' FOR UPDATE",[uid])).rows[0];
    if(!u||u.raw_profile?.isSuspended===true)throw fail('TRAINING_ACCOUNT_UNAVAILABLE',403);
    const p=u.raw_profile||{},dayKey=trainingDay({locationName:'Санкт-Петербург'},at);
    // The immutable credit ledger, not the cached lastTrainingCredit, controls duplicates.
@@ -366,6 +367,7 @@ export function createRussianTrainingService({pool,now=Date.now,requireCheckinCh
    }
    await db.query("UPDATE sb78.users SET raw_profile=raw_profile || $2::jsonb,updated_at=now() WHERE id=$1",[uid,JSON.stringify(patch)]);
    await inspectTrainingCredit(db,{uid,trainingId,at});
+   if(p.isDemo!==true)await grantAscent(db,uid,at,u);
    return {total,credit};
   });
  },

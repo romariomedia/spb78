@@ -26,6 +26,7 @@ try{
  let npdWrites=0;
  const giftUser={id:'12345678-4321-1234-4321-123456789012',name:'Контрольный спортсмен',status:'active',suspended:false,verified:false,premiumUntil:null,createdAt:snapshotAt,revision:1};
  let giftWrites=0,giftRequestId=null;
+ let ascentEnabled=false,ascentWrites=0,ascentItem={userId:giftUser.id,name:giftUser.name,grantedAt:snapshotAt,premiumUntil:new Date(Date.parse(snapshotAt)+100*86400000).toISOString(),merchStatus:'pending',updatedAt:snapshotAt};
 
  let presentation=[];let record=null,recoveryRecord=null,mutations=0,uploaded=0;
  let application={userId:'12345678-1234-1234-1234-123456789012',name:'Тестовый амбассадор',accountActive:true,status:'pending',revision:1,submittedAt:new Date().toISOString(),reviewedAt:null,qualified:10,required:10,businesses:2},simulation=null,reviewed=0,refunded=0;
@@ -45,6 +46,9 @@ try{
    else if(endpoint==='/analytics/dashboard'){
     analyticsReads++;overviewReads++;assert.equal(req.method(),'GET');
     data={generatedAt:snapshotAt,trackingStartedAt:null,coverageDays7d:0,timezone:'Europe/Moscow',daily,metrics:stats,growth:{newBooked7d:4,newCredited7d:3,attended7d:6,repeated7d:2,due7d:5,held7d:3,officialUpcoming7d:7,officialDrafts:2}};
+   }else if(endpoint==='/ascent/state'){assert.equal(req.method(),'GET');data={enabled:ascentEnabled,updatedAt:snapshotAt,items:[ascentItem],nextCursor:null};
+   }else if(endpoint==='/ascent/settings'){assert.equal(req.method(),'POST');ascentEnabled=req.postDataJSON().enabled;ascentWrites++;data={enabled:ascentEnabled,updatedAt:snapshotAt};
+   }else if(endpoint==='/ascent/merch'){const b=req.postDataJSON();assert.equal(b.userId,giftUser.id);assert.equal(b.status,ascentItem.merchStatus==='pending'?'ready':'fulfilled');ascentItem={...ascentItem,merchStatus:b.status};ascentWrites++;data=ascentItem;
    }else if(endpoint==='/app-limits'){
     if(req.method()==='POST'){const b=req.postDataJSON();assert.equal(b.revision,appLimits.revision);assert.equal(b.confirmed,true);appLimits=parseAppLimits({revision:b.revision+1,limits:b.limits});limitsWrites++;}data=appLimits;
    }else if(endpoint==='/app-sports'){
@@ -222,6 +226,9 @@ try{
  await appearance.getByText('Встроенное оформление восстановлено.').waitFor();
  assert.equal(presentation[0].title,null);
  await appearance.locator('article').getByText('Твой пульт на старте').waitFor();
+ await button('Вершина').click();await page.setViewportSize({width:360,height:800});
+ const summit=page.getByRole('region',{name:'Награда вершины'});await summit.getByText('Выдача: Отключена',{exact:true}).waitFor();await summit.getByRole('button',{name:'Активировать выдачу вершины'}).click();await summit.getByText('Выдача: Активна',{exact:true}).waitFor();
+ await summit.getByRole('button',{name:'Мерч подготовлен'}).click();await summit.getByText('Мерч: Готов к выдаче',{exact:true}).waitFor();await summit.getByRole('button',{name:'Подтвердить выдачу мерча'}).click();await summit.getByText('Мерч: Выдан',{exact:true}).waitFor();await summit.getByRole('button',{name:'Остановить выдачу вершины'}).click();await summit.getByText('Выдача: Отключена',{exact:true}).waitFor();assert.equal(ascentWrites,4);assert.ok(await summit.evaluate(el=>el.scrollWidth<=el.clientWidth+2));await summit.screenshot({path:join(out,'admin-ascent-reward.png')});
  await button('Награды').click();
  await page.setViewportSize({width:360,height:800});
  const policyEditor=page.getByRole('region',{name:'Правила и бюджет BOX'});
