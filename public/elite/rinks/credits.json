@@ -1,0 +1,38 @@
+{
+  "spb-sevcable": {
+    "author": "Севкабель Порт",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/131096896",
+    "file": "Севкабель_Порт.jpg",
+    "modifications": "Resize and WebP encoding; no artificial scene changes.",
+    "size": 146454
+  },
+  "khb-waterfront": {
+    "author": "Марфа краса - длинная коса",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/78991249",
+    "file": "Набережная,_Хабаровска_около_стадиона_им.Ленина.jpg",
+    "modifications": "Resize and WebP encoding; no artificial scene changes.",
+    "size": 105278
+  },
+  "spb-flagshtok": {
+    "author": "Vyacheslav Bukharov",
+    "license": "CC BY-SA 4.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+    "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/195998060",
+    "file": "Zenit_Flagpole_(May_2026).jpg",
+    "modifications": "Resize and WebP encoding; no artificial scene changes.",
+    "size": 61050
+  },
+  "spb-south-park": {
+    "author": "Sergey Smirnov",
+    "license": "CC BY 3.0",
+    "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+    "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/42458451",
+    "file": "2006-01-03 14-21-18 Южно-Приморский парк, зима, берёзы - panoramio.jpg",
+    "modifications": "Resize and WebP encoding; no artificial scene changes.",
+    "size": 201580
+  }
+}

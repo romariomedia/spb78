@@ -1,0 +1,496 @@
+{
+  "checkedAt": "2026-12-24",
+  "directory": [
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-flagshtok-rink",
+        "category": "rink",
+        "region": "spb",
+        "name": "Каток у Флагштока",
+        "address": "Санкт-Петербург, Южная дорога, 28, стр. 1",
+        "description": "Большой ледовый маршрут у Финского залива. Подходит для встреч на коньках, спокойного катания и вечерней активности с друзьями.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Бесплатные билеты ограничены. Прокат без залога. Детям до 14 лет необходимы защитный комплект и взрослый. До 3 лет вход на лёд запрещён. 31.12 до 19:00, 01.01 с 12:00.",
+        "source": "https://flagshtock.ru/katok/",
+        "website": "https://flagshtock.ru/katok/",
+        "phone": "+7 995 628-42-47",
+        "hours": "Вт–чт, вс 09:00–22:00; пт–сб 09:00–00:00; пн выходной. Праздничное расписание отдельно.",
+        "priceText": "Обычные сеансы 300–650 ₽; бесплатное утро по квоте. 26.12–10.01: первый сеанс 650 ₽, остальные 850 ₽. Прокат 450 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://flagshtock.ru/katok/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "https://sportbuddy78.pro/elite/rinks/spb-flagshtok.webp",
+        "photos": [
+          "https://sportbuddy78.pro/elite/rinks/spb-flagshtok.webp"
+        ],
+        "photoCredit": "Реальный вид Флагштока, май 2026, не ледовое поле. Vyacheslav Bukharov, CC BY-SA 4.0; https://commons.wikimedia.org/wiki/Special:Redirect/page/195998060; https://creativecommons.org/licenses/by-sa/4.0; уменьшено, WebP."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-south-primorsky-rink",
+        "category": "rink",
+        "region": "spb",
+        "name": "Каток · Южно-Приморский парк",
+        "address": "Санкт-Петербург, Петергофское шоссе, 27, парк «Планета лета»",
+        "description": "Сезонный каток в зелёной части Красносельского района. Удобно встретиться компанией на зимнее катание рядом с домом.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Сезон открыт 28 ноября. Между сеансами технические перерывы; проверьте расписание и условия залога.",
+        "source": "https://krselnews.ru/obschestvo/v-yuzhno-primorskom-parke-otkrylsya-katok/",
+        "website": "https://vk.ru/planetaleta",
+        "phone": "",
+        "hours": "Будни 12:00–14:00, 15:00–18:00, 19:00–21:45; выходные первый сеанс с 11:00.",
+        "priceText": "Будни 450 ₽, дети до 10 лет 400 ₽; выходные/праздники 500 ₽, дети 450 ₽. Прокат 450 ₽/ч, залог 1 000 ₽ за пару.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.fontanka.ru/2026/12/22/76849981/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "https://sportbuddy78.pro/elite/rinks/spb-south-park.webp",
+        "photos": [
+          "https://sportbuddy78.pro/elite/rinks/spb-south-park.webp"
+        ],
+        "photoCredit": "Реальный зимний вид парка, 2006, не текущее ледовое поле. Sergey Smirnov, CC BY 3.0; https://commons.wikimedia.org/wiki/Special:Redirect/page/42458451; https://creativecommons.org/licenses/by/3.0; уменьшено, WebP."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-sevcable-rink",
+        "category": "rink",
+        "region": "spb",
+        "name": "Каток у моря · Севкабель Порт",
+        "address": "Санкт-Петербург, Кожевенная линия, 40",
+        "description": "Открытое катание рядом с заливом и индустриальными зданиями культурного пространства. Сеансы по часу.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Залог за прокат не нужен. Цена зависит от дня и сеанса; праздничный тариф и льготы проверяйте при бронировании.",
+        "source": "https://zima.sevcableport.ru/",
+        "website": "https://zima.sevcableport.ru/",
+        "phone": "+7 931 390-38-20",
+        "hours": "Пн–чт 11:00–21:00; пт–вс 11:00–22:30.",
+        "priceText": "По расписанию на сайте 500–600 ₽; обычные будние сеансы по публикации 22.12 от 150 ₽. Прокат 500 ₽, заточка 300 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://zima.sevcableport.ru/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "https://sportbuddy78.pro/elite/rinks/spb-sevcable.webp",
+        "photos": [
+          "https://sportbuddy78.pro/elite/rinks/spb-sevcable.webp"
+        ],
+        "photoCredit": "Реальное зимнее фото Севкабель Порта, 2021; не текущий сезон. Севкабель Порт, CC BY-SA 4.0; https://commons.wikimedia.org/wiki/Special:Redirect/page/131096896; https://creativecommons.org/licenses/by-sa/4.0; уменьшено, WebP."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-elagin-rink",
+        "category": "rink",
+        "region": "spb",
+        "name": "Большой каток · Елагин остров",
+        "address": "Санкт-Петербург, Елагин остров, 4",
+        "description": "Ледовое поле вокруг большой ели в ЦПКиО, удобное для катания с друзьями и семейной встречи.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Вход в парк в выходные и праздники в платные часы оплачивается отдельно. Прокат без залога. Детям 3–7 лет бесплатно при соблюдении правил.",
+        "source": "https://elaginpark.org/to-do/katok/",
+        "website": "https://elaginpark.org/to-do/katok/",
+        "phone": "",
+        "hours": "Пн–чт 09:00–21:00; пт–вс и праздники 09:00–23:00.",
+        "priceText": "09:00–11:00 бесплатно (онлайн 1 ₽); дневные 200–300 ₽, вечерние 300–400 ₽; прокат 450 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.fontanka.ru/2026/12/22/76849981/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/verified/spb-elagin-1.webp",
+        "photos": [
+          "/leisure/verified/spb-elagin-1.webp",
+          "/leisure/verified/spb-elagin-2.webp"
+        ],
+        "photoCredit": "Архивные фото Елагина острова, не текущее покрытие. Авторы/лицензии в карусели."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-brusnitsyn-rink",
+        "category": "rink",
+        "region": "spb",
+        "name": "Лазерный каток · Брусницын",
+        "address": "Санкт-Петербург, Кожевенная линия, 30",
+        "description": "Катание в культурном квартале среди кирпичной архитектуры, световых инсталляций и музыки.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Проверьте цену выбранного дня: таблица на сайте ограничена датой. Дети 3–7 лет бесплатно по правилам организатора.",
+        "source": "https://brusnitsyn.spb.ru/icerink/",
+        "website": "https://brusnitsyn.spb.ru/icerink/",
+        "phone": "+7 989 344-91-61",
+        "hours": "Сеансы 11:30–20:30; выходные с 10:00; пт–сб дополнительный сеанс 22:00.",
+        "priceText": "По данным 22.12 обычные сеансы 290–490 ₽, отдельные утренние 1 ₽; прокат 500 ₽. Праздничный тариф уточняйте.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.fontanka.ru/2026/12/22/76849981/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-spb-ohta-park-rink",
+        "category": "rink",
+        "region": "lo",
+        "name": "Лесной каток · Охта Парк",
+        "address": "Ленинградская область, Всеволожский район, д. Мистолово, ул. Людмилы Кедриной",
+        "description": "Ледовые дорожки среди хвойного леса, подсветка вечером и отдельная зона для начинающих.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Однократный вход без ограничения времени. Залог за коньки не нужен. Детям необходимы взрослый и защитный шлем по правилам.",
+        "source": "https://www.ohtapark.ru/services/servisy-kurorta/lesnoy-katok/",
+        "website": "https://www.ohtapark.ru/services/servisy-kurorta/lesnoy-katok/",
+        "phone": "8 (800) 500-53-33",
+        "hours": "Будни 11:00–22:30; выходные 09:00–22:30. 31.12 до 21:00; 01.01 с 11:00; 02–10.01 с 09:00.",
+        "priceText": "Пн–чт взрослый 1 100 ₽, детский 800 ₽, прокат 900 ₽; пт–вс/праздники 1 300/900 ₽, прокат 1 000 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.ohtapark.ru/services/servisy-kurorta/lesnoy-katok/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "spb",
+      "mode": "update-prices",
+      "card": {
+        "id": "sb78-spb-new-holland-rink",
+        "name": "Каток · Новая Голландия",
+        "category": "rink",
+        "region": "spb",
+        "address": "Санкт-Петербург, наб. Адмиралтейского канала, 2",
+        "format": "Коньки на открытом воздухе",
+        "pace": "Спокойный",
+        "description": "Зимняя встреча в сердце острова: ледовая площадка среди исторических зданий, музыка и уютная городская атмосфера. Удобно встретиться после работы или провести выходной вдвоём и с друзьями.",
+        "plan": "Выберите сеанс, оставьте время на получение коньков и переодевание.",
+        "access": "Сезон с 21.11.2026 по 14.03.2027 подтверждён сайтом организатора. Сеанс длится час; билеты и прокат оплачиваются отдельно. Онлайн-продажа на текущую дату и два дня вперёд.",
+        "source": "https://www.newhollandsp.ru/rink/",
+        "website": "https://www.newhollandsp.ru/",
+        "phone": "+7 (812) 985-33-66",
+        "hours": "09:45–21:45; праздники до 23:15, по сеансам",
+        "priceText": "Первый сеанс 200 ₽; будни 350–450 ₽, выходные 550 ₽; дети 3–6 лет 50 ₽. Прокат 450 ₽ без залога.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.fontanka.ru/2026/12/22/76849981/",
+        "rating": 5,
+        "reviews": 3412,
+        "ratingSource": "https://yandex.com/maps/org/katok/25807695599/",
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ]
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "publish-draft",
+      "card": {
+        "id": "sb78-khb-narodny-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Народный каток",
+        "address": "Хабаровск, Амурский бульвар, 1А",
+        "description": "Большой открытый каток у стадиона имени Ленина на набережной Амура. Хорошее место для зимней встречи компанией.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Открыт 13 декабря. Залог за прокат 2 000 ₽ или водительское удостоверение по правилам организатора. До 12:00 выход на лёд запрещён.",
+        "source": "https://dsshk.ru/object/semejnyj-katok/",
+        "website": "https://dsshk.ru/object/semejnyj-katok/",
+        "phone": "",
+        "hours": "Ежедневно с 12:00 до 23:00; пятница/суббота до 01:00, прокат до 23:00. Праздничные часы уточняйте.",
+        "priceText": "Со своими коньками бесплатно. Прокат 600 ₽/ч; хранение 200 ₽, защита 250 ₽/ч, заточка 600 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.dvhab.ru/afisha/khabarovsk/event/242355",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "https://sportbuddy78.pro/elite/rinks/khb-waterfront.webp",
+        "photos": [
+          "https://sportbuddy78.pro/elite/rinks/khb-waterfront.webp"
+        ],
+        "photoCredit": "Реальный вид набережной рядом со стадионом Ленина, 2018; не каток. Марфа краса - длинная коса, CC BY-SA 4.0; https://commons.wikimedia.org/wiki/Special:Redirect/page/78991249; https://creativecommons.org/licenses/by-sa/4.0; уменьшено, WebP."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-dinamo-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · стадион Динамо",
+        "address": "Хабаровск, ул. Карла Маркса, 62",
+        "description": "Популярный открытый каток рядом с парком Динамо в центре города. Подходит для совместного катания и встречи после работы.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Проверяйте расписание в день катания: опубликованные сведения о закрытии отличаются.",
+        "source": "https://www.dvhab.ru/afisha/khabarovsk/event/264287",
+        "website": "https://vk.com/katok_dinamokhv",
+        "phone": "+7 962 501-94-00",
+        "hours": "Будни с 14:00; выходные с 12:00; закрытие ориентировочно 21:00–22:00, уточнить у кассы.",
+        "priceText": "Взрослые 350 ₽; дети до 12 лет 200 ₽; условия для самых маленьких уточняйте. Прокат есть, актуальная цена не подтверждена.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.dvhab.ru/afisha/khabarovsk/event/264287",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/verified/khb-dinamo-1.webp",
+        "photos": [
+          "/leisure/verified/khb-dinamo-1.webp",
+          "/leisure/verified/khb-dinamo-2.webp"
+        ],
+        "photoCredit": "Архивные реальные фото парка Динамо, не текущее ледовое поле; авторы и лицензии в карусели."
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-avangard-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · стадион Авангард",
+        "address": "Хабаровск, ул. Краснофлотская, 3",
+        "description": "Открытое массовое катание на стадионе для жителей северной части города.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Перед визитом проверьте расписание, погоду и условия выбранного сеанса.",
+        "source": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "website": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "phone": "+7 4212 75-77-51",
+        "hours": "Будни 14:00–22:00; выходные и праздники 12:00–22:00.",
+        "priceText": "Взрослые 200 ₽, дети 150 ₽; прокат взрослые 400 ₽, дети 300 ₽ (длительность уточняйте).",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-yunost-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · стадион Юность",
+        "address": "Хабаровск, ул. Королёва, 4Г",
+        "description": "Районный каток для зимней активности после работы и в выходные.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Указанная стоимость проката опубликована городом; время аренды и другие предложения уточняйте по телефону.",
+        "source": "https://max.ru/khv27_official/AaJzcrvkVFo",
+        "website": "https://max.ru/khv27_official/AaJzcrvkVFo",
+        "phone": "+7 4212 36-79-08",
+        "hours": "Будни 19:00–22:00; сб 17:00–22:00; вс 15:00–22:00. 31.12 и 01.01 закрыт; 02–10.01 15:00–22:00 по опубликованному графику.",
+        "priceText": "Взрослые 400 ₽ будни / 500 ₽ выходные; 8–17 лет 300 ₽, до 7 лет 100 ₽. Прокат 300 ₽ по сообщению города; МК указывает 400 ₽ до 2 ч. Уточняйте пакет.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://hab.mk.ru/social/2026/12/14/katki-khabarovska-zimoy-2026-2027-gde-pokatatsya-prokat-i-rezhim-raboty.html",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-energia-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · стадион Энергия",
+        "address": "Хабаровск, ул. Павла Морозова, 30Б",
+        "description": "Местная ледовая площадка для доступного катания на свежем воздухе.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Организатор может менять график по состоянию льда; прокат не подтверждён.",
+        "source": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "website": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "phone": "",
+        "hours": "Ежедневно 09:00–21:00, по погоде.",
+        "priceText": "Вход 110 ₽; наличие и актуальную цену проката уточняйте.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://www.dvnovosti.ru/khab/2026/12/15/200362/",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-zarya-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · стадион Заря 27",
+        "address": "Хабаровск, ул. Воровского, 17, лит. Б",
+        "description": "Открытая площадка в микрорайоне имени Горького: доступное катание с компанией.",
+        "format": "Открытый каток",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "График может зависеть от погоды и подготовки льда. Проверяйте сеанс перед выездом.",
+        "source": "https://hab.mk.ru/social/2026/12/14/katki-khabarovska-zimoy-2026-2027-gde-pokatatsya-prokat-i-rezhim-raboty.html",
+        "website": "https://hab.mk.ru/social/2026/12/14/katki-khabarovska-zimoy-2026-2027-gde-pokatatsya-prokat-i-rezhim-raboty.html",
+        "phone": "",
+        "hours": "Будни 18:00–21:00; выходные и праздники 13:00–22:00 по публикации 14.12.",
+        "priceText": "Взрослые 200 ₽, дети до 7 лет 100 ₽; прокат 200 ₽/ч.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://hab.mk.ru/social/2026/12/14/katki-khabarovska-zimoy-2026-2027-gde-pokatatsya-prokat-i-rezhim-raboty.html",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-city-ice.webp",
+        "photos": [
+          "/leisure/editorial-city-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    },
+    {
+      "kind": "rink",
+      "city": "khb",
+      "mode": "create",
+      "card": {
+        "id": "sb78-khb-erofey-rink",
+        "category": "rink",
+        "region": "khb",
+        "name": "Каток · Арена Ерофей",
+        "address": "Хабаровск, ул. Павла Морозова, 83",
+        "description": "Крытая ледовая арена для массового катания независимо от погоды.",
+        "format": "Крытое массовое катание",
+        "pace": "Спокойный / активный",
+        "plan": "Выберите сеанс, договоритесь о встрече и проверьте наличие коньков своего размера.",
+        "access": "Билеты в кассах, дети до 3 лет не допускаются. Проверьте расписание перед визитом.",
+        "source": "https://erofey-arena.com/",
+        "website": "https://erofey-arena.com/",
+        "phone": "+7 4212 61-14-14",
+        "hours": "Массовое катание по выходным и праздникам; график обновляется еженедельно.",
+        "priceText": "Взрослые 350 ₽, дети 250 ₽; прокат 200 ₽, заточка 250 ₽.",
+        "priceCheckedAt": "2026-12-24",
+        "priceSource": "https://hab.mk.ru/social/2026/12/14/katki-khabarovska-zimoy-2026-2027-gde-pokatatsya-prokat-i-rezhim-raboty.html",
+        "checkedAt": "2026-12-24",
+        "seasonStatus": "open",
+        "isPublished": true,
+        "photo": "/leisure/editorial-indoor-ice.webp",
+        "photos": [
+          "/leisure/editorial-indoor-ice.webp"
+        ],
+        "photoCredit": "Иллюстрация SportBuddy78, не фотография объекта"
+      }
+    }
+  ],
+  "photoCredits": {
+    "spb-sevcable": {
+      "author": "Севкабель Порт",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/131096896",
+      "file": "Севкабель_Порт.jpg",
+      "modifications": "Resize and WebP encoding; no artificial scene changes.",
+      "size": 146454
+    },
+    "khb-waterfront": {
+      "author": "Марфа краса - длинная коса",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/78991249",
+      "file": "Набережная,_Хабаровска_около_стадиона_им.Ленина.jpg",
+      "modifications": "Resize and WebP encoding; no artificial scene changes.",
+      "size": 105278
+    },
+    "spb-flagshtok": {
+      "author": "Vyacheslav Bukharov",
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+      "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/195998060",
+      "file": "Zenit_Flagpole_(May_2026).jpg",
+      "modifications": "Resize and WebP encoding; no artificial scene changes.",
+      "size": 61050
+    },
+    "spb-south-park": {
+      "author": "Sergey Smirnov",
+      "license": "CC BY 3.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by/3.0",
+      "source": "https://commons.wikimedia.org/wiki/Special:Redirect/page/42458451",
+      "file": "2006-01-03 14-21-18 Южно-Приморский парк, зима, берёзы - panoramio.jpg",
+      "modifications": "Resize and WebP encoding; no artificial scene changes.",
+      "size": 201580
+    }
+  }
+}
