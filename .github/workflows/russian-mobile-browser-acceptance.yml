@@ -16,6 +16,7 @@ on:
       - 'ops/russian-admin-catalog-browser-check.mjs'
       - 'ops/russian-mobile-browser-check.mjs'
       - 'ops/russian-public-city-browser-check.mjs'
+      - 'ops/russian-public-business-browser-check.mjs'
       - '.github/workflows/russian-mobile-browser-acceptance.yml'
   workflow_dispatch:
 
@@ -65,6 +66,7 @@ jobs:
           node ops/russian-admin-catalog-browser-check.mjs
           node ops/russian-mobile-browser-check.mjs
           node ops/russian-public-city-browser-check.mjs
+          node ops/russian-public-business-browser-check.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
