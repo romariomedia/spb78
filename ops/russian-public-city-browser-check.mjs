@@ -71,8 +71,9 @@ try{
     case '/partners/feed':data={visible:false,partners:[]};break;
     case '/stories/list':data={videoEnabled:true,stories:[]};break;
     case '/city/meetings/list':{const input=body();data={meetings:input.kind==='event'&&input.catalogId===event.id?[{id:'fixture-meeting',city,kind:'event',catalogId:event.id,title:'Тестовая компания болельщиков',startsAt:event.startsAt,capacity:10,count:1,joined:true,owner:false,archived:false,status:'open',participants:[]}]:[],canAttend:false};break;}
-    case '/city/meetings/history':assert.equal(body().meetingId,'fixture-meeting');data={messages:[{id:'fixture-message',text:'Тестовое сообщение',createdAt:new Date().toISOString(),mine:true}],readThroughId:null,nextCursor:null,archived:false};break;
-    case '/city/meetings/archive':case '/city/meetings/inbox':data={meetings:[],hasMore:false};break;
+    case '/city/meetings/history':{const id=body().meetingId;assert.ok(['fixture-meeting','fixture-archive-meeting'].includes(id));data={messages:[{id:'fixture-message',text:id==='fixture-archive-meeting'?'Сообщение из архива':'Тестовое сообщение',createdAt:new Date().toISOString(),mine:true}],readThroughId:null,nextCursor:null,archived:id==='fixture-archive-meeting'};break;}
+    case '/city/meetings/archive':data={meetings:[{id:'fixture-archive-meeting',city,kind:'event',catalogId:event.id,title:'Завершённая встреча',startsAt:Date.now()-3*86400000,capacity:10,count:1,joined:true,owner:false,archived:true,status:'open',participants:[]}],hasMore:false};break;
+    case '/city/meetings/inbox':data={meetings:[],hasMore:false};break;
     case '/business/event':await route.fulfill({status:503,json:{error:'SYNTHETIC_OPTIONAL_ANALYTICS_FAILURE'}});return;
     case '/places/list':{
      const input=body();assert.equal(input.city,city);
@@ -115,6 +116,7 @@ try{
    await page.goto(origin+'/');
    await page.locator('input[type=email]').fill('fixture@example.test');await page.locator('input[type=password]').fill('Fixture123456');await page.getByRole('button',{name:'Войти по e-mail',exact:true}).click();await nav.waitFor();
    await nav.getByRole('button',{name:'Город',exact:true}).click();await hub.waitFor();
+   assert.equal(await page.getByRole('button',{name:/Архив моих встреч и чатов/}).count(),0,'Archive does not belong above the City banner');
    await open('recovery');
    const recoveryRows=page.locator('.sb-recovery-list-card'),published=recovery.places.filter(x=>x.city===city&&x.card.isPublished);
    await recoveryRows.first().waitFor();assert.equal(await recoveryRows.count(),published.length);
@@ -185,6 +187,8 @@ try{
     const ascent=page.getByRole('region',{name:'Спортивный прогресс'});await ascent.waitFor();assert.equal(await ascent.locator('.stage-ascent-marker').getAttribute('data-level'),'5');
     await ascent.getByRole('progressbar',{name:'Тренировки до следующего уровня'}).waitFor();await ascent.getByRole('button',{name:'Вершина, уровень 30'}).tap();const goal=page.getByRole('dialog',{name:'Профи · Уровень 30'});await goal.getByText('Подтверждённых тренировок · 100',{exact:true}).waitFor();await modalUsable(goal);await shot('summit-details');await close(goal);
    }
+   await page.getByRole('button',{name:/Архив моих встреч и чатов/}).tap();const archive=page.getByRole('region',{name:'Архив моих встреч и чатов'});await archive.getByText('Завершённая встреча',{exact:true}).waitFor();assert.equal(await nav.getByRole('button',{name:'Профиль',exact:true}).getAttribute('aria-current'),'page');
+   await archive.getByRole('button',{name:'Открыть архив чата'}).tap();await archive.getByText('Сообщение из архива',{exact:true}).waitFor();assert.equal(await archive.locator('textarea').count(),0);await page.keyboard.press('Escape');await archive.getByText('Сообщение из архива',{exact:true}).waitFor({state:'hidden'});assert.ok(await archive.isVisible());await archive.getByRole('button',{name:'К профилю',exact:true}).tap();await page.getByRole('button',{name:/Архив моих встреч и чатов/}).waitFor();
    await page.getByRole('button',{name:/Пригласить друзей/}).tap();
    const invitePanel=page.getByRole('region',{name:'Приглашения и амбассадоры'});
    await invitePanel.getByText('Не удалось загрузить программу приглашений. Проверьте подключение и повторите.').waitFor();
