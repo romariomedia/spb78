@@ -36,6 +36,8 @@ try{
   const errors=[],unknown=[];let grants=0,uploads=0,portfolioUploads=0,photoWrites=0,feedUploads=0,feedReads=0;
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false,referralEnabled=false,recoveryEnabled=false;
+  let referralFailure=false,referralCode='SB78R-0123456789ABCDEFABCD',referralCodeWrites=0;
+  const referralState=()=>referralEnabled?{enabled:true,code:referralCode,total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'pending',incoming:{revision:1,bonusDays:7,minPortfolio:2,qualificationDays:3,expiresAt:'2027-01-05T10:00:00.000Z'},terms:{revision:2,bonusDays:7,inviterCapDays:28,qualificationDays:4,windowDays:14,minPortfolio:3,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},linkMode:'private',payoutsAvailable:false}:{enabled:false};
   let partnerApplications=[],partnerCabinet=false,partnerCard={subjectType:'venue',subjectId:'partner-fixture',city:'khb',requiredComplete:false,revision:1,published:true,editable:true,mayPublish:true,visibility:'visible',card:{name:'Синтетический клуб',description:'Спортивный клуб для тестирования.',priceText:'900 ₽',sports:['Баскетбол'],amenities:[],phone:'+7 900 000 00 00',address:'Тестовый адрес 12',photos:[]}};
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
@@ -99,7 +101,8 @@ try{
     case '/images/read/'+portfolioAsset2:
     case '/images/read/'+portfolioAsset:
     case '/images/read/'+asset:await route.fulfill({status:200,contentType:'image/jpeg',body:jpeg});return;
-    case '/referrals/state':data=referralEnabled?{enabled:true,code:'SB78R-0123456789ABCDEFABCD',total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'pending',incoming:{revision:1,bonusDays:7,minPortfolio:2,qualificationDays:3,expiresAt:'2027-01-05T10:00:00.000Z'},terms:{revision:2,bonusDays:7,inviterCapDays:28,qualificationDays:4,windowDays:14,minPortfolio:3,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},linkMode:'private',payoutsAvailable:false}:{enabled:false};break;
+    case '/referrals/state':if(referralFailure){await route.fulfill({status:503,json:{error:'REFERRAL_UNAVAILABLE'}});return;}data=referralState();break;
+    case '/referrals/code':assert.equal(req.method(),'POST');assert.deepEqual(body(),{});assert.equal(referralEnabled,true);referralCodeWrites++;referralCode='SB78R-0123456789ABCDEFABCD';data=referralState();break;
     case '/sport-id/state':data=sportState;break;
     case '/sport-id/claim':{
      assert.equal(req.method(),'POST');assert.deepEqual(body(),{});medalRequests++;
@@ -297,7 +300,7 @@ try{
     const opened=page.getByRole('dialog',{name:tool==='RUN'?'SB78 RUN / BIKE':tool,exact:true});
     await opened.waitFor();
     if(width===412)page.once('dialog',d=>void d.accept());
-    await opened.getByRole('button',{name:'Закрыть',exact:true}).click();
+    if(width===360)await page.keyboard.press('Escape');else await opened.getByRole('button',{name:'Закрыть',exact:true}).click();
     await opened.waitFor({state:'hidden'});
     await nav.getByRole('button',{name:'Главная',exact:true}).click();
     await page.getByText('Твой момент — первый',{exact:true}).waitFor();
@@ -433,6 +436,12 @@ try{
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
    if(width===360){
+    // Global Back restores a profile subpage before leaving the profile itself.
+    const back=page.getByRole('button',{name:'Назад на предыдущий экран'});
+    await page.getByRole('button',{name:'Редактировать профиль'}).click();await page.getByText('Информация о себе',{exact:true}).waitFor();
+    await back.click();await page.getByRole('button',{name:'Редактировать профиль'}).waitFor();
+    await page.waitForTimeout(380);await back.click();await page.getByText('Твой момент — первый',{exact:true}).waitFor();
+    await nav.getByRole('button',{name:'Профиль',exact:true}).click();await page.getByText('СПОРТИВНЫЙ ID',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:/Кабинет партнёра/}).count(),0);
     await page.getByRole('button',{name:/Для бизнеса/}).click();
     await page.getByRole('heading',{name:'Как стать партнёром'}).waitFor();
@@ -507,6 +516,32 @@ try{
    assert.ok(await page.locator('.stage-profile-partner').isEnabled());
    assert.ok(await page.locator('.stage-profile-bookings').isEnabled());
    await check('profile');
+   // The direct profile entry must never open an empty page, even while the
+   // administrator has disabled rewards, the API fails, or a code is not issued yet.
+   referralFailure=true;
+   await page.getByRole('button',{name:/Пригласить друзей/}).click();
+   const invitePanel=page.getByRole('region',{name:'Приглашения и амбассадоры'});
+   await invitePanel.getByText('Не удалось загрузить программу приглашений. Проверьте подключение и повторите.').waitFor();
+   await check('invite-initial-error');
+   referralFailure=false;
+   await invitePanel.getByRole('button',{name:'Повторить загрузку'}).click();
+   await invitePanel.getByText('Реферальная программа сейчас отключена. Персональные коды и бонусы пока недоступны.').waitFor();
+   assert.equal(await invitePanel.getByRole('button',{name:'Получить код приглашения'}).count(),0);
+   assert.equal(referralCodeWrites,0);
+   await check('invite-disabled');
+   referralFailure=true;
+   await invitePanel.getByRole('button',{name:'Проверить доступность'}).click();
+   await invitePanel.getByRole('alert').waitFor();
+   await check('invite-error');
+   referralFailure=false;referralEnabled=true;referralCode=null;
+   await invitePanel.getByRole('button',{name:'Проверить доступность'}).click();
+   await invitePanel.getByRole('button',{name:'Получить код приглашения'}).click();
+   assert.equal(await invitePanel.getByLabel('Ваш код').inputValue(),'SB78R-0123456789ABCDEFABCD');
+   assert.equal(referralCodeWrites,1);
+   assert.equal(await invitePanel.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');
+   assert.ok(await invitePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'invite panel horizontal overflow');
+   await check('invite-issued');
+   await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    referralEnabled=true;
    await page.getByRole('navigation',{name:'Раздел Профиль'}).getByRole('button',{name:'Premium',exact:true}).click();
    await page.getByText('Эксклюзивно для Premium: BOX за подтверждённые тренировки.',{exact:true}).waitFor();
@@ -1149,7 +1184,10 @@ try{
    await trainingMap.locator('.stage-map-pin').click();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Вечерний баскетбол',exact:true}).waitFor();
    await trainingMap.getByRole('button',{name:'Открыть тренировку Контрольная тренировка',exact:true}).waitFor();
-   assert.ok(await trainingMap.locator('.stage-map-pin').evaluate(el=>el.getBoundingClientRect().width>=44),'Map marker must be easy to touch');
+   // Leaflet may still be animating the popup pan; require the declared 44px
+   // hit target and settled visual geometry (allow subpixel rounding).
+   assert.ok(await trainingMap.locator('.stage-map-pin').evaluate(el=>{const s=getComputedStyle(el);return parseFloat(s.width)>=44&&parseFloat(s.height)>=44;}),'Map marker must have a 44px hit target');
+   await page.waitForFunction(()=>{const el=document.querySelector('.stage-training-map-pin');if(!el)return false;const r=el.getBoundingClientRect();return r.width>=43.5&&r.height>=43.5;},{},{timeout:5000});
    assert.ok(await trainingMap.locator('.leaflet-control-zoom-in').evaluate(el=>el.getBoundingClientRect().width>=40),'Map zoom control must be easy to touch');
    const contrast=await trainingMap.locator('.stage-map-popup').evaluate(el=>{
     const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number), lum=values=>values.map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
@@ -1267,11 +1305,29 @@ try{
    await page.getByText('NEDRA SPA',{exact:true}).click();
    const recoveryDialog=page.getByRole('dialog',{name:'NEDRA SPA'});
    await recoveryDialog.getByText('Холодовые процедуры имеют противопоказания.',{exact:false}).waitFor();await recoveryDialog.getByRole('link',{name:'Читать отзывы'}).waitFor();
-   await loadedCover();await check('curated-khb-recovery');await recoveryDialog.getByRole('button',{name:'Закрыть'}).click();
+   // A dialog in DOM isn't proof it is usable: v53 could render the detail below
+   // the catalogue while locking body scrolling. Assert a viewport-fixed, visible
+   // header before Playwright has any chance to auto-scroll to the close button.
+   const checkRecoveryOverlay=async dialog=>{
+    await dialog.waitFor();
+    const geometry=await dialog.evaluate(el=>{
+     const overlay=el.parentElement,header=el.querySelector('.sb-stage-modal-header'),body=el.querySelector('.sb-stage-modal-body'),close=header?.querySelector('button');
+     const r=close?.getBoundingClientRect();return {position:getComputedStyle(overlay).position,top:r?.top,bottom:r?.bottom,right:r?.right,left:r?.left,bodyHeight:body?.clientHeight,scrollHeight:body?.scrollHeight,overflowY:body&&getComputedStyle(body).overflowY,viewport:[innerWidth,innerHeight]};
+    });
+    assert.ok(geometry.position==='fixed'&&geometry.top>=-1&&geometry.bottom<=geometry.viewport[1]+1&&geometry.left>=-1&&geometry.right<=geometry.viewport[0]+1&&geometry.bodyHeight>100&&['auto','scroll'].includes(geometry.overflowY),JSON.stringify(geometry));
+    if(geometry.scrollHeight>geometry.bodyHeight+2){await dialog.locator('.sb-stage-modal-body').evaluate(el=>el.scrollTo({top:el.scrollHeight,behavior:'instant'}));await dialog.locator('.sb-stage-modal-body').evaluate(el=>new Promise(resolve=>requestAnimationFrame(resolve)));assert.ok(await dialog.locator('.sb-stage-modal-body').evaluate(el=>el.scrollTop>0),'Recovery details must be scrollable');}
+   };
+   await checkRecoveryOverlay(recoveryDialog);await loadedCover();await check('curated-khb-recovery');await recoveryDialog.getByRole('button',{name:'Закрыть'}).click();
+   await recoveryDialog.waitFor({state:'hidden'});
+   assert.notEqual(await page.evaluate(()=>document.body.style.overflow),'hidden','Catalog scroll must be restored');
+   // Reopen via the cover and the CTA, not just the title.
+   for(const target of [recoveryCard.getByRole('button',{name:'Подробнее: NEDRA SPA'}),recoveryCard.getByRole('button',{name:'Услуги и запись'})]){
+    await target.click();await checkRecoveryOverlay(recoveryDialog);await recoveryDialog.getByRole('button',{name:'Закрыть'}).click();await recoveryDialog.waitFor({state:'hidden'});
+   }
    await page.getByRole('button',{name:'Барокамеры',exact:true}).click();
    await page.getByText('Клинический центр восстановительной медицины',{exact:true}).click();
    const chamber=page.getByRole('dialog',{name:'Клинический центр восстановительной медицины'});await chamber.getByText('Медицинская услуга',{exact:true}).waitFor();await chamber.getByRole('link',{name:/Лицензия/}).waitFor();
-   await chamber.getByRole('button',{name:'Закрыть'}).click();
+   await checkRecoveryOverlay(chamber);await chamber.getByRole('button',{name:'Закрыть'}).click();
    await page.getByRole('button',{name:'Назад в город'}).click();
    await page.getByRole('button',{name:'Карта',exact:true}).click();
    await cityMap.getByRole('button',{name:/Восстановление 9/}).click();
@@ -1289,9 +1345,15 @@ try{
    await page.locator('.sb-city-banner[data-category=events]').click();
    await page.getByText('Тестовая афиша Хабаровска',{exact:true}).first().waitFor();
    await page.getByText(/19:00 ХБК/).first().waitFor();
-   await page.getByRole('button',{name:'Подробнее / Иду'}).first().click();
-   await page.getByText('О событии',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'Подробнее: Тестовая афиша Хабаровска'}).click();
+   await page.locator('.sb-directory-detail').getByText('О событии',{exact:true}).waitFor();
    await check('khb-event-local-time');
+   await page.getByRole('button',{name:'К каталогу'}).click();
+   await page.getByRole('button',{name:'Тестовая афиша Хабаровска',exact:true}).click();
+   await page.locator('.sb-directory-detail').getByText('О событии',{exact:true}).waitFor();
+   await page.getByRole('button',{name:'К каталогу'}).click();
+   await page.getByRole('button',{name:'Подробнее / Иду'}).first().click();
+   await page.locator('.sb-directory-detail').getByText('О событии',{exact:true}).waitFor();
    await page.getByRole('button',{name:'К каталогу'}).click();
    await page.getByRole('button',{name:'Назад в город'}).click();
    await page.locator('.sb-city-banner[data-category=places]').click();

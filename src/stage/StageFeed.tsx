@@ -3,6 +3,8 @@ import {CityArtworkCredit} from '../components/CityArtworkCredit';
 import {useAppUiControls} from './StagePresentation';
 import {useCityPresentation,imageFor} from './StagePresentation';
 import {StageGuide} from './StageGuide';
+import {useBackLayer} from '../hooks/useMobileNavigation';
+import {revealStageCatalog} from './stageCatalogScroll';
 import {CITIES,cityFromRecord,type CityId} from '../../shared/cities.js';
 import {StageStories} from './StageStories';
 import {StageFeedAsset} from './StageFeedAsset';
@@ -25,16 +27,20 @@ const msg=(e:unknown)=>e instanceof Error?e.message:'Не удалось вып�
 
 function FeedEvents({modules,onEvents,city}:{modules:RussianModules;onEvents:()=>void;city:CityId}){
  const [expanded,setExpanded]=useState(false),[items,setItems]=useState<DirectoryCard[]>([]),[loaded,setLoaded]=useState(false),[error,setError]=useState(false),[days,setDays]=useState<7|30>(30),[filter,setFilter]=useState('Все'),[selected,setSelected]=useState<string|undefined>(),[revision,setRevision]=useState(0);
+ const host=useRef<HTMLElement>(null),restore=useRef(false);
+ const closeDetail=()=>{restore.current=true;setSelected(undefined);setRevision(x=>x+1);};
+ useBackLayer(expanded&&!selected,()=>setExpanded(false),5);
+ useEffect(()=>{if(!selected&&restore.current){restore.current=false;revealStageCatalog(host.current);}},[selected]);
  useEffect(()=>{if(!expanded)return;const c=new AbortController();setLoaded(false);setError(false);modules.cityDirectory.list('event',city,c.signal).then(r=>{if(!c.signal.aborted){setItems(r);setLoaded(true);}}).catch(()=>{if(!c.signal.aborted)setError(true);});return()=>c.abort();},[modules,expanded,revision,city]);
  const visible=items.filter(x=>(x.startsAt??0)>Date.now()&&(x.startsAt??0)<=Date.now()+days*86400000&&(filter==='Все'||(filter==='Медиалиги'?x.isMediaLeague:x.sport===filter)));
- return <section className="sb-feed-events stage-home-events">
+ return <section ref={host} className="sb-feed-events stage-home-events">
   <button type="button" className="stage-home-events-toggle" aria-expanded={expanded} aria-controls="stage-home-events-content" onClick={()=>{setExpanded(x=>!x);setSelected(undefined);}}>
    <span className="stage-home-events-icon"><Ticket size={23} aria-hidden/></span>
    <span className="stage-home-events-copy"><strong>Спортивная афиша</strong><small>{CITIES[city].name} · события и компания</small></span>
    <span className="stage-home-events-chevron"><ChevronDown size={20} aria-hidden/></span>
   </button>
   <div id="stage-home-events-content" className="stage-home-events-panel" hidden={!expanded}>
-   {expanded&&(selected?<StageCityDirectory key={selected} modules={modules} city={city} kind="event" initialId={selected} onClose={()=>{setSelected(undefined);setRevision(x=>x+1);}}/>:<>
+   {expanded&&(selected?<StageCityDirectory key={selected} modules={modules} city={city} kind="event" initialId={selected} embedded onClose={closeDetail}/>:<>
     <div className="stage-home-events-period" role="group" aria-label="Период афиши">{([7,30] as const).map(d=><button type="button" key={d} aria-pressed={days===d} onClick={()=>setDays(d)}>{d} дней</button>)}</div>
     <div className="stage-home-events-sports" role="group" aria-label="Вид спорта в афише">{['Все','Хоккей','Футбол','Баскетбол','Волейбол','Медиалиги'].map(f=><button type="button" key={f} aria-pressed={filter===f} onClick={()=>setFilter(f)}>{f}</button>)}</div>
     <p className="stage-home-events-note">«Иду» — поиск компании; билет приобретается отдельно.</p>

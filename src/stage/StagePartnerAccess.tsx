@@ -1,3 +1,4 @@
+import {useBackLayer} from '../hooks/useMobileNavigation';
 import {PARTNER_ENTITY_LABELS,normalizePartnerIdentity,partnerInnLength,partnerRegistrationLength} from '../../shared/partner-entity.js';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,BriefcaseBusiness,ChevronRight,ClipboardCheck,ShieldCheck,Store} from 'lucide-react';
@@ -38,6 +39,7 @@ export function StagePartnerAccess({source,city,onTrainer,onBusyChange}:{source:
   catch(e){if(!c.signal.aborted)setFailure(e instanceof Error?e.message:'Не удалось отправить заявку.');}
   finally{locked.current=false;if(!c.signal.aborted)setBusy(false);}
  }
+ useBackLayer(form,()=>{if(!locked.current&&!busy)setForm(false);},20);
  if(!state)return <section className="sb-business"><div className="sb-business-surface">{error?<><p role="alert">Не удалось проверить доступ к партнёрству.</p><button onClick={refresh}>Повторить</button></>:<p role="status">Проверяем доступ…</p>}</div></section>;
  const approved=state.items.find(x=>x.status==='approved')?.details;
  const verifiedIdentity=approved?{entityType:approved.entityType,legalName:approved.legalName,inn:approved.inn,ogrn:approved.ogrn} as PartnerIdentity:undefined;

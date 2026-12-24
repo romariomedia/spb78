@@ -46,7 +46,7 @@ export function StageWelcome({onClose,go,city}:{onClose:()=>void;go:(action:Welc
    <span>{index+1} / {chapters.length}</span>
    <button className="sb-elite-action" type="button" onClick={()=>last?onClose():move(1)}>{last?'Готово':'Далее'}<ArrowRight size={17}/></button>
   </div>}>
-  <div className="sb-tour" ref={root} onTouchStart={e=>{const t=e.touches[0];touch.current=e.touches.length===1&&t?{x:t.clientX,y:t.clientY}:null;}}
+  <div data-no-back-swipe className="sb-tour" ref={root} onTouchStart={e=>{const t=e.touches[0];touch.current=e.touches.length===1&&t?{x:t.clientX,y:t.clientY}:null;}}
    onTouchCancel={()=>{touch.current=null;}} onTouchEnd={e=>{const t=e.changedTouches[0],s=touch.current;touch.current=null;if(!t||!s)return;const dx=t.clientX-s.x;if(Math.abs(dx)>55&&Math.abs(dx)>2*Math.abs(t.clientY-s.y))move(dx<0?1:-1);}}>
    <div className="sb-tour-steps" aria-hidden>{chapters.map((c,i)=><i key={c.id} data-filled={i<=index}/>)}</div>
    <div className="sb-tour-city-art" data-city={city}><img key={src} src={src} onError={e=>{if(e.currentTarget.getAttribute('src')!==chapter.image)e.currentTarget.src=chapter.image;}} alt="" decoding="async" draggable={false}/><div className="sb-tour-city-scrim"/><div className="sb-tour-city-tag"><Icon aria-hidden size={24}/><span>SPORTBUDDY78 <small>{CITIES[city].name}</small></span></div></div>

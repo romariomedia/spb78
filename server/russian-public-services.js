@@ -62,7 +62,7 @@ export async function publicServices(config,productionKey){
   await pool.query('SELECT revision FROM sb78.partner_applications LIMIT 0');
   await russianBusinessConfig(pool); // fail closed if migration 084/tariffs are absent
   const media=createRussianMediaService({pool,storage});
-  const referrals=createRussianReferralService({pool});
+  const referrals=createRussianReferralService({pool,linkMode:'public'});
   const registration=createFreshRegistrationService({pool,auth,secret:env.SB_REGISTRATION_INTENT_SECRET,referrals});
   const sportId=createRussianSportIdService({pool});
   const proof=env.SB_RUSSIAN_TRAINING_APP_ATTESTATION??'off';

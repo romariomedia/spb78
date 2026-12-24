@@ -1,4 +1,5 @@
 import {useAppUiControls} from './StagePresentation';
+import {useBackLayer} from '../hooks/useMobileNavigation';
 import {createPortal} from 'react-dom';
 import {StageGuide} from './StageGuide';
 import {StageTrainerCatalog} from './StageTrainerCatalog';
@@ -19,7 +20,10 @@ export function StageCity({modules,uid,onBookings,onCreateTraining,onOpenTrainin
  const [archive,setArchive]=useState(false);
  const [city,setCity]=useState<CityId|null>(null),[selected,setSelected]=useState<{category:CityCategory;id?:string}|null>(initialCategory?{category:initialCategory,id:initialId}:null),[error,setError]=useState(''),[revision,setRevision]=useState(0);
  useEffect(()=>{const c=new AbortController();setCity(null);setArchive(false);setError('');modules.social.profile(c.signal).then(p=>{if(!c.signal.aborted){setCity(p.cityId);}}).catch(()=>{if(!c.signal.aborted)setError('Не удалось определить город аккаунта.');});return()=>c.abort();},[modules,revision]);
- useEffect(()=>{window.scrollTo(0,0);},[selected,archive]);
+ useEffect(()=>{window.scrollTo({top:0,behavior:'instant'});},[selected,archive]);
+ // Places owns its portal and has its own internal back stack. Other city
+ // categories return here after the higher-priority detail/modal layer closes.
+ useBackLayer(archive||!!selected&&selected.category!=='places',()=>{if(archive)setArchive(false);else setSelected(null);},10);
  const controls=useAppUiControls(city??'spb');
  const enabledCategories=useMemo(()=>cityCategories.filter(c=>c==='places'||controls[c]),[controls]);
  const source=useMemo(()=>({

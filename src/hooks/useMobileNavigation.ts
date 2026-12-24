@@ -5,10 +5,10 @@ import { createBackStack, MOBILE_TABS, swipeStep } from '../../shared/mobile-nav
 import type { TabType } from '../lib/types';
 
 export const backLayers = createBackStack();
-export function useBackLayer(open: boolean, close: () => void) {
+export function useBackLayer(open: boolean, close: () => void, priority = 0) {
   const latest = useRef(close);
   latest.current = close;
-  useEffect(() => open ? backLayers.add(() => latest.current()) : undefined, [open]);
+  useEffect(() => open ? backLayers.add(() => latest.current(),priority) : undefined, [open,priority]);
 }
 
 export function useMobileNavigation(tab: TabType, change: (tab: TabType) => void, back: () => boolean, blocked: boolean) {

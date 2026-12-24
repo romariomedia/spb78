@@ -37,8 +37,9 @@ async function grant(db,u,days,id,event,at){
  await db.query("INSERT INTO sb78.billing_ledger(id,event_type,owner_user_id,subject_type,subject_id,amount_rub,currency,created_at,payload) VALUES($1,$2,$3,'premium',$3,0,'RUB',$4,$5::jsonb)",[id,event,u.id,new Date(at),JSON.stringify({days,premiumUntil:until.toISOString()})]);
  u.premium_until=until;
 }
-/** Stage feature; never derives compensation from a payment, client callback or supplied UID. */
-export function createRussianReferralService({pool,now=Date.now}={}){
+/** Private by default; only the guarded production runtime may authorize public links. Never derives compensation from a payment, client callback or supplied UID. */
+export function createRussianReferralService({pool,now=Date.now,linkMode='private'}={}){
+ if(!['private','public'].includes(linkMode))throw Error('REFERRAL_LINK_MODE_INVALID');
  async function checkCode(value){
   const code=normalizeReferralCode(value);
   if(!code)throw fail('FRESH_REFERRAL_INVALID');
@@ -62,7 +63,7 @@ export function createRussianReferralService({pool,now=Date.now}={}){
   const {rows:[year]}=await pool.query('SELECT days FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
   const {rows:[application]}=await pool.query('SELECT review_state AS status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
   const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at,terms FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
-  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),incoming:incoming?{revision:incoming.terms.revision,bonusDays:incoming.terms.bonusDays,minPortfolio:incoming.terms.minPortfolio,qualificationDays:incoming.terms.qualificationDays,expiresAt:new Date(incoming.expires_at).toISOString()}:null,linkMode:'private',payoutsAvailable:false};
+  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),incoming:incoming?{revision:incoming.terms.revision,bonusDays:incoming.terms.bonusDays,minPortfolio:incoming.terms.minPortfolio,qualificationDays:incoming.terms.qualificationDays,expiresAt:new Date(incoming.expires_at).toISOString()}:null,linkMode,payoutsAvailable:false};
  }
  async function issueCode(uid){
   await user(pool,uid);

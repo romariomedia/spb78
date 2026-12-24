@@ -32,3 +32,19 @@ test('busy modal consumes Back without falling through to navigation', () => {
   assert.equal(stack.hasLayers(), true);
   cleanup();
 });
+
+test('priority closes child detail or modal before parent even when parent mounts later',()=>{
+ const stack=createBackStack(),calls=[];
+ const child=stack.add(()=>calls.push('detail'),20);
+ const parent=stack.add(()=>calls.push('category'),10);
+ const modal=stack.add(()=>calls.push('dialog'),100);
+ stack.closeTop();modal();stack.closeTop();child();stack.closeTop();parent();
+ assert.deepEqual(calls,['dialog','detail','category']);assert.equal(stack.closeTop(),false);
+});
+test('in-app Back uses narrow edge and intentional right swipe, leaving Android system edge alone',async()=>{
+ const {isStageBackSwipe}=await import('../shared/mobile-navigation.js');
+ assert.equal(isStageBackSwipe(32,360,104,8,220,true),true);
+ assert.equal(isStageBackSwipe(5,360,104,8,220,true),false);
+ assert.equal(isStageBackSwipe(5,360,104,8,220,false),true);
+ for(const a of [[80,360,120,0,200,false],[20,1024,120,0,250,false],[30,360,-120,0,250,false],[30,360,120,80,250,false],[30,360,50,0,250,false],[30,360,120,0,800,false]])assert.equal(isStageBackSwipe(...a),false);
+});

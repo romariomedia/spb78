@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
+import {useBackLayer} from '../hooks/useMobileNavigation';
 import {BadgeCheck,CalendarDays,MapPin} from 'lucide-react';
 import {TrainerPortraitCarousel,TrainerPortraitCard} from '../components/TrainerPortraitCarousel';
 import './stageCityCatalog.css';
@@ -26,6 +27,8 @@ export function StageTrainerCatalog({modules,uid,onBack,onBookings}:{modules:Rus
  const [rows,setRows]=useState<Trainer[]>([]),[level,setLevel]=useState<Level>('all'),[cursor,setCursor]=useState<string|null>(null),[loaded,setLoaded]=useState(false),[selected,setSelected]=useState<Trainer|null>(null),[sport,setSport]=useState(''),[time,setTime]=useState(''),[note,setNote]=useState(''),[result,setResult]=useState<TrainerBooking|null>(null);
  async function load(s:AbortSignal,next:Level,append=false){const r=await modules.trainers.catalog(next,append?cursor:null,s);if(!s.aborted){setRows(old=>append?[...new Map([...old,...r.trainers].map(x=>[x.id,x])).values()]:r.trainers);setCursor(r.nextCursor);setLoaded(true);}}
  useEffect(()=>{void act(s=>load(s,'all'));},[modules]);
+ useEffect(()=>{if(selected)window.scrollTo({top:0,behavior:'instant'});},[selected?.id]);
+ useBackLayer(!!selected,()=>{if(!busy)setSelected(null);},20);
  function open(t:Trainer){setSelected(t);setSport(t.personalTrainer.sports[0]??'');setTime('');setNote('');setResult(null);}
  return <section className="panel space-y-3 sb-city-trainer-catalog"><button disabled={busy} onClick={onBack}>Назад в город</button><button disabled={busy} onClick={onBookings}>Мои заявки к тренерам</button><header className="sb-elite-card p-4"><BadgeCheck size={26}/><h2 className="sb-elite-heading">ПЕРСОНАЛЬНЫЕ ТРЕНЕРЫ</h2><p>Проверенные специалисты SportBuddy78. Общий каталог, город указан только с согласия тренера.</p></header><TrainerLevelGuide/>{error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
  {selected?<article className="sb-elite-card sb-city-list-body p-4 space-y-3"><button disabled={busy} onClick={()=>setSelected(null)}>К каталогу</button><div className="sb-trainer-detail-head">{selected.avatarAssetId&&<div className="sb-trainer-detail-photo"><TrainerPhoto key={selected.avatarAssetId} modules={modules} id={selected.avatarAssetId}/></div>}<h3>{selected.name??'Тренер'}</h3></div><TrainerLevelBadge level={selected.personalTrainer.trainerLevel} details/><p className="sb-catalog-meta"><MapPin size={16}/><span>{selected.locationName||'Место согласуется с тренером'}</span></p><div className="sb-catalog-chips">{selected.personalTrainer.sports.map(s=><span key={s}>{s}</span>)}</div><div className="sb-city-price"><small>Стоимость занятия</small><strong>{selected.personalTrainer.hourlyRate===null?'Цена не указана':selected.personalTrainer.hourlyRate.toLocaleString('ru-RU')+' ₽ / 60 мин'}</strong></div><CatalogDescription title="О тренере" description={selected.personalTrainer.serviceDescription}/>

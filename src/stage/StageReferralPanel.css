@@ -1,0 +1,24 @@
+/* Explicit scoped layout for the production bundle, which cannot rely on Tailwind utilities. */
+.stage-app .stage-referral-panel{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0;max-width:100%;padding:14px;color:var(--sb-elite-ink);overflow-wrap:anywhere;}
+.stage-referral-panel p{font-size:13px;line-height:1.55;color:var(--sb-elite-muted);margin:0;}
+.stage-referral-panel p[role=alert]{color:#ffb4b4;}
+.stage-referral-panel p[role=status]{color:var(--sb-elite-ink);}
+.stage-referral-heading{display:grid;grid-template-columns:46px minmax(0,1fr);gap:10px;align-items:center;}
+.stage-referral-heading>span{display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:var(--bg);border:1px solid var(--line);color:var(--accent);}
+.stage-referral-heading h3,.stage-referral-block h4{margin:0;font-size:18px;font-weight:850;line-height:1.25;color:var(--sb-elite-ink);}
+.stage-referral-heading p{margin-top:4px;}
+.stage-referral-block{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--bg);}
+.stage-referral-goal-title,.stage-referral-progress-label{display:flex;align-items:center;gap:8px;min-width:0;}
+.stage-referral-goal-title svg{color:var(--accent);flex:none;}
+.stage-referral-progress-label{justify-content:space-between;font-size:13px;}
+.stage-referral-progress-label strong{white-space:nowrap;}
+.stage-referral-panel progress{width:100%;max-width:100%;height:12px;accent-color:var(--accent);}
+.stage-referral-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.stage-referral-stats>div{padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--surface);}
+.stage-referral-stats strong{color:var(--accent);font-size:19px;}
+.stage-app .stage-referral-panel input{min-width:0;width:100%;max-width:100%;}
+.stage-app .stage-referral-panel button{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;min-width:0;white-space:normal;text-align:center;line-height:1.25;}
+.stage-referral-panel button svg{flex:none;color:var(--accent);}
+.stage-referral-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;}
+.stage-referral-qr{display:grid;justify-items:center;gap:8px;text-align:center;}
+.stage-referral-qr svg{display:block;width:min(205px,100%);height:auto;border-radius:12px;}

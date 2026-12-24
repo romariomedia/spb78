@@ -1,13 +1,13 @@
 import {CalendarDays,ExternalLink,MapPin,Users} from 'lucide-react';
 import type {ReactNode} from 'react';
 type EventCard={id:string;title:string;description:string;address?:string;league?:string;sport?:string;locationName?:string};
-export function CityEventCardView({event,whenLabel,cover,participants,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat}:{event:EventCard;whenLabel:string;cover?:ReactNode;participants?:ReactNode;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void}){
+export function CityEventCardView({event,whenLabel,cover,participants,count,joined=false,busy=false,ticketUrl,organizerUrl,isMedia=false,actionLabel='Иду / ищу компанию',onAttend,onOpenChat,onOpenDetails}:{event:EventCard;whenLabel:string;cover?:ReactNode;participants?:ReactNode;count?:number;joined?:boolean;busy?:boolean;ticketUrl?:string;organizerUrl?:string;isMedia?:boolean;actionLabel?:string;onAttend:()=>void;onOpenChat?:()=>void;onOpenDetails?:()=>void}){
 return <article className="sb-city-event-card rounded-xl border border-slate-800 bg-slate-950 p-2.5">
           <div className="sb-city-event-top space-y-3">
             {cover}
             <div className="sb-city-event-info min-w-0 flex-1 space-y-1">
               <p className="sb-city-event-league text-[10px] font-bold uppercase text-sky-400">{event.league||event.sport}</p>
-              <h4 className="text-sm font-black leading-tight text-white">{event.title}</h4>
+              <h4 className="text-sm font-black leading-tight text-white">{onOpenDetails?<button type="button" className="sb-city-event-name-link" onClick={onOpenDetails}>{event.title}</button>:event.title}</h4>
               <p className="sb-catalog-meta sb-city-event-date flex items-center gap-1 text-[11px] text-slate-300"><CalendarDays className="h-3 w-3 shrink-0 text-sky-400"/>{whenLabel}</p>
               <p className="sb-catalog-meta flex items-center gap-1 text-[11px] text-slate-400"><MapPin className="h-3 w-3 shrink-0 text-sky-400"/>{event.locationName||event.address}</p>
               {participants??(count!==undefined&&<p className="flex items-center gap-1 text-[10px] text-slate-500"><Users className="h-3 w-3"/>{count} идут</p>)}

@@ -134,7 +134,7 @@ export const PlacesSectionView: React.FC<PlacesSectionViewProps> = ({ isOpen, on
   const [network, setNetwork] = useState<string | null>(null);
   useEffect(() => { scrollRoot.current?.scrollTo({top:0}); }, [selected?.id, network]);
   const goBack = () => { if (selected) setSelected(null); else if (network) { setNetwork(null); setQuery(''); } else onClose(); };
-  useBackLayer(isOpen, goBack);
+  useBackLayer(isOpen, goBack, selectionMode ? 150 : 20);
   const [showOnlyReady, setShowOnlyReady] = useState(false);
   const [catalog, setCatalog] = useState<SportVenue[]>(()=>authoritative?[]:cachedVenues?.()??[]);
   const [catalogLoading, setCatalogLoading] = useState(false);

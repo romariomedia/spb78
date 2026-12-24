@@ -1,9 +1,14 @@
 import { backLayers, useBackLayer } from '../hooks/useMobileNavigation';
-import React, { useEffect } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 import {createPortal} from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
 import { triggerHapticImpact } from '../services/native';
+
+export const StageModalContext=createContext(false);
+const ModalDepth=createContext(0);
+let lockCount=0,previousOverflow='';
+function lockBody(){if(lockCount++===0){previousOverflow=document.body.style.overflow;document.body.style.overflow='hidden';}return()=>{if(--lockCount===0)document.body.style.overflow=previousOverflow;};}
 
 interface ModalProps {
   isOpen: boolean;
@@ -28,11 +33,12 @@ export const Modal: React.FC<ModalProps> = ({
   variant,
   maxWidth = 'md', portal = false, fullScreenOnMobile = false
 }) => {
-  useBackLayer(isOpen, onClose);
+  const stage=useContext(StageModalContext),depth=useContext(ModalDepth);
+  const usePortal=portal||stage;
+  useBackLayer(isOpen,onClose,stage?100+depth:0);
   useEffect(() => {
     if (!isOpen) return;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const unlock=lockBody();
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !event.defaultPrevented) {
         event.preventDefault();
@@ -41,7 +47,7 @@ export const Modal: React.FC<ModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.body.style.overflow = overflow;
+      unlock();
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
@@ -63,7 +69,7 @@ export const Modal: React.FC<ModalProps> = ({
   const content = (
     <AnimatePresence>
       {isOpen && (
-        <div className={`fixed inset-0 flex items-center justify-center overflow-y-auto ${portal?'sb-stage-modal-overlay ':''}${fullScreenOnMobile?'sb-stage-modal-fullscreen ':''}${isAdminLayout ? 'z-[100] p-0 sm:p-2 lg:p-3' : 'z-50 p-2 sm:p-4 lg:p-6'}`}>
+        <div className={`fixed inset-0 flex items-center justify-center overflow-y-auto ${usePortal?'sb-stage-modal-overlay ':''}${fullScreenOnMobile?'sb-stage-modal-fullscreen ':''}${isAdminLayout ? 'z-[100] p-0 sm:p-2 lg:p-3' : 'z-50 p-2 sm:p-4 lg:p-6'}`}>
           {/* Backdrop */}
           <motion.div
             initial={{ opacity: 0 }}
@@ -84,7 +90,7 @@ export const Modal: React.FC<ModalProps> = ({
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className={`${portal?'sb-stage-modal-header ':''}flex items-center justify-between border-b border-slate-800/80 bg-slate-900/50 ${isAdminLayout ? 'p-4 sm:px-5 lg:px-6 lg:py-4' : 'p-5'}`}>
+            <div className={`${usePortal?'sb-stage-modal-header ':''}flex items-center justify-between border-b border-slate-800/80 bg-slate-900/50 ${isAdminLayout ? 'p-4 sm:px-5 lg:px-6 lg:py-4' : 'p-5'}`}>
               <div>
                 <h3 className="text-lg font-bold text-slate-100 tracking-tight">{title}</h3>
                 {subtitle && <p className="text-xs text-slate-400 mt-0.5">{subtitle}</p>}
@@ -99,13 +105,13 @@ export const Modal: React.FC<ModalProps> = ({
             </div>
 
             {/* Body */}
-            <div className={`${portal?'sb-stage-modal-body ':''}overflow-y-auto no-scrollbar flex-1 space-y-4 text-slate-200 ${isAdminLayout ? 'p-3 sm:p-4 lg:p-5 xl:p-6' : 'p-3 sm:p-5 lg:p-6'}`}>
-              {children}
+            <div className={`${usePortal?'sb-stage-modal-body ':''}overflow-y-auto no-scrollbar flex-1 space-y-4 text-slate-200 ${isAdminLayout ? 'p-3 sm:p-4 lg:p-5 xl:p-6' : 'p-3 sm:p-5 lg:p-6'}`}>
+              <ModalDepth.Provider value={depth+1}>{children}</ModalDepth.Provider>
             </div>
 
             {/* Footer */}
             {footer && (
-              <div className={`${portal?'sb-stage-modal-footer ':''}p-4 border-t border-slate-800 bg-slate-950/60 flex justify-end gap-3`}>
+              <div className={`${usePortal?'sb-stage-modal-footer ':''}p-4 border-t border-slate-800 bg-slate-950/60 flex justify-end gap-3`}>
                 {footer}
               </div>
             )}
@@ -114,5 +120,5 @@ export const Modal: React.FC<ModalProps> = ({
       )}
     </AnimatePresence>
   );
-  return portal ? createPortal(content, document.body) : content;
+  return usePortal ? createPortal(content, document.body) : content;
 };

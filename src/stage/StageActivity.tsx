@@ -1,3 +1,4 @@
+import {useBackLayer} from '../hooks/useMobileNavigation';
 import {createPortal} from 'react-dom';
 import {Modal} from '../components/Modal';
 import {PlacesSectionView} from '../components/PlacesSectionView';
@@ -93,6 +94,8 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  function begin(t?:T){if(lock.current||createKey.current||messageKey.current)return;generation.current++;background.current?.abort();setDraft(t?{title:t.title,sport:t.sport,description:t.description,participantsMax:t.participantsMax,lat:t.lat,lng:t.lng,dateKey:t.dateKey,time:t.time,address:t.address,districtId:t.districtId,participantGender:t.participantGender as TrainingDraft['participantGender'],level:t.level as TrainingDraft['level'],venueId:t.venueId,venueName:t.venueName,venueRentalConfirmed:t.venueRentalConfirmed}:{...initial});setVenueSports([]);setStep(0);setStepError('');setError('');setForm(t?'edit':'create');}
  function change<K extends keyof TrainingDraft>(k:K,v:TrainingDraft[K]){setStepError('');setDraft(d=>({...d,[k]:v,...(d.venueId&&['dateKey','time','sport','lat','lng'].includes(k)?{venueRentalConfirmed:false}:{}),...(k==='address'&&v!==d.address?{lat:NaN,lng:NaN}:{})}));}
  function closeWizard(){if(!busy&&!createKey.current&&!placePicker&&window.confirm('Закрыть форму без сохранения изменений?'))setForm(null);}
+ function backWizard(){if(step>0&&!busy&&!createKey.current&&!placePicker)goStep(step-1);else closeWizard();}
+ useBackLayer(!!form&&step>0,backWizard,110);
  function goStep(value:number){setStepError('');setError('');setStep(value);}
  function validateStep(i:number){
   if(i===0){if(!draft.sport.trim())return 'Выберите вид спорта.';if(draft.title.trim().length<2)return 'Укажите название (от 2 символов).';}
@@ -112,6 +115,8 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
   if(!s.aborted){setMessages(old=>before?[...new Map([...r.messages,...old].map(m=>[m.id,m])).values()]:r.messages);setCursor(r.nextCursor);setArchived(r.archived);setChat(true);}
  }
  function send(){if(!current||!text.trim()||archived)return;const value=messageKey.current??{id:current.id,key:crypto.randomUUID(),text:text.trim()};if(value.id!==current.id||value.text!==text.trim())return;messageKey.current=value;void act(async s=>{const m=await modules.trainings.sendMessage(value.id,value.key,value.text,s);if(!s.aborted){messageKey.current=null;setText('');setMessages(old=>[...new Map([...old,m].map(x=>[x.id,x])).values()]);}});}
+ function backTraining(toList=false){if(lock.current||messageKey.current){setError('Сначала подтвердите отправку сообщения.');return;}if(text.trim()&&!window.confirm('Выйти из чата без сохранения сообщения?'))return;setText('');setChat(false);setMessages([]);setCursor(null);if(!chat||toList)setSelected('');}
+ useBackLayer(!!selected||mine,()=>{if(selected)backTraining();else if(!busy)resetTrainingFilters();},20);
  const sportOptions=[...new Set([...catalogSports.filter(s=>s!=='Активный отдых'),...rows.map(t=>t.sport).filter(Boolean),...(trainingSport?[trainingSport]:[])])];
  function resetTrainingFilters(){setMine(false);setScope('all');setSource('all');setTrainingSport('');}
  const filtered=rows.filter(t=>(!trainingSport||t.sport===trainingSport)&&(!mine||t.participantIds.includes(account.uid))&&(source==='all'||(source==='official')===t.isOfficial)&&(scope==='all'||(scope==='history'?t.status!=='active':t.status==='active'))).sort((a,b)=>a.status==='active'&&b.status!=='active'?-1:b.status==='active'&&a.status!=='active'?1:trainingStart(a)-trainingStart(b));
@@ -157,7 +162,7 @@ export function StageActivity({account,modules,initialVenue,onVenueConsumed,init
  {draft.venueId&&<label className="check"><input type="checkbox" checked={draft.venueRentalConfirmed===true} onChange={e=>change('venueRentalConfirmed',e.target.checked)}/>Условия аренды или посещения {draft.venueName} на выбранное время согласованы. Я сообщу их участникам.</label>}</>}
  </fieldset>
  {placePicker&&createPortal(<div className="stage-places" role="dialog" aria-modal="true" aria-label="Выбор площадки"><PlacesSectionView isOpen city={city} eliteMode selectionMode mapEnabled={false} requireTileConsent catalogSource={modules.places} onClose={()=>setPlacePicker(false)} onCreateTraining={chooseVenue}/></div>,document.body)}{createKey.current&&<p className="stage-wizard-note">Результат не подтверждён. Повтор с тем же ID не создаст вторую тренировку.</p>}</div></Modal>:
- current?<article className="stage-training-detail"><button className="stage-training-back" disabled={busy||!!messageKey.current} onClick={()=>{setSelected('');setChat(false);}}><ArrowLeft size={18}/><span>К тренировкам</span></button>
+ current?<article className="stage-training-detail"><button className="stage-training-back" disabled={busy||!!messageKey.current} onClick={()=>backTraining(true)}><ArrowLeft size={18}/><span>К тренировкам</span></button>
  <div className="stage-training-detail-summary"><TrainingSportHeader sport={current.sport} title={current.title} official={current.isOfficial}/><div className="stage-training-card-body"><TrainingFacts training={current} full/><TrainingCapacity training={current} uid={account.uid}/></div></div>
  <section className="stage-training-description"><h3>О тренировке</h3><div className="stage-training-detail-tags"><span>{current.level==='pro'?'Профи':current.level==='semi-pro'?'Любители+':'Начинающие'}</span><span>{current.participantGender==='male'?'Мужчины':current.participantGender==='female'?'Женщины':'Для всех'}</span></div>{current.description.trim()&&<p className="bodytext">{current.description}</p>}</section>
  {current.status==='active'&&<StageGuide id="joinTraining"/>}
