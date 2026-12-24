@@ -29,7 +29,7 @@ async function activity(uid,n){
 }
 try{
  const owner=await make();
- assert.deepEqual(await referrals.state(owner.id),{enabled:false});
+ const disabled=await referrals.state(owner.id);assert.equal(disabled.enabled,false);assert.deepEqual(Object.keys(disabled).sort(),['enabled','terms']);
  await assert.rejects(referrals.issueCode(owner.id),{code:'REFERRAL_DISABLED'});
  const {rows:[acl]}=await pool.query("SELECT has_table_privilege('authenticated','sb78.referral_attributions','SELECT') AS public_read,has_table_privilege(current_user,'sb78.referral_attributions','DELETE') AS runtime_delete,has_column_privilege(current_user,'sb78.referral_attributions','inviter_user_id','UPDATE') AS runtime_reassign");
  assert.deepEqual(acl,{public_read:false,runtime_delete:false,runtime_reassign:false});
@@ -57,7 +57,7 @@ try{
  await profile(duplicate.id,[digest(members[0].id+'a'),digest(members[0].id+'b')]);await activity(duplicate.id,3);assert.equal(await referrals.qualify(duplicate.id),false);
  const nine=await referrals.state(owner.id);assert.equal(nine.qualified,9);assert.equal(nine.earnedDays,28);assert.equal(nine.yearGranted,false);
  const results=await Promise.all([referrals.qualify(members[9].id),referrals.qualify(members[9].id)]);assert.equal(results.filter(Boolean).length,1);
- const ten=await referrals.state(owner.id);assert.equal(ten.qualified,10);assert.equal(ten.earnedDays,365);assert.equal(ten.yearGranted,true);assert.equal(ten.canApply,true);assert.equal(ten.payoutsAvailable,false);
+ const ten=await referrals.state(owner.id);assert.equal(ten.qualified,10);assert.equal(ten.earnedDays,365);assert.equal(ten.yearGranted,true);assert.equal(ten.canApply,true);assert.equal(ten.payoutsAvailable,false);assert.deepEqual(ten.yearGrant,{days:337,milestoneCount:10});assert.equal(ten.total,ten.qualified+ten.pending+ten.expired);
  assert.equal((await referrals.state(members[0].id)).incomingStatus,'qualified');
  assert.equal((await pool.query('SELECT premium_until FROM sb78.users WHERE id=$1',[owner.id])).rows[0].premium_until.getTime(),before.premium_until.getTime()+365*DAY);
  const {rows:[ledger]}=await pool.query("SELECT count(*) FILTER(WHERE event_type='referral_year_grant')::int AS years, sum((payload->>'days')::int)::int AS days FROM sb78.billing_ledger WHERE owner_user_id=$1 AND event_type IN ('referral_year_grant','referral_inviter_bonus')",[owner.id]);assert.deepEqual(ledger,{years:1,days:365});
@@ -100,7 +100,7 @@ try{
  const simulations=await admin.simulations('admin');assert.equal(simulations.payoutsAvailable,false);assert.equal(simulations.items.find(x=>x.id===b.id).commissionKopecks,12000);
  assert.equal((await pool.query("SELECT count(*)::int AS n FROM sb78.billing_ledger WHERE event_type LIKE 'ambassador_%'")).rows[0].n,0);
 
- await profile(late.id,[digest(late.id+'a'),digest(late.id+'b')]);await activity(late.id,3);now=start+15*DAY;assert.equal(await referrals.qualify(late.id),false);assert.equal((await referrals.state(late.id)).incomingStatus,'expired');
+ await profile(late.id,[digest(late.id+'a'),digest(late.id+'b')]);await activity(late.id,3);now=start+15*DAY;assert.equal(await referrals.qualify(late.id),false);assert.equal((await referrals.state(late.id)).incomingStatus,'expired');const expiredFunnel=await referrals.state(owner.id);assert.ok(expiredFunnel.expired>=1);assert.equal(expiredFunnel.total,expiredFunnel.qualified+expiredFunnel.pending+expiredFunnel.expired);
  const stats=await admin.dashboard('admin');assert.equal(stats.qualified,10);assert.equal(stats.years,1);assert.equal(stats.applications,1);
  await assert.rejects(admin.update('admin',{...stats.settings,b2cBps:10001}),{code:'ADMIN_INVALID_INPUT'});
  await assert.rejects(admin.update('admin',{...stats.settings,windowDays:3,qualificationDays:4}),{code:'ADMIN_INVALID_INPUT'});

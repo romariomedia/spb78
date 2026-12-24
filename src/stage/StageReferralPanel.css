@@ -22,3 +22,23 @@
 .stage-referral-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:8px;}
 .stage-referral-qr{display:grid;justify-items:center;gap:8px;text-align:center;}
 .stage-referral-qr svg{display:block;width:min(205px,100%);height:auto;border-radius:12px;}
+
+/* Premium referral dashboard: actionable invite first, explicit funnel and staged rules. */
+.stage-referral-heading small,.stage-referral-kicker{color:var(--accent);font:700 10px/1.3 'SB Exo 2',sans-serif;letter-spacing:.08em;}
+.stage-referral-heading h3{font:italic 900 clamp(23px,5.8vw,31px)/1.15 'SB Exo 2',sans-serif;}
+.stage-referral-share{border-color:color-mix(in srgb,var(--accent) 47%,var(--line));background:radial-gradient(ellipse at 8% 0%,color-mix(in srgb,var(--accent) 9%,var(--bg)),var(--bg) 72%);}
+.stage-referral-block h4{display:flex;align-items:center;gap:8px;line-height:1.3;}
+.stage-referral-block h4 svg,.stage-referral-status svg{flex:none;color:var(--accent);}
+.stage-referral-status{display:flex;align-items:flex-start;gap:10px;border:1px solid var(--line);padding:12px;border-radius:14px;background:var(--bg);}
+.stage-referral-status p{color:var(--sb-elite-ink);}
+.stage-referral-stats>div{min-width:0;}
+.stage-referral-stat-earned{grid-column:1/-1;display:flex;align-items:center;gap:9px;}
+.stage-referral-stat-earned>svg{color:var(--accent);flex:none;}
+.stage-referral-steps{list-style:none;margin:0;padding:0;display:grid;gap:10px;}
+.stage-referral-steps li{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:start;gap:9px;}
+.stage-referral-steps li>b{display:grid;place-items:center;width:26px;height:26px;border-radius:9px;background:var(--surface);color:var(--accent);border:1px solid var(--line);}
+.stage-referral-steps li strong{font-size:13px;}
+.stage-referral-steps li p{margin-top:3px;}
+.stage-referral-ambassador-flow{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+.stage-referral-ambassador-flow span{display:grid;justify-items:center;gap:5px;padding:8px 2px;text-align:center;border:1px solid var(--line);border-radius:10px;font-size:10px;color:var(--sb-elite-muted);}
+.stage-referral-ambassador-flow span[data-done=true]{border-color:var(--accent);color:var(--accent);}

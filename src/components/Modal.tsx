@@ -40,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
     if (!isOpen) return;
     const unlock=lockBody();
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.repeat && !event.defaultPrevented) {
         event.preventDefault();
         backLayers.closeTop();
       }

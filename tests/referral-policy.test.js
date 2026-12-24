@@ -10,7 +10,7 @@ test('only canonical direct invite codes accepted',()=>{
 test('empty profiles and suspended accounts are not qualifying',()=>{
  const u={status:'active',email_normalized:'fixture@example.test',display_name:'Тестовый участник',bio:'Люблю спорт и бег',raw_profile:{adultConfirmed:true,genderSet:true,cityId:'spb',sports:['Бег']}};
  assert.equal(referralProfileReady(u),true);
- for(const p of [{sports:[]},{cityId:'unknown'},{adultConfirmed:false},{genderSet:false},{isSuspended:true}])assert.equal(referralProfileReady({...u,raw_profile:{...u.raw_profile,...p}}),false);
+ for(const p of [{sports:[]},{cityId:'unknown'},{adultConfirmed:false},{genderSet:false},{isSuspended:true},{isDemo:true}])assert.equal(referralProfileReady({...u,raw_profile:{...u.raw_profile,...p}}),false);
  assert.equal(referralProfileReady({...u,bio:''}),false);
 });
 test('monthly cap, one year top-up and no consumption during free beta',()=>{

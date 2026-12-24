@@ -9,7 +9,7 @@ export function normalizeReferralCode(value){
 }
 export function referralProfileReady(user){
  const p=user?.raw_profile;
- return user?.status==='active'&&p?.isSuspended!==true&&!!user.email_normalized&&typeof user.display_name==='string'&&user.display_name.trim().length>=2&&p?.adultConfirmed===true&&p?.genderSet===true&&['spb','khb'].includes(p.cityId)&&Array.isArray(p.sports)&&p.sports.some(x=>typeof x==='string'&&x.trim().length>0)&&typeof user.bio==='string'&&user.bio.trim().length>=10;
+ return user?.status==='active'&&p?.isSuspended!==true&&p?.isDemo!==true&&!!user.email_normalized&&typeof user.display_name==='string'&&user.display_name.trim().length>=2&&p?.adultConfirmed===true&&p?.genderSet===true&&['spb','khb'].includes(p.cityId)&&Array.isArray(p.sports)&&p.sports.some(x=>typeof x==='string'&&x.trim().length>0)&&typeof user.bio==='string'&&user.bio.trim().length>=10;
 }
 export function remainingReferralBonus(cap,granted,bonus){return Math.max(0,Math.min(bonus,cap-granted));}
 export function yearReferralTopUp(target,alreadyEarned){return Math.max(0,target-alreadyEarned);}

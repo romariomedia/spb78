@@ -30,8 +30,9 @@ try{
   const context=await browser.newContext({viewport:{width,height:780},isMobile:true,hasTouch:true,deviceScaleFactor:1,reducedMotion:width===412?'reduce':'no-preference'});
   const page=await context.newPage();page.setDefaultTimeout(10000);
   const errors=[],unknown=[],external=[];
-  let referralMode='error',referralCode=null,referralWrites=0;
-  const referralState=()=>referralMode==='disabled'?{enabled:false}:{enabled:true,code:referralCode,total:0,qualified:0,earnedDays:0,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'none',incoming:null,terms:{revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},linkMode:'public',payoutsAvailable:false};
+  let referralMode='error',referralCode=null,referralWrites=0,referralQualified=false,referralApplication=null;
+  const referralTerms={revision:1,bonusDays:7,inviterCapDays:28,qualificationDays:3,windowDays:14,minPortfolio:2,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
+  const referralState=()=>referralMode==='disabled'?{enabled:false,terms:referralTerms}:{enabled:true,code:referralCode,total:referralQualified?13:2,qualified:referralQualified?10:0,pending:referralQualified?2:1,expired:1,yearGrant:referralQualified?{days:337,milestoneCount:10}:null,earnedDays:referralQualified?365:0,yearGranted:referralQualified,canApply:referralQualified,applicationStatus:referralApplication,incomingStatus:'none',incoming:null,terms:referralTerms,linkMode:'public',payoutsAvailable:false};
   const profile={id:uid,name:'Тестовый Атлет',cityId:city,bio:'',sports:[],isVerified:false,publicationEligible:false,rating:0,gender:'male'};
   const dateKey=new Intl.DateTimeFormat('sv-SE',{timeZone:CITIES[city].timeZone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const event={id:'fixture-public-event-'+city,title:'Контрольный спортивный матч',description:'Синтетическое событие для проверки публичной сборки.',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Контрольная арена',address:CITIES[city].name+', тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey,time:'19:00',startsAt:Date.parse(dateKey+'T19:00:00'+CITIES[city].offset),status:'published'};
@@ -57,6 +58,8 @@ try{
     case '/business/applications':data={cabinet:false,items:[]};break;
     case '/referrals/state':if(referralMode==='error'){await route.fulfill({status:503,json:{error:'REFERRAL_UNAVAILABLE'}});return;}data=referralState();break;
     case '/referrals/code':assert.equal(request.method(),'POST');assert.deepEqual(body(),{});assert.equal(referralMode,'enabled');referralWrites++;referralCode='SB78R-0123456789ABCDEFABCD';data=referralState();break;
+    case '/referrals/recheck':assert.equal(request.method(),'POST');data=referralState();break;
+    case '/referrals/apply':assert.equal(request.method(),'POST');assert.equal(referralQualified,true);referralApplication='pending';data=referralState();break;
     case '/profile/consent':data={ok:true,version,consent:{active:false,version,groups:[],grantedAt:'',revokedAt:''}};break;
     case '/images/profile':data={avatarAssetId:null,portfolioAssetIds:[],revision:0};break;
     case '/premium/state':data=premium;break;
@@ -196,6 +199,8 @@ try{
    assert.equal(await invitePanel.getByRole('button',{name:'Поделиться сайтом'}).isVisible(),true);
    referralMode='disabled';await invitePanel.getByRole('button',{name:'Повторить загрузку'}).tap();
    await invitePanel.getByText('Реферальная программа сейчас отключена. Персональные коды и бонусы пока недоступны.').waitFor();
+   await invitePanel.getByText('ПРЕДВАРИТЕЛЬНЫЕ УСЛОВИЯ · НЕ АКТИВНЫ',{exact:true}).waitFor();
+   assert.equal(await invitePanel.getByText('Всего начислено Premium',{exact:true}).count(),0);
    assert.equal(await invitePanel.getByRole('button',{name:'Получить код приглашения'}).count(),0);assert.equal(referralWrites,0);
    await shot('invite-disabled');
    referralMode='enabled';await invitePanel.getByRole('button',{name:'Проверить доступность'}).tap();
@@ -207,6 +212,19 @@ try{
    await invitePanel.getByRole('button',{name:'Показать QR-код'}).tap();await invitePanel.getByRole('img',{name:'QR-код приглашения'}).waitFor();
    assert.ok(await invitePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'invite panel horizontal overflow');
    await shot('invite-public-qr');
+   await invitePanel.getByText('В сроке подтверждения',{exact:true}).waitFor();
+   await invitePanel.getByText('Срок истёк',{exact:true}).waitFor();
+   assert.equal(await invitePanel.getByRole('button',{name:'Подать заявку'}).isEnabled(),false);
+   referralQualified=true;await invitePanel.getByRole('button',{name:'Обновить прогресс'}).tap();
+   await invitePanel.getByText(/Разовое пополнение получено: 337 дней/).waitFor();
+   await invitePanel.getByRole('button',{name:'Подать заявку'}).tap();
+   await invitePanel.getByText('Заявка на рассмотрении.').waitFor();
+   referralApplication='prechecked';await invitePanel.getByRole('button',{name:'Обновить прогресс'}).tap();
+   await invitePanel.getByText(/Предварительная проверка пройдена/).waitFor();
+   referralApplication='declined';await invitePanel.getByRole('button',{name:'Обновить прогресс'}).tap();
+   await invitePanel.getByText(/Заявка не прошла предварительную проверку/).waitFor();
+   await invitePanel.getByText(/Денежные начисления и выплаты пока недоступны/).waitFor();
+   await shot('invite-ambassador-status');
    assert.deepEqual(errors,[]);assert.deepEqual([...new Set(unknown)],[]);assert.deepEqual([...new Set(external)],[]);
    console.log(`PASS migrated-production ${city} ${width}px: recovery (${selected.length} cards), search deep link, places, leisure, rinks, event cover/title, trainers, Back/Escape/edge gesture, invite error/disabled/public code and QR; no external traffic`);
   }catch(e){failures++;console.error('FAIL public city',city,width,e.stack,'pageErrors',errors,'unknown',unknown,'external',external);await shot('failure').catch(()=>{});}

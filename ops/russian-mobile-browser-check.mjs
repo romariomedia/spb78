@@ -39,7 +39,8 @@ try{
   const feedAsset='12345678-1234-1234-1234-123456789015';
   let curatedEnabled=false,referralEnabled=false,recoveryEnabled=false;
   let referralFailure=false,referralCode='SB78R-0123456789ABCDEFABCD',referralCodeWrites=0;
-  const referralState=()=>referralEnabled?{enabled:true,code:referralCode,total:11,qualified:9,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'pending',incoming:{revision:1,bonusDays:7,minPortfolio:2,qualificationDays:3,expiresAt:'2027-01-05T10:00:00.000Z'},terms:{revision:2,bonusDays:7,inviterCapDays:28,qualificationDays:4,windowDays:14,minPortfolio:3,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12},linkMode:'private',payoutsAvailable:false}:{enabled:false};
+  const referralTerms={revision:2,bonusDays:7,inviterCapDays:28,qualificationDays:4,windowDays:14,minPortfolio:3,milestoneCount:10,milestoneDays:365,b2cBps:2500,b2bBps:3000,commissionMonths:12};
+  const referralState=()=>referralEnabled?{enabled:true,code:referralCode,total:11,qualified:9,pending:1,expired:1,yearGrant:null,earnedDays:28,yearGranted:false,canApply:false,applicationStatus:null,incomingStatus:'pending',incoming:{revision:1,bonusDays:7,minPortfolio:2,qualificationDays:3,expiresAt:'2027-01-05T10:00:00.000Z'},terms:referralTerms,linkMode:'private',payoutsAvailable:false}:{enabled:false,terms:referralTerms};
   let partnerApplications=[],partnerCabinet=false,partnerCard={subjectType:'venue',subjectId:'partner-fixture',city:'khb',requiredComplete:false,revision:1,published:true,editable:true,mayPublish:true,visibility:'visible',card:{name:'Синтетический клуб',description:'Спортивный клуб для тестирования.',priceText:'900 ₽',sports:['Баскетбол'],amenities:[],phone:'+7 900 000 00 00',address:'Тестовый адрес 12',photos:[]}};
   const khbDate=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Vladivostok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+2*86400000));
   const khbEvent={id:'fixture-khb-event',title:'Тестовая афиша Хабаровска',description:'Синтетическое событие',category:'spectator',audienceMode:'spectator',sport:'Хоккей',locationName:'Тестовая арена',address:'Хабаровск, тестовый адрес',officialSourceUrl:'https://example.test/fixture',dateKey:khbDate,time:'19:00',startsAt:Date.parse(khbDate+'T19:00:00+10:00'),status:'published'};
@@ -550,6 +551,8 @@ try{
    referralFailure=false;
    await invitePanel.getByRole('button',{name:'Повторить загрузку'}).click();
    await invitePanel.getByText('Реферальная программа сейчас отключена. Персональные коды и бонусы пока недоступны.').waitFor();
+   await invitePanel.getByText('ПРЕДВАРИТЕЛЬНЫЕ УСЛОВИЯ · НЕ АКТИВНЫ',{exact:true}).waitFor();
+   assert.equal(await invitePanel.getByText('Всего начислено Premium',{exact:true}).count(),0);
    assert.equal(await invitePanel.getByRole('button',{name:'Получить код приглашения'}).count(),0);
    assert.equal(referralCodeWrites,0);
    await check('invite-disabled');
@@ -564,6 +567,9 @@ try{
    assert.equal(referralCodeWrites,1);
    assert.equal(await invitePanel.getByLabel('Тестовая ссылка',{exact:true}).inputValue(),origin+'/invite?ref=SB78R-0123456789ABCDEFABCD');
    assert.ok(await invitePanel.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'invite panel horizontal overflow');
+   await invitePanel.getByText('В сроке подтверждения',{exact:true}).waitFor();
+   await invitePanel.getByText('Срок истёк',{exact:true}).waitFor();
+   await invitePanel.getByText(/Подарочные дни не засчитываются для BOX/).waitFor();
    await check('invite-issued');
    await nav.getByRole('button',{name:'Профиль',exact:true}).click();
    referralEnabled=true;

@@ -6,7 +6,7 @@ import {REFERRAL_DAY,normalizeReferralCode,referralProfileReady,remainingReferra
 const fail=(code,status=400)=>Object.assign(Error(code),{code,status});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const hash=/^[a-f0-9]{64}$/;
-const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true;
+const active=u=>u?.status==='active'&&u.raw_profile?.isSuspended!==true&&u.raw_profile?.isDemo!==true;
 const termsFrom=s=>({revision:s.revision,bonusDays:s.bonus_days,inviterCapDays:s.inviter_cap_days,qualificationDays:s.qualification_days,windowDays:s.window_days,minPortfolio:s.min_portfolio,milestoneCount:s.milestone_count,milestoneDays:s.milestone_days,b2cBps:s.b2c_bps,b2bBps:s.b2b_bps,commissionMonths:s.commission_months});
 async function config(db){const {rows:[s]}=await db.query("SELECT * FROM sb78.referral_settings WHERE id='main'");if(!s)throw fail('REFERRAL_UNAVAILABLE',503);return s;}
 async function tx(pool,fn){const db=await pool.connect();try{await db.query('BEGIN');const result=await fn(db);await db.query('COMMIT');return result;}catch(e){await db.query('ROLLBACK').catch(()=>{});throw e;}finally{db.release();}}
@@ -44,7 +44,7 @@ export function createRussianReferralService({pool,now=Date.now,linkMode='privat
   const code=normalizeReferralCode(value);
   if(!code)throw fail('FRESH_REFERRAL_INVALID');
   if(!(await config(pool)).enabled)throw fail('FRESH_REFERRAL_DISABLED',409);
-  const {rows}=await pool.query("SELECT 1 FROM sb78.referral_codes c JOIN sb78.users u ON u.id=c.user_id WHERE c.code=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[code]);
+  const {rows}=await pool.query("SELECT 1 FROM sb78.referral_codes c JOIN sb78.users u ON u.id=c.user_id WHERE c.code=$1 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND u.raw_profile->'isDemo' IS DISTINCT FROM 'true'::jsonb",[code]);
   if(!rows.length)throw fail('FRESH_REFERRAL_INVALID');
   return code;
  }
@@ -52,18 +52,19 @@ export function createRussianReferralService({pool,now=Date.now,linkMode='privat
   // Only from the verified fresh-registration transaction, not a public attach API.
   if(!code)return;
   const s=await config(db);if(!s.enabled)return;
-  const {rows:[owner]}=await db.query("SELECT c.user_id FROM sb78.referral_codes c JOIN sb78.users u ON u.id=c.user_id WHERE c.code=$1 AND c.user_id<>$2 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb",[code,uid]);
+  const {rows:[owner]}=await db.query("SELECT c.user_id FROM sb78.referral_codes c JOIN sb78.users u ON u.id=c.user_id WHERE c.code=$1 AND c.user_id<>$2 AND u.status='active' AND u.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND u.raw_profile->'isDemo' IS DISTINCT FROM 'true'::jsonb",[code,uid]);
   if(!owner)return;
   await db.query('INSERT INTO sb78.referral_attributions(invitee_user_id,inviter_user_id,attributed_at,expires_at,terms) VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(invitee_user_id) DO NOTHING',[uid,owner.user_id,new Date(at),new Date(at+s.window_days*REFERRAL_DAY),JSON.stringify(termsFrom(s))]);
  }
  async function state(uid){
-  await user(pool,uid);const s=await config(pool);if(!s.enabled)return {enabled:false};
+  await user(pool,uid);const s=await config(pool);if(!s.enabled)return {enabled:false,terms:termsFrom(s)};
   const {rows:[r]}=await pool.query('SELECT code FROM sb78.referral_codes WHERE user_id=$1',[uid]);
-  const {rows:[stat]}=await pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE qualified_at IS NOT NULL)::int AS qualified,COALESCE(sum(inviter_days),0)::int AS days FROM sb78.referral_attributions WHERE inviter_user_id=$1",[uid]);
-  const {rows:[year]}=await pool.query('SELECT days FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
+  const at=now();
+  const {rows:[stat]}=await pool.query("SELECT count(*)::int AS total,count(*) FILTER(WHERE qualified_at IS NOT NULL)::int AS qualified,count(*) FILTER(WHERE qualified_at IS NULL AND expires_at >= $2)::int AS pending,count(*) FILTER(WHERE qualified_at IS NULL AND expires_at < $2)::int AS expired,COALESCE(sum(inviter_days),0)::int AS days FROM sb78.referral_attributions WHERE inviter_user_id=$1",[uid,new Date(at)]);
+  const {rows:[year]}=await pool.query('SELECT days,milestone_count FROM sb78.referral_year_grants WHERE user_id=$1',[uid]);
   const {rows:[application]}=await pool.query('SELECT review_state AS status FROM sb78.ambassador_applications WHERE user_id=$1',[uid]);
   const {rows:[incoming]}=await pool.query('SELECT attributed_at,expires_at,qualified_at,terms FROM sb78.referral_attributions WHERE invitee_user_id=$1',[uid]);
-  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<now()?'expired':'pending',terms:termsFrom(s),incoming:incoming?{revision:incoming.terms.revision,bonusDays:incoming.terms.bonusDays,minPortfolio:incoming.terms.minPortfolio,qualificationDays:incoming.terms.qualificationDays,expiresAt:new Date(incoming.expires_at).toISOString()}:null,linkMode,payoutsAvailable:false};
+  return {enabled:true,code:r?.code??null,total:stat.total,qualified:stat.qualified,pending:stat.pending,expired:stat.expired,yearGrant:year?{days:year.days,milestoneCount:year.milestone_count}:null,earnedDays:stat.days+(year?.days??0),yearGranted:!!year,canApply:!!year,applicationStatus:application?.status??null,incomingStatus:!incoming?'none':incoming.qualified_at?'qualified':Date.parse(incoming.expires_at)<at?'expired':'pending',terms:termsFrom(s),incoming:incoming?{revision:incoming.terms.revision,bonusDays:incoming.terms.bonusDays,minPortfolio:incoming.terms.minPortfolio,qualificationDays:incoming.terms.qualificationDays,expiresAt:new Date(incoming.expires_at).toISOString()}:null,linkMode,payoutsAvailable:false};
  }
  async function issueCode(uid){
   await user(pool,uid);
@@ -136,8 +137,8 @@ export function createRussianReferralAdmin({pool,requireAdmin,now=Date.now}={}){
   async applications(token,input={}){
    await authorize(token);
    if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['status','after'].includes(k))||!['pending','prechecked','declined'].includes(input.status)||input.after!=null&&(typeof input.after!=='string'||!/^[A-Za-z0-9_-]{1,128}$/.test(input.after)))throw fail('ADMIN_INVALID_INPUT');
-   const {rows}=await pool.query("SELECT a.user_id,u.display_name,u.status AS account_status,u.raw_profile->'isSuspended' AS suspended,a.submitted_at,a.review_state,a.review_revision,a.reviewed_at,y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions r JOIN sb78.users i ON i.id=r.invitee_user_id WHERE r.inviter_user_id=a.user_id AND r.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb) AS qualified,(SELECT count(*)::int FROM sb78.referral_business_attributions b WHERE b.inviter_user_id=a.user_id AND b.owner_user_id IS NOT NULL) AS business_count FROM sb78.ambassador_applications a JOIN sb78.users u ON u.id=a.user_id JOIN sb78.referral_year_grants y ON y.user_id=a.user_id WHERE a.review_state=$1 AND ($2::varchar IS NULL OR a.user_id>$2::varchar) ORDER BY a.user_id LIMIT 51",[input.status,input.after??null]);
-   const items=rows.slice(0,50).map(r=>({userId:r.user_id,name:r.display_name??'',accountActive:r.account_status==='active'&&r.suspended!==true,status:r.review_state,revision:r.review_revision,submittedAt:new Date(r.submitted_at).toISOString(),reviewedAt:r.reviewed_at?new Date(r.reviewed_at).toISOString():null,qualified:r.qualified,required:r.milestone_count,businesses:r.business_count}));
+   const {rows}=await pool.query("SELECT a.user_id,u.display_name,u.status AS account_status,u.raw_profile->'isSuspended' AS suspended,u.raw_profile->'isDemo' AS demo,a.submitted_at,a.review_state,a.review_revision,a.reviewed_at,y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions r JOIN sb78.users i ON i.id=r.invitee_user_id WHERE r.inviter_user_id=a.user_id AND r.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND i.raw_profile->'isDemo' IS DISTINCT FROM 'true'::jsonb) AS qualified,(SELECT count(*)::int FROM sb78.referral_business_attributions b WHERE b.inviter_user_id=a.user_id AND b.owner_user_id IS NOT NULL) AS business_count FROM sb78.ambassador_applications a JOIN sb78.users u ON u.id=a.user_id JOIN sb78.referral_year_grants y ON y.user_id=a.user_id WHERE a.review_state=$1 AND ($2::varchar IS NULL OR a.user_id>$2::varchar) ORDER BY a.user_id LIMIT 51",[input.status,input.after??null]);
+   const items=rows.slice(0,50).map(r=>({userId:r.user_id,name:r.display_name??'',accountActive:r.account_status==='active'&&r.suspended!==true&&r.demo!==true,status:r.review_state,revision:r.review_revision,submittedAt:new Date(r.submitted_at).toISOString(),reviewedAt:r.reviewed_at?new Date(r.reviewed_at).toISOString():null,qualified:r.qualified,required:r.milestone_count,businesses:r.business_count}));
    return {items,nextCursor:rows.length>50?items.at(-1).userId:null,payoutsAvailable:false};
   },
   async review(token,input){
@@ -151,7 +152,7 @@ export function createRussianReferralAdmin({pool,requireAdmin,now=Date.now}={}){
     if(a.review_state===input.decision)throw fail('ADMIN_INVALID_INPUT');
     if(input.decision==='prechecked'){
      const u=await readUser(db,input.userId);
-     const {rows:[r]}=await db.query("SELECT y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions a JOIN sb78.users i ON i.id=a.invitee_user_id WHERE a.inviter_user_id=y.user_id AND a.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb) AS qualified FROM sb78.referral_year_grants y WHERE y.user_id=$1",[input.userId]);
+     const {rows:[r]}=await db.query("SELECT y.milestone_count,(SELECT count(*)::int FROM sb78.referral_attributions a JOIN sb78.users i ON i.id=a.invitee_user_id WHERE a.inviter_user_id=y.user_id AND a.qualified_at IS NOT NULL AND i.status='active' AND i.raw_profile->'isSuspended' IS DISTINCT FROM 'true'::jsonb AND i.raw_profile->'isDemo' IS DISTINCT FROM 'true'::jsonb) AS qualified FROM sb78.referral_year_grants y WHERE y.user_id=$1",[input.userId]);
      if(!active(u)||!r||r.qualified<r.milestone_count)throw fail('ADMIN_REFERRAL_APPLICATION_INELIGIBLE',409);
     }
     const at=new Date(now()),next=a.review_revision+1;
