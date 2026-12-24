@@ -105,3 +105,15 @@ test('BOX FCM uses generic copy, opaque ids and no gift or support secrets',asyn
  const deliver=createRussianFcmDelivery({devices,messaging});await deliver({...event,eventId:id,kind:'box_reward',rewardId:uuid,notificationId:id,rewardKind:'support_answered',code:'CLAIM-SECRET',message:'PRIVATE_FIXTURE_SECRET_123'});
  await assert.rejects(deliver({...event,eventId:id,kind:'box_reward',rewardId:'bad',notificationId:id,rewardKind:'received'}),/Invalid BOX push event/);
 });
+
+test('mutual-sympathy push communicates first-meeting safety without names or private message text',async()=>{
+ const devices={tokens:async()=>[{token:'device',platform:'android'}]},notificationId='12345678-1234-1234-1234-123456789012';
+ const messaging={sendEachForMulticast:async payload=>{
+  assert.match(payload.notification.body,/тренировке или активном отдыхе/);assert.match(payload.notification.body,/не в кафе и ресторане/);
+  assert.deepEqual(payload.data,{eventId:event.eventId,recipient:event.recipientUserId,kind:'match',notificationId});
+  assert.ok(!JSON.stringify(payload).includes('PRIVATE_FIXTURE_SECRET_123'));
+  return {successCount:1,responses:[{success:true}]};
+ }};
+ const deliver=createRussianFcmDelivery({devices,messaging});
+ assert.deepEqual(await deliver({...event,kind:'match',notificationId}),{delivered:1});
+});

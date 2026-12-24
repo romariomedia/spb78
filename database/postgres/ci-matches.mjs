@@ -63,6 +63,7 @@ try{
  await assert.rejects(chats.history(a,{targetUserId:b}),{code:'SOCIAL_INVITATION_REQUIRED'});
  await assert.rejects(chats.send(a,{targetUserId:b,requestId:randomUUID(),text:'Must not send'}),{code:'SOCIAL_INVITATION_REQUIRED'});
  await assert.rejects(matches.invitation(c,{targetUserId:a,version:fresh.version,operation:'accept'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await assert.rejects(matches.invitation(a,{targetUserId:b,version:fresh.version,operation:'cafe'}),{code:'SOCIAL_INVALID_INPUT'});
  const proposed=(await matches.invitation(a,{targetUserId:b,version:fresh.version,operation:'training'})).invitation;
  assert.equal(proposed.status,'pending');assert.equal(proposed.inviterId,a);
  await assert.rejects(matches.invitation(a,{targetUserId:b,version:fresh.version,operation:'accept'}),{code:'SOCIAL_INVITATION_CHANGED'});
@@ -73,6 +74,8 @@ try{
  await seedRussianPlaces(pool,[{type:'venue',id:venueId,city:'spb',card:venueCard}],{apply:true});
  const choice={operation:'place',kind:'venue',placeId:venueId,city:'spb',version:fresh.version};
  await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,kind:'rink'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,kind:'restaurant'}),{code:'SOCIAL_INVITATION_CHANGED'});
+ await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,placeId:'cafe-not-in-catalog'}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
  await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,city:'khb'}),{code:'SOCIAL_INVALID_INPUT'});
  await assert.rejects(matches.invitation(a,{...choice,targetUserId:b,placeId:'missing'}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
  const shared=(await matches.invitation(a,{...choice,targetUserId:b})).invitation.place;
@@ -116,6 +119,7 @@ try{
   assert.deepEqual((await matches.invitations(a)).invitations[0].place,next);
  }
  await assert.rejects(matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'place',kind:'event',city:'spb',placeId:draftId}),{code:'SOCIAL_INVITATION_PLACE_UNAVAILABLE'});
+ await assert.rejects(matches.invitation(c,{targetUserId:a,version:leisure.version,operation:'place',kind:'cafe',city:'spb',placeId:destinationId}),{code:'SOCIAL_INVITATION_CHANGED'});
  // Confirmed meeting lifecycle, review and sanctions. Real PostgreSQL, synthetic clock.
  const admin=createRussianComplaintsAdmin({pool,now:()=>clock,requireAdmin:async token=>token==='fixture'?{authorized:true,email:'moderator@example.test'}:null});
  await matches.invitation(a,{targetUserId:c,version:leisure.version,operation:'place',kind:'rink',city:'spb',placeId:rinkId});

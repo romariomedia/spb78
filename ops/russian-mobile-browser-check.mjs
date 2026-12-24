@@ -920,6 +920,16 @@ try{
    const matchDialog=page.getByRole('dialog',{name:'ВЫ НА ОДНОЙ ВОЛНЕ!'});
    await matchDialog.waitFor();
    await matchDialog.getByText('ВЗАИМНОЕ СОВПАДЕНИЕ',{exact:true}).waitFor();
+   const firstMeeting=matchDialog.locator('.sb-meeting-safety');
+   await firstMeeting.getByText('Первая встреча — через спорт',{exact:true}).waitFor();
+   await firstMeeting.getByText(/Не соглашайтесь на первую встречу в кафе или ресторане/).waitFor();
+   await firstMeeting.getByText(/Не переводите деньги незнакомцам/).waitFor();
+   await matchDialog.getByRole('button',{name:'Пригласить на тренировку',exact:false}).waitFor();
+   await matchDialog.getByRole('button',{name:'Пригласить на активный отдых',exact:false}).waitFor();
+   await matchDialog.getByRole('button',{name:'Отказаться от приглашения',exact:true}).waitFor();
+   assert.equal(await matchDialog.locator('.stage-match-option').count(),2);
+   await check('match-first-meeting-safety');
+
    assert.equal(matchAttempts,2);assert.deepEqual(matchIds,[otherId]);
    assert.equal(await matchDialog.getByRole('button',{name:'Начать общение',exact:true}).count(),0);
    await matchDialog.locator('[data-guide="invitation"].is-expanded').waitFor();
@@ -967,6 +977,19 @@ try{
    assert.equal(sendRequests.size,1);assert.equal(directMessages.length,1);
    assert.equal(sendAttempts.length,2);assert.equal(sendAttempts[0],sendAttempts[1]);
    await check('direct-conversation');
+   await page.locator('.sb-chat-conversation .sb-meeting-safety').getByText(/Не соглашайтесь на первую встречу в кафе или ресторане/).waitFor();
+   directMessages.unshift({id:'dm_'+'c'.repeat(64),senderId:otherId,text:'Давай в ресторан, переведи деньги на мою карту.',createdAt:new Date(Date.now()+1000).toISOString(),deletedAt:null,readAt:new Date().toISOString(),replyToId:null});
+   await page.getByRole('button',{name:'Обновить переписку',exact:true}).click();
+   const safetyAlert=page.locator('.sb-chat-conversation .sb-chat-safety');
+   await safetyAlert.getByText(/сообщение может содержать небезопасное предложение/).waitFor();
+   assert.equal(await page.getByLabel('Сообщение',{exact:true}).isEnabled(),true);
+   await check('direct-safety-warning');
+   await safetyAlert.click();await safetyAlert.waitFor({state:'hidden'});
+   directMessages.unshift({id:'dm_'+'d'.repeat(64),senderId:otherId,text:'Давай на каток, билеты на официальном сайте организатора.',createdAt:new Date(Date.now()+2000).toISOString(),deletedAt:null,readAt:new Date().toISOString(),replyToId:null});
+   await page.getByRole('button',{name:'Обновить переписку',exact:true}).click();
+   await page.getByLabel('История переписки').getByText('Давай на каток, билеты на официальном сайте организатора.',{exact:true}).waitFor();
+   assert.equal(await safetyAlert.count(),0);
+
    await page.getByRole('button',{name:'Назад к списку чатов'}).click();
    await page.locator('.sb-chat-search').waitFor();
    await nav.getByRole('button',{name:'Активность',exact:true}).click();

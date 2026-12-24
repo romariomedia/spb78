@@ -6,6 +6,7 @@ import {useCityPresentation,imageFor} from './StagePresentation';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight,CalendarPlus,ChevronLeft,Footprints,History,Users,MapPin,Gift,Route,Activity,Medal,Mountain,Flag} from 'lucide-react';
 import {Modal} from '../components/Modal';
+import {MeetingSafetyNotice} from '../components/MeetingSafetyNotice';
 import {isBetaActive} from '../../shared/access-policy.js';
 import run from './welcome/run.webp?url';
 import team from './welcome/team.webp?url';
@@ -61,6 +62,7 @@ export function StageWelcome({onClose,go,city}:{onClose:()=>void;go:(action:Welc
    {!part.photoId&&<CityArtworkCredit path={fallback}/>}
    <div className="sb-tour-copy" aria-live="polite" aria-atomic="true"><small>{part.tag}</small><h2>{part.title}</h2><p>{part.body}</p>
    {index===chapters.length-1&&isBetaActive()&&<p>Зачёт BOX начнётся 1 января 2027 года. Тренировки во время беты не учитываются.</p>}</div>
+   {index===3&&<MeetingSafetyNotice compact minimal/>}
    {extra?.id==='medals'&&<div className="sb-tour-reward-info"><div className="sb-tour-medal-list">{(['bronze','silver','gold'] as const).map((tier,i)=>{const c=MEDAL_POLICY[tier];return <div key={tier} data-tier={tier}><Medal size={23} aria-hidden/><div><strong>{['Бронза','Серебро','Золото'][i]}</strong><span>{c.windowDays?c.loginDays+' из '+c.windowDays+' дней':c.loginDays+' дней подряд'}{c.workouts?' + '+c.workouts+' подтверждённых тренировок':''}</span></div><b>+{c.rewardDays} дн.</b></div>})}</div><p>Завершай циклы и получай подарок Premium. Подарочные дни не засчитываются для BOX.</p>{isBetaActive()&&<p>Коды сохраняются; активировать можно с 1 января 2027 года.</p>}</div>}
    {extra?.id==='summit'&&<div className="sb-tour-reward-info"><p>Каждый уровень: ещё {ASCENT_MEDALS_PER_LEVEL} медалей и новые тренировки. Для вершины нужны оба условия:</p><div className="sb-tour-summit-grid"><div><Medal size={24}/><b>{ASCENT_TARGET.medals}</b><span>медали за вход</span></div><div><Flag size={24}/><b>{ASCENT_TARGET.workouts}</b><span>подтверждённых тренировок</span></div></div><div className="sb-tour-summit-prize"><strong>Однократная награда: {ASCENT_PREMIUM_DAYS} дней Premium и мерч SB78</strong><p>После активации программы и достижения вершины. Мерч выдаётся после подтверждения. Подарочные дни не дают BOX.</p></div></div>}
    {!extra&&('action' in part?<button type="button" className="sb-tour-link" onClick={()=>go(part.action)}>{part.label}<ArrowRight size={16}/></button>:

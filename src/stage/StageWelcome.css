@@ -35,3 +35,7 @@
 @media(min-width:768px){.sb-tour .sb-tour-city-art{height:172px;}.sb-tour-slide{aspect-ratio:auto;min-height:455px;}}
 
 @media(max-width:360px){.sb-tour-slide[data-slide=summit] .sb-tour-city-art{height:112px}.sb-tour-slide[data-slide=summit] .sb-tour-reward-info{gap:7px}.sb-tour-slide[data-slide=summit] .sb-tour-summit-prize{padding:9px}}
+
+.sb-tour-slide[data-slide^="tour.people"] .sb-tour-city-art{height:clamp(104px,17dvh,142px)}
+
+.sb-tour .sb-meeting-safety.is-minimal{padding:9px;gap:7px}.sb-tour .sb-meeting-safety.is-minimal .sb-meeting-safety-content{gap:4px}.sb-tour .sb-meeting-safety.is-minimal p{font-size:11px;line-height:1.35}

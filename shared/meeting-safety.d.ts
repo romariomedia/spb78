@@ -1,0 +1,10 @@
+export const FIRST_MEETING_RULE_TITLE:string;
+export const FIRST_MEETING_HEADLINE:string;
+export const FIRST_MEETING_RULE_TEXT:string;
+export const FIRST_MEETING_SHORT:string;
+export const MEETING_MONEY_RULE:string;
+export const MEETING_REPORT_RULE:string;
+export const MATCH_SAFETY_REMINDER:string;
+export const UNSAFE_SUGGESTION_WARNING:string;
+export const MATCH_NOTIFICATION_COPY:string;
+export function unsafeMeetingSignals(input:unknown):string[];

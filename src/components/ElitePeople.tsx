@@ -5,7 +5,7 @@ import type { UserProfile } from '../lib/types';
 import { AvatarImage } from './AvatarImage';
 import { LivePhoto } from './LivePhoto';
 import { avatarUrl } from '../services/cloudinary';
-import { MATCH_SAFETY_REMINDER } from '../legal/terms';
+import {MeetingSafetyNotice} from './MeetingSafetyNotice';
 import { sharedSports, visibleMatches } from '../lib/elitePeople';
 
 export type PeopleSection = 'search' | 'matches' | 'friends';
@@ -105,7 +105,7 @@ export function EliteMatchView({user,match,isPremium,invitationFirst=false,freeC
     <span className="sb-people-match-badge"><Check size={15} aria-hidden/> ВЗАИМНОЕ СОВПАДЕНИЕ</span>
     <h2>{match.name}</h2>
     {sports.length>0&&<><p>Общие дисциплины</p><div className="sb-people-sports">{sports.map(s=><span key={s}>{s}</span>)}</div></>}
-    <div className="sb-elite-card sb-match-safety"><Dumbbell size={22} aria-hidden/><div><strong>{invitationFirst?'Первая встреча в общественном месте':'Знакомства только на тренировках'}</strong><p>{invitationFirst?'Выбирайте открытые спортивные площадки, катки, места отдыха или события. Договаривайтесь только по взаимному согласию.':MATCH_SAFETY_REMINDER}</p></div></div>
+    <MeetingSafetyNotice compact minimal/>
     {!isPremium&&!invitationFirst&&!freeChat&&<p className="sb-people-note"><Lock size={15} aria-hidden/> Переписка доступна с Premium.</p>}
   </div>;
 }
