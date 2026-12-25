@@ -26,7 +26,8 @@ for(const [file,c] of Object.entries(data.credits)){
 for(const e of data.entries){
  assert.ok(Object.hasOwn(counts,e.city)&&e.kind==='destination'&&e.card.category==='destination'&&e.card.isPublished===true&&e.card.id.startsWith('sb78-'+e.city+'-')&&!ids.has(e.card.id));
  assert.equal(e.city==='khb',e.card.region==='khb');
- const c=normalizeCityDirectoryCard('destination',e.card,{city:e.city});
+ // JSONB omits undefined optional properties; compare the persisted JSON shape.
+ const c=JSON.parse(JSON.stringify(normalizeCityDirectoryCard('destination',e.card,{city:e.city})));
  assert.ok(c.photoCredit&&c.photos.length===2&&c.photo===c.photos[0]);
  for(const p of c.photos){const m=/^\/catalog-photos\/asset-([a-f0-9]{64})\.webp$/.exec(p);assert.ok(m&&assets.has(m[1])&&!referenced.has(m[1]));referenced.add(m[1]);}
  ids.add(c.id);entries.push({city:e.city,card:c});counts[e.city]++;
